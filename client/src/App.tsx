@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import OrderSearch from "@/pages/order-search";
 import OrderFulfillment from "@/pages/order-fulfillment";
 import OrderHistory from "@/pages/order-history";
+import ProductLookup from "@/pages/product-lookup";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -14,6 +15,7 @@ function Router() {
       <Route path="/" component={OrderSearch} />
       <Route path="/order/:orderId" component={OrderFulfillment} />
       <Route path="/history" component={OrderHistory} />
+      <Route path="/lookup" component={ProductLookup} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -34,6 +36,9 @@ function App() {
                 <nav className="flex space-x-4">
                   <a href="/" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                     <i className="fas fa-search mr-2"></i>Orders
+                  </a>
+                  <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                    <i className="fas fa-barcode mr-2"></i>Lookup
                   </a>
                   <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                     <i className="fas fa-history mr-2"></i>History

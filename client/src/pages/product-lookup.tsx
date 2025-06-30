@@ -1,0 +1,316 @@
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { useToast } from "@/hooks/use-toast";
+import type { BigCommerceProductDetails } from "@shared/schema";
+import CameraScanner from "@/components/camera-scanner";
+import ScannerInput from "@/components/scanner-input";
+
+export default function ProductLookup() {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [lookupIdentifier, setLookupIdentifier] = useState("");
+  const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
+  const { toast } = useToast();
+
+  const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails>({
+    queryKey: [`/api/products/lookup/${lookupIdentifier}`],
+    enabled: !!lookupIdentifier,
+    retry: false
+  });
+
+  const handleSearch = () => {
+    if (!searchTerm.trim()) {
+      toast({
+        title: "Search Term Required",
+        description: "Please enter a SKU or barcode to search.",
+        variant: "destructive"
+      });
+      return;
+    }
+    setLookupIdentifier(searchTerm.trim());
+  };
+
+  const handleScanSuccess = (scannedValue: string) => {
+    setSearchTerm(scannedValue);
+    setLookupIdentifier(scannedValue);
+    toast({
+      title: "Barcode Scanned",
+      description: `Searching for: ${scannedValue}`,
+    });
+  };
+
+  const handleScanError = (error: string) => {
+    toast({
+      title: "Scanner Error",
+      description: error,
+      variant: "destructive"
+    });
+  };
+
+  const truncateDescription = (description: string, maxLength: number = 200) => {
+    if (description.length <= maxLength) return description;
+    return description.substring(0, maxLength) + "...";
+  };
+
+  const formatPrice = (price: number, salePrice?: number) => {
+    const formatter = new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: 'USD'
+    });
+
+    if (salePrice && salePrice < price) {
+      return (
+        <div className="flex items-center space-x-2">
+          <span className="text-lg font-bold text-green-600">{formatter.format(salePrice)}</span>
+          <span className="text-sm text-gray-500 line-through">{formatter.format(price)}</span>
+          <Badge className="bg-red-100 text-red-800">Sale</Badge>
+        </div>
+      );
+    }
+
+    return <span className="text-lg font-bold text-secondary">{formatter.format(price)}</span>;
+  };
+
+  return (
+    <div>
+      {/* Search Header */}
+      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+        <CardContent className="pt-6">
+          <h2 className="text-2xl font-bold text-secondary mb-6 text-center">
+            <i className="fas fa-search text-primary mr-3"></i>Product Lookup
+          </h2>
+          
+          {/* Scanner Type Toggle */}
+          <div className="flex justify-center mb-6">
+            <div className="flex bg-gray-100 rounded-lg p-1">
+              <Button
+                variant={scannerType === "keyboard" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("keyboard")}
+                className="rounded-md"
+              >
+                <i className="fas fa-keyboard mr-2"></i>Keyboard
+              </Button>
+              <Button
+                variant={scannerType === "camera" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("camera")}
+                className="rounded-md"
+              >
+                <i className="fas fa-camera mr-2"></i>Camera
+              </Button>
+            </div>
+          </div>
+
+          {/* Scanner Input */}
+          {scannerType === "keyboard" ? (
+            <ScannerInput
+              onScanSuccess={handleScanSuccess}
+              placeholder="Scan barcode or enter SKU below"
+              className="mb-6"
+            />
+          ) : (
+            <CameraScanner
+              onScanSuccess={handleScanSuccess}
+              onError={handleScanError}
+              className="mb-6"
+            />
+          )}
+
+          {/* Manual Search */}
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="searchTerm" className="block text-sm font-medium text-secondary mb-2">
+                SKU or Barcode
+              </Label>
+              <Input
+                id="searchTerm"
+                type="text"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="Enter SKU or barcode manually"
+                className="text-lg"
+                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+              />
+            </div>
+            
+            <Button
+              onClick={handleSearch}
+              disabled={isLoading}
+              className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 px-6 rounded-lg"
+            >
+              {isLoading ? (
+                <>
+                  <i className="fas fa-spinner fa-spin mr-2"></i>Searching...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-search mr-2"></i>Lookup Product
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Error State */}
+      {error && (
+        <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+          <CardContent className="pt-6 text-center">
+            <i className="fas fa-exclamation-triangle text-4xl text-error mb-4"></i>
+            <h3 className="text-xl font-bold text-secondary mb-2">Product Not Found</h3>
+            <p className="text-gray-600 mb-4">
+              No product found for "{lookupIdentifier}". Please check the SKU or barcode and try again.
+            </p>
+            <Button 
+              onClick={() => setLookupIdentifier("")}
+              variant="outline"
+            >
+              <i className="fas fa-arrow-left mr-2"></i>Try Another Search
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Product Details */}
+      {product && (
+        <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
+          <div className="md:flex">
+            {/* Product Image */}
+            <div className="md:w-1/3">
+              {product.images.length > 0 ? (
+                <img
+                  src={product.images[0].image_url || product.images[0].standard_url || ''}
+                  alt={product.name}
+                  className="w-full h-64 md:h-full object-cover"
+                  onError={(e) => {
+                    (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
+                  }}
+                />
+              ) : (
+                <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center">
+                  <div className="text-center text-gray-400">
+                    <i className="fas fa-image text-4xl mb-2"></i>
+                    <p>No image available</p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Product Information */}
+            <div className="md:w-2/3 p-6">
+              <div className="space-y-4">
+                {/* Title and SKU */}
+                <div>
+                  <h3 className="text-2xl font-bold text-secondary mb-2">{product.name}</h3>
+                  <div className="flex flex-wrap gap-2 mb-2">
+                    <Badge variant="outline">SKU: {product.sku}</Badge>
+                    {product.upc && <Badge variant="outline">UPC: {product.upc}</Badge>}
+                    {product.gtin && <Badge variant="outline">GTIN: {product.gtin}</Badge>}
+                  </div>
+                </div>
+
+                {/* Price */}
+                <div>
+                  <Label className="text-sm font-medium text-gray-600">Price</Label>
+                  <div className="mt-1">
+                    {formatPrice(product.price, product.sale_price)}
+                  </div>
+                </div>
+
+                {/* Bin Picking Number */}
+                {product.bin_picking_number && (
+                  <div>
+                    <Label className="text-sm font-medium text-gray-600">Bin Location</Label>
+                    <div className="mt-1">
+                      <Badge className="bg-blue-100 text-blue-800 text-lg px-3 py-1">
+                        <i className="fas fa-map-marker-alt mr-2"></i>
+                        {product.bin_picking_number}
+                      </Badge>
+                    </div>
+                  </div>
+                )}
+
+                {/* Inventory Level */}
+                {typeof product.inventory_level === 'number' && (
+                  <div>
+                    <Label className="text-sm font-medium text-gray-600">Stock Level</Label>
+                    <div className="mt-1">
+                      <Badge className={`${
+                        product.inventory_level > 10 
+                          ? 'bg-green-100 text-green-800' 
+                          : product.inventory_level > 0 
+                            ? 'bg-yellow-100 text-yellow-800'
+                            : 'bg-red-100 text-red-800'
+                      }`}>
+                        {product.inventory_level} units
+                      </Badge>
+                    </div>
+                  </div>
+                )}
+
+                {/* Description */}
+                {product.description && (
+                  <div>
+                    <Label className="text-sm font-medium text-gray-600">Description</Label>
+                    <div className="mt-1">
+                      <p className="text-gray-700 leading-relaxed">
+                        {truncateDescription(product.description)}
+                        {product.description.length > 200 && product.custom_url && (
+                          <a 
+                            href={`${product.custom_url.url}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-primary hover:text-primary-dark ml-2 font-medium"
+                          >
+                            Read more →
+                          </a>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {/* Product Link */}
+                {product.custom_url && (
+                  <div className="pt-4 border-t border-gray-200">
+                    <Button
+                      asChild
+                      className="bg-primary hover:bg-primary-dark text-white"
+                    >
+                      <a 
+                        href={`${product.custom_url.url}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <i className="fas fa-external-link-alt mr-2"></i>
+                        View Product Page
+                      </a>
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      {/* Empty State */}
+      {!product && !error && !isLoading && lookupIdentifier === "" && (
+        <Card className="bg-surface rounded-xl shadow-lg p-6">
+          <CardContent className="pt-6 text-center">
+            <i className="fas fa-barcode text-4xl text-gray-400 mb-4"></i>
+            <h3 className="text-lg font-semibold text-secondary mb-2">Ready to Scan</h3>
+            <p className="text-gray-600">
+              Scan a barcode or enter a SKU to lookup product information
+            </p>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}

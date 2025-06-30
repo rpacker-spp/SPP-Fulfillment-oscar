@@ -114,7 +114,14 @@ This is a React-based web application designed for warehouse order verification.
 
 Preferred communication style: Simple, everyday language.
 
-## Changelog
+## Recent Changes
+- Added camera-based barcode scanning using @zxing/library
+- Created product lookup page with BigCommerce product details API integration
+- Enhanced scanner input component to support both keyboard and camera scanning
+- Added manual quantity entry fields in product table
+- Implemented image display, price formatting, and product information lookup
+- Added navigation to product lookup page (/lookup)
 
-Changelog:
-- June 30, 2025. Initial setup
+## Changelog
+- June 30, 2025: Initial setup
+- June 30, 2025: Added camera scanning, product lookup, and manual quantity entry features

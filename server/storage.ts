@@ -40,8 +40,11 @@ export class MemStorage implements IStorage {
   async createOrder(insertOrder: InsertOrder): Promise<Order> {
     const id = this.currentOrderId++;
     const order: Order = { 
-      ...insertOrder, 
       id,
+      bigcommerceOrderId: insertOrder.bigcommerceOrderId,
+      customerName: insertOrder.customerName,
+      customerEmail: insertOrder.customerEmail || null,
+      items: insertOrder.items as any[],
       createdAt: new Date()
     };
     this.orders.set(id, order);
@@ -67,8 +70,11 @@ export class MemStorage implements IStorage {
   async createFulfillmentLog(insertLog: InsertFulfillmentLog): Promise<FulfillmentLog> {
     const id = this.currentLogId++;
     const log: FulfillmentLog = { 
-      ...insertLog, 
       id,
+      orderId: insertLog.orderId,
+      items: insertLog.items as any[],
+      status: insertLog.status,
+      completedBy: insertLog.completedBy || null,
       timestamp: new Date()
     };
     this.fulfillmentLogs.set(id, log);

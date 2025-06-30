@@ -1,19 +1,25 @@
 import { useState, useRef, useEffect } from "react";
 import { Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import CameraScanner from "./camera-scanner";
 
 interface ScannerInputProps {
   onScanSuccess: (scannedValue: string) => void;
   placeholder?: string;
   className?: string;
+  showCameraOption?: boolean;
 }
 
-export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "" }: ScannerInputProps) {
+export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "", showCameraOption = true }: ScannerInputProps) {
   const [isListening, setIsListening] = useState(true);
+  const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const scannerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const inputBufferRef = useRef<string>("");
 
   useEffect(() => {
+    if (scannerType !== "keyboard") return;
+
     const handleKeyPress = (event: KeyboardEvent) => {
       if (!isListening) return;
 
@@ -63,10 +69,63 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
         clearTimeout(scannerTimeoutRef.current);
       }
     };
-  }, [isListening, onScanSuccess]);
+  }, [isListening, onScanSuccess, scannerType]);
+
+  if (scannerType === "camera") {
+    return (
+      <div className={className}>
+        {showCameraOption && (
+          <div className="flex justify-center mb-4">
+            <div className="flex bg-gray-100 rounded-lg p-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setScannerType("keyboard")}
+                className="rounded-md"
+              >
+                <i className="fas fa-keyboard mr-2"></i>Keyboard
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setScannerType("camera")}
+                className="rounded-md"
+              >
+                <i className="fas fa-camera mr-2"></i>Camera
+              </Button>
+            </div>
+          </div>
+        )}
+        <CameraScanner onScanSuccess={onScanSuccess} className="" />
+      </div>
+    );
+  }
 
   return (
     <div className={className}>
+      {showCameraOption && (
+        <div className="flex justify-center mb-4">
+          <div className="flex bg-gray-100 rounded-lg p-1">
+            <Button
+              variant="default"
+              size="sm"
+              onClick={() => setScannerType("keyboard")}
+              className="rounded-md"
+            >
+              <i className="fas fa-keyboard mr-2"></i>Keyboard
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setScannerType("camera")}
+              className="rounded-md"
+            >
+              <i className="fas fa-camera mr-2"></i>Camera
+            </Button>
+          </div>
+        </div>
+      )}
+      
       <Card className="bg-blue-50 border-2 border-dashed border-primary rounded-xl p-6 text-center">
         <i className="fas fa-qrcode text-4xl text-primary mb-3"></i>
         <p className="text-lg font-medium text-secondary mb-2">Scan barcode</p>

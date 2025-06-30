@@ -69,3 +69,35 @@ export interface BigCommerceOrder {
   };
   products?: BigCommerceProduct[];
 }
+
+export interface BigCommerceProductDetails {
+  id: number;
+  name: string;
+  sku: string;
+  description: string;
+  price: number;
+  sale_price?: number;
+  inventory_level?: number;
+  upc?: string;
+  gtin?: string;
+  bin_picking_number?: string;
+  images: BigCommerceProductImage[];
+  custom_url?: {
+    url: string;
+    is_customized: boolean;
+  };
+}
+
+export interface BigCommerceProductImage {
+  id: number;
+  product_id: number;
+  image_file: string;
+  is_thumbnail: boolean;
+  sort_order: number;
+  description: string;
+  image_url?: string;
+  standard_url?: string;
+  thumbnail_url?: string;
+  tiny_url?: string;
+  zoom_url?: string;
+}

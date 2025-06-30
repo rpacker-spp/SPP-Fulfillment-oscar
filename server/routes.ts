@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertOrderSchema, insertFulfillmentLogSchema, type BigCommerceOrder, type BigCommerceProduct } from "@shared/schema";
+import { insertOrderSchema, insertFulfillmentLogSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
@@ -134,6 +134,120 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('Error creating fulfillment log:', error);
         res.status(500).json({ message: "Failed to create fulfillment log" });
       }
+    }
+  });
+
+  // Product lookup by SKU or barcode
+  app.get("/api/products/lookup/:identifier", async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      
+      const storeHash = process.env.VITE_BC_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.VITE_BC_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ 
+          message: "BigCommerce API credentials not configured. Please set BC_STORE_HASH and BC_ACCESS_TOKEN environment variables." 
+        });
+      }
+
+      // Search for product by SKU first
+      let productResponse = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${encodeURIComponent(identifier)}`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      let products = [];
+      
+      if (productResponse.ok) {
+        const data = await productResponse.json();
+        products = data.data || [];
+      }
+
+      // If no product found by SKU, try searching by UPC/GTIN
+      if (products.length === 0) {
+        productResponse = await fetch(
+          `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?upc=${encodeURIComponent(identifier)}`,
+          {
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+
+        if (productResponse.ok) {
+          const data = await productResponse.json();
+          products = data.data || [];
+        }
+      }
+
+      if (products.length === 0) {
+        return res.status(404).json({ message: `Product not found for identifier: ${identifier}` });
+      }
+
+      const product = products[0];
+
+      // Get product images
+      const imagesResponse = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${product.id}/images`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      let images = [];
+      if (imagesResponse.ok) {
+        const imagesData = await imagesResponse.json();
+        images = imagesData.data || [];
+      }
+
+      // Format the response
+      const productDetails: BigCommerceProductDetails = {
+        id: product.id,
+        name: product.name,
+        sku: product.sku,
+        description: product.description || '',
+        price: parseFloat(product.price || '0'),
+        sale_price: product.sale_price ? parseFloat(product.sale_price) : undefined,
+        inventory_level: product.inventory_level,
+        upc: product.upc || undefined,
+        gtin: product.gtin || undefined,
+        bin_picking_number: product.bin_picking_number || undefined,
+        images: images.map((img: any) => ({
+          id: img.id,
+          product_id: img.product_id,
+          image_file: img.image_file,
+          is_thumbnail: img.is_thumbnail,
+          sort_order: img.sort_order,
+          description: img.description || '',
+          image_url: img.url_standard || img.url_thumbnail || '',
+          standard_url: img.url_standard,
+          thumbnail_url: img.url_thumbnail,
+          tiny_url: img.url_tiny,
+          zoom_url: img.url_zoom
+        })),
+        custom_url: product.custom_url
+      };
+
+      res.json(productDetails);
+
+    } catch (error) {
+      console.error('Error looking up product:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to lookup product" 
+      });
     }
   });
 
