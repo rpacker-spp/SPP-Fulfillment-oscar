@@ -1,4 +1,6 @@
 import { orders, fulfillmentLogs, type Order, type InsertOrder, type FulfillmentLog, type InsertFulfillmentLog } from "@shared/schema";
+import { db } from "./db";
+import { eq, desc, or, ilike } from "drizzle-orm";
 
 export interface IStorage {
   // Order operations
@@ -14,82 +16,62 @@ export interface IStorage {
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
 }
 
-export class MemStorage implements IStorage {
-  private orders: Map<number, Order>;
-  private fulfillmentLogs: Map<number, FulfillmentLog>;
-  private currentOrderId: number;
-  private currentLogId: number;
-
-  constructor() {
-    this.orders = new Map();
-    this.fulfillmentLogs = new Map();
-    this.currentOrderId = 1;
-    this.currentLogId = 1;
-  }
-
+export class DatabaseStorage implements IStorage {
   async getOrder(id: number): Promise<Order | undefined> {
-    return this.orders.get(id);
+    const [order] = await db.select().from(orders).where(eq(orders.id, id));
+    return order || undefined;
   }
 
   async getOrderByBigCommerceId(bigcommerceOrderId: string): Promise<Order | undefined> {
-    return Array.from(this.orders.values()).find(
-      (order) => order.bigcommerceOrderId === bigcommerceOrderId,
-    );
+    const [order] = await db.select().from(orders).where(eq(orders.bigcommerceOrderId, bigcommerceOrderId));
+    return order || undefined;
   }
 
   async createOrder(insertOrder: InsertOrder): Promise<Order> {
-    const id = this.currentOrderId++;
-    const order: Order = { 
-      id,
-      bigcommerceOrderId: insertOrder.bigcommerceOrderId,
-      customerName: insertOrder.customerName,
-      customerEmail: insertOrder.customerEmail || null,
-      items: insertOrder.items as any[],
-      createdAt: new Date()
-    };
-    this.orders.set(id, order);
+    const [order] = await db
+      .insert(orders)
+      .values(insertOrder as any)
+      .returning();
     return order;
   }
 
   async getFulfillmentLog(id: number): Promise<FulfillmentLog | undefined> {
-    return this.fulfillmentLogs.get(id);
+    const [log] = await db.select().from(fulfillmentLogs).where(eq(fulfillmentLogs.id, id));
+    return log || undefined;
   }
 
   async getFulfillmentLogs(): Promise<FulfillmentLog[]> {
-    return Array.from(this.fulfillmentLogs.values()).sort(
-      (a, b) => b.timestamp.getTime() - a.timestamp.getTime()
-    );
+    return await db.select().from(fulfillmentLogs).orderBy(desc(fulfillmentLogs.timestamp));
   }
 
   async getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]> {
-    return Array.from(this.fulfillmentLogs.values())
-      .filter((log) => log.orderId === orderId)
-      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+    return await db
+      .select()
+      .from(fulfillmentLogs)
+      .where(eq(fulfillmentLogs.orderId, orderId))
+      .orderBy(desc(fulfillmentLogs.timestamp));
   }
 
   async createFulfillmentLog(insertLog: InsertFulfillmentLog): Promise<FulfillmentLog> {
-    const id = this.currentLogId++;
-    const log: FulfillmentLog = { 
-      id,
-      orderId: insertLog.orderId,
-      items: insertLog.items as any[],
-      status: insertLog.status,
-      completedBy: insertLog.completedBy || null,
-      timestamp: new Date()
-    };
-    this.fulfillmentLogs.set(id, log);
+    const [log] = await db
+      .insert(fulfillmentLogs)
+      .values(insertLog as any)
+      .returning();
     return log;
   }
 
   async searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]> {
-    const lowerQuery = query.toLowerCase();
-    return Array.from(this.fulfillmentLogs.values())
-      .filter((log) => 
-        log.orderId.toLowerCase().includes(lowerQuery) ||
-        (log.completedBy && log.completedBy.toLowerCase().includes(lowerQuery))
+    return await db
+      .select()
+      .from(fulfillmentLogs)
+      .where(
+        or(
+          ilike(fulfillmentLogs.orderId, `%${query}%`),
+          ilike(fulfillmentLogs.completedBy, `%${query}%`)
+        )
       )
-      .sort((a, b) => b.timestamp.getTime() - a.timestamp.getTime());
+      .orderBy(desc(fulfillmentLogs.timestamp));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

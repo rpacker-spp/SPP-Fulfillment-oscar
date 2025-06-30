@@ -121,6 +121,7 @@ Preferred communication style: Simple, everyday language.
 - Added manual quantity entry fields in product table
 - Implemented image display, price formatting, and product information lookup
 - Added navigation to product lookup page (/lookup)
+- Replaced in-memory storage with PostgreSQL database for persistent data storage
 
 ## Changelog
 - June 30, 2025: Initial setup
