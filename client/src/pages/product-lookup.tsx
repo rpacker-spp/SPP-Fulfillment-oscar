@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -15,6 +15,14 @@ export default function ProductLookup() {
   const [lookupIdentifier, setLookupIdentifier] = useState("");
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const { toast } = useToast();
+  const searchInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-focus the search input when the page loads
+  useEffect(() => {
+    if (scannerType === "keyboard" && searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
+  }, [scannerType]);
 
   const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails>({
     queryKey: [`/api/products/lookup/${lookupIdentifier}`],
@@ -36,11 +44,20 @@ export default function ProductLookup() {
 
   const handleScanSuccess = (scannedValue: string) => {
     setSearchTerm(scannedValue);
+    // Automatically start lookup when scanned
     setLookupIdentifier(scannedValue);
     toast({
       title: "Barcode Scanned",
       description: `Searching for: ${scannedValue}`,
     });
+  };
+
+  const handleClearSearch = () => {
+    setSearchTerm("");
+    setLookupIdentifier("");
+    if (searchInputRef.current) {
+      searchInputRef.current.focus();
+    }
   };
 
   const handleScanError = (error: string) => {
@@ -112,6 +129,7 @@ export default function ProductLookup() {
               onScanSuccess={handleScanSuccess}
               placeholder="Scan barcode or enter SKU below"
               className="mb-6"
+              showCameraOption={false}
             />
           ) : (
             <CameraScanner
@@ -127,15 +145,29 @@ export default function ProductLookup() {
               <Label htmlFor="searchTerm" className="block text-sm font-medium text-secondary mb-2">
                 SKU or Barcode
               </Label>
-              <Input
-                id="searchTerm"
-                type="text"
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                placeholder="Enter SKU or barcode manually"
-                className="text-lg"
-                onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
-              />
+              <div className="relative">
+                <Input
+                  ref={searchInputRef}
+                  id="searchTerm"
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  placeholder="Enter SKU or barcode manually"
+                  className="text-lg pr-10"
+                  onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                  autoFocus
+                />
+                {searchTerm && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearSearch}
+                    className="absolute right-2 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0 hover:bg-gray-100"
+                  >
+                    <i className="fas fa-times text-gray-400"></i>
+                  </Button>
+                )}
+              </div>
             </div>
             
             <Button

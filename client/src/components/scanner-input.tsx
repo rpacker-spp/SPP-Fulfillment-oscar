@@ -8,9 +8,10 @@ interface ScannerInputProps {
   placeholder?: string;
   className?: string;
   showCameraOption?: boolean;
+  autoSearch?: boolean;
 }
 
-export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "", showCameraOption = true }: ScannerInputProps) {
+export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "", showCameraOption = true, autoSearch = true }: ScannerInputProps) {
   const [isListening, setIsListening] = useState(true);
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const scannerInputRef = useRef<HTMLInputElement>(null);

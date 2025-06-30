@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,14 @@ export default function OrderSearch() {
   const [isLoading, setIsLoading] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const orderInputRef = useRef<HTMLInputElement>(null);
+
+  // Auto-focus the order input when the page loads
+  useEffect(() => {
+    if (orderInputRef.current) {
+      orderInputRef.current.focus();
+    }
+  }, []);
 
   const handleSearchOrder = async () => {
     if (!orderNumber.trim()) {
@@ -55,7 +63,15 @@ export default function OrderSearch() {
 
   const handleScanSuccess = (scannedValue: string) => {
     setOrderNumber(scannedValue);
+    // Automatically search when scanned
     setTimeout(() => handleSearchOrder(), 100);
+  };
+
+  const handleClearOrder = () => {
+    setOrderNumber("");
+    if (orderInputRef.current) {
+      orderInputRef.current.focus();
+    }
   };
 
   return (
@@ -70,6 +86,8 @@ export default function OrderSearch() {
             onScanSuccess={handleScanSuccess}
             placeholder="Scan order barcode or enter manually below"
             className="mb-6"
+            showCameraOption={true}
+            autoSearch={true}
           />
 
           <div className="space-y-4">
@@ -77,15 +95,29 @@ export default function OrderSearch() {
               <Label htmlFor="orderNumber" className="block text-sm font-medium text-secondary mb-2">
                 Order Number
               </Label>
-              <Input
-                id="orderNumber"
-                type="text"
-                value={orderNumber}
-                onChange={(e) => setOrderNumber(e.target.value)}
-                placeholder="Enter order number"
-                className="text-lg"
-                onKeyPress={(e) => e.key === 'Enter' && handleSearchOrder()}
-              />
+              <div className="relative">
+                <Input
+                  ref={orderInputRef}
+                  id="orderNumber"
+                  type="text"
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                  placeholder="Enter order number"
+                  className="text-lg pr-10"
+                  onKeyPress={(e) => e.key === 'Enter' && handleSearchOrder()}
+                  autoFocus
+                />
+                {orderNumber && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={handleClearOrder}
+                    className="absolute right-2 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0 hover:bg-gray-100"
+                  >
+                    <i className="fas fa-times text-gray-400"></i>
+                  </Button>
+                )}
+              </div>
             </div>
             
             <Button

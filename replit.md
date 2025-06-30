@@ -122,6 +122,11 @@ Preferred communication style: Simple, everyday language.
 - Implemented image display, price formatting, and product information lookup
 - Added navigation to product lookup page (/lookup)
 - Replaced in-memory storage with PostgreSQL database for persistent data storage
+- Fixed duplicate scanner selection interfaces
+- Added auto-focus functionality to input fields on page load
+- Implemented automatic search when barcodes are scanned
+- Added clear buttons to all input fields for quick field clearing
+- Enhanced barcode scanning to replace existing text and trigger automatic search
 
 ## Changelog
 - June 30, 2025: Initial setup
