@@ -1,0 +1,203 @@
+Write a prompt for replit which will start to detail out the above specifications as part of the app. 
+It should be a web based app with a functional UI and with the main goal of scanning in each item in an order including qty to be able to confirm that everything in the bigcommerce order is actually packed. 
+Workflow is to initially search order, then show contents of order including qty, then user is to scan barcode and confirm qty then once all items are scanned to press a complete button to return to the order search. 
+Should also include error checking and show warning if scanned barcode is not in the order as well as allow manually confirmation of the product. 
+The app does not need to send a confirmation or shipping information to bigcommerce but rather just store a log of the order and completed status after each order.
+
+Here's a detailed Replit prompt to build the BigCommerce order fulfillment verification app:
+
+### Replit Prompt: BigCommerce Order Fulfillment Scanner App
+```markdown
+Create a React-based web app for warehouse order verification that:
+1. **Integrates with BigCommerce API** using stored credentials
+2. **Implements order scanning workflow**:
+   - Phase 1: Order lookup (scan/input order number)
+   - Phase 2: Product verification (scan items + confirm quantities)
+   - Phase 3: Completion confirmation (visual indicator + logging)
+3. **Includes UI components**:
+   - Order search input with barcode scanning support
+   - Responsive product list table showing:
+     | Product | Expected Qty | Scanned Qty | Status |
+     |---------|--------------|-------------|--------|
+   - Real-time scanning feedback panel
+   - Completion button (disabled until all items verified)
+4. **Handles these scenarios**:
+   - ✅ Valid scan: Auto-increment product quantity
+   - ❌ Invalid barcode: Show warning with manual override option
+   - ⚠️ Quantity mismatch: Highlight discrepancy
+5. **Stores fulfillment logs** in JSON format:
+   ```
+   {
+     "orderId": "10025",
+     "timestamp": "2025-06-30T22:15:00Z",
+     "items": [
+       {"sku": "PROD-001", "expected": 2, "scanned": 2},
+       {"sku": "PROD-005", "expected": 1, "scanned": 1}
+     ],
+     "status": "fulfilled"
+   }
+   ```
+
+### Implementation Steps
+1. **Set up BigCommerce API connection**:
+   ```
+   // .env file
+   REACT_APP_BC_STORE_HASH=your_store_hash
+   REACT_APP_BC_ACCESS_TOKEN=your_token
+   ```
+
+2. **Create order lookup function**:
+   ```
+   async function fetchOrder(orderId) {
+     const response = await fetch(
+       `https://api.bigcommerce.com/stores/${process.env.REACT_APP_BC_STORE_HASH}/v2/orders/${orderId}/products`,
+       {
+         headers: {'X-Auth-Token': process.env.REACT_APP_BC_ACCESS_TOKEN}
+       }
+     );
+     return await response.json();
+   }
+   ```
+
+3. **Build scanning workflow component**:
+   ```
+   function OrderVerification() {
+     const [order, setOrder] = useState(null);
+     const [scannedItems, setScannedItems] = useState({});
+     
+     const handleScan = (barcode) => {
+       const product = order.find(p => p.sku === barcode);
+       
+       if (product) {
+         setScannedItems(prev => ({
+           ...prev,
+           [barcode]: (prev[barcode] || 0) + 1
+         }));
+       } else {
+         setInvalidScan(barcode);
+       }
+     };
+   }
+   ```
+
+4. **Implement manual confirmation**:
+   ```
+   <div className="manual-override">
+     <select onChange={(e) => setSelectedSku(e.target.value)}>
+       {order.map(p => <option value={p.sku}>{p.name}</option>)}
+     </select>
+     <button onClick={() => handleManualConfirm(selectedSku)}>
+       Confirm Manually
+     </button>
+   </div>
+   ```
+
+5. **Add completion checks**:
+   ```
+   const isOrderComplete = order.every(product => 
+     scannedItems[product.sku] === product.quantity
+   );
+   ```
+
+6. **Create fulfillment logging**:
+   ```
+   function logFulfillment() {
+     const logEntry = {
+       orderId: order.order_id,
+       timestamp: new Date().toISOString(),
+       items: order.map(p => ({
+         sku: p.sku,
+         expected: p.quantity,
+         scanned: scannedItems[p.sku] || 0
+       }))
+     };
+     // Save to localStorage or database
+   }
+   ```
+
+7. **Design completion UI**:
+   ```
+   {isOrderComplete && (
+     <div className="completion-ui">
+       <CheckCircle size={120} color="green" />
+       <button onClick={logFulfillment}>Log & Return</button>
+     </div>
+   )}
+   ```
+
+### Key Features to Implement
+1. **Scanner Input Handling**:
+   - Use `onKeyPress` to capture scanner input (scanners emulate keyboards)
+   - Implement scan timeout (300ms) to differentiate manual typing
+
+2. **Progress Tracking**:
+   ```
+   <progress 
+     value={completedItems} 
+     max={order.length} 
+   />
+   ```
+
+3. **Error States**:
+   ```
+   {invalidScan && (
+     <div className="scan-error">
+       <span>⚠️ {invalidScan} not in order</span>
+       <button onClick={dismissError}>Dismiss</button>
+     </div>
+   )}
+   ```
+
+4. **Responsive Table**:
+   ```
+   <table>
+     <thead>...</thead>
+     <tbody>
+       {order.map(product => (
+         <tr className={scannedItems[product.sku] === product.quantity ? 'complete' : ''}>
+           <td>{product.name}</td>
+           <td>{product.quantity}</td>
+           <td>{scannedItems[product.sku] || 0}</td>
+         </tr>
+       ))}
+     </tbody>
+   </table>
+   ```
+
+### Required Dependencies
+```
+"dependencies": {
+  "react": "^18.2.0",
+  "react-dom": "^18.2.0",
+  "react-icons": "^4.10.1"
+}
+```
+
+### Security Considerations
+1. Store API credentials in Replit secrets
+2. Add input sanitization for order IDs
+3. Implement API rate limiting
+
+This prompt creates a self-contained fulfillment verification system that matches your requirements while leveraging Replit's environment for easy deployment. The app focuses on visual verification rather than BigCommerce integration for shipping updates.
+
+Citations:
+[1] Barcode Inventory Management Integrations | BigCommerce https://www.bigcommerce.com.au/apps/barcode-inventory-management/
+[2] Barcode Driven Inventory Management: Best Practices for Web ... https://fastercapital.com/content/Barcode-web-development--Barcode-Driven-Inventory-Management--Best-Practices-for-Web-Developers.html
+[3] Power Apps Barcode Scanner for Inventory Records https://www.youtube.com/watch?v=ac1QTA57l20
+[4] Building a React Native Barcode and QR Scanner https://intellipaat.com/blog/react-native-barcode/
+[5] ScanPack: Barcode Pick & Pack Scanner by MyIntegrator Integrations https://www.bigcommerce.com.au/apps/barcode-scanner-by-myintegrator/
+[6] The Essentials of Barcode Scanning: Ensuring Accurate Shipments https://go3g.com/blog/the-essentials-of-barcode-scanning-ensuring-accurate-shipments/
+[7] Troubleshooting Guide: Error in Purchase Order Confirmation https://help.sap.com/docs/SUPPORT_CONTENT/ssnc/3354622262.html
+[8] Barcode for order number - BigCommerce Support https://support.bigcommerce.com/s/question/0D51300003SmDhTCAV/barcode-for-order-number?language=en_US
+[9] App Spotlight: ScanPack Barcode Scanner - MyIntegrator https://www.myintegrator.com.au/blog/app-spotlight-scanpack-barcode-scanner/
+[10] Microsoft Idea https://experience.dynamics.com/ideas/idea/?ideaid=8af19a2e-bb91-ef11-95f5-6045bdbf476e
+[11] Fix eCommerce Orders Stuck in Error State Using Resolve Actions https://www.youtube.com/watch?v=GNvTlKcDmt8
+[12] Title Goes Here and Here and Here https://support.ariba.com/item/download?item_id=205538&locale=en
+[13] Process receipts and deliveries with barcodes https://www.odoo.com/documentation/18.0/applications/inventory_and_mrp/barcode/operations/receipts_deliveries.html
+[14] Create a barcode scanning app in minutes! https://www.microsoft.com/en-us/power-platform/blog/2016/09/12/make-barcode-scanning-apps-in-minutes/
+[15] How to Implement a Barcode Inventory System (6 Essential ... https://katanamrp.com/barcode-inventory-system/
+[16] JavaScript Order Feed https://docs.emplifi.io/platform/latest/home/javascript-order-feed
+[17] Using Barcode Detection API in chrome is inconsistent https://stackoverflow.com/questions/77464192/using-barcode-detection-api-in-chrome-is-inconsistent
+[18] How to test Barcode online | BrowserStack https://www.browserstack.com/guide/how-to-test-barcode-online
+[19] Barcode Scanner · React PWA Reference Storefront https://documentation.elasticpath.com/storefront-react/docs/features/barcode-scanner.html
+[20] Get OrderId in Order Confirmation page https://stackoverflow.com/questions/68087906/get-orderid-in-order-confirmation-page/68088526
