@@ -1,0 +1,55 @@
+import { Switch, Route } from "wouter";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import OrderSearch from "@/pages/order-search";
+import OrderFulfillment from "@/pages/order-fulfillment";
+import OrderHistory from "@/pages/order-history";
+import NotFound from "@/pages/not-found";
+
+function Router() {
+  return (
+    <Switch>
+      <Route path="/" component={OrderSearch} />
+      <Route path="/order/:orderId" component={OrderFulfillment} />
+      <Route path="/history" component={OrderHistory} />
+      <Route component={NotFound} />
+    </Switch>
+  );
+}
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <div className="min-h-screen bg-gray-50">
+          <header className="bg-primary text-white shadow-lg">
+            <div className="container mx-auto px-4 py-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center space-x-3">
+                  <i className="fas fa-barcode text-2xl"></i>
+                  <h1 className="text-xl font-bold">Order Fulfillment Scanner</h1>
+                </div>
+                <nav className="flex space-x-4">
+                  <a href="/" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                    <i className="fas fa-search mr-2"></i>Orders
+                  </a>
+                  <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                    <i className="fas fa-history mr-2"></i>History
+                  </a>
+                </nav>
+              </div>
+            </div>
+          </header>
+          <main className="container mx-auto px-4 py-6">
+            <Router />
+          </main>
+        </div>
+        <Toaster />
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+export default App;

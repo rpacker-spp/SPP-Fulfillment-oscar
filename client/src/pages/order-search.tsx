@@ -1,0 +1,123 @@
+import { useState } from "react";
+import { useLocation } from "wouter";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/hooks/use-toast";
+import ScannerInput from "@/components/scanner-input";
+
+export default function OrderSearch() {
+  const [orderNumber, setOrderNumber] = useState("");
+  const [isLoading, setIsLoading] = useState(false);
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+
+  const handleSearchOrder = async () => {
+    if (!orderNumber.trim()) {
+      toast({
+        title: "Order Number Required",
+        description: "Please enter an order number to search.",
+        variant: "destructive"
+      });
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await fetch(`/api/orders/${orderNumber.trim()}`);
+      
+      if (!response.ok) {
+        if (response.status === 404) {
+          toast({
+            title: "Order Not Found",
+            description: `Order ${orderNumber} was not found in BigCommerce.`,
+            variant: "destructive"
+          });
+          return;
+        }
+        throw new Error(`Failed to fetch order: ${response.status}`);
+      }
+
+      const order = await response.json();
+      setLocation(`/order/${order.bigcommerceOrderId}`);
+    } catch (error) {
+      console.error("Error searching order:", error);
+      toast({
+        title: "Search Failed",
+        description: error instanceof Error ? error.message : "Failed to search for order. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleScanSuccess = (scannedValue: string) => {
+    setOrderNumber(scannedValue);
+    setTimeout(() => handleSearchOrder(), 100);
+  };
+
+  return (
+    <div className="max-w-2xl mx-auto">
+      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+        <CardContent className="pt-6">
+          <h2 className="text-2xl font-bold text-secondary mb-6 text-center">
+            <i className="fas fa-search text-primary mr-3"></i>Search Order
+          </h2>
+          
+          <ScannerInput
+            onScanSuccess={handleScanSuccess}
+            placeholder="Scan order barcode or enter manually below"
+            className="mb-6"
+          />
+
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="orderNumber" className="block text-sm font-medium text-secondary mb-2">
+                Order Number
+              </Label>
+              <Input
+                id="orderNumber"
+                type="text"
+                value={orderNumber}
+                onChange={(e) => setOrderNumber(e.target.value)}
+                placeholder="Enter order number"
+                className="text-lg"
+                onKeyPress={(e) => e.key === 'Enter' && handleSearchOrder()}
+              />
+            </div>
+            
+            <Button
+              onClick={handleSearchOrder}
+              disabled={isLoading}
+              className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 px-6 rounded-lg"
+            >
+              {isLoading ? (
+                <>
+                  <i className="fas fa-spinner fa-spin mr-2"></i>Loading Order...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-search mr-2"></i>Load Order
+                </>
+              )}
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-surface rounded-xl shadow-lg p-6">
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold text-secondary mb-4">
+            <i className="fas fa-clock text-primary mr-2"></i>Quick Access
+          </h3>
+          <div className="text-center text-gray-500">
+            <i className="fas fa-info-circle text-3xl mb-2"></i>
+            <p>Recent orders will appear here after processing</p>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

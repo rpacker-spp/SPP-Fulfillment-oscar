@@ -1,0 +1,120 @@
+# Order Fulfillment Scanner
+
+## Overview
+
+This is a React-based web application designed for warehouse order verification. It integrates with BigCommerce API to fetch order details and provides a barcode scanning interface for verifying product quantities during order fulfillment. The application tracks fulfillment logs and provides a complete workflow from order search to completion confirmation.
+
+## System Architecture
+
+### Frontend Architecture
+- **Framework**: React 18 with TypeScript
+- **UI Framework**: shadcn/ui components built on Radix UI primitives
+- **Styling**: Tailwind CSS with custom CSS variables for theming
+- **State Management**: React Query (TanStack Query) for server state management
+- **Routing**: Wouter for lightweight client-side routing
+- **Form Handling**: React Hook Form with Zod validation
+
+### Backend Architecture
+- **Runtime**: Node.js with Express.js server
+- **Type Safety**: TypeScript throughout the entire stack
+- **Database ORM**: Drizzle ORM with PostgreSQL
+- **API Integration**: BigCommerce REST API v2
+- **Session Storage**: PostgreSQL-based session storage
+
+### Build System
+- **Frontend Build**: Vite for fast development and optimized production builds
+- **Backend Build**: esbuild for server-side compilation
+- **Development**: Hot module replacement via Vite dev server
+
+## Key Components
+
+### 1. Order Management System
+- **Order Search**: Supports both manual input and barcode scanning for order lookup
+- **BigCommerce Integration**: Fetches order details and product information from BigCommerce API
+- **Local Caching**: Stores fetched orders locally to reduce API calls
+
+### 2. Barcode Scanning Interface
+- **Real-time Scanner**: Custom scanner input component that listens for rapid keystrokes
+- **Product Verification**: Matches scanned barcodes against order items
+- **Quantity Tracking**: Tracks scanned vs expected quantities with visual feedback
+
+### 3. Fulfillment Tracking
+- **Progress Monitoring**: Real-time progress bar showing completion status
+- **Error Handling**: Validates scanned items against order contents
+- **Manual Override**: Allows manual quantity adjustment when needed
+
+### 4. Data Storage
+- **Orders Table**: Stores BigCommerce order data locally
+- **Fulfillment Logs**: Tracks completion history with detailed item-level data
+- **JSON Fields**: Uses PostgreSQL JSON columns for flexible item storage
+
+## Data Flow
+
+1. **Order Search Phase**:
+   - User scans/enters order number
+   - System checks local storage first
+   - Fetches from BigCommerce API if not found locally
+   - Stores order data for future reference
+
+2. **Scanning Phase**:
+   - Displays order items with expected quantities
+   - Listens for barcode scanner input
+   - Validates scanned items against order
+   - Updates quantities in real-time
+   - Shows visual feedback for each scan
+
+3. **Completion Phase**:
+   - Validates all items are scanned
+   - Creates fulfillment log entry
+   - Shows completion modal
+   - Redirects to new order or history view
+
+## External Dependencies
+
+### BigCommerce API Integration
+- **Authentication**: X-Auth-Token header-based authentication
+- **Endpoints Used**:
+  - `/stores/{store_hash}/v2/orders/{order_id}` - Order details
+  - `/stores/{store_hash}/v2/orders/{order_id}/products` - Order products
+- **Configuration**: Requires BC_STORE_HASH and BC_ACCESS_TOKEN environment variables
+
+### Database Dependencies
+- **PostgreSQL**: Primary database for order and fulfillment storage
+- **Neon Database**: Cloud PostgreSQL provider (@neondatabase/serverless)
+- **Connection Pooling**: Built-in connection management
+
+### UI Dependencies
+- **Radix UI**: Comprehensive primitive components
+- **Lucide React**: Icon system
+- **date-fns**: Date formatting and manipulation
+
+## Deployment Strategy
+
+### Development Environment
+- **Vite Dev Server**: Hot reload for frontend development
+- **tsx**: TypeScript execution for backend development
+- **Environment Variables**: Local .env file for API credentials
+
+### Production Build
+1. **Frontend**: Vite builds optimized React bundle to `dist/public`
+2. **Backend**: esbuild compiles server code to `dist/index.js`
+3. **Database**: Drizzle migrations applied via `db:push` command
+
+### Environment Configuration
+- **Database**: DATABASE_URL environment variable
+- **BigCommerce**: BC_STORE_HASH and BC_ACCESS_TOKEN variables
+- **Session**: Automatic PostgreSQL session storage setup
+
+### Replit Integration
+- **Cartographer Plugin**: Development-only code mapping
+- **Runtime Error Overlay**: Enhanced error reporting
+- **Banner Script**: Development environment identification
+
+## User Preferences
+
+Preferred communication style: Simple, everyday language.
+
+## Changelog
+
+Changelog:
+- June 30, 2025. Initial setup

@@ -1,0 +1,284 @@
+import { useState, useEffect } from "react";
+import { useLocation } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import type { Order, FulfillmentItem } from "@shared/schema";
+import ScannerInput from "@/components/scanner-input";
+import ProgressBar from "@/components/progress-bar";
+import ProductTable from "@/components/product-table";
+import CompletionModal from "@/components/completion-modal";
+import { apiRequest } from "@/lib/queryClient";
+
+interface OrderFulfillmentProps {
+  params: { orderId: string };
+}
+
+export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
+  const { orderId } = params;
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [scannedItems, setScannedItems] = useState<Record<string, number>>({});
+  const [manualQuantities, setManualQuantities] = useState<Record<string, number>>({});
+  const [lastScanResult, setLastScanResult] = useState<{ product: string; success: boolean } | null>(null);
+  const [scanError, setScanError] = useState<{ barcode: string; show: boolean }>({ barcode: "", show: false });
+  const [showCompletionModal, setShowCompletionModal] = useState(false);
+
+  const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
+    queryKey: [`/api/orders/${orderId}`],
+    enabled: !!orderId,
+  });
+
+  const fulfillmentMutation = useMutation({
+    mutationFn: async (fulfillmentData: any) => {
+      return apiRequest("POST", "/api/fulfillment-logs", fulfillmentData);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      setShowCompletionModal(true);
+    },
+    onError: (error) => {
+      toast({
+        title: "Fulfillment Failed",
+        description: error instanceof Error ? error.message : "Failed to log order fulfillment",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleProductScan = (barcode: string) => {
+    if (!order) return;
+
+    const product = order.items.find(item => item.sku === barcode);
+    
+    if (product) {
+      setScannedItems(prev => ({
+        ...prev,
+        [barcode]: (prev[barcode] || 0) + 1
+      }));
+      
+      setLastScanResult({ product: product.name, success: true });
+      setScanError({ barcode: "", show: false });
+      
+      // Hide success message after 3 seconds
+      setTimeout(() => setLastScanResult(null), 3000);
+    } else {
+      setScanError({ barcode, show: true });
+      setLastScanResult(null);
+    }
+  };
+
+  const handleManualConfirm = (selectedSku: string) => {
+    if (selectedSku && order) {
+      const product = order.items.find(item => item.sku === selectedSku);
+      if (product) {
+        handleProductScan(selectedSku);
+      }
+    }
+  };
+
+  const handleQuantityChange = (sku: string, quantity: number) => {
+    setManualQuantities(prev => ({
+      ...prev,
+      [sku]: Math.max(0, quantity)
+    }));
+  };
+
+  const getTotalQuantity = (sku: string) => {
+    return (scannedItems[sku] || 0) + (manualQuantities[sku] || 0);
+  };
+
+  const getCompletedItems = () => {
+    if (!order) return 0;
+    return order.items.filter(item => getTotalQuantity(item.sku) >= item.quantity).length;
+  };
+
+  const isOrderComplete = () => {
+    if (!order) return false;
+    return order.items.every(item => getTotalQuantity(item.sku) >= item.quantity);
+  };
+
+  const handleCompleteOrder = () => {
+    if (!order || !isOrderComplete()) return;
+
+    const fulfillmentItems: FulfillmentItem[] = order.items.map(item => ({
+      sku: item.sku,
+      expected: item.quantity,
+      scanned: scannedItems[item.sku] || 0,
+      manual: manualQuantities[item.sku] || 0
+    }));
+
+    fulfillmentMutation.mutate({
+      orderId: order.bigcommerceOrderId,
+      items: fulfillmentItems,
+      status: 'fulfilled',
+      completedBy: 'Warehouse User'
+    });
+  };
+
+  if (orderLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-64">
+        <div className="text-center">
+          <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+          <p className="text-lg">Loading order details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (orderError || !order) {
+    return (
+      <div className="max-w-2xl mx-auto">
+        <Card className="bg-surface rounded-xl shadow-lg p-6">
+          <CardContent className="pt-6 text-center">
+            <i className="fas fa-exclamation-triangle text-4xl text-error mb-4"></i>
+            <h2 className="text-xl font-bold text-secondary mb-2">Order Not Found</h2>
+            <p className="text-gray-600 mb-4">
+              Could not load order {orderId}. Please check the order number and try again.
+            </p>
+            <Button onClick={() => setLocation("/")} className="bg-primary hover:bg-primary-dark text-white">
+              <i className="fas fa-arrow-left mr-2"></i>Back to Search
+            </Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      {/* Order Header */}
+      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+        <CardContent className="pt-6">
+          <div className="flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
+              <p className="text-gray-600">Customer: {order.customerName}</p>
+            </div>
+            <Button 
+              onClick={() => setLocation("/")} 
+              variant="outline"
+              className="px-4 py-2"
+            >
+              <i className="fas fa-arrow-left mr-2"></i>Back
+            </Button>
+          </div>
+          
+          <ProgressBar 
+            completed={getCompletedItems()} 
+            total={order.items.length} 
+          />
+        </CardContent>
+      </Card>
+
+      {/* Scanner Zone */}
+      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+        <CardContent className="pt-6">
+          <h3 className="text-lg font-semibold text-secondary mb-4">
+            <i className="fas fa-barcode text-primary mr-2"></i>Scan Product
+          </h3>
+          
+          <ScannerInput
+            onScanSuccess={handleProductScan}
+            placeholder="Ready to scan next item"
+            className="mb-4"
+          />
+
+          {/* Last Scan Result */}
+          {lastScanResult && (
+            <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+              <div className="flex items-center">
+                <i className="fas fa-check-circle text-success mr-3"></i>
+                <div>
+                  <p className="font-medium text-success">Successfully scanned!</p>
+                  <p className="text-sm text-gray-600">{lastScanResult.product}</p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Error State */}
+          {scanError.show && (
+            <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center">
+                  <i className="fas fa-exclamation-triangle text-error mr-3"></i>
+                  <div>
+                    <p className="font-medium text-error">Barcode not found in order</p>
+                    <p className="text-sm text-gray-600">{scanError.barcode}</p>
+                  </div>
+                </div>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setScanError({ barcode: "", show: false })}
+                >
+                  <i className="fas fa-times"></i>
+                </Button>
+              </div>
+              
+              {/* Manual Override */}
+              <div className="mt-4 pt-4 border-t border-red-200">
+                <label className="block text-sm font-medium text-secondary mb-2">
+                  Select product manually:
+                </label>
+                <div className="flex space-x-3">
+                  <select 
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
+                    onChange={(e) => handleManualConfirm(e.target.value)}
+                    defaultValue=""
+                  >
+                    <option value="">Choose product...</option>
+                    {order.items.map(item => (
+                      <option key={item.sku} value={item.sku}>
+                        {item.name} ({item.sku})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Products Table */}
+      <ProductTable
+        items={order.items}
+        scannedItems={scannedItems}
+        manualQuantities={manualQuantities}
+        onQuantityChange={handleQuantityChange}
+        getTotalQuantity={getTotalQuantity}
+      />
+
+      {/* Complete Order Button */}
+      <div className="mt-6 text-center">
+        <Button
+          onClick={handleCompleteOrder}
+          disabled={!isOrderComplete() || fulfillmentMutation.isPending}
+          className="bg-success hover:bg-green-700 text-white font-bold py-4 px-8 rounded-xl text-lg"
+        >
+          {fulfillmentMutation.isPending ? (
+            <>
+              <i className="fas fa-spinner fa-spin mr-2"></i>Processing...
+            </>
+          ) : (
+            <>
+              <i className="fas fa-check-circle mr-2"></i>Complete Order
+            </>
+          )}
+        </Button>
+      </div>
+
+      <CompletionModal
+        isOpen={showCompletionModal}
+        onClose={() => setShowCompletionModal(false)}
+        orderId={order.bigcommerceOrderId}
+      />
+    </div>
+  );
+}
