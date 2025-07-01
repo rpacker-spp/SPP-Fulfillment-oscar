@@ -11,6 +11,7 @@ import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
 import CompletionModal from "@/components/completion-modal";
+import QuantityModal from "@/components/quantity-modal";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -32,6 +33,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const [showCompletionModal, setShowCompletionModal] = useState(false);
   const [manualBarcode, setManualBarcode] = useState("");
   const manualBarcodeRef = useRef<HTMLInputElement>(null);
+  const [showQuantityModal, setShowQuantityModal] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<{ name: string; sku: string; requiredQuantity: number } | null>(null);
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
@@ -61,19 +64,43 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     const product = order.items.find(item => item.sku === barcode);
     
     if (product) {
-      setScannedItems(prev => ({
-        ...prev,
-        [barcode]: (prev[barcode] || 0) + 1
-      }));
+      // If quantity is greater than 1, show quantity modal
+      if (product.quantity > 1) {
+        setSelectedProduct({
+          name: product.name,
+          sku: product.sku,
+          requiredQuantity: product.quantity
+        });
+        setShowQuantityModal(true);
+      } else {
+        // For quantity = 1, add directly
+        addScannedQuantity(product.sku, 1);
+      }
       
-      setLastScanResult({ product: product.name, success: true });
       setScanError({ barcode: "", show: false });
-      
-      // Hide success message after 3 seconds
-      setTimeout(() => setLastScanResult(null), 3000);
     } else {
       setScanError({ barcode, show: true });
       setLastScanResult(null);
+    }
+  };
+
+  const addScannedQuantity = (sku: string, quantity: number) => {
+    const product = order?.items.find(item => item.sku === sku);
+    if (!product) return;
+
+    setScannedItems(prev => ({
+      ...prev,
+      [sku]: (prev[sku] || 0) + quantity
+    }));
+    
+    setLastScanResult({ product: product.name, success: true });
+    setTimeout(() => setLastScanResult(null), 3000);
+  };
+
+  const handleQuantitySubmit = (quantity: number) => {
+    if (selectedProduct) {
+      addScannedQuantity(selectedProduct.sku, quantity);
+      setSelectedProduct(null);
     }
   };
 
@@ -342,6 +369,21 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         onClose={() => setShowCompletionModal(false)}
         orderId={order.bigcommerceOrderId}
       />
+
+      {selectedProduct && (
+        <QuantityModal
+          isOpen={showQuantityModal}
+          onClose={() => {
+            setShowQuantityModal(false);
+            setSelectedProduct(null);
+          }}
+          onSubmit={handleQuantitySubmit}
+          productName={selectedProduct.name}
+          productSku={selectedProduct.sku}
+          requiredQuantity={selectedProduct.requiredQuantity}
+          currentScannedQuantity={scannedItems[selectedProduct.sku] || 0}
+        />
+      )}
     </div>
   );
 }
