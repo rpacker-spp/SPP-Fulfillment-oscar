@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { useQuery } from "@tanstack/react-query";
 import type { BigCommerceProductDetails } from "@shared/schema";
+import ImageGalleryModal from "./image-gallery-modal";
 
 interface ProductImageModalProps {
   isOpen: boolean;
@@ -13,6 +15,8 @@ interface ProductImageModalProps {
 }
 
 export default function ProductImageModal({ isOpen, onClose, sku, productName }: ProductImageModalProps) {
+  const [showImageGallery, setShowImageGallery] = useState(false);
+  
   const { data: product, isLoading, error } = useQuery<BigCommerceProductDetails>({
     queryKey: [`/api/products/lookup/${sku}`],
     queryFn: async () => {
@@ -109,15 +113,30 @@ export default function ProductImageModal({ isOpen, onClose, sku, productName }:
                 {product.images && product.images.length > 0 && (
                   <Card>
                     <CardContent className="p-4">
-                      <img
-                        src={product.images[0].image_url || product.images[0].standard_url}
-                        alt={product.name}
-                        className="w-full h-auto rounded-lg object-cover"
-                        onError={(e) => {
-                          const target = e.target as HTMLImageElement;
-                          target.style.display = 'none';
-                        }}
-                      />
+                      <div className="relative group cursor-pointer" onClick={() => setShowImageGallery(true)}>
+                        <img
+                          src={product.images[0].image_url || product.images[0].standard_url}
+                          alt={product.name}
+                          className="w-full h-auto rounded-lg object-cover transition-transform duration-200 group-hover:scale-105"
+                          onError={(e) => {
+                            const target = e.target as HTMLImageElement;
+                            target.style.display = 'none';
+                          }}
+                        />
+                        {/* Overlay with zoom icon */}
+                        <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-200 rounded-lg flex items-center justify-center">
+                          <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white rounded-full p-3 shadow-lg">
+                            <i className="fas fa-search-plus text-xl text-gray-700"></i>
+                          </div>
+                        </div>
+                        {/* Multiple images indicator */}
+                        {product.images.length > 1 && (
+                          <div className="absolute top-2 right-2 bg-black bg-opacity-70 text-white px-2 py-1 rounded-full text-xs">
+                            <i className="fas fa-images mr-1"></i>
+                            {product.images.length}
+                          </div>
+                        )}
+                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -191,6 +210,17 @@ export default function ProductImageModal({ isOpen, onClose, sku, productName }:
           </div>
         )}
       </DialogContent>
+
+      {/* Image Gallery Modal */}
+      {product && (
+        <ImageGalleryModal
+          isOpen={showImageGallery}
+          onClose={() => setShowImageGallery(false)}
+          images={product.images}
+          productName={product.name}
+          initialImageIndex={0}
+        />
+      )}
     </Dialog>
   );
 }

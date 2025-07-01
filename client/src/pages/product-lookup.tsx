@@ -11,6 +11,7 @@ import type { BigCommerceProductDetails } from "@shared/schema";
 import CameraScanner from "@/components/camera-scanner";
 import ScannerInput from "@/components/scanner-input";
 import MobileHeader from "@/components/mobile-header";
+import ImageGalleryModal from "@/components/image-gallery-modal";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function ProductLookup() {
@@ -18,6 +19,7 @@ export default function ProductLookup() {
   const [lookupIdentifier, setLookupIdentifier] = useState("");
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const [searchingVariants, setSearchingVariants] = useState(false);
+  const [showImageGallery, setShowImageGallery] = useState(false);
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -463,14 +465,29 @@ export default function ProductLookup() {
             {/* Product Image */}
             <div className="md:w-1/3 p-4">
               {product.images.length > 0 ? (
-                <img
-                  src={product.images[0].image_url || product.images[0].standard_url || ''}
-                  alt={product.name}
-                  className="w-full h-64 md:h-full object-contain bg-gray-50 rounded-lg"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
-                  }}
-                />
+                <div className="relative group cursor-pointer" onClick={() => setShowImageGallery(true)}>
+                  <img
+                    src={product.images[0].image_url || product.images[0].standard_url || ''}
+                    alt={product.name}
+                    className="w-full h-64 md:h-full object-contain bg-gray-50 rounded-lg transition-transform duration-200 group-hover:scale-105"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
+                    }}
+                  />
+                  {/* Overlay with zoom icon */}
+                  <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-200 rounded-lg flex items-center justify-center">
+                    <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white rounded-full p-3 shadow-lg">
+                      <i className="fas fa-search-plus text-xl text-gray-700"></i>
+                    </div>
+                  </div>
+                  {/* Multiple images indicator */}
+                  {product.images.length > 1 && (
+                    <div className="absolute top-2 right-2 bg-black bg-opacity-70 text-white px-2 py-1 rounded-full text-xs">
+                      <i className="fas fa-images mr-1"></i>
+                      {product.images.length}
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center rounded-lg">
                   <div className="text-center text-gray-400">
@@ -592,6 +609,17 @@ export default function ProductLookup() {
             </p>
           </CardContent>
         </Card>
+      )}
+
+      {/* Image Gallery Modal */}
+      {product && (
+        <ImageGalleryModal
+          isOpen={showImageGallery}
+          onClose={() => setShowImageGallery(false)}
+          images={product.images}
+          productName={product.name}
+          initialImageIndex={0}
+        />
       )}
     </div>
   );
