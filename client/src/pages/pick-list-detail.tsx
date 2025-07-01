@@ -14,7 +14,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import ScannerInput from "@/components/scanner-input";
+import CameraScanner from "@/components/camera-scanner";
 import MobileHeader from "@/components/mobile-header";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import type { PickListWithItems, PickListItemDB, BigCommerceProductDetails } from "@shared/schema";
 
@@ -38,6 +40,10 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const [sortField, setSortField] = useState<SortField>("sku");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
   const [isLookingUpProduct, setIsLookingUpProduct] = useState(false);
+  const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
+  const [selectedProduct, setSelectedProduct] = useState<BigCommerceProductDetails | null>(null);
+
+  const isMobile = useIsMobile();
 
   const pickListId = parseInt(params.id);
 
@@ -82,9 +88,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
       setIsAddModalOpen(false);
-      setScannedSku("");
-      setManualSku("");
-      setQuantityNeeded(1);
+      resetAddModal();
       toast({
         title: "Success",
         description: "Item added to pick list",
@@ -197,6 +201,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
   const handleScanSuccess = async (identifier: string) => {
     setScannedSku(identifier);
+    setManualSku(""); // Clear manual input
     setIsLookingUpProduct(true);
     
     // Auto-lookup product details
@@ -204,12 +209,35 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     setIsLookingUpProduct(false);
     
     if (!product) {
+      setSelectedProduct(null);
       toast({
         title: "Product Not Found",
         description: `No product found for SKU/barcode: ${identifier}`,
         variant: "destructive",
       });
+    } else {
+      setSelectedProduct(product);
+      toast({
+        title: "Product Found",
+        description: `${product.name}`,
+      });
     }
+  };
+
+  const handleScanError = (error: string) => {
+    toast({
+      title: "Scan Error",
+      description: error,
+      variant: "destructive",
+    });
+  };
+
+  const resetAddModal = () => {
+    setScannedSku("");
+    setManualSku("");
+    setSelectedProduct(null);
+    setQuantityNeeded(1);
+    setScannerType("keyboard");
   };
 
   const handleAddItem = async () => {
@@ -411,108 +439,160 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
-                  <div>
-                    <Label htmlFor="sku">Scan Barcode</Label>
+                  {/* Scanner Type Toggle */}
+                  <div className="flex justify-center">
+                    <div className="flex bg-gray-100 rounded-lg p-1 w-full">
+                      <Button
+                        type="button"
+                        variant={scannerType === "keyboard" ? "default" : "ghost"}
+                        size="sm"
+                        onClick={() => setScannerType("keyboard")}
+                        className="rounded-md flex-1"
+                      >
+                        <i className="fas fa-keyboard mr-2"></i>Keyboard
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={scannerType === "camera" ? "default" : "ghost"}
+                        size="sm"
+                        onClick={() => setScannerType("camera")}
+                        className="rounded-md flex-1"
+                      >
+                        <i className="fas fa-camera mr-2"></i>Camera
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Scanner Input */}
+                  {scannerType === "keyboard" ? (
                     <ScannerInput
-                      onScanSuccess={(identifier) => {
-                        setManualSku(""); // Clear manual input when scanning
-                        handleScanSuccess(identifier);
-                      }}
-                      placeholder="Ready to scan"
+                      onScanSuccess={handleScanSuccess}
+                      placeholder="Scan barcode or enter SKU below"
                       className="w-full"
                       showCameraOption={false}
                     />
-                    {scannedSku && (
-                      <div className="mt-2 p-2 bg-muted rounded text-sm">
-                        Scanned: <strong>{scannedSku}</strong>
-                        {isLookingUpProduct && <span className="ml-2">Looking up product...</span>}
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div className="relative">
-                    <div className="flex items-center gap-2 mb-2">
-                      <div className="flex-1 h-px bg-border"></div>
-                      <span className="text-xs text-muted-foreground">OR</span>
-                      <div className="flex-1 h-px bg-border"></div>
+                  ) : (
+                    <div>
+                      <CameraScanner
+                        onScanSuccess={handleScanSuccess}
+                        onError={handleScanError}
+                        className=""
+                      />
                     </div>
-                  </div>
-                  
+                  )}
+
+                  {/* Manual Search */}
                   <div>
-                    <Label htmlFor="manual-sku">Manual SKU/Barcode Entry</Label>
-                    <Input
-                      id="manual-sku"
-                      type="text"
-                      value={manualSku}
-                      onChange={(e) => {
-                        setManualSku(e.target.value);
-                        setScannedSku(""); // Clear scanned input when typing manually
-                      }}
-                      onKeyDown={async (e) => {
-                        if (e.key === 'Enter' && manualSku.trim()) {
-                          setIsLookingUpProduct(true);
-                          const product = await lookupProduct(manualSku.trim());
-                          setIsLookingUpProduct(false);
-                          if (!product) {
-                            toast({
-                              title: "Product Not Found",
-                              description: `No product found for SKU/barcode: ${manualSku}`,
-                              variant: "destructive",
-                            });
-                          }
-                        }
-                      }}
-                      placeholder="Enter SKU or barcode"
-                      className="w-full"
-                    />
-                    {manualSku && (
-                      <div className="mt-2 p-2 bg-muted rounded text-sm">
-                        Entered: <strong>{manualSku}</strong>
-                        {isLookingUpProduct && <span className="ml-2">Looking up product...</span>}
-                      </div>
-                    )}
-                  </div>
-                  
-                  <div>
-                    <Label htmlFor="quantity">Quantity Needed</Label>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setQuantityNeeded(Math.max(1, quantityNeeded - 1))}
-                        disabled={quantityNeeded <= 1}
-                        className="w-10 h-10 p-0"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </Button>
+                    <Label htmlFor="manual-search" className="block text-base font-medium mb-2">
+                      SKU or Barcode
+                    </Label>
+                    <div className="flex space-x-2">
                       <Input
-                        id="quantity"
-                        type="number"
-                        min="1"
-                        value={quantityNeeded}
-                        onChange={(e) => setQuantityNeeded(Math.max(1, parseInt(e.target.value) || 1))}
-                        className="text-center w-20"
+                        id="manual-search"
+                        type="text"
+                        value={manualSku}
+                        onChange={(e) => {
+                          setManualSku(e.target.value);
+                          setScannedSku(""); // Clear scanned input when typing manually
+                        }}
+                        onKeyDown={async (e) => {
+                          if (e.key === 'Enter' && manualSku.trim()) {
+                            setIsLookingUpProduct(true);
+                            const product = await lookupProduct(manualSku.trim());
+                            setIsLookingUpProduct(false);
+                            if (!product) {
+                              setSelectedProduct(null);
+                              toast({
+                                title: "Product Not Found",
+                                description: `No product found for SKU/barcode: ${manualSku}`,
+                                variant: "destructive",
+                              });
+                            } else {
+                              setSelectedProduct(product);
+                              toast({
+                                title: "Product Found",
+                                description: `${product.name}`,
+                              });
+                            }
+                          }
+                        }}
+                        placeholder="Enter SKU or barcode and press Enter"
+                        className="flex-1"
                       />
                       <Button
                         type="button"
                         variant="outline"
-                        size="sm"
-                        onClick={() => setQuantityNeeded(quantityNeeded + 1)}
-                        className="w-10 h-10 p-0"
+                        onClick={() => {
+                          setManualSku("");
+                          setScannedSku("");
+                          setSelectedProduct(null);
+                        }}
+                        className="px-3"
                       >
-                        <Plus className="w-4 h-4" />
+                        <X className="w-4 h-4" />
                       </Button>
                     </div>
                   </div>
+
+                  {/* Selected Product Display */}
+                  {selectedProduct && (
+                    <div className="p-4 bg-muted rounded-lg">
+                      <h3 className="font-semibold text-lg mb-2">{selectedProduct.name}</h3>
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <div><strong>SKU:</strong> {selectedProduct.sku}</div>
+                        {selectedProduct.bin_picking_number && (
+                          <div><strong>Bin:</strong> {selectedProduct.bin_picking_number}</div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  
+                  {/* Quantity Selection - Only show if product is selected */}
+                  {selectedProduct && (
+                    <div>
+                      <Label htmlFor="quantity">Quantity Needed</Label>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setQuantityNeeded(Math.max(1, quantityNeeded - 1))}
+                          disabled={quantityNeeded <= 1}
+                          className="w-10 h-10 p-0"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </Button>
+                        <Input
+                          id="quantity"
+                          type="number"
+                          min="1"
+                          value={quantityNeeded}
+                          onChange={(e) => setQuantityNeeded(Math.max(1, parseInt(e.target.value) || 1))}
+                          className="text-center w-20"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setQuantityNeeded(quantityNeeded + 1)}
+                          className="w-10 h-10 p-0"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                   
                   <div className="flex gap-2 justify-end">
-                    <Button variant="outline" onClick={() => setIsAddModalOpen(false)}>
+                    <Button variant="outline" onClick={() => {
+                      setIsAddModalOpen(false);
+                      resetAddModal();
+                    }}>
                       Cancel
                     </Button>
                     <Button 
                       onClick={handleAddItem}
-                      disabled={addItemMutation.isPending || (!scannedSku.trim() && !manualSku.trim())}
+                      disabled={addItemMutation.isPending || !selectedProduct}
                     >
                       {addItemMutation.isPending ? "Adding..." : "Add Item"}
                     </Button>
