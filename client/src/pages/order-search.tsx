@@ -126,6 +126,26 @@ export default function OrderSearch() {
       }
 
       const order = await response.json();
+      
+      // Check if order has been completed by looking at fulfillment logs
+      const logsResponse = await fetch(`/api/fulfillment-logs/order/${orderNumber.trim()}`);
+      if (logsResponse.ok) {
+        const logs = await logsResponse.json();
+        const completedLog = logs.find((log: any) => log.status === 'fulfilled');
+        
+        if (completedLog) {
+          // Order is already completed, redirect to history detail page
+          toast({
+            title: "Order Complete",
+            description: `Order ${orderNumber} has already been completed and fulfilled.`,
+            variant: "default"
+          });
+          setLocation(`/history/${order.bigcommerceOrderId}`);
+          return;
+        }
+      }
+      
+      // Order is not completed, proceed to fulfillment page
       setLocation(`/order/${order.bigcommerceOrderId}`);
     } catch (error) {
       console.error("Error searching order:", error);

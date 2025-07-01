@@ -173,6 +173,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced product images to be clickable with hover effects and zoom indicators
 - Added keyboard navigation (arrow keys, space for zoom, escape to close) for image gallery
 - Implemented thumbnail strip navigation for products with multiple images
+- Added completed order detection in search: redirects to history detail page with "Order Complete" notification
+- Enhanced order search to prevent re-fulfillment of already completed orders
 
 ## Changelog
 - June 30, 2025: Initial setup
