@@ -324,10 +324,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         products = data.data || [];
       }
 
-      // If no product found by SKU, try searching by UPC/GTIN
+      // If no product found by SKU, try searching by UPC
       if (products.length === 0) {
         productResponse = await fetch(
           `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
+          {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+
+        if (productResponse.ok) {
+          const data = await productResponse.json();
+          products = data.data || [];
+        }
+      }
+
+      // If still no product found, try searching by GTIN
+      if (products.length === 0) {
+        productResponse = await fetch(
+          `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
           {
             headers: {
               'X-Auth-Client': clientId,
