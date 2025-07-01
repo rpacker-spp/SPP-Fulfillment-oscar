@@ -99,11 +99,10 @@ export default function QuantityModal({
                 onClick={handleDecrease}
                 variant="outline"
                 size="lg"
-                className="w-20 h-12 border-2 hover:bg-red-50 hover:border-red-300 transition-colors flex flex-col items-center justify-center"
+                className="w-20 h-12 border-2 hover:bg-red-50 hover:border-red-300 transition-colors flex items-center justify-center"
                 disabled={packedQuantity <= 1}
               >
-                <i className="fas fa-minus text-sm"></i>
-                <span className="text-xs text-black font-medium">-</span>
+                <span className="text-2xl text-black font-bold">-</span>
               </Button>
               
               <Input
@@ -120,10 +119,9 @@ export default function QuantityModal({
                 onClick={handleIncrease}
                 variant="outline"
                 size="lg"
-                className="w-20 h-12 border-2 hover:bg-green-50 hover:border-green-300 transition-colors flex flex-col items-center justify-center"
+                className="w-20 h-12 border-2 hover:bg-green-50 hover:border-green-300 transition-colors flex items-center justify-center"
               >
-                <i className="fas fa-plus text-sm"></i>
-                <span className="text-xs text-black font-medium">Add</span>
+                <span className="text-2xl text-black font-bold">+</span>
               </Button>
             </div>
           </div>
