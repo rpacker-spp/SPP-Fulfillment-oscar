@@ -34,29 +34,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
           details: {
             clientId: !!clientId,
             accessToken: !!accessToken,
-            apiPath: !!apiPath
+            apiPath: !!apiPath,
+            envVars: {
+              BIGCOMMERCE_CLIENT_ID: !!process.env.BIGCOMMERCE_CLIENT_ID,
+              BIGCOMMERCE_ACCESS_TOKEN: !!process.env.BIGCOMMERCE_ACCESS_TOKEN,
+              BIGCOMMERCE_API_PATH: !!process.env.BIGCOMMERCE_API_PATH
+            }
           }
         });
       }
 
-      // Test with a simple API call to get store info
-      const testResponse = await fetch(
-        `${apiPath}/store`,
-        {
+      console.log('BigCommerce API Test - Using credentials:', {
+        clientId: clientId ? clientId.substring(0, 8) + '...' : 'missing',
+        accessToken: accessToken ? accessToken.substring(0, 8) + '...' : 'missing',
+        apiPath: apiPath
+      });
+
+      // Test different API endpoints to identify credential type
+      let testResponse;
+      let testUrl;
+      
+      // Try v2 store endpoint first
+      testUrl = `${apiPath}/store`;
+      testResponse = await fetch(testUrl, {
+        headers: {
+          'X-Auth-Token': accessToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        }
+      });
+
+      // If v2 fails, try v3 with different auth header
+      if (!testResponse.ok && testResponse.status === 401) {
+        testUrl = `${apiPath.replace('/v2', '/v3')}/store/information`;
+        testResponse = await fetch(testUrl, {
           headers: {
+            'X-Auth-Client': clientId,
             'X-Auth-Token': accessToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           }
-        }
-      );
+        });
+      }
+
+      // If still failing, try OAuth format
+      if (!testResponse.ok && testResponse.status === 401) {
+        testUrl = `${apiPath.replace('/v2', '/v3')}/store/information`;
+        testResponse = await fetch(testUrl, {
+          headers: {
+            'Authorization': `Bearer ${accessToken}`,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        });
+      }
 
       if (!testResponse.ok) {
+        const errorText = await testResponse.text();
+        console.error('BigCommerce API Error Details:', {
+          status: testResponse.status,
+          statusText: testResponse.statusText,
+          testedUrl: testUrl,
+          originalApiPath: apiPath,
+          errorBody: errorText
+        });
+        
         return res.status(500).json({ 
           message: `BigCommerce API error: ${testResponse.status} ${testResponse.statusText}`,
           details: { 
             status: testResponse.status,
-            statusText: testResponse.statusText
+            statusText: testResponse.statusText,
+            testedUrl: testUrl,
+            apiPath: apiPath,
+            hasClientId: !!clientId,
+            hasToken: !!accessToken,
+            errorBody: errorText,
+            possibleSolutions: [
+              "Check if API path is correct (should include store hash)",
+              "Verify access token is valid and not expired", 
+              "Ensure client ID matches the app that generated the token",
+              "Check if using correct API version (v2 vs v3)",
+              "Verify API scopes include required permissions"
+            ]
           }
         });
       }
