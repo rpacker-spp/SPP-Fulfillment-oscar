@@ -9,7 +9,9 @@ import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
 import CompletionModal from "@/components/completion-modal";
+import QuickMobileScanner from "@/components/quick-mobile-scanner";
 import { apiRequest } from "@/lib/queryClient";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface OrderFulfillmentProps {
   params: { orderId: string };
@@ -18,6 +20,7 @@ interface OrderFulfillmentProps {
 export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const { orderId } = params;
   const [, setLocation] = useLocation();
+  const isMobile = useIsMobile();
   const { toast } = useToast();
   const queryClient = useQueryClient();
 

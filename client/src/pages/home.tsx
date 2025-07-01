@@ -10,23 +10,23 @@ export default function Home() {
   const isMobile = useIsMobile();
 
   return (
-    <div className={`min-h-screen bg-background ${isMobile ? 'mobile-safe-area' : 'p-6'}`}>
-      <div className="max-w-4xl mx-auto">
+    <div className={`min-h-screen bg-background ${isMobile ? 'mobile-safe-area mobile-container' : 'p-6'}`}>
+      <div className={isMobile ? 'w-full' : 'max-w-4xl mx-auto'}>
         {/* Header */}
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-3xl font-bold text-secondary mb-2">
-              <i className="fas fa-warehouse text-primary mr-3"></i>
-              Warehouse Dashboard
+        <div className={`${isMobile ? 'space-y-4 mb-6' : 'flex justify-between items-center mb-8'}`}>
+          <div className={isMobile ? 'text-center' : ''}>
+            <h1 className={`font-bold text-secondary mb-2 ${isMobile ? 'text-xl' : 'text-3xl'}`}>
+              <i className="fas fa-warehouse text-primary mr-2"></i>
+              {isMobile ? 'Dashboard' : 'Warehouse Dashboard'}
             </h1>
-            <p className="text-secondary/70">
+            <p className={`text-secondary/70 ${isMobile ? 'text-sm' : ''}`}>
               Welcome back, {user?.firstName || user?.email || 'User'}
             </p>
           </div>
           <Button
             onClick={() => window.location.href = "/api/logout"}
             variant="outline"
-            className="text-secondary border-secondary/20 hover:bg-secondary/5"
+            className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}
           >
             <LogOut className="h-4 w-4 mr-2" />
             Sign Out

@@ -35,6 +35,13 @@ export default function MobileScanner({ onScanSuccess, onClose, isOpen }: Mobile
     };
   }, [isOpen]);
 
+  // Auto-start camera when camera is selected and available
+  useEffect(() => {
+    if (selectedCameraId && isOpen && !isScanning) {
+      startScanning();
+    }
+  }, [selectedCameraId, isOpen]);
+
   const initializeCameras = async () => {
     try {
       const devices = await navigator.mediaDevices.enumerateDevices();
@@ -208,18 +215,13 @@ export default function MobileScanner({ onScanSuccess, onClose, isOpen }: Mobile
       <div className="flex-1 relative">
         {!isScanning ? (
           <div className="flex items-center justify-center h-full bg-gray-900">
-            <Card className="m-4 bg-black/80 border-white/20">
-              <CardContent className="p-6 text-center text-white">
-                <Camera className="h-16 w-16 mx-auto mb-4 text-blue-400" />
-                <h3 className="text-xl font-semibold mb-2">Ready to Scan</h3>
-                <p className="text-gray-300 mb-4">
-                  Position the barcode or QR code within the camera view
-                </p>
-                <Button onClick={startScanning} className="w-full">
-                  Start Camera
-                </Button>
-              </CardContent>
-            </Card>
+            <div className="text-center text-white p-6">
+              <Camera className="h-12 w-12 mx-auto mb-3 text-blue-400 animate-pulse" />
+              <h3 className="text-lg font-semibold mb-2">Starting Camera...</h3>
+              <p className="text-gray-300 text-sm">
+                Please allow camera access
+              </p>
+            </div>
           </div>
         ) : (
           <>

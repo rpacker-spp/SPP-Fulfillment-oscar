@@ -96,15 +96,16 @@ export default function OrderSearch() {
   };
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className={`${isMobile ? 'mobile-container mobile-safe-area' : 'max-w-2xl mx-auto p-6'}`}>
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-secondary">
-              <i className="fas fa-search text-primary mr-3"></i>Search Order
+          <div className={`${isMobile ? 'space-y-3 mb-6' : 'flex justify-between items-center mb-6'}`}>
+            <h2 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
+              <i className="fas fa-search text-primary mr-2"></i>
+              {isMobile ? 'Order Search' : 'Search Order'}
             </h2>
             <Link href="/">
-              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+              <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
                 <i className="fas fa-home mr-2"></i>Home
               </Button>
             </Link>

@@ -10,12 +10,15 @@ import { useToast } from "@/hooks/use-toast";
 import type { BigCommerceProductDetails } from "@shared/schema";
 import CameraScanner from "@/components/camera-scanner";
 import ScannerInput from "@/components/scanner-input";
+import QuickMobileScanner from "@/components/quick-mobile-scanner";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function ProductLookup() {
   const [searchTerm, setSearchTerm] = useState("");
   const [lookupIdentifier, setLookupIdentifier] = useState("");
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const { toast } = useToast();
+  const isMobile = useIsMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   // Auto-focus the search input when the page loads
@@ -94,63 +97,80 @@ export default function ProductLookup() {
   };
 
   return (
-    <div>
+    <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
       {/* Search Header */}
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-secondary">
-              <i className="fas fa-search text-primary mr-3"></i>Product Lookup
+          <div className={`${isMobile ? 'space-y-3 mb-6' : 'flex justify-between items-center mb-6'}`}>
+            <h2 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
+              <i className="fas fa-search text-primary mr-2"></i>
+              {isMobile ? 'Product Lookup' : 'Product Lookup'}
             </h2>
             <Link href="/">
-              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+              <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
                 <i className="fas fa-home mr-2"></i>Home
               </Button>
             </Link>
           </div>
           
-          {/* Scanner Type Toggle */}
-          <div className="flex justify-center mb-6">
-            <div className="flex bg-gray-100 rounded-lg p-1">
-              <Button
-                variant={scannerType === "keyboard" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setScannerType("keyboard")}
-                className="rounded-md"
-              >
-                <i className="fas fa-keyboard mr-2"></i>Keyboard
-              </Button>
-              <Button
-                variant={scannerType === "camera" ? "default" : "ghost"}
-                size="sm"
-                onClick={() => setScannerType("camera")}
-                className="rounded-md"
-              >
-                <i className="fas fa-camera mr-2"></i>Camera
-              </Button>
-            </div>
-          </div>
+          {/* Mobile Quick Scanner */}
+          {isMobile && (
+            <QuickMobileScanner
+              onScanSuccess={handleScanSuccess}
+              title="Scan Product"
+              description="Native camera scanner for product barcodes"
+              className="mb-6"
+            />
+          )}
 
-          {/* Scanner Input */}
-          {scannerType === "keyboard" ? (
-            <ScannerInput
-              onScanSuccess={handleScanSuccess}
-              placeholder="Scan barcode or enter SKU below"
-              className="mb-6"
-              showCameraOption={false}
-            />
-          ) : (
-            <CameraScanner
-              onScanSuccess={handleScanSuccess}
-              onError={handleScanError}
-              className="mb-6"
-            />
+          {/* Scanner Type Toggle - Desktop only */}
+          {!isMobile && (
+            <div className="flex justify-center mb-6">
+              <div className="flex bg-gray-100 rounded-lg p-1">
+                <Button
+                  variant={scannerType === "keyboard" ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setScannerType("keyboard")}
+                  className="rounded-md"
+                >
+                  <i className="fas fa-keyboard mr-2"></i>Keyboard
+                </Button>
+                <Button
+                  variant={scannerType === "camera" ? "default" : "ghost"}
+                  size="sm"
+                  onClick={() => setScannerType("camera")}
+                  className="rounded-md"
+                >
+                  <i className="fas fa-camera mr-2"></i>Camera
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Scanner Input - Desktop only */}
+          {!isMobile && (
+            scannerType === "keyboard" ? (
+              <ScannerInput
+                onScanSuccess={handleScanSuccess}
+                placeholder="Scan barcode or enter SKU below"
+                className="mb-6"
+                showCameraOption={false}
+              />
+            ) : (
+              <div className="mb-6">
+                <CameraScanner
+                  onScanSuccess={handleScanSuccess}
+                  onError={handleScanError}
+                  className=""
+                />
+              </div>
+            )
           )}
 
           {/* Manual Search */}
           <div className="space-y-4">
             <div>
-              <Label htmlFor="searchTerm" className="block text-sm font-medium text-secondary mb-2">
+              <Label htmlFor="searchTerm" className={`block font-medium text-secondary mb-2 ${isMobile ? 'text-base' : 'text-sm'}`}>
                 SKU or Barcode
               </Label>
               <div className="relative">

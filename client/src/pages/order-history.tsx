@@ -8,11 +8,13 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function OrderHistory() {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("7");
+  const isMobile = useIsMobile();
 
   const { data: logs = [], isLoading, error } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs", searchQuery],
@@ -103,15 +105,16 @@ export default function OrderHistory() {
   }
 
   return (
-    <div>
+    <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className="flex justify-between items-center mb-4">
-            <h2 className="text-2xl font-bold text-secondary">
-              <i className="fas fa-history text-primary mr-3"></i>Fulfillment History
+          <div className={`${isMobile ? 'space-y-3 mb-4' : 'flex justify-between items-center mb-4'}`}>
+            <h2 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
+              <i className="fas fa-history text-primary mr-2"></i>
+              {isMobile ? 'History' : 'Fulfillment History'}
             </h2>
             <Link href="/">
-              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+              <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
                 <i className="fas fa-home mr-2"></i>Home
               </Button>
             </Link>
