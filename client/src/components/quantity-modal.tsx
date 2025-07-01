@@ -103,7 +103,7 @@ export default function QuantityModal({
                 disabled={packedQuantity <= 1}
               >
                 <i className="fas fa-minus text-sm"></i>
-                <span className="text-xs text-black font-medium">Remove</span>
+                <span className="text-xs text-black font-medium">-</span>
               </Button>
               
               <Input
