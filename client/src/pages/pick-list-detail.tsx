@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
 import { ArrowLeft, Plus, Minus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
@@ -43,6 +43,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const [selectedProduct, setSelectedProduct] = useState<BigCommerceProductDetails | null>(null);
 
+  const manualInputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
 
   const pickListId = parseInt(params.id);
@@ -100,6 +101,11 @@ export default function PickListDetail({ params }: PickListDetailProps) {
         title: "Success",
         description: "Item added to pick list",
       });
+      
+      // Focus the manual input field for next entry
+      setTimeout(() => {
+        manualInputRef.current?.focus();
+      }, 100);
     },
     onError: (error) => {
       toast({
@@ -290,6 +296,11 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       });
       
       resetAddModal();
+      
+      // Focus the manual input field for next entry
+      setTimeout(() => {
+        manualInputRef.current?.focus();
+      }, 100);
       return;
     }
 
@@ -542,6 +553,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     </Label>
                     <div className="flex space-x-2">
                       <Input
+                        ref={manualInputRef}
                         id="manual-search"
                         type="text"
                         value={manualSku}
