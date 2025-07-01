@@ -155,6 +155,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented prominent variant option display (size, color) in blue-highlighted sections
 - Added auto-clear and auto-focus functionality for continuous barcode scanning workflow
 - Enhanced product lookup with compact 2-column grid layout and HTML description parsing
+- Optimized search performance: removed UPC search, prioritized barcode (GTIN) over SKU for faster results
+- Replaced slow comprehensive variant search (60+ seconds) with efficient keyword-based targeted search (under 5 seconds)
+- Successfully implemented variant detection for products like SKU "10743" (Conni Mat variant)
 
 ## Changelog
 - June 30, 2025: Initial setup
