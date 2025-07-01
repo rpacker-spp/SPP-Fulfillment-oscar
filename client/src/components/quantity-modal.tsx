@@ -105,7 +105,7 @@ export default function QuantityModal({
                 >
                   <i className="fas fa-minus text-lg"></i>
                 </Button>
-                <div className="text-xs text-black font-medium mt-1">Remove</div>
+                <div className="text-xs text-black font-medium mt-1">- Remove</div>
               </div>
               
               <Input
@@ -127,7 +127,7 @@ export default function QuantityModal({
                 >
                   <i className="fas fa-plus text-lg"></i>
                 </Button>
-                <div className="text-xs text-black font-medium mt-1">Add</div>
+                <div className="text-xs text-black font-medium mt-1">+ Add</div>
               </div>
             </div>
           </div>
