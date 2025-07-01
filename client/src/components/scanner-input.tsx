@@ -166,7 +166,6 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
       <Card className="bg-blue-50 border-2 border-dashed border-primary rounded-xl p-6 text-center">
         <i className="fas fa-qrcode text-4xl text-primary mb-3"></i>
         <p className="text-lg font-medium text-secondary mb-2">Scan barcode</p>
-        <p className="text-sm text-gray-600">{placeholder}</p>
         
         {/* Hidden input for scanner */}
         <input
