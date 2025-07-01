@@ -21,6 +21,7 @@ import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
+import PWAInstallPrompt from "@/components/pwa-install-prompt";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
