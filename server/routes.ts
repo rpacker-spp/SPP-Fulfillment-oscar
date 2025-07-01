@@ -54,40 +54,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let testResponse;
       let testUrl;
       
-      // Try v2 store endpoint first
-      testUrl = `${apiPath}/store`;
+      // Test v3 API with store-level credentials
+      testUrl = `${apiPath}store/information`;
       testResponse = await fetch(testUrl, {
         headers: {
+          'X-Auth-Client': clientId,
           'X-Auth-Token': accessToken,
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         }
       });
-
-      // If v2 fails, try v3 with different auth header
-      if (!testResponse.ok && testResponse.status === 401) {
-        testUrl = `${apiPath.replace('/v2', '/v3')}/store/information`;
-        testResponse = await fetch(testUrl, {
-          headers: {
-            'X-Auth-Client': clientId,
-            'X-Auth-Token': accessToken,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          }
-        });
-      }
-
-      // If still failing, try OAuth format
-      if (!testResponse.ok && testResponse.status === 401) {
-        testUrl = `${apiPath.replace('/v2', '/v3')}/store/information`;
-        testResponse = await fetch(testUrl, {
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          }
-        });
-      }
 
       if (!testResponse.ok) {
         const errorText = await testResponse.text();
@@ -160,11 +136,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Fetch order details
+      // Fetch order details (orders are in v2 API)
       const orderResponse = await fetch(
-        `${apiPath}/orders/${orderId}`,
+        `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}`,
         {
           headers: {
+            'X-Auth-Client': clientId,
             'X-Auth-Token': accessToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
@@ -183,9 +160,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Fetch order products
       const productsResponse = await fetch(
-        `${apiPath}/orders/${orderId}/products`,
+        `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}/products`,
         {
           headers: {
+            'X-Auth-Client': clientId,
             'X-Auth-Token': accessToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
@@ -287,9 +265,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Search for product by SKU first
       let productResponse = await fetch(
-        `${apiPath.replace('/v2', '/v3')}/catalog/products?sku=${encodeURIComponent(identifier)}`,
+        `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
         {
           headers: {
+            'X-Auth-Client': clientId,
             'X-Auth-Token': accessToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
@@ -307,9 +286,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // If no product found by SKU, try searching by UPC/GTIN
       if (products.length === 0) {
         productResponse = await fetch(
-          `${apiPath.replace('/v2', '/v3')}/catalog/products?upc=${encodeURIComponent(identifier)}`,
+          `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
           {
             headers: {
+              'X-Auth-Client': clientId,
               'X-Auth-Token': accessToken,
               'Content-Type': 'application/json',
               'Accept': 'application/json'
@@ -331,9 +311,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get product images
       const imagesResponse = await fetch(
-        `${apiPath.replace('/v2', '/v3')}/catalog/products/${product.id}/images`,
+        `${apiPath}catalog/products/${product.id}/images`,
         {
           headers: {
+            'X-Auth-Client': clientId,
             'X-Auth-Token': accessToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
