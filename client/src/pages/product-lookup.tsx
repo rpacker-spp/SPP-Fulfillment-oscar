@@ -377,18 +377,22 @@ export default function ProductLookup() {
         </CardContent>
       </Card>
 
-      {/* Error State */}
-      {error && (
-        <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+      {/* Error State - Product Not Found */}
+      {error && lookupIdentifier && (
+        <Card className="bg-red-50 border-2 border-red-200 rounded-xl shadow-lg p-6 mb-6">
           <CardContent className="pt-6 text-center">
-            <i className="fas fa-exclamation-triangle text-4xl text-error mb-4"></i>
-            <h3 className="text-xl font-bold text-secondary mb-2">Product Not Found</h3>
-            <p className="text-gray-600 mb-4">
-              No product found for "{lookupIdentifier}". Please check the SKU or barcode and try again.
+            <i className="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
+            <h3 className="text-xl font-bold text-red-700 mb-2">Product Not Found</h3>
+            <p className="text-red-600 mb-4">
+              No product found for "<span className="font-mono font-semibold">{lookupIdentifier}</span>". Please check the SKU or barcode and try again.
             </p>
             <Button 
-              onClick={() => setLookupIdentifier("")}
+              onClick={() => {
+                setLookupIdentifier("");
+                setSearchTerm("");
+              }}
               variant="outline"
+              className="border-red-300 text-red-700 hover:bg-red-100"
             >
               <i className="fas fa-arrow-left mr-2"></i>Try Another Search
             </Button>
