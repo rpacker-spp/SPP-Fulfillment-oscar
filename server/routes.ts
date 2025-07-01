@@ -887,7 +887,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Performance Dashboard API endpoints
 
-  // Get user performance metrics
+  // Get team performance metrics
   app.get("/api/performance/metrics", isAuthenticated, async (req, res) => {
     try {
       const userId = (req.user as any)?.claims?.sub;
@@ -900,67 +900,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - daysCount);
 
-      // Get fulfillment logs for the user in the time range
+      // Get all fulfillment logs in the time range (team data)
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const userLogs = fulfillmentLogs.filter(log => 
-        log.completedBy === userId && 
+      const teamLogs = fulfillmentLogs.filter(log => 
         new Date(log.timestamp) >= startDate
       );
 
-      // Get pick lists for the user in the time range
-      const pickLists = await storage.getPickListsByUser(userId);
-      const recentPickLists = pickLists.filter(list => 
-        new Date(list.createdAt) >= startDate
-      );
-
-      // Calculate metrics
-      const ordersCompleted = userLogs.filter(log => log.status === 'fulfilled').length;
-      const itemsProcessed = userLogs.reduce((total, log) => 
+      // Calculate team metrics
+      const teamOrdersCompleted = teamLogs.filter(log => log.status === 'fulfilled').length;
+      const teamItemsProcessed = teamLogs.reduce((total, log) => 
         total + log.items.reduce((itemTotal, item) => itemTotal + item.scanned + item.manual, 0), 0
       );
-      const pickListsCompleted = recentPickLists.filter(list => list.status === 'completed').length;
 
-      // Calculate accuracy rate (scanned vs expected)
+      // Count active team members
+      const activeMembers = new Set(teamLogs.filter(log => log.completedBy).map(log => log.completedBy)).size;
+
+      // Calculate team accuracy rate (scanned vs expected)
       let totalExpected = 0;
       let totalScanned = 0;
-      userLogs.forEach(log => {
+      teamLogs.forEach(log => {
         log.items.forEach(item => {
           totalExpected += item.expected;
           totalScanned += item.scanned;
         });
       });
-      const accuracyRate = totalExpected > 0 ? (totalScanned / totalExpected) * 100 : 0;
+      const teamAccuracyRate = totalExpected > 0 ? (totalScanned / totalExpected) * 100 : 0;
 
-      // Calculate average order time (simplified - based on orders per day)
-      const averageOrderTime = ordersCompleted > 0 ? (daysCount * 24 * 60) / ordersCompleted : 0;
+      // Calculate team average order time (simplified - based on orders per day)
+      const teamAverageOrderTime = teamOrdersCompleted > 0 ? (daysCount * 24 * 60) / teamOrdersCompleted : 0;
 
-      // Calculate productivity score (composite of speed, accuracy, and volume)
-      const volumeScore = Math.min((ordersCompleted / daysCount) * 20, 40); // Max 40 points for volume
-      const accuracyScore = Math.min(accuracyRate * 0.3, 30); // Max 30 points for accuracy
-      const speedScore = Math.min((itemsProcessed / daysCount) * 2, 30); // Max 30 points for speed
-      const productivityScore = volumeScore + accuracyScore + speedScore;
+      // Calculate team productivity score (composite of speed, accuracy, and volume)
+      const volumeScore = Math.min((teamOrdersCompleted / daysCount) * 20, 40); // Max 40 points for volume
+      const accuracyScore = Math.min(teamAccuracyRate * 0.3, 30); // Max 30 points for accuracy
+      const speedScore = Math.min((teamItemsProcessed / daysCount) * 2, 30); // Max 30 points for speed
+      const teamProductivityScore = volumeScore + accuracyScore + speedScore;
 
-      // Calculate streak (consecutive days with completed orders)
+      // Calculate team streak (consecutive workdays with completed orders, excluding weekends)
       const today = new Date();
-      let streakDays = 0;
+      let teamStreakDays = 0;
       for (let i = 0; i < 30; i++) {
         const checkDate = new Date(today);
         checkDate.setDate(checkDate.getDate() - i);
+        const dayOfWeek = checkDate.getDay(); // 0 = Sunday, 6 = Saturday
+        
+        // Skip weekends
+        if (dayOfWeek === 0 || dayOfWeek === 6) {
+          continue;
+        }
+        
         const dateStr = checkDate.toDateString();
         
-        const hasActivity = userLogs.some(log => 
+        const hasActivity = teamLogs.some(log => 
           new Date(log.timestamp).toDateString() === dateStr && log.status === 'fulfilled'
         );
         
         if (hasActivity) {
-          streakDays++;
+          teamStreakDays++;
         } else {
           break;
         }
       }
 
       // Get last activity date
-      const lastActivityLog = userLogs
+      const lastActivityLog = teamLogs
         .filter(log => log.status === 'fulfilled')
         .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
       
@@ -969,26 +971,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Calculate trends (simplified - compare with previous period)
       const prevStartDate = new Date(startDate);
       prevStartDate.setDate(prevStartDate.getDate() - daysCount);
-      const prevUserLogs = fulfillmentLogs.filter(log => 
-        log.completedBy === userId && 
+      const prevTeamLogs = fulfillmentLogs.filter(log => 
         new Date(log.timestamp) >= prevStartDate &&
         new Date(log.timestamp) < startDate
       );
-      const prevOrdersCompleted = prevUserLogs.filter(log => log.status === 'fulfilled').length;
+      const prevOrdersCompleted = prevTeamLogs.filter(log => log.status === 'fulfilled').length;
       const weeklyTrend = prevOrdersCompleted > 0 ? 
-        ((ordersCompleted - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
+        ((teamOrdersCompleted - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
 
       const metrics = {
-        ordersCompleted,
-        itemsProcessed,
-        pickListsCompleted,
-        averageOrderTime,
-        accuracyRate,
-        productivityScore,
+        teamOrdersCompleted,
+        teamItemsProcessed,
+        teamAverageOrderTime,
+        teamAccuracyRate,
+        teamProductivityScore,
         weeklyTrend,
         monthlyTrend: weeklyTrend, // Simplified
-        streakDays,
-        lastActivityDate
+        teamStreakDays,
+        lastActivityDate,
+        activeMembers
       };
 
       res.json(metrics);
@@ -998,7 +999,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get user activity timeline
+  // Get team activity timeline
   app.get("/api/performance/timeline", isAuthenticated, async (req, res) => {
     try {
       const userId = (req.user as any)?.claims?.sub;
@@ -1011,48 +1012,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - daysCount);
 
-      // Get fulfillment logs
+      // Get team fulfillment logs (all users)
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const userLogs = fulfillmentLogs.filter(log => 
-        log.completedBy === userId && 
+      const teamLogs = fulfillmentLogs.filter(log => 
         new Date(log.timestamp) >= startDate
       );
 
-      // Get pick lists
-      const pickLists = await storage.getPickListsByUser(userId);
-      const recentPickLists = pickLists.filter(list => 
-        new Date(list.createdAt) >= startDate
-      );
-
-      // Create timeline activities
+      // Create timeline activities (orders only)
       const activities: Array<{
         date: string;
-        type: 'order' | 'picklist';
+        type: 'order';
         description: string;
         itemCount: number;
         status: 'completed' | 'partial';
       }> = [];
 
       // Add fulfillment activities
-      userLogs.forEach(log => {
+      teamLogs.forEach(log => {
         const itemCount = log.items.reduce((total, item) => total + item.scanned + item.manual, 0);
+        const userDisplay = log.completedBy || 'Unknown User';
         activities.push({
           date: typeof log.timestamp === 'string' ? log.timestamp : log.timestamp.toISOString(),
           type: 'order' as const,
-          description: `Completed order ${log.orderId}`,
+          description: `Order ${log.orderId} completed by ${userDisplay}`,
           itemCount,
           status: log.status === 'fulfilled' ? 'completed' as const : 'partial' as const
-        });
-      });
-
-      // Add pick list activities
-      recentPickLists.forEach(list => {
-        activities.push({
-          date: typeof list.createdAt === 'string' ? list.createdAt : list.createdAt.toISOString(),
-          type: 'picklist' as const,
-          description: `Created pick list "${list.name}"`,
-          itemCount: 0, // Would need to query items separately
-          status: list.status === 'completed' ? 'completed' as const : 'partial' as const
         });
       });
 

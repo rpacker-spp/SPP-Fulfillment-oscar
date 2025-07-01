@@ -12,21 +12,21 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, PickList } from "@shared/schema";
 
 interface PerformanceMetrics {
-  ordersCompleted: number;
-  itemsProcessed: number;
-  pickListsCompleted: number;
-  averageOrderTime: number;
-  accuracyRate: number;
-  productivityScore: number;
+  teamOrdersCompleted: number;
+  teamItemsProcessed: number;
+  teamAverageOrderTime: number;
+  teamAccuracyRate: number;
+  teamProductivityScore: number;
   weeklyTrend: number;
   monthlyTrend: number;
-  streakDays: number;
+  teamStreakDays: number;
   lastActivityDate: string;
+  activeMembers: number;
 }
 
 interface TimelineActivity {
   date: string;
-  type: 'order' | 'picklist';
+  type: 'order';
   description: string;
   itemCount: number;
   status: 'completed' | 'partial';
@@ -107,15 +107,15 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen bg-background">
-      <MobileHeader title="Performance Dashboard" showBackButton />
+      <MobileHeader title="Team Performance Dashboard" showBackButton />
       
       <div className="container mx-auto p-4 space-y-6">
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center gap-4">
           <div className="flex-1">
-            <h1 className="text-2xl font-bold hidden md:block">Performance Dashboard</h1>
+            <h1 className="text-2xl font-bold hidden md:block">Team Performance Dashboard</h1>
             <p className="text-muted-foreground">
-              Welcome back, {user?.firstName || user?.email}! Here's your warehouse performance summary.
+              Welcome back, {user?.firstName || user?.email}! Here's your team's warehouse performance summary.
             </p>
           </div>
           
@@ -148,11 +148,11 @@ export default function Dashboard() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Orders Completed</CardTitle>
+              <CardTitle className="text-sm font-medium">Team Orders Completed</CardTitle>
               <Package className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{metrics?.ordersCompleted || 0}</div>
+              <div className="text-2xl font-bold">{metrics?.teamOrdersCompleted || 0}</div>
               <p className="text-xs text-muted-foreground">
                 {metrics?.weeklyTrend ? (
                   <span className={metrics.weeklyTrend >= 0 ? "text-green-600" : "text-red-600"}>
@@ -167,25 +167,25 @@ export default function Dashboard() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Items Processed</CardTitle>
+              <CardTitle className="text-sm font-medium">Team Items Processed</CardTitle>
               <BarChart3 className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{metrics?.itemsProcessed || 0}</div>
+              <div className="text-2xl font-bold">{metrics?.teamItemsProcessed || 0}</div>
               <p className="text-xs text-muted-foreground">
-                Pick lists: {metrics?.pickListsCompleted || 0}
+                Active team members: {metrics?.activeMembers || 0}
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Avg. Order Time</CardTitle>
+              <CardTitle className="text-sm font-medium">Team Avg. Order Time</CardTitle>
               <Clock className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {metrics?.averageOrderTime ? formatTime(metrics.averageOrderTime) : "--"}
+                {metrics?.teamAverageOrderTime ? formatTime(metrics.teamAverageOrderTime) : "--"}
               </div>
               <p className="text-xs text-muted-foreground">
                 Per order completion
@@ -195,15 +195,15 @@ export default function Dashboard() {
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Accuracy Rate</CardTitle>
+              <CardTitle className="text-sm font-medium">Team Accuracy Rate</CardTitle>
               <Target className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {metrics?.accuracyRate ? `${metrics.accuracyRate.toFixed(1)}%` : "--"}
+                {metrics?.teamAccuracyRate ? `${metrics.teamAccuracyRate.toFixed(1)}%` : "--"}
               </div>
               <p className="text-xs text-muted-foreground">
-                Scanning accuracy
+                Team scanning accuracy
               </p>
             </CardContent>
           </Card>
@@ -222,18 +222,18 @@ export default function Dashboard() {
               <div className="space-y-4">
                 <div className="flex items-center justify-between">
                   <span className="text-3xl font-bold">
-                    {metrics?.productivityScore || 0}
+                    {metrics?.teamProductivityScore || 0}
                   </span>
                   <Badge 
-                    {...getPerformanceBadge(metrics?.productivityScore || 0)}
+                    {...getPerformanceBadge(metrics?.teamProductivityScore || 0)}
                   >
-                    {getPerformanceBadge(metrics?.productivityScore || 0).label}
+                    {getPerformanceBadge(metrics?.teamProductivityScore || 0).label}
                   </Badge>
                 </div>
                 <div className="w-full bg-muted rounded-full h-2">
                   <div 
                     className="bg-primary h-2 rounded-full transition-all duration-300"
-                    style={{ width: `${Math.min(metrics?.productivityScore || 0, 100)}%` }}
+                    style={{ width: `${Math.min(metrics?.teamProductivityScore || 0, 100)}%` }}
                   />
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -253,10 +253,10 @@ export default function Dashboard() {
             <CardContent>
               <div className="space-y-4">
                 <div className="text-3xl font-bold">
-                  {metrics?.streakDays || 0} days
+                  {metrics?.teamStreakDays || 0} days
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Consecutive days with completed orders
+                  Team's consecutive workdays with completed orders
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Last activity: {metrics?.lastActivityDate ? 

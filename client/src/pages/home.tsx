@@ -162,10 +162,10 @@ export default function Home() {
               <CardContent className="p-6 text-center">
                 <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
                 <h3 className="text-xl font-semibold text-secondary mb-2">
-                  Performance Dashboard
+                  Team Performance Dashboard
                 </h3>
                 <p className="text-secondary/70 text-sm">
-                  View your performance metrics, streaks, and team leaderboard
+                  View team performance metrics, streaks, and warehouse collaboration analytics
                 </p>
               </CardContent>
             </Card>
