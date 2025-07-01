@@ -13,6 +13,7 @@ import ProductTable from "@/components/product-table";
 import CompletionModal from "@/components/completion-modal";
 import QuantityModal from "@/components/quantity-modal";
 import ErrorModal from "@/components/error-modal";
+import OverscanWarningModal from "@/components/overscan-warning-modal";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -38,6 +39,14 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const [selectedProduct, setSelectedProduct] = useState<{ name: string; sku: string; requiredQuantity: number } | null>(null);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorBarcode, setErrorBarcode] = useState("");
+  const [showOverscanWarning, setShowOverscanWarning] = useState(false);
+  const [overscanProduct, setOverscanProduct] = useState<{ 
+    name: string; 
+    sku: string; 
+    expected: number; 
+    current: number; 
+    excess: number; 
+  } | null>(null);
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
@@ -125,6 +134,20 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         [sku]: (prev[sku] || 0) + quantity
       };
       
+      // Check for overscan after this addition
+      const totalQuantity = newScannedItems[sku] + (manualQuantities[sku] || 0);
+      if (totalQuantity > product.quantity) {
+        const excess = totalQuantity - product.quantity;
+        setOverscanProduct({
+          name: product.name,
+          sku: product.sku,
+          expected: product.quantity,
+          current: totalQuantity,
+          excess: excess
+        });
+        setShowOverscanWarning(true);
+      }
+      
       // Check if order is complete after this scan
       setTimeout(() => {
         checkAutoCompletion(newScannedItems, manualQuantities);
@@ -156,11 +179,29 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
 
 
   const handleQuantityChange = (sku: string, quantity: number) => {
+    const product = order?.items.find(item => item.sku === sku);
+    
     setManualQuantities(prev => {
       const newManualQuantities = {
         ...prev,
         [sku]: Math.max(0, quantity)
       };
+      
+      // Check for overscan after manual quantity change
+      if (product) {
+        const totalQuantity = (scannedItems[sku] || 0) + newManualQuantities[sku];
+        if (totalQuantity > product.quantity) {
+          const excess = totalQuantity - product.quantity;
+          setOverscanProduct({
+            name: product.name,
+            sku: product.sku,
+            expected: product.quantity,
+            current: totalQuantity,
+            excess: excess
+          });
+          setShowOverscanWarning(true);
+        }
+      }
       
       // Check if order is complete after this manual quantity change
       setTimeout(() => {
@@ -405,6 +446,21 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         barcode={errorBarcode}
         orderItems={order.items}
       />
+
+      {overscanProduct && (
+        <OverscanWarningModal
+          isOpen={showOverscanWarning}
+          onClose={() => {
+            setShowOverscanWarning(false);
+            setOverscanProduct(null);
+          }}
+          productName={overscanProduct.name}
+          productSku={overscanProduct.sku}
+          expectedQuantity={overscanProduct.expected}
+          currentQuantity={overscanProduct.current}
+          excessQuantity={overscanProduct.excess}
+        />
+      )}
     </div>
   );
 }
