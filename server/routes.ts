@@ -7,7 +7,7 @@ import { z } from "zod";
 
 // Helper functions for BigCommerce orders
 function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string {
-  const logs = fulfillmentLogs.filter(log => log.order_id === orderId);
+  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
   if (logs.length === 0) return "Not Scanned";
   
   const latestLog = logs[0]; // Logs are sorted by timestamp desc
@@ -15,7 +15,7 @@ function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string 
 }
 
 function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): any | null {
-  const logs = fulfillmentLogs.filter(log => log.order_id === orderId);
+  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
   if (logs.length === 0) return null;
   
   const fulfilledLog = logs.find(log => log.status === 'fulfilled');
@@ -23,7 +23,7 @@ function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]):
   
   return {
     timestamp: fulfilledLog.timestamp,
-    completedBy: fulfilledLog.completed_by || 'Unknown User'
+    completedBy: fulfilledLog.completedBy || 'Unknown User'
   };
 }
 
@@ -403,11 +403,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fulfillmentLogs = await storage.getFulfillmentLogs();
       
       // Enhance orders with scan status
-      const enhancedOrders = allOrders.map((order: any) => ({
-        ...order,
-        scanStatus: getScanStatusForOrder(order.id.toString(), fulfillmentLogs),
-        fulfillmentDetails: getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs)
-      }));
+      const enhancedOrders = allOrders.map((order: any) => {
+        const scanStatus = getScanStatusForOrder(order.id.toString(), fulfillmentLogs);
+        const fulfillmentDetails = getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs);
+        
+        // Debug logging for specific orders
+        if (order.id === 465928 || order.id === 465918) {
+          console.log(`Debug order ${order.id}:`, {
+            scanStatus,
+            fulfillmentDetails,
+            logsForOrder: fulfillmentLogs.filter(log => log.orderId === order.id.toString())
+          });
+        }
+        
+        return {
+          ...order,
+          scanStatus,
+          fulfillmentDetails
+        };
+      });
 
       res.json(enhancedOrders);
 
