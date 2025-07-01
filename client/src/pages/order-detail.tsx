@@ -1,0 +1,300 @@
+import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import type { FulfillmentLog } from "@shared/schema";
+import { format } from "date-fns";
+import { useIsMobile } from "@/hooks/use-mobile";
+
+interface OrderDetailProps {
+  params: { orderId: string };
+}
+
+export default function OrderDetail({ params }: OrderDetailProps) {
+  const { orderId } = params;
+  const isMobile = useIsMobile();
+
+  const { data: logs = [], isLoading, error } = useQuery<FulfillmentLog[]>({
+    queryKey: ["/api/fulfillment-logs/order", orderId],
+    queryFn: async () => {
+      const response = await fetch(`/api/fulfillment-logs/order/${encodeURIComponent(orderId)}`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch order details");
+      }
+      return response.json();
+    }
+  });
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case 'fulfilled':
+        return (
+          <Badge className="bg-green-100 text-green-800">
+            <i className="fas fa-check-circle mr-1"></i>Completed
+          </Badge>
+        );
+      case 'partial':
+        return (
+          <Badge className="bg-yellow-100 text-yellow-800">
+            <i className="fas fa-exclamation-circle mr-1"></i>Partial
+          </Badge>
+        );
+      case 'error':
+        return (
+          <Badge className="bg-red-100 text-red-800">
+            <i className="fas fa-times-circle mr-1"></i>Error
+          </Badge>
+        );
+      default:
+        return <Badge variant="secondary">{status}</Badge>;
+    }
+  };
+
+  const getQuantityStatus = (expected: number, scanned: number, manual: number) => {
+    const total = scanned + manual;
+    if (total === expected) {
+      return "text-green-600";
+    } else if (total > 0) {
+      return "text-yellow-600";
+    } else {
+      return "text-red-600";
+    }
+  };
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-64">
+        <div className="text-center">
+          <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+          <p className="text-lg">Loading order details...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
+        <Card className="bg-surface rounded-xl shadow-lg p-6">
+          <CardContent className="pt-6 text-center">
+            <i className="fas fa-exclamation-triangle text-4xl text-error mb-4"></i>
+            <h2 className="text-xl font-bold text-secondary mb-2">Error Loading Order</h2>
+            <p className="text-gray-600 mb-4">
+              Failed to load order details. Please try again later.
+            </p>
+            <Link href="/history">
+              <Button variant="outline" className="text-secondary border-secondary/20">
+                <i className="fas fa-arrow-left mr-2"></i>Back to History
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  if (logs.length === 0) {
+    return (
+      <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
+        <Card className="bg-surface rounded-xl shadow-lg p-6">
+          <CardContent className="pt-6 text-center">
+            <i className="fas fa-inbox text-4xl text-gray-400 mb-4"></i>
+            <h2 className="text-xl font-bold text-secondary mb-2">Order Not Found</h2>
+            <p className="text-gray-600 mb-4">
+              No fulfillment records found for order #{orderId}.
+            </p>
+            <Link href="/history">
+              <Button variant="outline" className="text-secondary border-secondary/20">
+                <i className="fas fa-arrow-left mr-2"></i>Back to History
+              </Button>
+            </Link>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
+  // Get the most recent log for order summary
+  const mostRecentLog = logs[0];
+
+  return (
+    <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
+      {/* Header */}
+      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+        <CardContent className="pt-6">
+          <div className={`${isMobile ? 'space-y-3 mb-4' : 'flex justify-between items-center mb-4'}`}>
+            <h1 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
+              <i className="fas fa-box text-primary mr-2"></i>
+              Order #{orderId}
+            </h1>
+            <div className={`flex gap-2 ${isMobile ? 'justify-center' : ''}`}>
+              <Link href="/history">
+                <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                  <i className="fas fa-arrow-left mr-2"></i>Back to History
+                </Button>
+              </Link>
+              <Link href="/">
+                <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                  <i className="fas fa-home mr-2"></i>Home
+                </Button>
+              </Link>
+            </div>
+          </div>
+
+          {/* Order Summary */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="text-center p-4 bg-gray-50 rounded-lg">
+              <div className="text-sm text-gray-600 mb-1">Status</div>
+              <div>{getStatusBadge(mostRecentLog.status)}</div>
+            </div>
+            <div className="text-center p-4 bg-gray-50 rounded-lg">
+              <div className="text-sm text-gray-600 mb-1">Total Items</div>
+              <div className="text-lg font-semibold text-secondary">{mostRecentLog.items.length}</div>
+            </div>
+            <div className="text-center p-4 bg-gray-50 rounded-lg">
+              <div className="text-sm text-gray-600 mb-1">Last Updated</div>
+              <div className="text-sm font-medium">
+                {format(new Date(mostRecentLog.timestamp), "MMM dd, yyyy h:mm a")}
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Fulfillment History */}
+      {logs.length > 1 && (
+        <Card className="bg-surface rounded-xl shadow-lg mb-6">
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold text-secondary">
+              <i className="fas fa-history text-primary mr-2"></i>
+              Fulfillment History ({logs.length} records)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              {logs.map((log, index) => (
+                <div key={log.id} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
+                  <div className="flex items-center space-x-3">
+                    <div className="text-sm font-medium text-gray-900">
+                      {format(new Date(log.timestamp), "MMM dd, yyyy h:mm a")}
+                    </div>
+                    {getStatusBadge(log.status)}
+                  </div>
+                  <div className="text-sm text-gray-600">
+                    by {log.completedBy || "Unknown"}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Item Details */}
+      <Card className="bg-surface rounded-xl shadow-lg">
+        <CardHeader>
+          <CardTitle className="text-lg font-semibold text-secondary">
+            <i className="fas fa-list text-primary mr-2"></i>
+            Scanning Details
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Product (SKU)
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Expected
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Scanned
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Manual
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Total
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Status
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {mostRecentLog.items.map((item) => {
+                  const total = item.scanned + item.manual;
+                  const isComplete = total === item.expected;
+                  const isPartial = total > 0 && total < item.expected;
+                  const hasManual = item.manual > 0;
+
+                  return (
+                    <tr key={item.sku} className="hover:bg-gray-50">
+                      <td className="px-4 py-4 whitespace-nowrap">
+                        <div className="text-sm font-medium text-gray-900">{item.sku}</div>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className="text-sm font-semibold text-secondary">{item.expected}</span>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className="text-sm font-semibold text-blue-600">{item.scanned}</span>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className={`text-sm font-semibold ${hasManual ? 'text-orange-600' : 'text-gray-400'}`}>
+                          {item.manual}
+                          {hasManual && <span className="text-orange-500 ml-1">*</span>}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className={`text-sm font-bold ${getQuantityStatus(item.expected, item.scanned, item.manual)}`}>
+                          {total}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        {isComplete ? (
+                          <Badge className="bg-green-100 text-green-800">
+                            <i className="fas fa-check mr-1"></i>Complete
+                          </Badge>
+                        ) : isPartial ? (
+                          <Badge className="bg-yellow-100 text-yellow-800">
+                            <i className="fas fa-exclamation-triangle mr-1"></i>Partial
+                          </Badge>
+                        ) : (
+                          <Badge className="bg-red-100 text-red-800">
+                            <i className="fas fa-times mr-1"></i>Missing
+                          </Badge>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {/* Legend */}
+          <div className="mt-6 p-4 bg-gray-50 rounded-lg">
+            <h4 className="text-sm font-semibold text-gray-700 mb-2">Legend:</h4>
+            <div className="flex flex-wrap gap-4 text-xs text-gray-600">
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-blue-600 rounded mr-2"></div>
+                <span>Scanned = Items scanned with barcode</span>
+              </div>
+              <div className="flex items-center">
+                <div className="w-3 h-3 bg-orange-600 rounded mr-2"></div>
+                <span>Manual = Items entered manually</span>
+              </div>
+              <div className="flex items-center">
+                <span className="text-orange-500 font-bold mr-1">*</span>
+                <span>Asterisk indicates manual entry (not scanned)</span>
+              </div>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

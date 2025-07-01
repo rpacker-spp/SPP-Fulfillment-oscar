@@ -10,6 +10,7 @@ import Home from "@/pages/home";
 import OrderSearch from "@/pages/order-search";
 import OrderFulfillment from "@/pages/order-fulfillment";
 import OrderHistory from "@/pages/order-history";
+import OrderDetail from "@/pages/order-detail";
 import ProductLookup from "@/pages/product-lookup";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
@@ -27,6 +28,7 @@ function Router() {
           <Route path="/search" component={OrderSearch} />
           <Route path="/order/:orderId" component={OrderFulfillment} />
           <Route path="/history" component={OrderHistory} />
+          <Route path="/history/:orderId" component={OrderDetail} />
           <Route path="/lookup" component={ProductLookup} />
           <Route path="/api-test" component={ApiTest} />
         </>
