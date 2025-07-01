@@ -178,6 +178,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented overscan prevention: orders cannot auto-complete or be manually completed when items are overscanned
 - Added real-time status messaging to inform users when overscans prevent order completion
 - Enhanced completion logic to require exact quantities (no overage) before allowing order fulfillment
+- Added BigCommerce order status validation: only "Order Confirmed" and "Pending Dispatch" orders can be fulfilled
+- Implemented comprehensive error handling for invalid order statuses with prominent user warnings
+- Added real-time status checking for cached orders to prevent fulfillment of status-changed orders
+- Enhanced security by preventing scanning and quantity modifications on non-fulfillable orders
 
 ## Changelog
 - June 30, 2025: Initial setup

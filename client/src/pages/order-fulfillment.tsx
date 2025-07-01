@@ -374,16 +374,39 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   }
 
   if (orderError || !order) {
+    // Check if this is a status validation error
+    const isStatusError = orderError && 
+      (orderError as any).message?.includes('cannot be fulfilled') ||
+      (orderError as any).message?.includes('Order Confirmed') ||
+      (orderError as any).message?.includes('Pending Dispatch');
+
     return (
       <div className="max-w-2xl mx-auto">
         <Card className="bg-surface rounded-xl shadow-lg p-6">
           <CardContent className="pt-6 text-center">
-            <i className="fas fa-exclamation-triangle text-4xl text-error mb-4"></i>
-            <h2 className="text-xl font-bold text-secondary mb-2">Order Not Found</h2>
+            <i className={`fas ${isStatusError ? 'fa-ban text-red-500' : 'fa-exclamation-triangle text-error'} text-4xl mb-4`}></i>
+            <h2 className="text-xl font-bold text-secondary mb-2">
+              {isStatusError ? 'Order Cannot Be Fulfilled' : 'Order Not Found'}
+            </h2>
             <p className="text-gray-600 mb-4">
-              Could not load order {orderId}. Please check the order number and try again.
+              {isStatusError 
+                ? `Order ${orderId} cannot be processed due to its current status. Only orders with status "Order Confirmed" or "Pending Dispatch" can be fulfilled.`
+                : `Could not load order ${orderId}. Please check the order number and try again.`
+              }
             </p>
-            <Button onClick={() => setLocation("/")} className="bg-primary hover:bg-primary-dark text-white">
+            {isStatusError && (
+              <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4 text-left">
+                <h3 className="font-semibold text-red-800 mb-2">
+                  <i className="fas fa-info-circle mr-2"></i>Important:
+                </h3>
+                <ul className="text-sm text-red-700 space-y-1">
+                  <li>• Orders must be in "Order Confirmed" or "Pending Dispatch" status</li>
+                  <li>• Contact customer service if the order status needs to be changed</li>
+                  <li>• Scanning and quantity modifications are disabled for this order</li>
+                </ul>
+              </div>
+            )}
+            <Button onClick={() => setLocation("/search")} className="bg-primary hover:bg-primary-dark text-white">
               <i className="fas fa-arrow-left mr-2"></i>Back to Search
             </Button>
           </CardContent>

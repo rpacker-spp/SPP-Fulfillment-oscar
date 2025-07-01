@@ -119,17 +119,54 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { orderId } = req.params;
       
-      // Check if order exists in local storage first
-      const existingOrder = await storage.getOrderByBigCommerceId(orderId);
-      if (existingOrder) {
-        return res.json(existingOrder);
-      }
-
-      // Fetch from BigCommerce API using new environment variables
+      // Get BigCommerce credentials
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
       const apiPath = process.env.BIGCOMMERCE_API_PATH;
       
+      // Check if order exists in local storage first
+      const existingOrder = await storage.getOrderByBigCommerceId(orderId);
+      if (existingOrder) {
+        // For existing orders, we should still validate the current status from BigCommerce
+        // to ensure the order status hasn't changed since it was cached
+        
+        if (clientId && accessToken && apiPath) {
+          try {
+            const statusCheckResponse = await fetch(
+              `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+
+            if (statusCheckResponse.ok) {
+              const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
+              const allowedStatuses = ['Order Confirmed', 'Pending Dispatch'];
+              
+              if (!allowedStatuses.includes(currentOrderData.status)) {
+                return res.status(400).json({ 
+                  message: `Order cannot be fulfilled. Current status: "${currentOrderData.status}". Only orders with status "Order Confirmed" or "Pending Dispatch" can be fulfilled.`,
+                  orderStatus: currentOrderData.status,
+                  allowedStatuses: allowedStatuses,
+                  canFulfill: false
+                });
+              }
+            }
+          } catch (error) {
+            // If status check fails, log but continue with cached order
+            console.warn('Status check failed for existing order:', error);
+          }
+        }
+        
+        return res.json(existingOrder);
+      }
+
+      // Fetch from BigCommerce API using environment variables
       if (!clientId || !accessToken || !apiPath) {
         return res.status(500).json({ 
           message: "BigCommerce API credentials not configured. Please set BIGCOMMERCE_CLIENT_ID, BIGCOMMERCE_ACCESS_TOKEN, and BIGCOMMERCE_API_PATH environment variables." 
@@ -157,6 +194,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const orderData: BigCommerceOrder = await orderResponse.json();
+
+      // Check if order status allows fulfillment
+      const allowedStatuses = ['Order Confirmed', 'Pending Dispatch'];
+      if (!allowedStatuses.includes(orderData.status)) {
+        return res.status(400).json({ 
+          message: `Order cannot be fulfilled. Current status: "${orderData.status}". Only orders with status "Order Confirmed" or "Pending Dispatch" can be fulfilled.`,
+          orderStatus: orderData.status,
+          allowedStatuses: allowedStatuses,
+          canFulfill: false
+        });
+      }
 
       // Fetch order products
       const productsResponse = await fetch(

@@ -122,6 +122,20 @@ export default function OrderSearch() {
           });
           return;
         }
+        
+        if (response.status === 400) {
+          // Check if this is a status validation error
+          const errorData = await response.json();
+          if (errorData.canFulfill === false && errorData.orderStatus) {
+            toast({
+              title: "Order Cannot Be Fulfilled",
+              description: `Order ${orderNumber} has status "${errorData.orderStatus}" and cannot be fulfilled. Only orders with status "Order Confirmed" or "Pending Dispatch" can be processed.`,
+              variant: "destructive"
+            });
+            return;
+          }
+        }
+        
         throw new Error(`Failed to fetch order: ${response.status}`);
       }
 
