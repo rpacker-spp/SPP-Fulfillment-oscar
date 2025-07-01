@@ -38,6 +38,14 @@ export default function AdminUsers() {
   // Check if current user is admin
   const { data: authorizedUsers, isLoading, error } = useQuery<AuthorizedUser[]>({
     queryKey: ["/api/authorized-users"],
+    queryFn: async () => {
+      const response = await fetch("/api/authorized-users");
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      const data = await response.json();
+      return Array.isArray(data) ? data : [];
+    },
     retry: false,
   });
 
@@ -306,7 +314,7 @@ export default function AdminUsers() {
 
           {/* Users List */}
           <div className="grid gap-4">
-            {authorizedUsers && authorizedUsers.map((user: AuthorizedUser) => (
+            {authorizedUsers && Array.isArray(authorizedUsers) && authorizedUsers.map((user: AuthorizedUser) => (
               <Card key={user.id}>
                 <CardContent className="p-6">
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -415,7 +423,7 @@ export default function AdminUsers() {
             ))}
           </div>
 
-          {(!authorizedUsers || authorizedUsers.length === 0) && (
+          {(!authorizedUsers || !Array.isArray(authorizedUsers) || authorizedUsers.length === 0) && (
             <Card>
               <CardContent className="p-8 text-center">
                 <Shield className="h-12 w-12 mx-auto mb-4 text-gray-400" />
