@@ -210,6 +210,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added product images, manual SKU input, and mobile-friendly quantity controls with +/- buttons
 - Implemented product selection workflow requiring valid product selection before quantity entry
 - Fixed modal layout and padding issues to prevent content overflow beyond dialog background
+- Optimized print layout for pick lists with reduced padding, compact font sizes, and proper column width distribution
+- Removed status column from printed pick lists and eliminated horizontal scroll bars for clean warehouse-friendly printing
 
 ## Changelog
 - June 30, 2025: Initial setup
