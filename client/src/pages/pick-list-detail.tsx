@@ -776,8 +776,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                 <Table className="print-table">
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="w-12">Pick</TableHead>
-                      <TableHead>
+                      <TableHead className="w-12 col-pick">Pick</TableHead>
+                      <TableHead className="col-sku">
                         <Button
                           variant="ghost"
                           onClick={() => handleSort("sku")}
@@ -787,7 +787,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           <ArrowUpDown className="w-3 h-3 ml-1" />
                         </Button>
                       </TableHead>
-                      <TableHead>
+                      <TableHead className="col-product">
                         <Button
                           variant="ghost"
                           onClick={() => handleSort("productName")}
@@ -797,8 +797,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           <ArrowUpDown className="w-3 h-3 ml-1" />
                         </Button>
                       </TableHead>
-                      <TableHead>Bin Location</TableHead>
-                      <TableHead className="text-center">
+                      <TableHead className="col-bin">Bin Location</TableHead>
+                      <TableHead className="text-center col-qty-needed">
                         <Button
                           variant="ghost"
                           onClick={() => handleSort("quantityNeeded")}
@@ -808,8 +808,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           <ArrowUpDown className="w-3 h-3 ml-1" />
                         </Button>
                       </TableHead>
-                      <TableHead className="text-center">Qty Picked</TableHead>
-                      <TableHead className="text-center">
+                      <TableHead className="text-center col-qty-picked">Qty Picked</TableHead>
+                      <TableHead className="text-center col-status">
                         <Button
                           variant="ghost"
                           onClick={() => handleSort("isPicked")}
