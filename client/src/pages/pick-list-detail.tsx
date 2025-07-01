@@ -524,10 +524,10 @@ export default function PickListDetail({ params }: PickListDetailProps) {
             </div>
           </div>
           
-          <div className="flex gap-2 no-print">
+          <div className="flex flex-wrap gap-2 no-print">
             <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
               <DialogTrigger asChild>
-                <Button className="gap-2">
+                <Button className="gap-2 flex-1 sm:flex-none">
                   <Plus className="w-4 h-4" />
                   Add Item
                 </Button>
@@ -746,12 +746,12 @@ export default function PickListDetail({ params }: PickListDetailProps) {
               </DialogContent>
             </Dialog>
             
-            <Button variant="outline" onClick={handlePrint} className="gap-2">
+            <Button variant="outline" onClick={handlePrint} className="gap-2 flex-1 sm:flex-none">
               <Printer className="w-4 h-4" />
               Print
             </Button>
             
-            <Button variant="outline" onClick={handleExport} className="gap-2">
+            <Button variant="outline" onClick={handleExport} className="gap-2 flex-1 sm:flex-none">
               <Download className="w-4 h-4" />
               Export
             </Button>
@@ -760,7 +760,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
               variant="outline" 
               onClick={() => sendToSlackMutation.mutate()} 
               disabled={sendToSlackMutation.isPending}
-              className="gap-2"
+              className="gap-2 flex-1 sm:flex-none"
             >
               <MessageSquare className="w-4 h-4" />
               {sendToSlackMutation.isPending ? "Sending..." : "Send to Slack"}
