@@ -163,31 +163,14 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
         </div>
       )}
       
-      <Card className="bg-blue-50 border-2 border-dashed border-primary rounded-xl p-6 text-center">
-        <i className="fas fa-qrcode text-4xl text-primary mb-3"></i>
-        
-        {/* Hidden input for scanner */}
-        <input
-          ref={scannerInputRef}
-          type="text"
-          className="absolute opacity-0 -z-10"
-          autoFocus
-          tabIndex={-1}
-        />
-        
-        <div className="mt-4">
-          <div className={`inline-flex items-center px-3 py-1 rounded-full text-sm ${
-            isListening 
-              ? 'bg-green-100 text-green-800' 
-              : 'bg-gray-100 text-gray-600'
-          }`}>
-            <div className={`w-2 h-2 rounded-full mr-2 ${
-              isListening ? 'bg-green-500 animate-pulse' : 'bg-gray-400'
-            }`}></div>
-            {isListening ? 'Scanner Ready' : 'Scanner Disabled'}
-          </div>
-        </div>
-      </Card>
+      {/* Hidden input for scanner */}
+      <input
+        ref={scannerInputRef}
+        type="text"
+        className="absolute opacity-0 -z-10"
+        autoFocus
+        tabIndex={-1}
+      />
     </div>
   );
 }
