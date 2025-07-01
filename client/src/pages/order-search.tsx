@@ -8,6 +8,8 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import ScannerInput from "@/components/scanner-input";
+import QuickMobileScanner from "@/components/quick-mobile-scanner";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function OrderSearch() {
   const [orderNumber, setOrderNumber] = useState("");
@@ -15,6 +17,7 @@ export default function OrderSearch() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const isMobile = useIsMobile();
   const orderInputRef = useRef<HTMLInputElement>(null);
 
   // Auto-focus the order input when the page loads
@@ -107,11 +110,21 @@ export default function OrderSearch() {
             </Link>
           </div>
           
+          {/* Mobile Quick Scanner */}
+          {isMobile && (
+            <QuickMobileScanner
+              onScanSuccess={handleScanSuccess}
+              title="Scan Order"
+              description="Native camera scanner for order barcodes"
+              className="mb-6"
+            />
+          )}
+
           <ScannerInput
             onScanSuccess={handleScanSuccess}
             placeholder="Scan order barcode or enter manually below"
             className="mb-6"
-            showCameraOption={true}
+            showCameraOption={!isMobile}
             autoSearch={true}
           />
 

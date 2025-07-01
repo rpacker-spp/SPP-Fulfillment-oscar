@@ -1,0 +1,48 @@
+{
+  "name": "Order Fulfillment Scanner",
+  "short_name": "Fulfillment",
+  "description": "Warehouse order verification system with barcode scanning",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyNCIvPjxwYXRoIGQ9Ik00OCA4MGg5NnY4SDQ4em0xNi0xNmg2NHY4SDY0em04IDMyaDQ4djhINzJ6IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik02NCAxMjhsOCA4IDE2LTE2IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiLz48L3N2Zz4=",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNTEyIiBoZWlnaHQ9IjUxMiIgdmlld0JveD0iMCAwIDUxMiA1MTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjUxMiIgaGVpZ2h0PSI1MTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSI2NCIvPjxwYXRoIGQ9Ik0xMjggMjEzaDI1NnYyMUgxMjh6bTQzLTQzaDE3MHYyMUgxNzF6bTIxIDg1aDEyOHYyMUgxOTJ6IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik0xNzEgMzQxbDIxIDIxIDQzLTQzIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjExIiBmaWxsPSJub25lIi8+PC9zdmc+",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "business"],
+  "shortcuts": [
+    {
+      "name": "Search Orders",
+      "short_name": "Search",
+      "description": "Find and start fulfilling orders",
+      "url": "/search",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Product Lookup",
+      "short_name": "Lookup",
+      "description": "Scan products to view details",
+      "url": "/lookup",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Order History",
+      "short_name": "History",
+      "description": "View completed orders",
+      "url": "/history",
+      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}

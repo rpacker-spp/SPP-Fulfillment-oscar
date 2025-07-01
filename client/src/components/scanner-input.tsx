@@ -1,7 +1,10 @@
 import { useState, useRef, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Smartphone, Camera, X } from "lucide-react";
 import CameraScanner from "./camera-scanner";
+import MobileScanner from "./mobile-scanner";
+import { useIsMobile } from "@/hooks/use-mobile";
 
 interface ScannerInputProps {
   onScanSuccess: (scannedValue: string) => void;
@@ -13,7 +16,9 @@ interface ScannerInputProps {
 
 export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "", showCameraOption = true, autoSearch = true }: ScannerInputProps) {
   const [isListening, setIsListening] = useState(true);
-  const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
+  const [scannerType, setScannerType] = useState<"keyboard" | "camera" | "mobile">("keyboard");
+  const [showMobileScanner, setShowMobileScanner] = useState(false);
+  const isMobile = useIsMobile();
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const scannerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const inputBufferRef = useRef<string>("");
@@ -77,23 +82,38 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
       <div className={className}>
         {showCameraOption && (
           <div className="flex justify-center mb-4">
-            <div className="flex bg-gray-100 rounded-lg p-1">
+            <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => setScannerType("keyboard")}
-                className="rounded-md"
+                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
               >
-                <i className="fas fa-keyboard mr-2"></i>Keyboard
+                Keyboard
               </Button>
               <Button
                 variant="default"
                 size="sm"
                 onClick={() => setScannerType("camera")}
-                className="rounded-md"
+                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
               >
-                <i className="fas fa-camera mr-2"></i>Camera
+                <Camera className="h-4 w-4 mr-2" />
+                Camera
               </Button>
+              {isMobile && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    setScannerType("mobile");
+                    setShowMobileScanner(true);
+                  }}
+                  className="rounded-md flex-1"
+                >
+                  <Smartphone className="h-4 w-4 mr-2" />
+                  Native
+                </Button>
+              )}
             </div>
           </div>
         )}
@@ -104,25 +124,54 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
 
   return (
     <div className={className}>
+      {/* Mobile Scanner Modal */}
+      <MobileScanner
+        isOpen={showMobileScanner}
+        onClose={() => {
+          setShowMobileScanner(false);
+          setScannerType("keyboard");
+        }}
+        onScanSuccess={(value) => {
+          onScanSuccess(value);
+          setShowMobileScanner(false);
+          setScannerType("keyboard");
+        }}
+      />
+
       {showCameraOption && (
         <div className="flex justify-center mb-4">
-          <div className="flex bg-gray-100 rounded-lg p-1">
+          <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
             <Button
               variant="default"
               size="sm"
               onClick={() => setScannerType("keyboard")}
-              className="rounded-md"
+              className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
             >
-              <i className="fas fa-keyboard mr-2"></i>Keyboard
+              Keyboard
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setScannerType("camera")}
-              className="rounded-md"
+              className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
             >
-              <i className="fas fa-camera mr-2"></i>Camera
+              <Camera className="h-4 w-4 mr-2" />
+              Camera
             </Button>
+            {isMobile && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  setScannerType("mobile");
+                  setShowMobileScanner(true);
+                }}
+                className="rounded-md flex-1"
+              >
+                <Smartphone className="h-4 w-4 mr-2" />
+                Native
+              </Button>
+            )}
           </div>
         </div>
       )}
