@@ -101,41 +101,8 @@ export async function setupAuth(app: Express) {
         });
         res.redirect('/');
       } else {
-        // Need to authenticate - for Replit deployments, enable auth tab
-        const baseUrl = `${req.protocol}://${req.get('host')}`;
-        
-        // For .replit.app domains, we need to enable Replit Auth
-        if (req.get('host')?.includes('.replit.app')) {
-          // Send HTML page that triggers Replit Auth
-          res.send(`
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <title>Authentication Required</title>
-              <style>
-                body { font-family: Arial, sans-serif; text-align: center; padding: 50px; }
-                .auth-container { max-width: 400px; margin: 0 auto; }
-                .button { 
-                  background: #007bff; color: white; padding: 10px 20px; 
-                  border: none; border-radius: 5px; cursor: pointer; 
-                  text-decoration: none; display: inline-block; 
-                }
-              </style>
-            </head>
-            <body>
-              <div class="auth-container">
-                <h2>Authentication Required</h2>
-                <p>Please sign in to access the SuperPharmacyPlus warehouse system.</p>
-                <p>For Replit deployments, please enable the "Replit Auth" tab in your deployment settings.</p>
-                <a href="/" class="button">Return to Home</a>
-              </div>
-            </body>
-            </html>
-          `);
-        } else {
-          // For other domains, redirect to Replit login
-          res.redirect(`https://replit.com/login?goto=${encodeURIComponent(baseUrl)}`);
-        }
+        // For production deployments without Replit Auth, redirect to simple login page
+        res.redirect('/login-simple');
       }
     }
   });
@@ -170,32 +137,142 @@ export async function setupAuth(app: Express) {
     }
   });
 
+  // Simple login page for production deployments
+  app.get("/login-simple", (req, res) => {
+    res.send(`
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>SuperPharmacyPlus - Login</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <style>
+          body { 
+            font-family: Arial, sans-serif; 
+            margin: 0; 
+            padding: 20px; 
+            background: #f5f5f5;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+          }
+          .login-container { 
+            background: white;
+            padding: 40px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            max-width: 400px;
+            width: 100%;
+          }
+          h1 { color: #333; text-align: center; margin-bottom: 30px; }
+          .form-group { margin-bottom: 20px; }
+          label { display: block; margin-bottom: 5px; color: #555; }
+          input { 
+            width: 100%; 
+            padding: 12px; 
+            border: 1px solid #ddd; 
+            border-radius: 4px; 
+            box-sizing: border-box;
+            font-size: 16px;
+          }
+          .button { 
+            width: 100%;
+            background: #007bff; 
+            color: white; 
+            padding: 12px; 
+            border: none; 
+            border-radius: 4px; 
+            cursor: pointer;
+            font-size: 16px;
+          }
+          .button:hover { background: #0056b3; }
+          .error { color: #dc3545; margin-top: 10px; }
+          .info { color: #6c757d; font-size: 14px; margin-top: 20px; text-align: center; }
+        </style>
+      </head>
+      <body>
+        <div class="login-container">
+          <h1>SuperPharmacyPlus</h1>
+          <form action="/api/login-simple" method="POST">
+            <div class="form-group">
+              <label for="email">Email Address:</label>
+              <input type="email" id="email" name="email" required>
+            </div>
+            <button type="submit" class="button">Sign In</button>
+          </form>
+          <div class="info">
+            Enter your authorized email address to access the warehouse system.
+          </div>
+        </div>
+      </body>
+      </html>
+    `);
+  });
+
+  // Handle simple login form submission
+  app.post("/api/login-simple", async (req, res) => {
+    const { email } = req.body;
+    
+    if (!email) {
+      return res.redirect('/login-simple?error=email-required');
+    }
+
+    // Check if email is authorized
+    const isAuthorized = await storage.isEmailAuthorized(email);
+    if (!isAuthorized) {
+      return res.redirect('/login-simple?error=unauthorized');
+    }
+
+    // Create user session
+    const authorizedUser = await storage.getAuthorizedUserByEmail(email);
+    if (authorizedUser) {
+      const user = {
+        id: authorizedUser.id.toString(),
+        name: authorizedUser.name || email,
+        email: authorizedUser.email,
+        profileImageUrl: null,
+        roles: [authorizedUser.role]
+      };
+
+      (req.session as any).user = user;
+
+      // Upsert to main users table
+      const nameParts = (authorizedUser.name || email).split(' ');
+      await storage.upsertUser({
+        id: user.id,
+        email: user.email,
+        firstName: nameParts[0] || null,
+        lastName: nameParts.slice(1).join(' ') || null,
+        profileImageUrl: null,
+      });
+
+      res.redirect('/');
+    } else {
+      res.redirect('/login-simple?error=user-not-found');
+    }
+  });
+
   // Auth logout endpoint  
   app.get("/api/logout", (req, res) => {
     req.session.destroy(() => {
-      // For both development and production, just redirect to home
-      // Replit will handle the logout process automatically in deployed environments
       res.redirect("/");
     });
   });
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
-  // Development mode - use session-based auth
-  if (process.env.NODE_ENV === 'development') {
-    if (req.session?.user) {
-      req.user = req.session.user;
-      return next();
-    }
-    return res.status(401).json({ message: "Unauthorized" });
+  // Check session first (works in all environments)
+  if (req.session?.user) {
+    req.user = req.session.user;
+    return next();
   }
 
-  // Production mode - check for Replit auth headers first
+  // Check for Replit auth headers (if available)
   const headerUser = getUserFromHeaders(req);
   if (headerUser) {
     req.user = headerUser;
     
-    // Store in session for consistency
+    // Store in session for future requests
     (req.session as any).user = headerUser;
     
     // Upsert user to database
@@ -210,25 +287,13 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
     return next();
   }
 
-  // Fallback to session-based auth
-  if (req.session?.user) {
-    req.user = req.session.user;
-    return next();
-  }
-
-  // Log the headers for debugging purposes on deployments
+  // For production deployments without Replit Auth, use email-based login
   if (process.env.NODE_ENV !== 'development') {
-    console.log('Auth check failed - Available headers:', {
-      userId: req.headers['x-replit-user-id'],
-      userName: req.headers['x-replit-user-name'], 
-      userEmail: req.headers['x-replit-user-email'],
-      host: req.get('host'),
-      replId: process.env.REPL_ID
+    return res.status(401).json({ 
+      message: "Unauthorized",
+      loginRequired: true
     });
   }
 
-  res.status(401).json({ 
-    message: "Unauthorized",
-    hint: isReplitDeployment(req) ? "Enable Replit Auth in deployment settings" : "Please sign in"
-  });
+  res.status(401).json({ message: "Unauthorized" });
 };
