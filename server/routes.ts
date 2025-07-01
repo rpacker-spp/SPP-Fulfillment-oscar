@@ -44,6 +44,62 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Profile management routes
+  app.put('/api/profile', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const { firstName, lastName, email } = req.body;
+
+      const updatedUser = await storage.updateUser(userId, {
+        firstName,
+        lastName,
+        email,
+        updatedAt: new Date(),
+      });
+
+      res.json(updatedUser);
+    } catch (error) {
+      console.error("Error updating profile:", error);
+      res.status(500).json({ message: "Failed to update profile" });
+    }
+  });
+
+  app.put('/api/profile/password', isAuthenticated, async (req: any, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      
+      // Note: In a real application, you would verify the current password
+      // and hash the new password before storing it. Since we're using OAuth,
+      // password changes would typically be handled by the OAuth provider.
+      res.status(501).json({ 
+        message: "Password changes are handled through your OAuth provider (Replit Auth)" 
+      });
+    } catch (error) {
+      console.error("Error changing password:", error);
+      res.status(500).json({ message: "Failed to change password" });
+    }
+  });
+
+  app.post('/api/profile/avatar', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      
+      // Note: In a real application, you would handle file upload
+      // For now, we'll simulate avatar upload with a placeholder
+      const avatarUrl = `https://api.dicebear.com/7.x/initials/svg?seed=${userId}&backgroundColor=3b82f6`;
+      
+      const updatedUser = await storage.updateUser(userId, {
+        profileImageUrl: avatarUrl,
+        updatedAt: new Date(),
+      });
+
+      res.json({ profileImageUrl: avatarUrl, user: updatedUser });
+    } catch (error) {
+      console.error("Error uploading avatar:", error);
+      res.status(500).json({ message: "Failed to upload avatar" });
+    }
+  });
+
   // Test BigCommerce API connection
   app.get('/api/bigcommerce/test', isAuthenticated, async (req, res) => {
     try {

@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3 } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
@@ -131,14 +131,25 @@ export default function Home() {
               Welcome back, {user?.firstName || user?.email || 'User'}
             </p>
           </div>
-          <Button
-            onClick={() => window.location.href = "/api/logout"}
-            variant="outline"
-            className="text-secondary border-secondary/20 hover:bg-secondary/5"
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            Sign Out
-          </Button>
+          <div className="flex gap-2">
+            <Link href="/profile">
+              <Button
+                variant="outline"
+                className="text-secondary border-secondary/20 hover:bg-secondary/5"
+              >
+                <User className="h-4 w-4 mr-2" />
+                Profile
+              </Button>
+            </Link>
+            <Button
+              onClick={() => window.location.href = "/api/logout"}
+              variant="outline"
+              className="text-secondary border-secondary/20 hover:bg-secondary/5"
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              Sign Out
+            </Button>
+          </div>
         </div>
 
         {/* Main Actions */}
