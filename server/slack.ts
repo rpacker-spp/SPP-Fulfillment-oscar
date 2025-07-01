@@ -40,8 +40,8 @@ function formatPickListForSlack(pickListName: string, items: any[]): string {
   const header = `*Pick List: ${pickListName}*\n\n`;
   
   // Create table header
-  const tableHeader = "```\n| SKU          | Product Name                        | Bin     | Qty Needed | Qty Picked |\n";
-  const separator = "|--------------|-------------------------------------|---------|------------|------------|\n";
+  const tableHeader = "```\n| SKU          | Product Name                        | Bin     | Qty Needed |\n";
+  const separator = "|--------------|-------------------------------------|---------|------------|\n";
   
   // Format each item as a table row
   const rows = items.map(item => {
@@ -49,9 +49,8 @@ function formatPickListForSlack(pickListName: string, items: any[]): string {
     const productName = (item.productName || '').padEnd(35).substring(0, 35);
     const bin = (item.binPickingNumber || '').padEnd(7).substring(0, 7);
     const qtyNeeded = String(item.quantityNeeded || 0).padStart(10);
-    const qtyPicked = String(item.quantityPicked || 0).padStart(10);
     
-    return `| ${sku} | ${productName} | ${bin} | ${qtyNeeded} | ${qtyPicked} |`;
+    return `| ${sku} | ${productName} | ${bin} | ${qtyNeeded} |`;
   }).join('\n');
   
   const tableFooter = "\n```";
