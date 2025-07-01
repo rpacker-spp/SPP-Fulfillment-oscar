@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useRoute } from "wouter";
+import { useRoute, Link } from "wouter";
 import { ArrowLeft, Plus, Minus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -95,7 +95,6 @@ export default function PickListDetail({ params }: PickListDetailProps) {
         queryClient.refetchQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
       }, 100);
       
-      setIsAddModalOpen(false);
       resetAddModal();
       toast({
         title: "Success",
@@ -290,7 +289,6 @@ export default function PickListDetail({ params }: PickListDetailProps) {
         description: `Added ${quantityNeeded} to existing item. New total needed: ${newQuantityNeeded}`,
       });
       
-      setIsAddModalOpen(false);
       resetAddModal();
       return;
     }
@@ -672,19 +670,29 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     </div>
                   )}
                   
-                  <div className="flex gap-2 justify-end">
-                    <Button variant="outline" onClick={() => {
-                      setIsAddModalOpen(false);
-                      resetAddModal();
-                    }}>
-                      Cancel
-                    </Button>
-                    <Button 
-                      onClick={handleAddItem}
-                      disabled={addItemMutation.isPending || !selectedProduct}
-                    >
-                      {addItemMutation.isPending ? "Adding..." : "Add Item"}
-                    </Button>
+                  <div className="flex gap-2 justify-between">
+                    <Link href="/pick-lists">
+                      <Button variant="outline" onClick={() => {
+                        setIsAddModalOpen(false);
+                        resetAddModal();
+                      }}>
+                        View List
+                      </Button>
+                    </Link>
+                    <div className="flex gap-2">
+                      <Button variant="outline" onClick={() => {
+                        setIsAddModalOpen(false);
+                        resetAddModal();
+                      }}>
+                        Cancel
+                      </Button>
+                      <Button 
+                        onClick={handleAddItem}
+                        disabled={addItemMutation.isPending || !selectedProduct}
+                      >
+                        {addItemMutation.isPending ? "Adding..." : "Add Item"}
+                      </Button>
+                    </div>
                   </div>
                 </div>
               </DialogContent>
