@@ -97,6 +97,9 @@ export const authorizedUsers = pgTable("authorized_users", {
   addedBy: varchar("added_by").notNull(), // User ID who added this user
   createdAt: timestamp("created_at").defaultNow(),
   isActive: text("is_active").notNull().default("true"), // 'true', 'false'
+  hashedPassword: varchar("hashed_password"), // Bcrypt hashed password
+  passwordResetToken: varchar("password_reset_token"), // Temporary reset token
+  passwordResetExpires: timestamp("password_reset_expires"), // Token expiry
 });
 
 export const insertAuthorizedUserSchema = createInsertSchema(authorizedUsers).omit({

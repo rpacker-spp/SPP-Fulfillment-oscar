@@ -8,7 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Plus, Edit, Shield } from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Trash2, Plus, Edit, Shield, Key, Mail } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
@@ -32,7 +33,9 @@ export default function AdminUsers() {
   const [newUser, setNewUser] = useState({
     email: "",
     name: "",
-    role: "user"
+    role: "user",
+    password: "",
+    sendWelcomeEmail: true
   });
 
   // Fetch authorized users data
@@ -67,7 +70,7 @@ export default function AdminUsers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/authorized-users"] });
       setIsAddDialogOpen(false);
-      setNewUser({ email: "", name: "", role: "user" });
+      setNewUser({ email: "", name: "", role: "user", password: "", sendWelcomeEmail: true });
       toast({
         title: "Success",
         description: "User added successfully",
@@ -201,6 +204,34 @@ export default function AdminUsers() {
     }
   };
 
+  // Handle send password reset
+  const handleSendPasswordReset = async (email: string) => {
+    try {
+      const response = await fetch("/api/auth/request-password-reset", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ email }),
+      });
+
+      if (response.ok) {
+        toast({
+          title: "Password Reset Sent",
+          description: "If the email is valid and active, a reset link has been sent",
+        });
+      } else {
+        throw new Error("Failed to send reset email");
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to send password reset email",
+        variant: "destructive",
+      });
+    }
+  };
+
   // Check for authorization error
   useEffect(() => {
     if (error && isUnauthorizedError(error as Error)) {
@@ -301,6 +332,29 @@ export default function AdminUsers() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div>
+                    <Label htmlFor="password">Password (Optional)</Label>
+                    <Input
+                      id="password"
+                      type="password"
+                      value={newUser.password}
+                      onChange={(e) => setNewUser(prev => ({ ...prev, password: e.target.value }))}
+                      placeholder="Leave blank to generate temporary password"
+                    />
+                    <p className="text-sm text-gray-500 mt-1">
+                      If no password is provided, a temporary password will be generated and emailed to the user.
+                    </p>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <Checkbox
+                      id="sendWelcome"
+                      checked={newUser.sendWelcomeEmail}
+                      onCheckedChange={(checked) => setNewUser(prev => ({ ...prev, sendWelcomeEmail: !!checked }))}
+                    />
+                    <Label htmlFor="sendWelcome" className="text-sm">
+                      Send welcome email with login credentials
+                    </Label>
+                  </div>
                   <div className="flex gap-2">
                     <Button onClick={handleAddUser} disabled={addUserMutation.isPending}>
                       {addUserMutation.isPending ? "Adding..." : "Add User"}
@@ -337,6 +391,15 @@ export default function AdminUsers() {
                     </div>
                     
                     <div className="flex gap-2">
+                      <Button 
+                        variant="outline" 
+                        size="sm" 
+                        onClick={() => handleSendPasswordReset(user.email)}
+                        title="Send Password Reset Email"
+                      >
+                        <Key className="h-4 w-4" />
+                      </Button>
+                      
                       <Dialog>
                         <DialogTrigger asChild>
                           <Button variant="outline" size="sm" onClick={() => setEditingUser(user)}>

@@ -20,12 +20,16 @@ import PickListDetail from "@/pages/pick-list-detail";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
+import ResetPassword from "@/pages/reset-password";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
 
   return (
     <Switch>
+      {/* Public routes available without authentication */}
+      <Route path="/reset-password" component={ResetPassword} />
+      
       {isLoading || !isAuthenticated ? (
         <Route path="/" component={Landing} />
       ) : (

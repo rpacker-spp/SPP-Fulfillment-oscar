@@ -4,6 +4,8 @@ import { storage } from "./storage";
 import { sendPickListToSlack } from "./slack";
 import { insertOrderSchema, insertFulfillmentLogSchema, insertPickListSchema, insertPickListItemSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
+import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
 import { z } from "zod";
 
 // Extend Request interface to include user property
@@ -1372,15 +1374,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Admin access required" });
       }
 
+      const { email, name, role, password, sendWelcomeEmail: shouldSendWelcome } = req.body;
+      
+      let hashedPassword = null;
+      let temporaryPassword = null;
+      
+      if (password) {
+        hashedPassword = await hashPassword(password);
+      } else {
+        // Generate temporary password if none provided
+        temporaryPassword = generateTemporaryPassword();
+        hashedPassword = await hashPassword(temporaryPassword);
+      }
+
       const validatedData = {
-        email: req.body.email,
-        name: req.body.name || null,
-        role: req.body.role || 'user',
+        email,
+        name: name || null,
+        role: role || 'user',
         addedBy: req.user?.id || '',
-        isActive: 'true'
+        isActive: 'true',
+        hashedPassword
       };
 
       const newUser = await storage.addAuthorizedUser(validatedData);
+      
+      // Send welcome email if requested and email service is configured
+      if (shouldSendWelcome && temporaryPassword) {
+        const loginUrl = `${req.protocol}://${req.hostname}`;
+        await sendWelcomeEmail(email, name, temporaryPassword, loginUrl);
+      }
+      
       res.json(newUser);
     } catch (error) {
       console.error('Error adding authorized user:', error);
@@ -1435,6 +1458,89 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error deleting authorized user:', error);
       res.status(500).json({ message: "Failed to delete authorized user" });
+    }
+  });
+
+  // Password Reset API - Public endpoints for password reset functionality
+  app.post('/api/auth/request-password-reset', async (req, res) => {
+    try {
+      const { email } = req.body;
+      
+      if (!email) {
+        return res.status(400).json({ message: "Email is required" });
+      }
+
+      // Check if user exists and is active
+      const user = await storage.getAuthorizedUserByEmail(email);
+      if (!user || user.isActive !== 'true') {
+        // Don't reveal if email exists for security
+        return res.json({ message: "If the email exists and is active, a reset link has been sent" });
+      }
+
+      // Generate reset token and expiry (1 hour from now)
+      const resetToken = generateResetToken();
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
+
+      // Save reset token to database
+      await storage.setPasswordResetToken(email, resetToken, expiresAt);
+
+      // Send reset email
+      const resetUrl = `${req.protocol}://${req.hostname}/reset-password`;
+      const emailSent = await sendPasswordResetEmail(email, resetToken, resetUrl);
+      
+      if (!emailSent) {
+        console.error('Failed to send password reset email');
+      }
+
+      res.json({ message: "If the email exists and is active, a reset link has been sent" });
+    } catch (error) {
+      console.error('Password reset request error:', error);
+      res.status(500).json({ message: "Failed to process password reset request" });
+    }
+  });
+
+  app.post('/api/auth/reset-password', async (req, res) => {
+    try {
+      const { token, newPassword } = req.body;
+      
+      if (!token || !newPassword) {
+        return res.status(400).json({ message: "Token and new password are required" });
+      }
+
+      if (newPassword.length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters long" });
+      }
+
+      // Verify reset token
+      const user = await storage.verifyPasswordResetToken(token);
+      if (!user) {
+        return res.status(400).json({ message: "Invalid or expired reset token" });
+      }
+
+      // Hash new password and update
+      const hashedPassword = await hashPassword(newPassword);
+      await storage.updatePassword(user.email, hashedPassword);
+
+      res.json({ message: "Password reset successfully" });
+    } catch (error) {
+      console.error('Password reset error:', error);
+      res.status(500).json({ message: "Failed to reset password" });
+    }
+  });
+
+  app.get('/api/auth/verify-reset-token/:token', async (req, res) => {
+    try {
+      const { token } = req.params;
+      
+      const user = await storage.verifyPasswordResetToken(token);
+      if (!user) {
+        return res.status(400).json({ valid: false, message: "Invalid or expired token" });
+      }
+
+      res.json({ valid: true, email: user.email });
+    } catch (error) {
+      console.error('Token verification error:', error);
+      res.status(500).json({ valid: false, message: "Failed to verify token" });
     }
   });
 

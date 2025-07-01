@@ -34,6 +34,10 @@ export interface IStorage {
   updateAuthorizedUser(id: number, updates: Partial<InsertAuthorizedUser>): Promise<AuthorizedUser>;
   deleteAuthorizedUser(id: number): Promise<void>;
   isEmailAuthorized(email: string): Promise<boolean>;
+  setPasswordResetToken(email: string, token: string, expiresAt: Date): Promise<void>;
+  verifyPasswordResetToken(token: string): Promise<AuthorizedUser | null>;
+  updatePassword(email: string, hashedPassword: string): Promise<void>;
+  clearPasswordResetToken(email: string): Promise<void>;
   
   // Order operations
   getOrder(id: number): Promise<Order | undefined>;
@@ -277,6 +281,57 @@ export class DatabaseStorage implements IStorage {
       .from(authorizedUsers)
       .where(eq(authorizedUsers.email, email));
     return user ? user.isActive === 'true' : false;
+  }
+
+  async setPasswordResetToken(email: string, token: string, expiresAt: Date): Promise<void> {
+    await db
+      .update(authorizedUsers)
+      .set({
+        passwordResetToken: token,
+        passwordResetExpires: expiresAt,
+      })
+      .where(eq(authorizedUsers.email, email));
+  }
+
+  async verifyPasswordResetToken(token: string): Promise<AuthorizedUser | null> {
+    const [user] = await db
+      .select()
+      .from(authorizedUsers)
+      .where(eq(authorizedUsers.passwordResetToken, token));
+    
+    if (!user || !user.passwordResetExpires) {
+      return null;
+    }
+
+    // Check if token is expired
+    if (new Date() > user.passwordResetExpires) {
+      // Clear expired token
+      await this.clearPasswordResetToken(user.email);
+      return null;
+    }
+
+    return user;
+  }
+
+  async updatePassword(email: string, hashedPassword: string): Promise<void> {
+    await db
+      .update(authorizedUsers)
+      .set({
+        hashedPassword,
+        passwordResetToken: null,
+        passwordResetExpires: null,
+      })
+      .where(eq(authorizedUsers.email, email));
+  }
+
+  async clearPasswordResetToken(email: string): Promise<void> {
+    await db
+      .update(authorizedUsers)
+      .set({
+        passwordResetToken: null,
+        passwordResetExpires: null,
+      })
+      .where(eq(authorizedUsers.email, email));
   }
 }
 
