@@ -8,7 +8,11 @@ export default function Landing() {
         <Card className="shadow-lg">
           <CardContent className="p-8 text-center">
             <div className="mb-6">
-              <i className="fas fa-warehouse text-6xl text-primary mb-4"></i>
+              <img 
+                src="https://cdn11.bigcommerce.com/s-js3ghti4c3/images/stencil/250x50/spp-logo-250x50_1708928977__12655.original.png" 
+                alt="SuperPharmacyPlus Logo" 
+                className="mx-auto mb-4 h-12 w-auto object-contain"
+              />
               <h1 className="font-bold text-secondary mb-2 text-[24px]">SuperPharmacyPlus</h1>
               <p className="text-secondary/70">Fulfillment Team App</p>
             </div>
