@@ -923,24 +923,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
 
         if (clientId && accessToken && storeHash) {
-          const fromDate = startDate.toISOString();
-          const toDate = new Date().toISOString();
+          // Format dates for BigCommerce API (RFC 2822 or ISO 8601)
+          const fromDate = startDate.toISOString().split('T')[0]; // YYYY-MM-DD format
+          const toDate = new Date().toISOString().split('T')[0];
           
-          const response = await fetch(
-            `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?date_created:min=${fromDate}&date_created:max=${toDate}&limit=250`,
-            {
-              headers: {
-                'X-Auth-Client': clientId,
-                'X-Auth-Token': accessToken,
-                'Accept': 'application/json'
-              }
+          // Use BigCommerce v2 API with proper date filtering
+          const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?date_created:min=${fromDate}&date_created:max=${toDate}&limit=250`;
+          console.log('Fetching BigCommerce orders from:', url);
+          
+          const response = await fetch(url, {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
             }
-          );
+          });
 
           if (response.ok) {
             const orders = await response.json();
             bigCommerceOrdersCreated = Array.isArray(orders) ? orders.length : 0;
+            console.log(`Found ${bigCommerceOrdersCreated} BigCommerce orders created between ${fromDate} and ${toDate}`);
+          } else {
+            console.error('BigCommerce API error:', response.status, response.statusText);
+            const errorText = await response.text();
+            console.error('Error response:', errorText);
           }
+        } else {
+          console.log('Missing BigCommerce credentials:', { 
+            hasClientId: !!clientId, 
+            hasAccessToken: !!accessToken, 
+            hasStoreHash: !!storeHash 
+          });
         }
       } catch (error) {
         console.error('Error fetching BigCommerce orders count:', error);
