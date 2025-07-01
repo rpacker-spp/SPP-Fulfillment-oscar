@@ -7,15 +7,15 @@ import { z } from "zod";
 
 // Helper functions for BigCommerce orders
 function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string {
-  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
+  const logs = fulfillmentLogs.filter(log => log.order_id === orderId);
   if (logs.length === 0) return "Not Scanned";
   
   const latestLog = logs[0]; // Logs are sorted by timestamp desc
-  return latestLog.status === 'fulfilled' ? 'Fulfilled' : 'Incomplete';
+  return latestLog.status === 'fulfilled' ? 'Scanned' : 'Incomplete';
 }
 
 function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): any | null {
-  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
+  const logs = fulfillmentLogs.filter(log => log.order_id === orderId);
   if (logs.length === 0) return null;
   
   const fulfilledLog = logs.find(log => log.status === 'fulfilled');
@@ -23,7 +23,7 @@ function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]):
   
   return {
     timestamp: fulfilledLog.timestamp,
-    completedBy: fulfilledLog.completedBy || 'Unknown User'
+    completedBy: fulfilledLog.completed_by || 'Unknown User'
   };
 }
 
