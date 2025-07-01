@@ -35,9 +35,9 @@ export default function AdminUsers() {
     role: "user"
   });
 
-  // Check if current user is admin
+  // Fetch authorized users data
   const { data: authorizedUsers, isLoading, error } = useQuery<AuthorizedUser[]>({
-    queryKey: ["/api/authorized-users"],
+    queryKey: ["/api/authorized-users", "list"],
     queryFn: async () => {
       const response = await fetch("/api/authorized-users");
       if (!response.ok) {
@@ -215,6 +215,8 @@ export default function AdminUsers() {
       return;
     }
   }, [error, toast]);
+
+
 
   if (isLoading) {
     return (

@@ -17,7 +17,7 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
 
   // Check if user is admin by trying to fetch authorized users
   const { data: isAdmin } = useQuery({
-    queryKey: ["/api/authorized-users"],
+    queryKey: ["/api/authorized-users", "check-admin"],
     queryFn: async () => {
       try {
         const response = await fetch("/api/authorized-users");
