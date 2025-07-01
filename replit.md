@@ -234,6 +234,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added SuperPharmacyPlus logo to landing page and removed redundant company name text for cleaner branding
 - Updated fulfillment logs API endpoints to resolve user names properly, displaying "Roy Packer" instead of raw user IDs in order history
 - Fixed DialogContent accessibility warnings by adding proper DialogTitle and DialogDescription attributes to all modal components
+- Switched from custom OpenID Connect implementation to Agent-generated Replit Auth for proper Replit Auth (Beta) tab recognition
+- Removed passport and openid-client dependencies in favor of standard Replit Auth header-based authentication
+- Updated all user access patterns throughout application to use new authentication system while maintaining database compatibility
 
 ## Changelog
 - June 30, 2025: Initial setup

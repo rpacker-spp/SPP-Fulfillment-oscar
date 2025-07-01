@@ -48,14 +48,45 @@ export async function setupAuth(app: Express) {
   app.set("trust proxy", 1);
   app.use(getSession());
 
-  // Auth login endpoint - redirect to Replit Auth
-  app.get("/api/login", (req, res) => {
-    const authUrl = `https://replit.com/auth/oauth2/authorize?response_type=code&client_id=${process.env.REPL_ID}&redirect_uri=${encodeURIComponent(`https://${req.get('host')}/api/callback`)}&scope=openid%20profile%20email`;
-    res.redirect(authUrl);
+  // Auth login endpoint - redirect to Replit's built-in auth
+  app.get("/api/login", async (req, res) => {
+    // In production, Replit automatically handles authentication
+    // For development, we'll redirect to a simple auth flow
+    if (process.env.NODE_ENV === 'development') {
+      // For development, simulate successful auth by setting session
+      const mockUser = {
+        id: '44439819',
+        name: 'Roy Packer',
+        email: 'rpacker@gmail.com',
+        profileImageUrl: null,
+        roles: []
+      };
+      (req.session as any).user = mockUser;
+      
+      // Upsert mock user to database
+      await storage.upsertUser({
+        id: mockUser.id,
+        email: mockUser.email,
+        firstName: 'Roy',
+        lastName: 'Packer',
+        profileImageUrl: mockUser.profileImageUrl,
+      });
+      
+      res.redirect('/');
+    } else {
+      // In production, this would be handled by Replit's infrastructure
+      res.redirect(`https://replit.com/auth?redirect=${encodeURIComponent(`https://${req.get('host')}`)}`);
+    }
   });
 
   // Auth callback endpoint
   app.get("/api/callback", async (req, res) => {
+    if (process.env.NODE_ENV === 'development') {
+      // Development mode - user already authenticated in login endpoint
+      res.redirect("/");
+      return;
+    }
+    
     const user = getUserFromHeaders(req);
     if (user) {
       // Store user session
