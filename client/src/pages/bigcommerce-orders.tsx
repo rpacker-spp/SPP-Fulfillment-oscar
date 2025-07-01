@@ -51,8 +51,10 @@ export default function BigCommerceOrders() {
 
     switch (dateRange) {
       case "today":
-        startDate = now.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
+        const todayStart = new Date(now);
+        todayStart.setHours(0, 0, 0, 0);
+        startDate = todayStart.toISOString();
+        endDate = now.toISOString();
         break;
       case "yesterday":
         const yesterday = new Date(now);
@@ -77,31 +79,37 @@ export default function BigCommerceOrders() {
       case "last_7_days":
         const sevenDaysAgo = new Date(now);
         sevenDaysAgo.setDate(now.getDate() - 7);
-        startDate = sevenDaysAgo.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
+        sevenDaysAgo.setHours(0, 0, 0, 0);
+        startDate = sevenDaysAgo.toISOString();
+        endDate = now.toISOString();
         break;
       case "last_14_days":
         const fourteenDaysAgo = new Date(now);
         fourteenDaysAgo.setDate(now.getDate() - 14);
-        startDate = fourteenDaysAgo.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
+        fourteenDaysAgo.setHours(0, 0, 0, 0);
+        startDate = fourteenDaysAgo.toISOString();
+        endDate = now.toISOString();
         break;
       case "last_30_days":
         const thirtyDaysAgo = new Date(now);
         thirtyDaysAgo.setDate(now.getDate() - 30);
-        startDate = thirtyDaysAgo.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
+        thirtyDaysAgo.setHours(0, 0, 0, 0);
+        startDate = thirtyDaysAgo.toISOString();
+        endDate = now.toISOString();
         break;
       case "custom":
         startDate = customStartDate;
         endDate = customEndDate;
         break;
       default:
-        // Default to last 7 days
+        // Default to last 7 days - include full timestamp for accurate filtering
         const defaultSevenDaysAgo = new Date(now);
         defaultSevenDaysAgo.setDate(now.getDate() - 7);
-        startDate = defaultSevenDaysAgo.toISOString().split('T')[0];
-        endDate = now.toISOString().split('T')[0];
+        defaultSevenDaysAgo.setHours(0, 0, 0, 0); // Start of day 7 days ago
+        startDate = defaultSevenDaysAgo.toISOString();
+        
+        // End date should be current time to include all orders up to now
+        endDate = now.toISOString();
     }
 
     return { startDate, endDate };
