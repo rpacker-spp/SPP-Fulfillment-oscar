@@ -165,7 +165,7 @@ export default function ProductTable({
                       className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
                       disabled={(manualQuantities[item.sku] || 0) <= 0}
                     >
-                      <i className="fas fa-minus text-xs"></i>
+                      <span className="font-bold text-lg">-</span>
                     </Button>
                     <Input
                       type="number"
@@ -180,7 +180,7 @@ export default function ProductTable({
                       size="sm"
                       className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
                     >
-                      <i className="fas fa-plus text-xs"></i>
+                      <span className="font-bold text-lg">+</span>
                     </Button>
                   </div>
                 </td>
