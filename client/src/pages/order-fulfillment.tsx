@@ -214,7 +214,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <Label htmlFor="manual-barcode" className="block text-sm font-medium text-secondary mb-2">
               Manual Barcode Entry
             </Label>
-            <div className="flex space-x-2">
+            <div className="flex space-x-3">
               <Input
                 id="manual-barcode"
                 ref={manualBarcodeRef}
@@ -223,23 +223,24 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                 onChange={(e) => setManualBarcode(e.target.value)}
                 onKeyPress={handleManualBarcodeKeyPress}
                 placeholder="Enter or scan barcode here"
-                className="flex-1"
+                className="flex-1 text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
                 autoFocus
               />
               <Button 
                 onClick={handleManualBarcodeSearch}
                 disabled={!manualBarcode.trim()}
-                className="bg-primary hover:bg-primary-dark text-white px-4"
+                className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold px-6 py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 flex items-center space-x-2"
               >
-                <i className="fas fa-search"></i>
+                <i className="fas fa-search text-lg"></i>
+                <span className="hidden sm:inline">Search</span>
               </Button>
               <Button 
                 onClick={() => setManualBarcode("")}
                 variant="outline"
-                className="px-3"
-                title="Clear"
+                className="border-2 border-gray-300 hover:border-red-500 hover:bg-red-50 text-gray-700 hover:text-red-600 font-semibold px-6 py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 flex items-center space-x-2"
               >
-                <i className="fas fa-times"></i>
+                <i className="fas fa-times text-lg"></i>
+                <span className="hidden sm:inline">Clear</span>
               </Button>
             </div>
           </div>
