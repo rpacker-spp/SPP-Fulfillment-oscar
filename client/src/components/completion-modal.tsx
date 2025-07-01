@@ -17,7 +17,7 @@ export default function CompletionModal({ isOpen, onClose, orderId }: Completion
     if (isOpen) {
       const timer = setTimeout(() => {
         onClose();
-        setLocation("/");
+        setLocation("/search");
       }, 3000);
 
       return () => clearTimeout(timer);
@@ -26,7 +26,7 @@ export default function CompletionModal({ isOpen, onClose, orderId }: Completion
 
   const handleNewOrder = () => {
     onClose();
-    setLocation("/");
+    setLocation("/search");
   };
 
   const handleViewHistory = () => {
