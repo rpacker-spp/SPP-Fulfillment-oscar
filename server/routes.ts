@@ -15,16 +15,25 @@ function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string 
   return latestLog.status === 'fulfilled' ? 'Scanned' : 'Incomplete';
 }
 
-function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): any | null {
+async function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): Promise<any | null> {
   const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
   if (logs.length === 0) return null;
   
   const fulfilledLog = logs.find(log => log.status === 'fulfilled');
   if (!fulfilledLog) return null;
   
+  // Get proper user display name
+  let userDisplay = 'Unknown User';
+  if (fulfilledLog.completedBy) {
+    const user = await storage.getUser(fulfilledLog.completedBy);
+    userDisplay = user ? (user.firstName && user.lastName ? 
+      `${user.firstName} ${user.lastName}` : 
+      user.email || fulfilledLog.completedBy) : fulfilledLog.completedBy;
+  }
+  
   return {
     timestamp: fulfilledLog.timestamp,
-    completedBy: fulfilledLog.completedBy || 'Unknown User'
+    completedBy: userDisplay
   };
 }
 
@@ -469,9 +478,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Test order fulfillment logs:`, testLogs.map(log => ({ orderId: log.orderId, status: log.status })));
       
       // Enhance orders with scan status
-      const enhancedOrders = allOrders.map((order: any) => {
+      const enhancedOrders = await Promise.all(allOrders.map(async (order: any) => {
         const scanStatus = getScanStatusForOrder(order.id.toString(), fulfillmentLogs);
-        const fulfillmentDetails = getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs);
+        const fulfillmentDetails = await getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs);
         
         // Debug logging for specific orders
         if (order.id === 465928 || order.id === 465918) {
@@ -487,7 +496,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           scanStatus,
           fulfillmentDetails
         };
-      });
+      }));
 
       res.json(enhancedOrders);
 
@@ -1130,18 +1139,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
         status: 'completed' | 'partial';
       }> = [];
 
-      // Add fulfillment activities
-      teamLogs.forEach(log => {
+      // Add fulfillment activities with proper user name resolution
+      for (const log of teamLogs) {
         const itemCount = log.items.reduce((total, item) => total + item.scanned + item.manual, 0);
-        const userDisplay = log.completedBy || 'Unknown User';
+        
+        // Get proper user display name
+        let userDisplay = 'Unknown User';
+        if (log.completedBy) {
+          const user = await storage.getUser(log.completedBy);
+          userDisplay = user ? (user.firstName && user.lastName ? 
+            `${user.firstName} ${user.lastName}` : 
+            user.email || log.completedBy) : log.completedBy;
+        }
+        
         activities.push({
           date: typeof log.timestamp === 'string' ? log.timestamp : log.timestamp.toISOString(),
           type: 'order' as const,
-          description: `Order ${log.orderId} completed by ${userDisplay}`,
+          description: `Order ${log.orderId} ${log.status === 'fulfilled' ? 'scanned' : 'saved as draft'} by ${userDisplay}`,
           itemCount,
           status: log.status === 'fulfilled' ? 'completed' as const : 'partial' as const
         });
-      });
+      }
 
       // Sort by date (most recent first)
       activities.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());

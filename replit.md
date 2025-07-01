@@ -223,6 +223,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated dashboard to focus on team performance rather than individual metrics with weekday-only streak calculation
 - Removed pick list activities from performance tracking and timeline to focus solely on order fulfillment
 - Reframed "Team Orders Completed" to "Team Orders Scanned" and added BigCommerce orders created count for comprehensive visibility
+- Updated user name display system to show actual authenticated user names instead of hardcoded "Warehouse User" across all features
+- Enhanced performance dashboard leaderboard, activity timeline, and BigCommerce orders to display proper user names from authenticated profiles
+- Updated order fulfillment tracking to record actual user names (first name + last name or email) for better accountability and team visibility
 
 ## Changelog
 - June 30, 2025: Initial setup

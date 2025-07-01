@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import type { Order, FulfillmentItem, FulfillmentLog } from "@shared/schema";
 import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
@@ -26,6 +27,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const { toast } = useToast();
+  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   const [scannedItems, setScannedItems] = useState<Record<string, number>>({});
@@ -304,11 +306,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
+    const userDisplayName = user?.firstName && user?.lastName 
+      ? `${user.firstName} ${user.lastName}`
+      : user?.firstName || user?.email || 'Unknown User';
+
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'fulfilled',
-      completedBy: 'Warehouse User'
+      completedBy: userDisplayName
     });
   };
 
@@ -322,11 +328,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
+    const userDisplayName = user?.firstName && user?.lastName 
+      ? `${user.firstName} ${user.lastName}`
+      : user?.firstName || user?.email || 'Unknown User';
+
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'incomplete',
-      completedBy: 'Warehouse User'
+      completedBy: userDisplayName
     });
   };
 
