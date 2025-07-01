@@ -273,11 +273,25 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     // Check if item already exists
     const existingItem = (pickListData?.items || []).find(item => item.sku === skuToAdd);
     if (existingItem) {
-      toast({
-        title: "Error",
-        description: "This SKU is already in the pick list",
-        variant: "destructive",
+      // Update existing item by adding quantities together
+      const newQuantityNeeded = existingItem.quantityNeeded + quantityNeeded;
+      
+      updateItemMutation.mutate({
+        itemId: existingItem.id,
+        updates: {
+          quantityNeeded: newQuantityNeeded,
+          // Adjust picked status if needed
+          isPicked: (existingItem.quantityPicked || 0) >= newQuantityNeeded ? "true" : "false",
+        },
       });
+      
+      toast({
+        title: "Quantity Updated",
+        description: `Added ${quantityNeeded} to existing item. New total needed: ${newQuantityNeeded}`,
+      });
+      
+      setIsAddModalOpen(false);
+      resetAddModal();
       return;
     }
 
@@ -325,6 +339,22 @@ export default function PickListDetail({ params }: PickListDetailProps) {
         quantityPicked: actualQuantity,
         // Update picked status based on quantity - if quantity equals needed, mark as picked
         isPicked: actualQuantity === item.quantityNeeded ? "true" : "false",
+      },
+    });
+  };
+
+  const handleQuantityNeededChange = (item: PickListItemDB, newQuantityNeeded: number) => {
+    // Ensure quantity needed is at least 1
+    const actualQuantityNeeded = Math.max(1, newQuantityNeeded);
+    
+    updateItemMutation.mutate({
+      itemId: item.id,
+      updates: {
+        quantityNeeded: actualQuantityNeeded,
+        // Adjust picked quantity if it exceeds the new needed amount
+        quantityPicked: Math.min(item.quantityPicked || 0, actualQuantityNeeded),
+        // Update picked status based on new quantities
+        isPicked: (item.quantityPicked || 0) >= actualQuantityNeeded ? "true" : "false",
       },
     });
   };
@@ -791,7 +821,16 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         <TableCell className="text-muted-foreground">
                           {item.binPickingNumber || "-"}
                         </TableCell>
-                        <TableCell className="text-center">{item.quantityNeeded}</TableCell>
+                        <TableCell className="text-center">
+                          <Input
+                            type="number"
+                            value={item.quantityNeeded}
+                            onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 0)}
+                            className="w-16 text-center"
+                            min="1"
+                            disabled={updateItemMutation.isPending}
+                          />
+                        </TableCell>
                         <TableCell className="text-center">
                           <Input
                             type="number"
