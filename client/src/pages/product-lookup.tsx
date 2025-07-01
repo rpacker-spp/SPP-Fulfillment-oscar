@@ -444,6 +444,24 @@ export default function ProductLookup() {
                 {/* Title and SKU */}
                 <div>
                   <h3 className="text-2xl font-bold text-secondary mb-2">{product.name}</h3>
+                  
+                  {/* Variant Options - Prominent Display */}
+                  {product.variant_options && product.variant_options.length > 0 && (
+                    <div className="mb-4 p-3 bg-blue-50 border-l-4 border-blue-400 rounded-r-lg">
+                      <div className="flex items-center mb-2">
+                        <i className="fas fa-tag text-blue-600 mr-2"></i>
+                        <span className="font-semibold text-blue-800">Product Variant</span>
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {product.variant_options.map((option, index) => (
+                          <Badge key={index} className="bg-blue-100 text-blue-800 border border-blue-300 px-3 py-1 text-sm font-medium">
+                            <span className="font-semibold">{option.option_name}:</span> {option.option_value}
+                          </Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  
                   <div className="flex flex-wrap gap-2 mb-2">
                     <Badge variant="outline">SKU: {product.sku}</Badge>
                     {product.upc && <Badge variant="outline">UPC: {product.upc}</Badge>}

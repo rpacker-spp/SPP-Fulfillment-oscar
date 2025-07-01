@@ -129,6 +129,10 @@ export interface BigCommerceProductDetails {
     url: string;
     is_customized: boolean;
   };
+  variant_options?: Array<{
+    option_name: string;
+    option_value: string;
+  }>;
 }
 
 export interface BigCommerceProductImage {

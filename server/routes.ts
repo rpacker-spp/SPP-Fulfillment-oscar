@@ -318,7 +318,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       let products = [];
-      let foundVariant = null;
+      let foundVariant: any = null;
       
       if (productResponse.ok) {
         const data = await productResponse.json();
@@ -345,6 +345,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           if (variants.length > 0) {
             foundVariant = variants[0];
+            
+            // Get variant option values for display
+            if (foundVariant.option_values && foundVariant.option_values.length > 0) {
+              const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
+                const optionResponse = await fetch(
+                  `${apiPath}catalog/products/${foundVariant.product_id}/options/${optionValue.option_id}`,
+                  {
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken,
+                      'Content-Type': 'application/json',
+                      'Accept': 'application/json'
+                    }
+                  }
+                );
+                
+                if (optionResponse.ok) {
+                  const optionData = await optionResponse.json();
+                  return {
+                    option_name: optionData.data.display_name,
+                    option_value: optionValue.label
+                  };
+                }
+                return null;
+              });
+              
+              const optionDetails = await Promise.all(optionDetailsPromises);
+              foundVariant.option_details = optionDetails.filter(Boolean);
+            }
+            
             // Get the parent product for the variant
             const parentResponse = await fetch(
               `${apiPath}catalog/products/${foundVariant.product_id}`,
@@ -458,7 +488,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           tiny_url: img.url_tiny,
           zoom_url: img.url_zoom
         })),
-        custom_url: product.custom_url
+        custom_url: product.custom_url,
+        variant_options: foundVariant ? foundVariant.option_details : undefined
       };
 
       res.json(productDetails);
