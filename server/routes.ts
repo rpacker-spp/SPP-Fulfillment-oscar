@@ -304,7 +304,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Search for product by SKU first
+      // Search for product by SKU first (parent products)
       let productResponse = await fetch(
         `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
         {
@@ -318,10 +318,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       let products = [];
+      let foundVariant = null;
       
       if (productResponse.ok) {
         const data = await productResponse.json();
         products = data.data || [];
+      }
+
+      // If no parent product found by SKU, search product variants
+      if (products.length === 0) {
+        const variantResponse = await fetch(
+          `${apiPath}catalog/products/variants?sku=${encodeURIComponent(identifier)}`,
+          {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+
+        if (variantResponse.ok) {
+          const variantData = await variantResponse.json();
+          const variants = variantData.data || [];
+          
+          if (variants.length > 0) {
+            foundVariant = variants[0];
+            // Get the parent product for the variant
+            const parentResponse = await fetch(
+              `${apiPath}catalog/products/${foundVariant.product_id}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+
+            if (parentResponse.ok) {
+              const parentData = await parentResponse.json();
+              products = [parentData.data];
+            }
+          }
+        }
       }
 
       // If no product found by SKU, try searching by UPC
@@ -389,18 +431,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         images = imagesData.data || [];
       }
 
-      // Format the response
+      // Format the response - use variant data if found, otherwise parent product data
       const productDetails: BigCommerceProductDetails = {
         id: product.id,
-        name: product.name,
-        sku: product.sku,
+        name: foundVariant ? `${product.name} (${foundVariant.sku})` : product.name,
+        sku: foundVariant ? foundVariant.sku : product.sku,
         description: product.description || '',
-        price: parseFloat(product.price || '0'),
-        sale_price: product.sale_price ? parseFloat(product.sale_price) : undefined,
-        inventory_level: product.inventory_level,
-        upc: product.upc || undefined,
-        gtin: product.gtin || undefined,
-        bin_picking_number: product.bin_picking_number || undefined,
+        price: foundVariant ? parseFloat(foundVariant.price || product.price || '0') : parseFloat(product.price || '0'),
+        sale_price: foundVariant ? 
+          (foundVariant.sale_price ? parseFloat(foundVariant.sale_price) : undefined) : 
+          (product.sale_price ? parseFloat(product.sale_price) : undefined),
+        inventory_level: foundVariant ? foundVariant.inventory_level : product.inventory_level,
+        upc: foundVariant ? (foundVariant.upc || product.upc) : product.upc,
+        gtin: foundVariant ? (foundVariant.gtin || product.gtin) : product.gtin,
+        bin_picking_number: foundVariant ? (foundVariant.bin_picking_number || product.bin_picking_number) : product.bin_picking_number,
         images: images.map((img: any) => ({
           id: img.id,
           product_id: img.product_id,
