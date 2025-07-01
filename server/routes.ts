@@ -217,14 +217,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           orderDetails: {
             id: orderData.id,
             status: orderData.status,
-            date_created: orderData.date_created,
-            date_modified: orderData.date_modified,
-            subtotal_ex_tax: orderData.subtotal_ex_tax,
-            subtotal_inc_tax: orderData.subtotal_inc_tax,
-            total_ex_tax: orderData.total_ex_tax,
-            total_inc_tax: orderData.total_inc_tax,
-            shipping_cost_ex_tax: orderData.shipping_cost_ex_tax,
-            shipping_cost_inc_tax: orderData.shipping_cost_inc_tax
+            date_created: (orderData as any).date_created,
+            date_modified: (orderData as any).date_modified,
+            subtotal_ex_tax: (orderData as any).subtotal_ex_tax,
+            subtotal_inc_tax: (orderData as any).subtotal_inc_tax,
+            total_ex_tax: (orderData as any).total_ex_tax,
+            total_inc_tax: (orderData as any).total_inc_tax,
+            shipping_cost_ex_tax: (orderData as any).shipping_cost_ex_tax,
+            shipping_cost_inc_tax: (orderData as any).shipping_cost_inc_tax
           },
           billingAddress: orderData.billing_address,
           shippingAddresses: shippingData,

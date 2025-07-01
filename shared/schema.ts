@@ -97,6 +97,14 @@ export interface BigCommerceProduct {
 export interface BigCommerceOrder {
   id: number;
   status: string;
+  date_created?: string;
+  date_modified?: string;
+  subtotal_ex_tax?: string;
+  subtotal_inc_tax?: string;
+  total_ex_tax?: string;
+  total_inc_tax?: string;
+  shipping_cost_ex_tax?: string;
+  shipping_cost_inc_tax?: string;
   billing_address: {
     first_name: string;
     last_name: string;

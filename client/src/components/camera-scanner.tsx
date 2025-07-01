@@ -138,7 +138,7 @@ export default function CameraScanner({ onScanSuccess, onError, className = "" }
               </div>
             </div>
           ) : (
-            <div className="h-80 bg-gray-100 flex items-center justify-center">
+            <div className="h-48 bg-gray-100 flex items-center justify-center">
               <div className="text-center">
                 <i className="fas fa-camera text-6xl text-gray-400 mb-4"></i>
                 <h3 className="text-lg font-semibold text-secondary mb-2">Camera Scanner</h3>
