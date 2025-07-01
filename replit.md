@@ -196,6 +196,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed critical "Scanned" filter bug: updated server functions to use correct property names (orderId vs order_id) from Drizzle schema
 - Resolved mismatch between database column names and object property names in scan status detection
 - Enhanced BigCommerce orders API to properly identify orders with fulfilled status as "Scanned"
+- Resolved date filtering precision issue: updated all date ranges to use full ISO timestamps instead of date-only format
+- Fixed end date calculations to include current time ensuring recent orders (within hours) are properly captured
+- Verified "Scanned" filter now correctly displays recently fulfilled orders (465928, 465918) with accurate scan status detection
 
 ## Changelog
 - June 30, 2025: Initial setup
