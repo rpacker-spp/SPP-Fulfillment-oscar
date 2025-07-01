@@ -163,6 +163,18 @@ export default function OrderHistory() {
               </Select>
             </div>
           </div>
+          
+          {/* View BigCommerce Orders Link */}
+          <div className="mt-4 pt-4 border-t border-gray-200">
+            <Link href="/bigcommerce-orders">
+              <Button 
+                variant="outline" 
+                className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}
+              >
+                <i className="fas fa-list mr-2"></i>View BigCommerce Orders
+              </Button>
+            </Link>
+          </div>
         </CardContent>
       </Card>
 

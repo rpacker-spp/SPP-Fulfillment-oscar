@@ -247,18 +247,6 @@ export default function OrderSearch() {
                 </>
               )}
             </Button>
-            
-            {/* View BigCommerce Orders Link - Mobile */}
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <Link href="/bigcommerce-orders">
-                <Button 
-                  variant="outline" 
-                  className="w-full text-secondary border-secondary/20 hover:bg-secondary/5"
-                >
-                  <i className="fas fa-list mr-2"></i>View BigCommerce Orders
-                </Button>
-              </Link>
-            </div>
           </div>
 
           {/* Recent Orders - Mobile */}
@@ -373,18 +361,6 @@ export default function OrderSearch() {
                 </>
               )}
             </Button>
-            
-            {/* View BigCommerce Orders Link */}
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <Link href="/bigcommerce-orders">
-                <Button 
-                  variant="outline" 
-                  className="w-full text-secondary border-secondary/20 hover:bg-secondary/5"
-                >
-                  <i className="fas fa-list mr-2"></i>View BigCommerce Orders
-                </Button>
-              </Link>
-            </div>
           </div>
         </CardContent>
       </Card>
