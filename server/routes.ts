@@ -20,6 +20,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ message: "Failed to fetch user" });
     }
   });
+
+  // Test BigCommerce API connection
+  app.get('/api/bigcommerce/test', isAuthenticated, async (req, res) => {
+    try {
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(500).json({ 
+          message: "BigCommerce API credentials not configured",
+          details: {
+            clientId: !!clientId,
+            accessToken: !!accessToken,
+            apiPath: !!apiPath
+          }
+        });
+      }
+
+      // Test with a simple API call to get store info
+      const testResponse = await fetch(
+        `${apiPath}/store`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!testResponse.ok) {
+        return res.status(500).json({ 
+          message: `BigCommerce API error: ${testResponse.status} ${testResponse.statusText}`,
+          details: { 
+            status: testResponse.status,
+            statusText: testResponse.statusText
+          }
+        });
+      }
+
+      const storeData = await testResponse.json();
+      res.json({ 
+        message: "BigCommerce API connection successful",
+        store: {
+          name: storeData.name,
+          domain: storeData.domain
+        }
+      });
+
+    } catch (error) {
+      console.error('BigCommerce API test error:', error);
+      res.status(500).json({ 
+        message: "Failed to test BigCommerce API connection",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
+    }
+  });
   
   // BigCommerce API integration (protected routes)
   app.get("/api/orders/:orderId", isAuthenticated, async (req, res) => {
@@ -32,19 +90,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.json(existingOrder);
       }
 
-      // Fetch from BigCommerce API
-      const storeHash = process.env.VITE_BC_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.VITE_BC_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      // Fetch from BigCommerce API using new environment variables
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
       
-      if (!storeHash || !accessToken) {
+      if (!clientId || !accessToken || !apiPath) {
         return res.status(500).json({ 
-          message: "BigCommerce API credentials not configured. Please set BC_STORE_HASH and BC_ACCESS_TOKEN environment variables." 
+          message: "BigCommerce API credentials not configured. Please set BIGCOMMERCE_CLIENT_ID, BIGCOMMERCE_ACCESS_TOKEN, and BIGCOMMERCE_API_PATH environment variables." 
         });
       }
 
       // Fetch order details
       const orderResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+        `${apiPath}/orders/${orderId}`,
         {
           headers: {
             'X-Auth-Token': accessToken,
@@ -65,7 +124,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Fetch order products
       const productsResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/products`,
+        `${apiPath}/orders/${orderId}/products`,
         {
           headers: {
             'X-Auth-Token': accessToken,
@@ -157,18 +216,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { identifier } = req.params;
       
-      const storeHash = process.env.VITE_BC_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.VITE_BC_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
       
-      if (!storeHash || !accessToken) {
+      if (!clientId || !accessToken || !apiPath) {
         return res.status(500).json({ 
-          message: "BigCommerce API credentials not configured. Please set BC_STORE_HASH and BC_ACCESS_TOKEN environment variables." 
+          message: "BigCommerce API credentials not configured. Please set BIGCOMMERCE_CLIENT_ID, BIGCOMMERCE_ACCESS_TOKEN, and BIGCOMMERCE_API_PATH environment variables." 
         });
       }
 
       // Search for product by SKU first
       let productResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${encodeURIComponent(identifier)}`,
+        `${apiPath.replace('/v2', '/v3')}/catalog/products?sku=${encodeURIComponent(identifier)}`,
         {
           headers: {
             'X-Auth-Token': accessToken,
@@ -188,7 +248,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // If no product found by SKU, try searching by UPC/GTIN
       if (products.length === 0) {
         productResponse = await fetch(
-          `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?upc=${encodeURIComponent(identifier)}`,
+          `${apiPath.replace('/v2', '/v3')}/catalog/products?upc=${encodeURIComponent(identifier)}`,
           {
             headers: {
               'X-Auth-Token': accessToken,
@@ -212,7 +272,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get product images
       const imagesResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${product.id}/images`,
+        `${apiPath.replace('/v2', '/v3')}/catalog/products/${product.id}/images`,
         {
           headers: {
             'X-Auth-Token': accessToken,
