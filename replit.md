@@ -233,6 +233,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated mobile header navigation menu order: Home → Search Orders → Product Lookup → Order History → Pick Lists → Performance Dashboard → Profile Settings
 - Added SuperPharmacyPlus logo to landing page and removed redundant company name text for cleaner branding
 - Updated fulfillment logs API endpoints to resolve user names properly, displaying "Roy Packer" instead of raw user IDs in order history
+- Fixed DialogContent accessibility warnings by adding proper DialogTitle and DialogDescription attributes to all modal components
 
 ## Changelog
 - June 30, 2025: Initial setup
