@@ -337,12 +337,12 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
               <p className="text-gray-600">Customer: {order.customerName}</p>
             </div>
             <Button 
-              onClick={() => setLocation("/")} 
+              onClick={() => setLocation("/search")} 
               variant="outline"
               size="sm"
               className="text-secondary border-secondary/20 hover:bg-secondary/5"
             >
-              <i className="fas fa-home mr-2"></i>Home
+              <i className="fas fa-arrow-left mr-2"></i>Back
             </Button>
           </div>
           
