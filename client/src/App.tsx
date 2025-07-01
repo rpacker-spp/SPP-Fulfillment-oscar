@@ -58,7 +58,7 @@ function App() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <i className="fas fa-barcode text-2xl"></i>
-                  <h1 className="text-xl font-bold">Order Fulfillment Scanner</h1>
+                  <h1 className="text-xl font-bold">SuperPharmacyPlus</h1>
                 </div>
                 {!isMobile && (
                   <nav className="flex space-x-4">
