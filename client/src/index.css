@@ -301,4 +301,15 @@
   body {
     font-size: 85% !important;
   }
+
+  /* Remove horizontal scroll bar from print */
+  .overflow-x-auto {
+    overflow: visible !important;
+  }
+
+  /* Ensure table doesn't exceed page width */
+  .print-table {
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
 }
