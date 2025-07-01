@@ -1,38 +1,7 @@
-import * as client from "openid-client";
-import { Strategy, type VerifyFunction } from "openid-client/passport";
-
-import passport from "passport";
 import session from "express-session";
 import type { Express, RequestHandler } from "express";
-import memoize from "memoizee";
 import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
-
-if (!process.env.REPLIT_DOMAINS) {
-  throw new Error("Environment variable REPLIT_DOMAINS not provided");
-}
-
-const getOidcConfig = memoize(
-  async () => {
-    try {
-      const issuerUrl = process.env.ISSUER_URL ?? "https://replit.com/oidc";
-      const replId = process.env.REPL_ID!;
-      console.log(`Attempting OIDC discovery with issuer: ${issuerUrl}, client_id: ${replId}`);
-      
-      const config = await client.discovery(
-        new URL(issuerUrl),
-        replId
-      );
-      
-      console.log('OIDC configuration discovered successfully');
-      return config;
-    } catch (error) {
-      console.error('OIDC discovery failed:', error);
-      throw error;
-    }
-  },
-  { maxAge: 3600 * 1000 }
-);
 
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
@@ -56,131 +25,87 @@ export function getSession() {
   });
 }
 
-function updateUserSession(
-  user: any,
-  tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers
-) {
-  user.claims = tokens.claims();
-  user.access_token = tokens.access_token;
-  user.refresh_token = tokens.refresh_token;
-  user.expires_at = user.claims?.exp;
-}
-
-async function upsertUser(
-  claims: any,
-) {
-  await storage.upsertUser({
-    id: claims["sub"],
-    email: claims["email"],
-    firstName: claims["first_name"],
-    lastName: claims["last_name"],
-    profileImageUrl: claims["profile_image_url"],
-  });
+// Get user info from Replit Auth headers
+function getUserFromHeaders(req: any) {
+  const userId = req.headers['x-replit-user-id'];
+  const userName = req.headers['x-replit-user-name'];
+  const userEmail = req.headers['x-replit-user-email'];
+  const userProfileUrl = req.headers['x-replit-user-profile-image'];
+  const userRoles = req.headers['x-replit-user-roles'];
+  
+  if (!userId) return null;
+  
+  return {
+    id: userId,
+    name: userName,
+    email: userEmail,
+    profileImageUrl: userProfileUrl,
+    roles: userRoles ? userRoles.split(',') : [],
+  };
 }
 
 export async function setupAuth(app: Express) {
   app.set("trust proxy", 1);
   app.use(getSession());
-  app.use(passport.initialize());
-  app.use(passport.session());
 
-  try {
-    const config = await getOidcConfig();
-    console.log('OIDC config loaded successfully');
-  } catch (error) {
-    console.error('Failed to load OIDC config:', error);
-    throw error;
-  }
-
-  const config = await getOidcConfig();
-
-  const verify: VerifyFunction = async (
-    tokens: client.TokenEndpointResponse & client.TokenEndpointResponseHelpers,
-    verified: passport.AuthenticateCallback
-  ) => {
-    const user = {};
-    updateUserSession(user, tokens);
-    await upsertUser(tokens.claims());
-    verified(null, user);
-  };
-
-  const domains = process.env.REPLIT_DOMAINS!.split(",");
-  console.log('Configuring authentication strategies for domains:', domains);
-  
-  for (const domain of domains) {
-    const strategyName = `replitauth:${domain}`;
-    console.log(`Registering strategy: ${strategyName}`);
-    
-    const strategy = new Strategy(
-      {
-        name: strategyName,
-        config,
-        scope: "openid email profile offline_access",
-        callbackURL: `https://${domain}/api/callback`,
-      },
-      verify,
-    );
-    passport.use(strategy);
-  }
-
-  passport.serializeUser((user: Express.User, cb) => cb(null, user));
-  passport.deserializeUser((user: Express.User, cb) => cb(null, user));
-
-  app.get("/api/login", (req, res, next) => {
-    // Use the first configured domain instead of req.hostname for Replit
-    const domain = process.env.REPLIT_DOMAINS!.split(",")[0];
-    passport.authenticate(`replitauth:${domain}`, {
-      prompt: "login consent",
-      scope: ["openid", "email", "profile", "offline_access"],
-    })(req, res, next);
+  // Auth login endpoint - redirect to Replit Auth
+  app.get("/api/login", (req, res) => {
+    const authUrl = `https://replit.com/auth/oauth2/authorize?response_type=code&client_id=${process.env.REPL_ID}&redirect_uri=${encodeURIComponent(`https://${req.get('host')}/api/callback`)}&scope=openid%20profile%20email`;
+    res.redirect(authUrl);
   });
 
-  app.get("/api/callback", (req, res, next) => {
-    // Use the first configured domain instead of req.hostname for Replit
-    const domain = process.env.REPLIT_DOMAINS!.split(",")[0];
-    passport.authenticate(`replitauth:${domain}`, {
-      successReturnToOrRedirect: "/",
-      failureRedirect: "/api/login",
-    })(req, res, next);
+  // Auth callback endpoint
+  app.get("/api/callback", async (req, res) => {
+    const user = getUserFromHeaders(req);
+    if (user) {
+      // Store user session
+      (req.session as any).user = user;
+      
+      // Upsert user to database
+      await storage.upsertUser({
+        id: user.id,
+        email: user.email || null,
+        firstName: user.name ? user.name.split(' ')[0] : null,
+        lastName: user.name ? user.name.split(' ').slice(1).join(' ') : null,
+        profileImageUrl: user.profileImageUrl || null,
+      });
+    }
+    res.redirect("/");
   });
 
+  // Auth logout endpoint
   app.get("/api/logout", (req, res) => {
-    req.logout(() => {
-      res.redirect(
-        client.buildEndSessionUrl(config, {
-          client_id: process.env.REPL_ID!,
-          post_logout_redirect_uri: `${req.protocol}://${req.hostname}`,
-        }).href
-      );
+    req.session.destroy(() => {
+      res.redirect("/");
     });
   });
 }
 
-export const isAuthenticated: RequestHandler = async (req, res, next) => {
-  const user = req.user as any;
-
-  if (!req.isAuthenticated() || !user.expires_at) {
-    return res.status(401).json({ message: "Unauthorized" });
-  }
-
-  const now = Math.floor(Date.now() / 1000);
-  if (now <= user.expires_at) {
+export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
+  // Check session first
+  if (req.session?.user) {
+    req.user = req.session.user;
     return next();
   }
 
-  const refreshToken = user.refresh_token;
-  if (!refreshToken) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
+  // Check Replit Auth headers
+  const user = getUserFromHeaders(req);
+  if (user) {
+    // Store in session for future requests
+    req.session.user = user;
+    req.user = user;
+    
+    // Upsert user to database
+    await storage.upsertUser({
+      id: user.id,
+      email: user.email || null,
+      firstName: user.name ? user.name.split(' ')[0] : null,
+      lastName: user.name ? user.name.split(' ').slice(1).join(' ') : null,
+      profileImageUrl: user.profileImageUrl || null,
+    });
+    
+    return next();
   }
 
-  try {
-    const config = await getOidcConfig();
-    const tokenResponse = await client.refreshTokenGrant(config, refreshToken);
-    updateUserSession(user, tokenResponse);
-    return next();
-  } catch (error) {
-    res.status(401).json({ message: "Unauthorized" });
-    return;
-  }
+  res.status(401).json({ message: "Unauthorized" });
 };

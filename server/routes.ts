@@ -44,7 +44,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user.id;
       const user = await storage.getUser(userId);
       res.json(user);
     } catch (error) {
@@ -54,14 +54,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Auth status endpoint for Replit Auth tab
-  app.get('/api/auth/status', (req, res) => {
+  app.get('/api/auth/status', (req: any, res) => {
     res.json({
       configured: true,
       provider: 'replit',
       loginUrl: '/api/login',
       logoutUrl: '/api/logout',
       callbackUrl: '/api/callback',
-      isAuthenticated: req.isAuthenticated(),
+      isAuthenticated: !!req.session?.user,
       endpoints: {
         login: '/api/login',
         logout: '/api/logout',
@@ -74,7 +74,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Profile management routes
   app.put('/api/profile', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user.id;
       const { firstName, lastName, email } = req.body;
 
       const updatedUser = await storage.updateUser(userId, {
@@ -109,7 +109,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/profile/avatar', isAuthenticated, async (req: any, res) => {
     try {
-      const userId = req.user.claims.sub;
+      const userId = req.user.id;
       
       // Note: In a real application, you would handle file upload
       // For now, we'll simulate avatar upload with a placeholder
@@ -857,7 +857,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get all pick lists for the current user
   app.get("/api/pick-lists", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as any)?.id;
       if (!userId) {
         return res.status(401).json({ message: "User not authenticated" });
       }
@@ -894,7 +894,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create a new pick list
   app.post("/api/pick-lists", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as any)?.id;
       const validatedData = insertPickListSchema.parse({
         ...req.body,
         createdBy: userId
@@ -1024,7 +1024,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get team performance metrics
   app.get("/api/performance/metrics", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as any)?.id;
       if (!userId) {
         return res.status(401).json({ message: "User not authenticated" });
       }
@@ -1183,7 +1183,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get team activity timeline
   app.get("/api/performance/timeline", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.claims?.sub;
+      const userId = (req.user as any)?.id;
       if (!userId) {
         return res.status(401).json({ message: "User not authenticated" });
       }
@@ -1246,7 +1246,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get team leaderboard
   app.get("/api/performance/leaderboard", isAuthenticated, async (req, res) => {
     try {
-      const currentUserId = (req.user as any)?.claims?.sub;
+      const currentUserId = (req.user as any)?.id;
       if (!currentUserId) {
         return res.status(401).json({ message: "User not authenticated" });
       }
