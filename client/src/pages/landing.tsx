@@ -13,20 +13,7 @@ export default function Landing() {
               <p className="text-secondary/70">Fulfillment Team App</p>
             </div>
 
-            <div className="space-y-4 mb-8">
-              <div className="flex items-center text-left">
-                <i className="fas fa-qrcode text-primary mr-3"></i>
-                <span className="text-sm">Barcode & QR code scanning</span>
-              </div>
-              <div className="flex items-center text-left">
-                <i className="fas fa-check-circle text-primary mr-3"></i>
-                <span className="text-sm">Order verification & tracking</span>
-              </div>
-              <div className="flex items-center text-left">
-                <i className="fas fa-history text-primary mr-3"></i>
-                <span className="text-sm">Fulfillment history & reporting</span>
-              </div>
-            </div>
+            
 
             <Button
               onClick={() => window.location.href = "/api/login"}
