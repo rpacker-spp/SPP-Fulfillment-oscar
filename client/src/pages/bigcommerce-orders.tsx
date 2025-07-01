@@ -190,7 +190,7 @@ export default function BigCommerceOrders() {
     // Apply scan status filter
     let matchesScanStatus = true;
     if (statusFilter !== "all") {
-      if (statusFilter === "scanned") matchesScanStatus = order.scanStatus === 'Fulfilled';
+      if (statusFilter === "scanned") matchesScanStatus = order.scanStatus === 'Scanned';
       if (statusFilter === "incomplete") matchesScanStatus = order.scanStatus === 'Incomplete';
       if (statusFilter === "not_scanned") matchesScanStatus = order.scanStatus === 'Not Scanned';
     }
