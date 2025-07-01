@@ -2,8 +2,9 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, Home, Search, Package, History, LogOut, ClipboardList, BarChart3, User } from 'lucide-react';
+import { Menu, Home, Search, Package, History, LogOut, ClipboardList, BarChart3, User, Shield } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
+import { useQuery } from '@tanstack/react-query';
 
 interface MobileHeaderProps {
   title: string;
@@ -14,6 +15,21 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
   const [isOpen, setIsOpen] = useState(false);
   const { user } = useAuth();
 
+  // Check if user is admin by trying to fetch authorized users
+  const { data: isAdmin } = useQuery({
+    queryKey: ["/api/authorized-users"],
+    queryFn: async () => {
+      try {
+        const response = await fetch("/api/authorized-users");
+        return response.ok;
+      } catch {
+        return false;
+      }
+    },
+    enabled: !!user,
+    retry: false,
+  });
+
   const menuItems = [
     { href: '/', icon: Home, label: 'Home' },
     { href: '/search', icon: Search, label: 'Search Orders' },
@@ -22,6 +38,10 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
     { href: '/pick-lists', icon: ClipboardList, label: 'Pick Lists' },
     { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
     { href: '/profile', icon: User, label: 'Profile Settings' },
+  ];
+
+  const adminItems = [
+    { href: '/admin/users', icon: Shield, label: 'User Management' },
   ];
 
   return (
@@ -57,6 +77,27 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
                     </Button>
                   </Link>
                 ))}
+                
+                {/* Admin Section */}
+                {isAdmin && (
+                  <>
+                    <div className="px-4 py-2 border-t mt-2 pt-4">
+                      <h3 className="text-sm font-medium text-gray-500 mb-2">Administration</h3>
+                    </div>
+                    {adminItems.map((item) => (
+                      <Link key={item.href} href={item.href}>
+                        <Button
+                          variant="ghost"
+                          className="w-full justify-start px-4 py-3 h-auto"
+                          onClick={() => setIsOpen(false)}
+                        >
+                          <item.icon className="h-5 w-5 mr-3" />
+                          {item.label}
+                        </Button>
+                      </Link>
+                    ))}
+                  </>
+                )}
               </div>
 
               {/* Logout */}

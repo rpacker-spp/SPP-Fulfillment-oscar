@@ -19,6 +19,7 @@ import PickList from "@/pages/pick-list";
 import PickListDetail from "@/pages/pick-list-detail";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
+import AdminUsers from "@/pages/admin-users";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -40,6 +41,7 @@ function Router() {
           <Route path="/lookup" component={ProductLookup} />
           <Route path="/pick-lists" component={PickList} />
           <Route path="/pick-list/:id" component={PickListDetail} />
+          <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
         </>
       )}

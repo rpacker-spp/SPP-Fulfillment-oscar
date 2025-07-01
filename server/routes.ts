@@ -1,10 +1,25 @@
-import type { Express } from "express";
+import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { sendPickListToSlack } from "./slack";
 import { insertOrderSchema, insertFulfillmentLogSchema, insertPickListSchema, insertPickListItemSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
+
+// Extend Request interface to include user property
+declare global {
+  namespace Express {
+    interface Request {
+      user?: {
+        id: string;
+        email: string;
+        firstName?: string;
+        lastName?: string;
+        profileImageUrl?: string;
+      };
+    }
+  }
+}
 
 // Helper functions for BigCommerce orders
 function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string {
@@ -1319,6 +1334,107 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching leaderboard:', error);
       res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
+  // Authorized Users API - Only admins can manage authorized users
+  app.get('/api/authorized-users', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const users = await storage.getAuthorizedUsers();
+      res.json(users);
+    } catch (error) {
+      console.error('Error fetching authorized users:', error);
+      res.status(500).json({ message: "Failed to fetch authorized users" });
+    }
+  });
+
+  app.post('/api/authorized-users', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const validatedData = {
+        email: req.body.email,
+        name: req.body.name || null,
+        role: req.body.role || 'user',
+        addedBy: req.user?.id || '',
+        isActive: 'true'
+      };
+
+      const newUser = await storage.addAuthorizedUser(validatedData);
+      res.json(newUser);
+    } catch (error) {
+      console.error('Error adding authorized user:', error);
+      res.status(500).json({ message: "Failed to add authorized user" });
+    }
+  });
+
+  app.put('/api/authorized-users/:id', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const id = parseInt(req.params.id);
+      const updates = {
+        name: req.body.name,
+        role: req.body.role,
+        isActive: req.body.isActive
+      };
+
+      const updatedUser = await storage.updateAuthorizedUser(id, updates);
+      res.json(updatedUser);
+    } catch (error) {
+      console.error('Error updating authorized user:', error);
+      res.status(500).json({ message: "Failed to update authorized user" });
+    }
+  });
+
+  app.delete('/api/authorized-users/:id', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const id = parseInt(req.params.id);
+      await storage.deleteAuthorizedUser(id);
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error deleting authorized user:', error);
+      res.status(500).json({ message: "Failed to delete authorized user" });
     }
   });
 

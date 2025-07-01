@@ -14,6 +14,9 @@ import {
   type InsertPickList,
   type PickListItemDB,
   type InsertPickListItem,
+  type AuthorizedUser,
+  type InsertAuthorizedUser,
+  authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike } from "drizzle-orm";
@@ -23,6 +26,14 @@ export interface IStorage {
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
   updateUser(id: string, updates: Partial<UpsertUser>): Promise<User>;
+  
+  // Authorized user operations
+  getAuthorizedUsers(): Promise<AuthorizedUser[]>;
+  getAuthorizedUserByEmail(email: string): Promise<AuthorizedUser | undefined>;
+  addAuthorizedUser(user: InsertAuthorizedUser): Promise<AuthorizedUser>;
+  updateAuthorizedUser(id: number, updates: Partial<InsertAuthorizedUser>): Promise<AuthorizedUser>;
+  deleteAuthorizedUser(id: number): Promise<void>;
+  isEmailAuthorized(email: string): Promise<boolean>;
   
   // Order operations
   getOrder(id: number): Promise<Order | undefined>;
@@ -221,6 +232,51 @@ export class DatabaseStorage implements IStorage {
 
   async deletePickListItem(id: number): Promise<void> {
     await db.delete(pickListItems).where(eq(pickListItems.id, id));
+  }
+
+  // Authorized user operations
+  async getAuthorizedUsers(): Promise<AuthorizedUser[]> {
+    return await db
+      .select()
+      .from(authorizedUsers)
+      .orderBy(authorizedUsers.email);
+  }
+
+  async getAuthorizedUserByEmail(email: string): Promise<AuthorizedUser | undefined> {
+    const [user] = await db
+      .select()
+      .from(authorizedUsers)
+      .where(eq(authorizedUsers.email, email));
+    return user;
+  }
+
+  async addAuthorizedUser(userData: InsertAuthorizedUser): Promise<AuthorizedUser> {
+    const [user] = await db
+      .insert(authorizedUsers)
+      .values(userData)
+      .returning();
+    return user;
+  }
+
+  async updateAuthorizedUser(id: number, updates: Partial<InsertAuthorizedUser>): Promise<AuthorizedUser> {
+    const [user] = await db
+      .update(authorizedUsers)
+      .set(updates)
+      .where(eq(authorizedUsers.id, id))
+      .returning();
+    return user;
+  }
+
+  async deleteAuthorizedUser(id: number): Promise<void> {
+    await db.delete(authorizedUsers).where(eq(authorizedUsers.id, id));
+  }
+
+  async isEmailAuthorized(email: string): Promise<boolean> {
+    const [user] = await db
+      .select()
+      .from(authorizedUsers)
+      .where(eq(authorizedUsers.email, email));
+    return user ? user.isActive === 'true' : false;
   }
 }
 

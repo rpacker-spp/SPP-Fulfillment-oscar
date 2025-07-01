@@ -7,7 +7,8 @@ import {
   json, 
   varchar,
   jsonb,
-  index 
+  index,
+  boolean
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -86,6 +87,25 @@ export const users = pgTable("users", {
 
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
+
+// Authorized users table for email-based access control
+export const authorizedUsers = pgTable("authorized_users", {
+  id: serial("id").primaryKey(),
+  email: varchar("email").unique().notNull(),
+  name: varchar("name"),
+  role: varchar("role").notNull().default("user"), // 'admin', 'user'
+  addedBy: varchar("added_by").notNull(), // User ID who added this user
+  createdAt: timestamp("created_at").defaultNow(),
+  isActive: text("is_active").notNull().default("true"), // 'true', 'false'
+});
+
+export const insertAuthorizedUserSchema = createInsertSchema(authorizedUsers).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type AuthorizedUser = typeof authorizedUsers.$inferSelect;
+export type InsertAuthorizedUser = z.infer<typeof insertAuthorizedUserSchema>;
 
 export const insertOrderSchema = createInsertSchema(orders).omit({
   id: true,
