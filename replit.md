@@ -228,6 +228,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated order fulfillment tracking to record actual user names (first name + last name or email) for better accountability and team visibility
 - Fixed Replit Auth configuration issues: resolved OIDC strategy registration and domain mapping for proper authentication flow
 - Enhanced order search functionality to include "Awaiting Fulfillment" status alongside "Order Confirmed" and "Awaiting Shipment" for order fulfillment
+- Fixed dual status validation issue: updated both initial order lookup and real-time status checks to support "Awaiting Fulfillment" orders
+- Implemented case-insensitive status matching to handle potential BigCommerce formatting variations
 - Updated mobile header navigation menu order: Home → Search Orders → Product Lookup → Order History → Pick Lists → Performance Dashboard → Profile Settings
 - Added SuperPharmacyPlus logo to landing page and removed redundant company name text for cleaner branding
 - Updated fulfillment logs API endpoints to resolve user names properly, displaying "Roy Packer" instead of raw user IDs in order history
