@@ -2,12 +2,27 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertOrderSchema, insertFulfillmentLogSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Auth middleware
+  await setupAuth(app);
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
   
-  // BigCommerce API integration
-  app.get("/api/orders/:orderId", async (req, res) => {
+  // BigCommerce API integration (protected routes)
+  app.get("/api/orders/:orderId", isAuthenticated, async (req, res) => {
     try {
       const { orderId } = req.params;
       
@@ -91,7 +106,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get fulfillment logs
-  app.get("/api/fulfillment-logs", async (req, res) => {
+  app.get("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
       const { search } = req.query;
       
@@ -110,7 +125,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get fulfillment logs for specific order
-  app.get("/api/fulfillment-logs/order/:orderId", async (req, res) => {
+  app.get("/api/fulfillment-logs/order/:orderId", isAuthenticated, async (req, res) => {
     try {
       const { orderId } = req.params;
       const logs = await storage.getFulfillmentLogsByOrderId(orderId);
@@ -122,7 +137,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Create fulfillment log
-  app.post("/api/fulfillment-logs", async (req, res) => {
+  app.post("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
       const logData = insertFulfillmentLogSchema.parse(req.body);
       const savedLog = await storage.createFulfillmentLog(logData);
@@ -138,7 +153,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Product lookup by SKU or barcode
-  app.get("/api/products/lookup/:identifier", async (req, res) => {
+  app.get("/api/products/lookup/:identifier", isAuthenticated, async (req, res) => {
     try {
       const { identifier } = req.params;
       

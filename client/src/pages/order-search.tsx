@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import { isUnauthorizedError } from "@/lib/authUtils";
 import ScannerInput from "@/components/scanner-input";
 
 export default function OrderSearch() {
@@ -12,6 +14,7 @@ export default function OrderSearch() {
   const [isLoading, setIsLoading] = useState(false);
   const [, setLocation] = useLocation();
   const { toast } = useToast();
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
   const orderInputRef = useRef<HTMLInputElement>(null);
 
   // Auto-focus the order input when the page loads
@@ -20,6 +23,21 @@ export default function OrderSearch() {
       orderInputRef.current.focus();
     }
   }, []);
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, authLoading, toast]);
 
   const handleSearchOrder = async () => {
     if (!orderNumber.trim()) {
