@@ -296,7 +296,9 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
   const handleToggleItemPicked = (item: PickListItemDB) => {
     const newPickedStatus = item.isPicked === "true" ? "false" : "true";
-    const newQuantityPicked = newPickedStatus === "true" ? item.quantityNeeded : 0;
+    // When checkbox is checked, set quantity to full needed amount
+    // When unchecked, keep current manual quantity or set to 0 if no manual quantity
+    const newQuantityPicked = newPickedStatus === "true" ? item.quantityNeeded : (item.quantityPicked || 0);
     
     updateItemMutation.mutate({
       itemId: item.id,
@@ -311,6 +313,20 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     if (confirm("Are you sure you want to remove this item from the pick list?")) {
       deleteItemMutation.mutate(itemId);
     }
+  };
+
+  const handleQuantityChange = (item: PickListItemDB, newQuantity: number) => {
+    // Ensure quantity doesn't exceed needed amount
+    const actualQuantity = Math.min(Math.max(0, newQuantity), item.quantityNeeded);
+    
+    updateItemMutation.mutate({
+      itemId: item.id,
+      updates: {
+        quantityPicked: actualQuantity,
+        // Update picked status based on quantity - if quantity equals needed, mark as picked
+        isPicked: actualQuantity === item.quantityNeeded ? "true" : "false",
+      },
+    });
   };
 
   const handleSort = (field: SortField) => {
@@ -744,7 +760,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           <ArrowUpDown className="w-3 h-3 ml-1" />
                         </Button>
                       </TableHead>
-                      <TableHead className="w-12">Actions</TableHead>
+
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -776,7 +792,17 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           {item.binPickingNumber || "-"}
                         </TableCell>
                         <TableCell className="text-center">{item.quantityNeeded}</TableCell>
-                        <TableCell className="text-center">{item.quantityPicked}</TableCell>
+                        <TableCell className="text-center">
+                          <Input
+                            type="number"
+                            value={item.quantityPicked || 0}
+                            onChange={(e) => handleQuantityChange(item, parseInt(e.target.value) || 0)}
+                            className="w-16 text-center"
+                            min="0"
+                            max={item.quantityNeeded}
+                            disabled={updateItemMutation.isPending}
+                          />
+                        </TableCell>
                         <TableCell className="text-center">
                           <Badge 
                             variant={item.isPicked === "true" ? "secondary" : "outline"}
@@ -784,16 +810,6 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           >
                             {item.isPicked === "true" ? "Picked" : "Pending"}
                           </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => handleDeleteItem(item.id)}
-                            className="text-destructive hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </Button>
                         </TableCell>
                       </TableRow>
                     ))}
