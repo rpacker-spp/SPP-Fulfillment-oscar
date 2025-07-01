@@ -1,5 +1,6 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import type { OrderItem } from "@shared/schema";
 
@@ -91,13 +92,32 @@ export default function ProductTable({
                   </span>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-center">
-                  <Input
-                    type="number"
-                    min="0"
-                    value={manualQuantities[item.sku] || 0}
-                    onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
-                    className="w-16 text-center"
-                  />
+                  <div className="flex items-center justify-center space-x-2">
+                    <Button
+                      onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
+                      variant="outline"
+                      size="sm"
+                      className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
+                      disabled={(manualQuantities[item.sku] || 0) <= 0}
+                    >
+                      <i className="fas fa-minus text-xs"></i>
+                    </Button>
+                    <Input
+                      type="number"
+                      min="0"
+                      value={manualQuantities[item.sku] || 0}
+                      onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
+                      className="w-16 text-center"
+                    />
+                    <Button
+                      onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
+                      variant="outline"
+                      size="sm"
+                      className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
+                    >
+                      <i className="fas fa-plus text-xs"></i>
+                    </Button>
+                  </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-center">
                   {getStatusBadge(item)}

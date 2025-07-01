@@ -95,15 +95,18 @@ export default function QuantityModal({
               Packed Quantity
             </Label>
             <div className="flex items-center justify-center space-x-4">
-              <Button
-                onClick={handleDecrease}
-                variant="outline"
-                size="lg"
-                className="w-12 h-12 rounded-full border-2 hover:bg-red-50 hover:border-red-300 transition-colors"
-                disabled={packedQuantity <= 1}
-              >
-                <i className="fas fa-minus text-lg"></i>
-              </Button>
+              <div className="text-center">
+                <Button
+                  onClick={handleDecrease}
+                  variant="outline"
+                  size="lg"
+                  className="w-12 h-12 rounded-full border-2 hover:bg-red-50 hover:border-red-300 transition-colors"
+                  disabled={packedQuantity <= 1}
+                >
+                  <i className="fas fa-minus text-lg"></i>
+                </Button>
+                <div className="text-xs text-black font-medium mt-1">Remove</div>
+              </div>
               
               <Input
                 type="number"
@@ -115,14 +118,17 @@ export default function QuantityModal({
                 autoFocus
               />
               
-              <Button
-                onClick={handleIncrease}
-                variant="outline"
-                size="lg"
-                className="w-12 h-12 rounded-full border-2 hover:bg-green-50 hover:border-green-300 transition-colors"
-              >
-                <i className="fas fa-plus text-lg"></i>
-              </Button>
+              <div className="text-center">
+                <Button
+                  onClick={handleIncrease}
+                  variant="outline"
+                  size="lg"
+                  className="w-12 h-12 rounded-full border-2 hover:bg-green-50 hover:border-green-300 transition-colors"
+                >
+                  <i className="fas fa-plus text-lg"></i>
+                </Button>
+                <div className="text-xs text-black font-medium mt-1">Add</div>
+              </div>
             </div>
           </div>
 

@@ -12,6 +12,7 @@ import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
 import CompletionModal from "@/components/completion-modal";
 import QuantityModal from "@/components/quantity-modal";
+import ErrorModal from "@/components/error-modal";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -35,6 +36,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const manualBarcodeRef = useRef<HTMLInputElement>(null);
   const [showQuantityModal, setShowQuantityModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ name: string; sku: string; requiredQuantity: number } | null>(null);
+  const [showErrorModal, setShowErrorModal] = useState(false);
+  const [errorBarcode, setErrorBarcode] = useState("");
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
@@ -79,7 +82,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       
       setScanError({ barcode: "", show: false });
     } else {
-      setScanError({ barcode, show: true });
+      setErrorBarcode(barcode);
+      setShowErrorModal(true);
       setLastScanResult(null);
     }
   };
@@ -291,48 +295,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             </div>
           )}
 
-          {/* Error State */}
-          {scanError.show && (
-            <div className="p-4 bg-red-50 border border-red-200 rounded-lg">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center">
-                  <i className="fas fa-exclamation-triangle text-error mr-3"></i>
-                  <div>
-                    <p className="font-medium text-error">Barcode not found in order</p>
-                    <p className="text-sm text-gray-600">{scanError.barcode}</p>
-                  </div>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => setScanError({ barcode: "", show: false })}
-                >
-                  <i className="fas fa-times"></i>
-                </Button>
-              </div>
-              
-              {/* Manual Override */}
-              <div className="mt-4 pt-4 border-t border-red-200">
-                <label className="block text-sm font-medium text-secondary mb-2">
-                  Select product manually:
-                </label>
-                <div className="flex space-x-3">
-                  <select 
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent"
-                    onChange={(e) => handleManualConfirm(e.target.value)}
-                    defaultValue=""
-                  >
-                    <option value="">Choose product...</option>
-                    {order.items.map(item => (
-                      <option key={item.sku} value={item.sku}>
-                        {item.name} ({item.sku})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
+
         </CardContent>
       </Card>
 
@@ -384,6 +347,17 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
           currentScannedQuantity={scannedItems[selectedProduct.sku] || 0}
         />
       )}
+
+      <ErrorModal
+        isOpen={showErrorModal}
+        onClose={() => {
+          setShowErrorModal(false);
+          setErrorBarcode("");
+        }}
+        onManualConfirm={handleManualConfirm}
+        barcode={errorBarcode}
+        orderItems={order.items}
+      />
     </div>
   );
 }
