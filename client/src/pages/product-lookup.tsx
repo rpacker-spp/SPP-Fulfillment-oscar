@@ -98,15 +98,11 @@ export default function ProductLookup() {
       {/* Search Header */}
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className="text-center mb-6">
-            <Link href="/" className="text-lg font-medium text-secondary/60 mb-2 cursor-pointer hover:text-primary transition-colors block">
-              <i className="fas fa-warehouse text-primary mr-2"></i>
-              Order Fulfillment Scanner
-            </Link>
-            <h2 className="text-2xl font-bold text-secondary">
+          <Link href="/" className="block text-center mb-6">
+            <h2 className="text-2xl font-bold text-secondary cursor-pointer hover:text-primary transition-colors">
               <i className="fas fa-search text-primary mr-3"></i>Product Lookup
             </h2>
-          </div>
+          </Link>
           
           {/* Scanner Type Toggle */}
           <div className="flex justify-center mb-6">
