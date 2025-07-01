@@ -92,6 +92,7 @@ function App() {
             <Router />
           </main>
         </div>
+        <PWAInstallPrompt />
         <Toaster />
       </TooltipProvider>
     </QueryClientProvider>
