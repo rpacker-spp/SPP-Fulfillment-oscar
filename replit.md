@@ -140,11 +140,15 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Protected all API endpoints to require authentication
 - Added consistent "Home" buttons in page headers for easy navigation back to dashboard
 - Updated authorized user list to include rpacker@gmail.com and superpharmacyplus@gmail.com
-- Implemented Progressive Web App (PWA) with native mobile scanner capabilities
+- Implemented Progressive Web App (PWA) with mobile scanner capabilities
 - Added mobile-optimized UI with touch-friendly buttons and responsive design
 - Created service worker for offline functionality and app installation
 - Enhanced camera scanning with mobile-specific features (flash, camera switching)
 - Added PWA manifest with app shortcuts and mobile-optimized settings
+- Removed "native" scanner option entirely - retained working camera scanner
+- Added mobile header with hamburger menu to solve Galaxy 23 Ultra width issues
+- Hidden top header navigation links on mobile devices while keeping desktop functionality
+- Implemented mobile-first design with proper responsive layout
 
 ## Changelog
 - June 30, 2025: Initial setup

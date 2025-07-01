@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
 import Landing from "@/pages/landing";
 import Home from "@/pages/home";
 import OrderSearch from "@/pages/order-search";
@@ -34,6 +35,8 @@ function Router() {
 }
 
 function App() {
+  const isMobile = useIsMobile();
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
@@ -45,17 +48,19 @@ function App() {
                   <i className="fas fa-barcode text-2xl"></i>
                   <h1 className="text-xl font-bold">Order Fulfillment Scanner</h1>
                 </div>
-                <nav className="flex space-x-4">
-                  <a href="/" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                    <i className="fas fa-search mr-2"></i>Orders
-                  </a>
-                  <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                    <i className="fas fa-barcode mr-2"></i>Lookup
-                  </a>
-                  <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                    <i className="fas fa-history mr-2"></i>History
-                  </a>
-                </nav>
+                {!isMobile && (
+                  <nav className="flex space-x-4">
+                    <a href="/" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-search mr-2"></i>Orders
+                    </a>
+                    <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-barcode mr-2"></i>Lookup
+                    </a>
+                    <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-history mr-2"></i>History
+                    </a>
+                  </nav>
+                )}
               </div>
             </div>
           </header>

@@ -1,9 +1,8 @@
 import { useState, useRef, useEffect } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Smartphone, Camera, X } from "lucide-react";
+import { Camera } from "lucide-react";
 import CameraScanner from "./camera-scanner";
-import MobileScanner from "./mobile-scanner";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 interface ScannerInputProps {
@@ -16,8 +15,7 @@ interface ScannerInputProps {
 
 export default function ScannerInput({ onScanSuccess, placeholder = "Ready to scan", className = "", showCameraOption = true, autoSearch = true }: ScannerInputProps) {
   const [isListening, setIsListening] = useState(true);
-  const [scannerType, setScannerType] = useState<"keyboard" | "camera" | "mobile">("keyboard");
-  const [showMobileScanner, setShowMobileScanner] = useState(false);
+  const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const isMobile = useIsMobile();
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const scannerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
@@ -59,64 +57,81 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
         if (scannerTimeoutRef.current) {
           clearTimeout(scannerTimeoutRef.current);
         }
-        
-        // Set a timeout to clear the buffer if input stops (manual typing detection)
+
+        // Set a timeout to process the scan if no more input comes
         scannerTimeoutRef.current = setTimeout(() => {
-          inputBufferRef.current = "";
+          if (autoSearch && inputBufferRef.current.trim().length > 0) {
+            onScanSuccess(inputBufferRef.current.trim());
+            inputBufferRef.current = "";
+            
+            if (scannerInputRef.current) {
+              scannerInputRef.current.value = "";
+            }
+          }
+        }, 300); // 300ms timeout
+      }
+    };
+
+    const handleInputChange = (event: Event) => {
+      const target = event.target as HTMLInputElement;
+      const value = target.value;
+      
+      // If the input value changes (e.g., from paste), handle it
+      if (value && value !== inputBufferRef.current) {
+        inputBufferRef.current = value;
+        
+        // Clear any existing timeout
+        if (scannerTimeoutRef.current) {
+          clearTimeout(scannerTimeoutRef.current);
+        }
+
+        // Set a timeout to process the scan
+        scannerTimeoutRef.current = setTimeout(() => {
+          if (autoSearch && inputBufferRef.current.trim().length > 0) {
+            onScanSuccess(inputBufferRef.current.trim());
+            inputBufferRef.current = "";
+            target.value = "";
+          }
         }, 300);
       }
     };
 
     document.addEventListener('keypress', handleKeyPress);
-    
+    if (scannerInputRef.current) {
+      scannerInputRef.current.addEventListener('input', handleInputChange);
+    }
+
     return () => {
       document.removeEventListener('keypress', handleKeyPress);
+      if (scannerInputRef.current) {
+        scannerInputRef.current.removeEventListener('input', handleInputChange);
+      }
       if (scannerTimeoutRef.current) {
         clearTimeout(scannerTimeoutRef.current);
       }
     };
-  }, [isListening, onScanSuccess, scannerType]);
+  }, [isListening, onScanSuccess, autoSearch, scannerType]);
+
+  // Auto-focus the hidden input
+  useEffect(() => {
+    if (scannerType === "keyboard" && scannerInputRef.current) {
+      scannerInputRef.current.focus();
+    }
+  }, [scannerType]);
 
   if (scannerType === "camera") {
     return (
       <div className={className}>
-        {showCameraOption && (
-          <div className="flex justify-center mb-4">
-            <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setScannerType("keyboard")}
-                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
-              >
-                Keyboard
-              </Button>
-              <Button
-                variant="default"
-                size="sm"
-                onClick={() => setScannerType("camera")}
-                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
-              >
-                <Camera className="h-4 w-4 mr-2" />
-                Camera
-              </Button>
-              {isMobile && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => {
-                    setScannerType("mobile");
-                    setShowMobileScanner(true);
-                  }}
-                  className="rounded-md flex-1"
-                >
-                  <Smartphone className="h-4 w-4 mr-2" />
-                  Native
-                </Button>
-              )}
-            </div>
-          </div>
-        )}
+        <div className="mb-4">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setScannerType("keyboard")}
+            className="mb-4 text-secondary border-secondary/20"
+          >
+            Back to Keyboard Scanner
+          </Button>
+        </div>
         <CameraScanner onScanSuccess={onScanSuccess} className="" />
       </div>
     );
@@ -124,20 +139,6 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
 
   return (
     <div className={className}>
-      {/* Mobile Scanner Modal */}
-      <MobileScanner
-        isOpen={showMobileScanner}
-        onClose={() => {
-          setShowMobileScanner(false);
-          setScannerType("keyboard");
-        }}
-        onScanSuccess={(value) => {
-          onScanSuccess(value);
-          setShowMobileScanner(false);
-          setScannerType("keyboard");
-        }}
-      />
-
       {showCameraOption && (
         <div className="flex justify-center mb-4">
           <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
@@ -158,20 +159,6 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
               <Camera className="h-4 w-4 mr-2" />
               Camera
             </Button>
-            {isMobile && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setScannerType("mobile");
-                  setShowMobileScanner(true);
-                }}
-                className="rounded-md flex-1"
-              >
-                <Smartphone className="h-4 w-4 mr-2" />
-                Native
-              </Button>
-            )}
           </div>
         </div>
       )}
