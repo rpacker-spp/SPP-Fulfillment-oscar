@@ -220,6 +220,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added performance scoring system based on orders completed, accuracy rate, and processing speed with streak tracking
 - Created team leaderboard functionality showing warehouse staff rankings with scoring system
 - Added dashboard navigation links to home page and mobile menu for easy access to performance metrics
+- Updated dashboard to focus on team performance rather than individual metrics with weekday-only streak calculation
+- Removed pick list activities from performance tracking and timeline to focus solely on order fulfillment
+- Reframed "Team Orders Completed" to "Team Orders Scanned" and added BigCommerce orders created count for comprehensive visibility
 
 ## Changelog
 - June 30, 2025: Initial setup

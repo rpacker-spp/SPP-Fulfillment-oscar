@@ -12,7 +12,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, PickList } from "@shared/schema";
 
 interface PerformanceMetrics {
-  teamOrdersCompleted: number;
+  teamOrdersScanned: number;
+  bigCommerceOrdersCreated: number;
   teamItemsProcessed: number;
   teamAverageOrderTime: number;
   teamAccuracyRate: number;
@@ -145,14 +146,14 @@ export default function Dashboard() {
         </div>
 
         {/* Key Metrics Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Team Orders Completed</CardTitle>
+              <CardTitle className="text-sm font-medium">Team Orders Scanned</CardTitle>
               <Package className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">{metrics?.teamOrdersCompleted || 0}</div>
+              <div className="text-2xl font-bold">{metrics?.teamOrdersScanned || 0}</div>
               <p className="text-xs text-muted-foreground">
                 {metrics?.weeklyTrend ? (
                   <span className={metrics.weeklyTrend >= 0 ? "text-green-600" : "text-red-600"}>
@@ -161,6 +162,19 @@ export default function Dashboard() {
                 ) : (
                   "No comparison data"
                 )}
+              </p>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-sm font-medium">BC Orders Created</CardTitle>
+              <Package className="h-4 w-4 text-muted-foreground" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold">{metrics?.bigCommerceOrdersCreated || 0}</div>
+              <p className="text-xs text-muted-foreground">
+                New orders received
               </p>
             </CardContent>
           </Card>

@@ -907,13 +907,45 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
 
       // Calculate team metrics
-      const teamOrdersCompleted = teamLogs.filter(log => log.status === 'fulfilled').length;
+      const teamOrdersScanned = teamLogs.filter(log => log.status === 'fulfilled').length;
       const teamItemsProcessed = teamLogs.reduce((total, log) => 
         total + log.items.reduce((itemTotal, item) => itemTotal + item.scanned + item.manual, 0), 0
       );
 
       // Count active team members
       const activeMembers = new Set(teamLogs.filter(log => log.completedBy).map(log => log.completedBy)).size;
+
+      // Get BigCommerce orders created in the same period
+      let bigCommerceOrdersCreated = 0;
+      try {
+        const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+        const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+        const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+
+        if (clientId && accessToken && storeHash) {
+          const fromDate = startDate.toISOString();
+          const toDate = new Date().toISOString();
+          
+          const response = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?date_created:min=${fromDate}&date_created:max=${toDate}&limit=250`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json'
+              }
+            }
+          );
+
+          if (response.ok) {
+            const orders = await response.json();
+            bigCommerceOrdersCreated = Array.isArray(orders) ? orders.length : 0;
+          }
+        }
+      } catch (error) {
+        console.error('Error fetching BigCommerce orders count:', error);
+        // Continue with 0 count on error
+      }
 
       // Calculate team accuracy rate (scanned vs expected)
       let totalExpected = 0;
@@ -927,10 +959,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const teamAccuracyRate = totalExpected > 0 ? (totalScanned / totalExpected) * 100 : 0;
 
       // Calculate team average order time (simplified - based on orders per day)
-      const teamAverageOrderTime = teamOrdersCompleted > 0 ? (daysCount * 24 * 60) / teamOrdersCompleted : 0;
+      const teamAverageOrderTime = teamOrdersScanned > 0 ? (daysCount * 24 * 60) / teamOrdersScanned : 0;
 
       // Calculate team productivity score (composite of speed, accuracy, and volume)
-      const volumeScore = Math.min((teamOrdersCompleted / daysCount) * 20, 40); // Max 40 points for volume
+      const volumeScore = Math.min((teamOrdersScanned / daysCount) * 20, 40); // Max 40 points for volume
       const accuracyScore = Math.min(teamAccuracyRate * 0.3, 30); // Max 30 points for accuracy
       const speedScore = Math.min((teamItemsProcessed / daysCount) * 2, 30); // Max 30 points for speed
       const teamProductivityScore = volumeScore + accuracyScore + speedScore;
@@ -977,10 +1009,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       const prevOrdersCompleted = prevTeamLogs.filter(log => log.status === 'fulfilled').length;
       const weeklyTrend = prevOrdersCompleted > 0 ? 
-        ((teamOrdersCompleted - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
+        ((teamOrdersScanned - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
 
       const metrics = {
-        teamOrdersCompleted,
+        teamOrdersScanned,
+        bigCommerceOrdersCreated,
         teamItemsProcessed,
         teamAverageOrderTime,
         teamAccuracyRate,
