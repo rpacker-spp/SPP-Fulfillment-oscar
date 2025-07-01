@@ -255,13 +255,13 @@
   }
 
   /* Column width optimization for print */
-  .print-table .col-pick { width: 8%; }
-  .print-table .col-sku { width: 15%; }
-  .print-table .col-product { width: 35%; }
-  .print-table .col-bin { width: 12%; }
-  .print-table .col-qty-needed { width: 10%; }
-  .print-table .col-qty-picked { width: 10%; }
-  .print-table .col-status { width: 10%; }
+  .print-table .col-pick { width: 10%; }
+  .print-table .col-sku { width: 18%; }
+  .print-table .col-product { width: 42%; }
+  .print-table .col-bin { width: 15%; }
+  .print-table .col-qty-needed { width: 7.5%; }
+  .print-table .col-qty-picked { width: 7.5%; }
+  .print-table .col-status { display: none !important; }
 
   /* Convert badges to text */
   .print-status-picked::after {
