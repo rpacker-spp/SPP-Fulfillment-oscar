@@ -520,7 +520,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         logs = await storage.getFulfillmentLogs();
       }
       
-      res.json(logs);
+      // Resolve user names for display
+      const logsWithUserNames = await Promise.all(logs.map(async (log) => {
+        let userDisplayName = 'Unknown User';
+        if (log.completedBy) {
+          const user = await storage.getUser(log.completedBy);
+          userDisplayName = user ? (user.firstName && user.lastName ? 
+            `${user.firstName} ${user.lastName}` : 
+            user.email || log.completedBy) : log.completedBy;
+        }
+        
+        return {
+          ...log,
+          completedBy: userDisplayName
+        };
+      }));
+      
+      res.json(logsWithUserNames);
     } catch (error) {
       console.error('Error fetching fulfillment logs:', error);
       res.status(500).json({ message: "Failed to fetch fulfillment logs" });
@@ -532,7 +548,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { orderId } = req.params;
       const logs = await storage.getFulfillmentLogsByOrderId(orderId);
-      res.json(logs);
+      
+      // Resolve user names for display
+      const logsWithUserNames = await Promise.all(logs.map(async (log) => {
+        let userDisplayName = 'Unknown User';
+        if (log.completedBy) {
+          const user = await storage.getUser(log.completedBy);
+          userDisplayName = user ? (user.firstName && user.lastName ? 
+            `${user.firstName} ${user.lastName}` : 
+            user.email || log.completedBy) : log.completedBy;
+        }
+        
+        return {
+          ...log,
+          completedBy: userDisplayName
+        };
+      }));
+      
+      res.json(logsWithUserNames);
     } catch (error) {
       console.error('Error fetching order fulfillment logs:', error);
       res.status(500).json({ message: "Failed to fetch order fulfillment logs" });
