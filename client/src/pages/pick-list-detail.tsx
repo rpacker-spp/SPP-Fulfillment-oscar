@@ -778,7 +778,10 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         <TableCell className="text-center">{item.quantityNeeded}</TableCell>
                         <TableCell className="text-center">{item.quantityPicked}</TableCell>
                         <TableCell className="text-center">
-                          <Badge variant={item.isPicked === "true" ? "secondary" : "outline"}>
+                          <Badge 
+                            variant={item.isPicked === "true" ? "secondary" : "outline"}
+                            className={item.isPicked === "true" ? "bg-green-500 text-white hover:bg-green-600" : "bg-orange-500 text-white hover:bg-orange-600"}
+                          >
                             {item.isPicked === "true" ? "Picked" : "Pending"}
                           </Badge>
                         </TableCell>
