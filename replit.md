@@ -149,6 +149,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added mobile header with hamburger menu to solve Galaxy 23 Ultra width issues
 - Hidden top header navigation links on mobile devices while keeping desktop functionality
 - Implemented mobile-first design with proper responsive layout
+- Created detailed order view pages with scanning action summaries and asterisk indicators for manual entries
+- Enhanced BigCommerce API integration to search product variants by SKU, UPC, and GTIN
+- Added "Search Variations" button on product not found errors for targeted variant searches
+- Implemented prominent variant option display (size, color) in blue-highlighted sections
+- Added auto-clear and auto-focus functionality for continuous barcode scanning workflow
+- Enhanced product lookup with compact 2-column grid layout and HTML description parsing
 
 ## Changelog
 - June 30, 2025: Initial setup

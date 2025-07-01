@@ -293,6 +293,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/products/lookup/:identifier", isAuthenticated, async (req, res) => {
     try {
       const { identifier } = req.params;
+      const { variants } = req.query;
       
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -304,41 +305,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Search for product by SKU first (parent products)
-      let productResponse = await fetch(
-        `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
-        {
-          headers: {
-            'X-Auth-Client': clientId,
-            'X-Auth-Token': accessToken,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          }
-        }
-      );
-
       let products = [];
       let foundVariant: any = null;
-      
-      if (productResponse.ok) {
-        const data = await productResponse.json();
-        products = data.data || [];
+
+      // If variants parameter is specified, skip parent product search and go directly to variant search
+      if (variants === 'true') {
+        console.log(`Direct variant search requested for SKU: ${identifier}`);
+      } else {
+        // Search for product by SKU first (parent products)
+        let productResponse = await fetch(
+          `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
+          {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+        
+        if (productResponse.ok) {
+          const data = await productResponse.json();
+          products = data.data || [];
+        }
       }
 
-      // If no parent product found by SKU, search through all products and their variants
-      if (products.length === 0) {
+      // If no parent product found by SKU or if variant search is specifically requested
+      if (products.length === 0 || variants === 'true') {
         console.log(`Searching for SKU ${identifier} in product variants`);
         
-        // Search all products to find one with matching variant SKU
-        let searchProducts = [];
-        let currentPage = 1;
-        const limit = 50;
-        
-        // Search through products in pages
-        while (searchProducts.length === 0 && currentPage <= 5) { // Max 5 pages = 250 products
-          console.log(`Searching products page ${currentPage}`);
-          const productsResponse = await fetch(
-            `${apiPath}catalog/products?limit=${limit}&page=${currentPage}`,
+        // Try a more targeted approach - search for products that might have this variant
+        // This is much more efficient than searching all products
+        try {
+          // Try to find products that contain the identifier in some way
+          const searchResponse = await fetch(
+            `${apiPath}catalog/products?keyword=${encodeURIComponent(identifier)}&limit=20`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -349,13 +351,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           );
 
-          if (productsResponse.ok) {
-            const productsData = await productsResponse.json();
-            const productsOnPage = productsData.data || [];
-            console.log(`Found ${productsOnPage.length} products on page ${currentPage}`);
+          if (searchResponse.ok) {
+            const searchData = await searchResponse.json();
+            const searchProducts = searchData.data || [];
+            console.log(`Found ${searchProducts.length} products with keyword search`);
             
-            // Check each product for variants matching our SKU
-            for (const product of productsOnPage) {
+            // Check variants for each found product
+            for (const product of searchProducts) {
               const variantsResponse = await fetch(
                 `${apiPath}catalog/products/${product.id}/variants`,
                 {
@@ -416,26 +418,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   break; // Found our variant, exit the loop
                 }
               }
-              
-              if (foundVariant) break; // Exit outer loop if found
             }
-            
-            // If we haven't found anything and there are more pages, continue
-            if (!foundVariant && productsOnPage.length === limit) {
-              currentPage++;
-            } else {
-              break;
-            }
-          } else {
-            console.log(`Products search failed on page ${currentPage}`);
-            break;
           }
+        } catch (searchError) {
+          console.log(`Keyword search failed:`, searchError);
         }
       }
 
       // If no product found by SKU, try searching by UPC
-      if (products.length === 0) {
-        productResponse = await fetch(
+      if (products.length === 0 && variants !== 'true') {
+        const upcResponse = await fetch(
           `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
           {
             headers: {
@@ -447,15 +439,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         );
 
-        if (productResponse.ok) {
-          const data = await productResponse.json();
+        if (upcResponse.ok) {
+          const data = await upcResponse.json();
           products = data.data || [];
         }
       }
 
       // If still no product found, try searching by GTIN
-      if (products.length === 0) {
-        productResponse = await fetch(
+      if (products.length === 0 && variants !== 'true') {
+        const gtinResponse = await fetch(
           `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
           {
             headers: {
@@ -467,8 +459,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         );
 
-        if (productResponse.ok) {
-          const data = await productResponse.json();
+        if (gtinResponse.ok) {
+          const data = await gtinResponse.json();
           products = data.data || [];
         }
       }

@@ -17,6 +17,7 @@ export default function ProductLookup() {
   const [searchTerm, setSearchTerm] = useState("");
   const [lookupIdentifier, setLookupIdentifier] = useState("");
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
+  const [searchingVariants, setSearchingVariants] = useState(false);
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
@@ -29,7 +30,7 @@ export default function ProductLookup() {
   }, [scannerType]);
 
   const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails>({
-    queryKey: [`/api/products/lookup/${lookupIdentifier}`],
+    queryKey: [`/api/products/lookup/${lookupIdentifier}${searchingVariants ? '?variants=true' : ''}`],
     enabled: !!lookupIdentifier,
     retry: false
   });
@@ -72,9 +73,19 @@ export default function ProductLookup() {
   const handleClearSearch = () => {
     setSearchTerm("");
     setLookupIdentifier("");
+    setSearchingVariants(false);
     if (searchInputRef.current) {
       searchInputRef.current.focus();
     }
+  };
+
+  const handleSearchVariants = () => {
+    setSearchingVariants(true);
+    refetch();
+    toast({
+      title: "Searching Variants",
+      description: `Looking for "${lookupIdentifier}" in product variants...`,
+    });
   };
 
   const handleScanError = (error: string) => {
@@ -399,16 +410,27 @@ export default function ProductLookup() {
             <p className="text-red-600 mb-4">
               No product found for "<span className="font-mono font-semibold">{lookupIdentifier}</span>". Please check the SKU or barcode and try again.
             </p>
-            <Button 
-              onClick={() => {
-                setLookupIdentifier("");
-                setSearchTerm("");
-              }}
-              variant="outline"
-              className="border-red-300 text-red-700 hover:bg-red-100"
-            >
-              <i className="fas fa-arrow-left mr-2"></i>Try Another Search
-            </Button>
+            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+              {!searchingVariants && (
+                <Button 
+                  onClick={handleSearchVariants}
+                  className="bg-blue-600 hover:bg-blue-700 text-white"
+                >
+                  <i className="fas fa-search mr-2"></i>Search Variations
+                </Button>
+              )}
+              <Button 
+                onClick={() => {
+                  setLookupIdentifier("");
+                  setSearchTerm("");
+                  setSearchingVariants(false);
+                }}
+                variant="outline"
+                className="border-red-300 text-red-700 hover:bg-red-100"
+              >
+                <i className="fas fa-arrow-left mr-2"></i>Try Another Search
+              </Button>
+            </div>
           </CardContent>
         </Card>
       )}
