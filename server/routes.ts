@@ -54,8 +54,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let testResponse;
       let testUrl;
       
-      // Test v3 API with store-level credentials
-      testUrl = `${apiPath}store/information`;
+      // Test v3 API with store-level credentials (use correct endpoint)
+      testUrl = `${apiPath}store`;
       testResponse = await fetch(testUrl, {
         headers: {
           'X-Auth-Client': clientId,
@@ -177,6 +177,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const productsData: BigCommerceProduct[] = await productsResponse.json();
 
+      // Fetch shipping addresses
+      const shippingResponse = await fetch(
+        `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}/shipping_addresses`,
+        {
+          headers: {
+            'X-Auth-Client': clientId,
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      let shippingData = [];
+      if (shippingResponse.ok) {
+        shippingData = await shippingResponse.json();
+      }
+
       // Create local order record
       const orderToInsert = insertOrderSchema.parse({
         bigcommerceOrderId: orderId,
@@ -191,7 +209,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
 
       const savedOrder = await storage.createOrder(orderToInsert);
-      res.json(savedOrder);
+      
+      // Enhanced response with shipping information
+      const enhancedOrder = {
+        ...savedOrder,
+        bigcommerceData: {
+          orderDetails: {
+            id: orderData.id,
+            status: orderData.status,
+            date_created: orderData.date_created,
+            date_modified: orderData.date_modified,
+            subtotal_ex_tax: orderData.subtotal_ex_tax,
+            subtotal_inc_tax: orderData.subtotal_inc_tax,
+            total_ex_tax: orderData.total_ex_tax,
+            total_inc_tax: orderData.total_inc_tax,
+            shipping_cost_ex_tax: orderData.shipping_cost_ex_tax,
+            shipping_cost_inc_tax: orderData.shipping_cost_inc_tax
+          },
+          billingAddress: orderData.billing_address,
+          shippingAddresses: shippingData,
+          products: productsData
+        }
+      };
+      
+      res.json(enhancedOrder);
 
     } catch (error) {
       console.error('Error fetching order:', error);
