@@ -330,7 +330,6 @@ export default function OrderSearch() {
           </div>
         </CardContent>
       </Card>
-
       {/* Recent Orders */}
       <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200">
@@ -379,7 +378,7 @@ export default function OrderSearch() {
                         <button className="text-blue-600 hover:text-blue-800 font-medium hover:underline">
                           #{log.orderId}
                           {log.status === 'incomplete' && (
-                            <span className="ml-2 text-xs text-orange-600">
+                            <span className="ml-2 text-xs text-[#cf2915]">
                               <i className="fas fa-edit mr-1"></i>Continue
                             </span>
                           )}
