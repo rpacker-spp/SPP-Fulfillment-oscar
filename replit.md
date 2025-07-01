@@ -182,6 +182,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented comprehensive error handling for invalid order statuses with prominent user warnings
 - Added real-time status checking for cached orders to prevent fulfillment of status-changed orders
 - Enhanced security by preventing scanning and quantity modifications on non-fulfillable orders
+- Created BigCommerce Orders view page (/bigcommerce-orders) showing all orders with scan status and fulfillment details
+- Added filtering and sorting capabilities for order management with scan status tracking
+- Integrated fulfillment data display showing completion dates and responsible users
+- Added navigation link from order search page to BigCommerce orders view
 
 ## Changelog
 - June 30, 2025: Initial setup

@@ -290,6 +290,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get all orders
+  app.get("/api/orders", isAuthenticated, async (req, res) => {
+    try {
+      const orders = await storage.getAllOrders();
+      res.json(orders);
+    } catch (error) {
+      console.error('Error fetching orders:', error);
+      res.status(500).json({ message: "Failed to fetch orders" });
+    }
+  });
+
   // Get fulfillment logs
   app.get("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {

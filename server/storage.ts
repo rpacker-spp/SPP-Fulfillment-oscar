@@ -20,6 +20,7 @@ export interface IStorage {
   // Order operations
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByBigCommerceId(bigcommerceOrderId: string): Promise<Order | undefined>;
+  getAllOrders(): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   
   // Fulfillment log operations
@@ -61,6 +62,10 @@ export class DatabaseStorage implements IStorage {
   async getOrderByBigCommerceId(bigcommerceOrderId: string): Promise<Order | undefined> {
     const [order] = await db.select().from(orders).where(eq(orders.bigcommerceOrderId, bigcommerceOrderId));
     return order || undefined;
+  }
+
+  async getAllOrders(): Promise<Order[]> {
+    return await db.select().from(orders).orderBy(desc(orders.createdAt));
   }
 
   async createOrder(insertOrder: InsertOrder): Promise<Order> {
