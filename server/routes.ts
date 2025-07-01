@@ -327,7 +327,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // If no parent product found by SKU, search product variants
       if (products.length === 0) {
-        const variantResponse = await fetch(
+        console.log(`Searching variants for SKU: ${identifier}`);
+        
+        // Try multiple approaches to find variants
+        let variantResponse = await fetch(
           `${apiPath}catalog/products/variants?sku=${encodeURIComponent(identifier)}`,
           {
             headers: {
@@ -339,15 +342,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         );
 
+        // If direct SKU search fails, try searching without the sku parameter and filter manually
+        if (!variantResponse.ok) {
+          console.log(`Direct variant SKU search failed, trying broader search`);
+          variantResponse = await fetch(
+            `${apiPath}catalog/products/variants?limit=250`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+        }
+
+        console.log(`Variant search response status: ${variantResponse.status}`);
+        
         if (variantResponse.ok) {
           const variantData = await variantResponse.json();
-          const variants = variantData.data || [];
+          let variants = variantData.data || [];
+          console.log(`Found ${variants.length} total variants`);
+          
+          // If we did a broad search, filter by SKU manually
+          if (variants.length > 0 && !variantResponse.url.includes(`sku=${encodeURIComponent(identifier)}`)) {
+            variants = variants.filter((variant: any) => 
+              variant.sku && variant.sku.toLowerCase() === identifier.toLowerCase()
+            );
+            console.log(`After SKU filtering: ${variants.length} variants`);
+          }
           
           if (variants.length > 0) {
             foundVariant = variants[0];
+            console.log(`Found variant for product ID: ${foundVariant.product_id}`);
             
             // Get variant option values for display
             if (foundVariant.option_values && foundVariant.option_values.length > 0) {
+              console.log(`Processing ${foundVariant.option_values.length} option values`);
               const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
                 const optionResponse = await fetch(
                   `${apiPath}catalog/products/${foundVariant.product_id}/options/${optionValue.option_id}`,
@@ -373,6 +405,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               const optionDetails = await Promise.all(optionDetailsPromises);
               foundVariant.option_details = optionDetails.filter(Boolean);
+              console.log(`Processed option details:`, foundVariant.option_details);
             }
             
             // Get the parent product for the variant
@@ -391,8 +424,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
             if (parentResponse.ok) {
               const parentData = await parentResponse.json();
               products = [parentData.data];
+              console.log(`Retrieved parent product: ${parentData.data.name}`);
             }
           }
+        } else {
+          console.log(`Variant search failed with status: ${variantResponse.status}`);
+          const errorText = await variantResponse.text();
+          console.log(`Variant search error: ${errorText}`);
         }
       }
 
