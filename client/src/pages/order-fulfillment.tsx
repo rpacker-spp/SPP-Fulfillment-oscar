@@ -400,7 +400,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             </h2>
             <p className="text-gray-600 mb-4">
               {isStatusError 
-                ? `Order ${orderId} cannot be processed due to its current status. Only orders with status "Order Confirmed" or "Awaiting Shipment" can be fulfilled.`
+                ? `Order ${orderId} cannot be processed due to its current status. Only orders with status "Order Confirmed", "Awaiting Shipment", or "Awaiting Fulfillment" can be fulfilled.`
                 : `Could not load order ${orderId}. Please check the order number and try again.`
               }
             </p>
@@ -410,7 +410,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                   <i className="fas fa-info-circle mr-2"></i>Important:
                 </h3>
                 <ul className="text-sm text-red-700 space-y-1">
-                  <li>• Orders must be in "Order Confirmed" or "Awaiting Shipment" status</li>
+                  <li>• Orders must be in "Order Confirmed", "Awaiting Shipment", or "Awaiting Fulfillment" status</li>
                   <li>• Contact customer service if the order status needs to be changed</li>
                   <li>• Scanning and quantity modifications are disabled for this order</li>
                 </ul>

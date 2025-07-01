@@ -296,6 +296,7 @@ export default function BigCommerceOrders() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All BC</SelectItem>
+                  <SelectItem value="awaiting fulfillment">Awaiting Fulfillment</SelectItem>
                   <SelectItem value="awaiting pickup">Awaiting Pickup</SelectItem>
                   <SelectItem value="awaiting shipment">Awaiting Shipment</SelectItem>
                   <SelectItem value="order confirmed">Order Confirmed</SelectItem>
@@ -459,6 +460,7 @@ export default function BigCommerceOrders() {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All BC Status</SelectItem>
+              <SelectItem value="awaiting fulfillment">Awaiting Fulfillment</SelectItem>
               <SelectItem value="awaiting pickup">Awaiting Pickup</SelectItem>
               <SelectItem value="awaiting shipment">Awaiting Shipment</SelectItem>
               <SelectItem value="cancelled">Cancelled</SelectItem>
