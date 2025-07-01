@@ -9,9 +9,7 @@ export default function Landing() {
           <CardContent className="p-8 text-center">
             <div className="mb-6">
               <i className="fas fa-warehouse text-6xl text-primary mb-4"></i>
-              <h1 className="text-3xl font-bold text-secondary mb-2">
-                Order Fulfillment Scanner
-              </h1>
+              <h1 className="font-bold text-secondary mb-2 text-[24px]">SuperPharmacyPlus</h1>
               <p className="text-secondary/70">
                 Warehouse order verification system with barcode scanning
               </p>
