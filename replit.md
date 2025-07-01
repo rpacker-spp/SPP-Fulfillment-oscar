@@ -138,7 +138,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added Replit Auth with secure user authentication system
 - Created landing page for unauthenticated users and dashboard for authenticated users
 - Protected all API endpoints to require authentication
-- Added homepage links to app title across all pages for easy navigation
+- Added consistent "Home" buttons in page headers for easy navigation back to dashboard
 - Updated authorized user list to include rpacker@gmail.com and superpharmacyplus@gmail.com
 
 ## Changelog

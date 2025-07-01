@@ -106,11 +106,16 @@ export default function OrderHistory() {
     <div>
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <Link href="/" className="block mb-4">
-            <h2 className="text-2xl font-bold text-secondary cursor-pointer hover:text-primary transition-colors">
+          <div className="flex justify-between items-center mb-4">
+            <h2 className="text-2xl font-bold text-secondary">
               <i className="fas fa-history text-primary mr-3"></i>Fulfillment History
             </h2>
-          </Link>
+            <Link href="/">
+              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                <i className="fas fa-home mr-2"></i>Home
+              </Button>
+            </Link>
+          </div>
           
           {/* Filter and Search */}
           <div className="flex flex-col md:flex-row gap-4 mb-6">

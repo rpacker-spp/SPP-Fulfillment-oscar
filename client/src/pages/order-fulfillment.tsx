@@ -162,9 +162,10 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <Button 
               onClick={() => setLocation("/")} 
               variant="outline"
-              className="px-4 py-2"
+              size="sm"
+              className="text-secondary border-secondary/20 hover:bg-secondary/5"
             >
-              <i className="fas fa-arrow-left mr-2"></i>Back
+              <i className="fas fa-home mr-2"></i>Home
             </Button>
           </div>
           
