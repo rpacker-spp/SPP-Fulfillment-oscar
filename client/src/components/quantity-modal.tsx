@@ -95,18 +95,16 @@ export default function QuantityModal({
               Packed Quantity
             </Label>
             <div className="flex items-center justify-center space-x-4">
-              <div className="text-center">
-                <Button
-                  onClick={handleDecrease}
-                  variant="outline"
-                  size="lg"
-                  className="w-12 h-12 rounded-full border-2 hover:bg-red-50 hover:border-red-300 transition-colors"
-                  disabled={packedQuantity <= 1}
-                >
-                  <i className="fas fa-minus text-lg"></i>
-                </Button>
-                <div className="text-xs text-black font-medium mt-1">- Remove</div>
-              </div>
+              <Button
+                onClick={handleDecrease}
+                variant="outline"
+                size="lg"
+                className="w-20 h-12 border-2 hover:bg-red-50 hover:border-red-300 transition-colors flex flex-col items-center justify-center"
+                disabled={packedQuantity <= 1}
+              >
+                <i className="fas fa-minus text-sm"></i>
+                <span className="text-xs text-black font-medium">Remove</span>
+              </Button>
               
               <Input
                 type="number"
@@ -118,17 +116,15 @@ export default function QuantityModal({
                 autoFocus
               />
               
-              <div className="text-center">
-                <Button
-                  onClick={handleIncrease}
-                  variant="outline"
-                  size="lg"
-                  className="w-12 h-12 rounded-full border-2 hover:bg-green-50 hover:border-green-300 transition-colors"
-                >
-                  <i className="fas fa-plus text-lg"></i>
-                </Button>
-                <div className="text-xs text-black font-medium mt-1">+ Add</div>
-              </div>
+              <Button
+                onClick={handleIncrease}
+                variant="outline"
+                size="lg"
+                className="w-20 h-12 border-2 hover:bg-green-50 hover:border-green-300 transition-colors flex flex-col items-center justify-center"
+              >
+                <i className="fas fa-plus text-sm"></i>
+                <span className="text-xs text-black font-medium">Add</span>
+              </Button>
             </div>
           </div>
 
