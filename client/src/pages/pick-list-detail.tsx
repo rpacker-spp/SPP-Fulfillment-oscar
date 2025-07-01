@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
@@ -230,7 +230,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     }
 
     // Check if item already exists
-    const existingItem = pickListData?.items.find(item => item.sku === scannedSku);
+    const existingItem = (pickListData?.items || []).find(item => item.sku === scannedSku);
     if (existingItem) {
       toast({
         title: "Error",
@@ -312,7 +312,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   };
 
   // Sort items
-  const sortedItems = pickListData?.items.slice().sort((a, b) => {
+  const sortedItems = (pickListData?.items || []).slice().sort((a, b) => {
     let aValue: string | number;
     let bValue: string | number;
 
@@ -403,6 +403,9 @@ export default function PickListDetail({ params }: PickListDetailProps) {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Add Item to Pick List</DialogTitle>
+                  <DialogDescription>
+                    Scan or enter a SKU/barcode to add a product to this pick list
+                  </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4">
                   <div>
