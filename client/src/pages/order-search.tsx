@@ -129,7 +129,7 @@ export default function OrderSearch() {
           if (errorData.canFulfill === false && errorData.orderStatus) {
             toast({
               title: "Order Cannot Be Fulfilled",
-              description: `Order ${orderNumber} has status "${errorData.orderStatus}" and cannot be fulfilled. Only orders with status "Order Confirmed" or "Pending Dispatch" can be processed.`,
+              description: `Order ${orderNumber} has status "${errorData.orderStatus}" and cannot be fulfilled. Only orders with status "Order Confirmed" or "Awaiting Shipment" can be processed.`,
               variant: "destructive"
             });
             return;

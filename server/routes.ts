@@ -146,11 +146,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             if (statusCheckResponse.ok) {
               const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
-              const allowedStatuses = ['Order Confirmed', 'Pending Dispatch'];
+              const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment'];
               
               if (!allowedStatuses.includes(currentOrderData.status)) {
                 return res.status(400).json({ 
-                  message: `Order cannot be fulfilled. Current status: "${currentOrderData.status}". Only orders with status "Order Confirmed" or "Pending Dispatch" can be fulfilled.`,
+                  message: `Order cannot be fulfilled. Current status: "${currentOrderData.status}". Only orders with status "Order Confirmed" or "Awaiting Shipment" can be fulfilled.`,
                   orderStatus: currentOrderData.status,
                   allowedStatuses: allowedStatuses,
                   canFulfill: false
@@ -196,10 +196,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderData: BigCommerceOrder = await orderResponse.json();
 
       // Check if order status allows fulfillment
-      const allowedStatuses = ['Order Confirmed', 'Pending Dispatch'];
+      const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment'];
       if (!allowedStatuses.includes(orderData.status)) {
         return res.status(400).json({ 
-          message: `Order cannot be fulfilled. Current status: "${orderData.status}". Only orders with status "Order Confirmed" or "Pending Dispatch" can be fulfilled.`,
+          message: `Order cannot be fulfilled. Current status: "${orderData.status}". Only orders with status "Order Confirmed" or "Awaiting Shipment" can be fulfilled.`,
           orderStatus: orderData.status,
           allowedStatuses: allowedStatuses,
           canFulfill: false
