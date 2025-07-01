@@ -73,8 +73,13 @@ export default function ProductLookup() {
   };
 
   const truncateDescription = (description: string, maxLength: number = 200) => {
-    if (description.length <= maxLength) return description;
-    return description.substring(0, maxLength) + "...";
+    // Strip HTML tags and decode entities for plain text display
+    const tempDiv = document.createElement('div');
+    tempDiv.innerHTML = description;
+    const plainText = tempDiv.textContent || tempDiv.innerText || "";
+    
+    if (plainText.length <= maxLength) return plainText;
+    return plainText.substring(0, maxLength) + "...";
   };
 
   const formatPrice = (price: number, salePrice?: number) => {
@@ -396,18 +401,18 @@ export default function ProductLookup() {
         <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
           <div className="md:flex">
             {/* Product Image */}
-            <div className="md:w-1/3">
+            <div className="md:w-1/3 p-4">
               {product.images.length > 0 ? (
                 <img
                   src={product.images[0].image_url || product.images[0].standard_url || ''}
                   alt={product.name}
-                  className="w-full h-64 md:h-full object-cover"
+                  className="w-full h-64 md:h-full object-contain bg-gray-50 rounded-lg"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
                   }}
                 />
               ) : (
-                <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center">
+                <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center rounded-lg">
                   <div className="text-center text-gray-400">
                     <i className="fas fa-image text-4xl mb-2"></i>
                     <p>No image available</p>
@@ -429,46 +434,49 @@ export default function ProductLookup() {
                   </div>
                 </div>
 
-                {/* Price */}
-                <div>
-                  <Label className="text-sm font-medium text-gray-600">Price</Label>
-                  <div className="mt-1">
-                    {formatPrice(product.price, product.sale_price)}
+                {/* 2-Column Grid for compact info */}
+                <div className="grid grid-cols-2 gap-4">
+                  {/* Price */}
+                  <div>
+                    <Label className="text-sm font-medium text-gray-600">Price</Label>
+                    <div className="mt-1">
+                      {formatPrice(product.price, product.sale_price)}
+                    </div>
                   </div>
+
+                  {/* Inventory Level */}
+                  {typeof product.inventory_level === 'number' && (
+                    <div>
+                      <Label className="text-sm font-medium text-gray-600">Stock Level</Label>
+                      <div className="mt-1">
+                        <Badge className={`${
+                          product.inventory_level > 10 
+                            ? 'bg-green-100 text-green-800' 
+                            : product.inventory_level > 0 
+                              ? 'bg-yellow-100 text-yellow-800'
+                              : 'bg-red-100 text-red-800'
+                        }`}>
+                          {product.inventory_level} units
+                        </Badge>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Bin Picking Number */}
+                  {product.bin_picking_number && (
+                    <div className="col-span-2">
+                      <Label className="text-sm font-medium text-gray-600">Bin Location</Label>
+                      <div className="mt-1">
+                        <Badge className="bg-blue-100 text-blue-800 text-lg px-3 py-1">
+                          <i className="fas fa-map-marker-alt mr-2"></i>
+                          {product.bin_picking_number}
+                        </Badge>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Bin Picking Number */}
-                {product.bin_picking_number && (
-                  <div>
-                    <Label className="text-sm font-medium text-gray-600">Bin Location</Label>
-                    <div className="mt-1">
-                      <Badge className="bg-blue-100 text-blue-800 text-lg px-3 py-1">
-                        <i className="fas fa-map-marker-alt mr-2"></i>
-                        {product.bin_picking_number}
-                      </Badge>
-                    </div>
-                  </div>
-                )}
-
-                {/* Inventory Level */}
-                {typeof product.inventory_level === 'number' && (
-                  <div>
-                    <Label className="text-sm font-medium text-gray-600">Stock Level</Label>
-                    <div className="mt-1">
-                      <Badge className={`${
-                        product.inventory_level > 10 
-                          ? 'bg-green-100 text-green-800' 
-                          : product.inventory_level > 0 
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-red-100 text-red-800'
-                      }`}>
-                        {product.inventory_level} units
-                      </Badge>
-                    </div>
-                  </div>
-                )}
-
-                {/* Description */}
+                {/* Description - Full Width */}
                 {product.description && (
                   <div>
                     <Label className="text-sm font-medium text-gray-600">Description</Label>
