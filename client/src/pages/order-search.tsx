@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import ScannerInput from "@/components/scanner-input";
-import QuickMobileScanner from "@/components/quick-mobile-scanner";
+import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function OrderSearch() {
@@ -95,37 +95,93 @@ export default function OrderSearch() {
     }
   };
 
+  if (isMobile) {
+    return (
+      <div className="min-h-screen bg-background">
+        <MobileHeader title="Search Orders" showBackButton />
+        
+        <div className="p-4">
+          <ScannerInput
+            onScanSuccess={handleScanSuccess}
+            placeholder="Scan order barcode or enter manually below"
+            className="mb-6"
+            showCameraOption={true}
+            autoSearch={true}
+          />
+
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="orderNumber" className="block text-base font-medium text-secondary mb-2">
+                Order Number
+              </Label>
+              <div className="flex space-x-2">
+                <Input
+                  ref={orderInputRef}
+                  id="orderNumber"
+                  type="text"
+                  value={orderNumber}
+                  onChange={(e) => setOrderNumber(e.target.value)}
+                  placeholder="Enter order number..."
+                  className="flex-1"
+                  autoFocus
+                />
+                {orderNumber && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearOrder}
+                    className="px-3"
+                  >
+                    <i className="fas fa-times"></i>
+                  </Button>
+                )}
+              </div>
+            </div>
+            
+            <Button 
+              onClick={handleSearchOrder} 
+              disabled={!orderNumber.trim() || isLoading}
+              className="w-full h-12 text-lg"
+            >
+              {isLoading ? (
+                <>
+                  <i className="fas fa-spinner fa-spin mr-2"></i>
+                  Searching...
+                </>
+              ) : (
+                <>
+                  <i className="fas fa-search mr-2"></i>
+                  Search Order
+                </>
+              )}
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={`${isMobile ? 'mobile-container mobile-safe-area' : 'max-w-2xl mx-auto p-6'}`}>
+    <div className="max-w-2xl mx-auto p-6">
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className={`${isMobile ? 'space-y-3 mb-6' : 'flex justify-between items-center mb-6'}`}>
-            <h2 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
-              <i className="fas fa-search text-primary mr-2"></i>
-              {isMobile ? 'Order Search' : 'Search Order'}
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-secondary">
+              <i className="fas fa-search text-primary mr-3"></i>Search Order
             </h2>
             <Link href="/">
-              <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
+              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
                 <i className="fas fa-home mr-2"></i>Home
               </Button>
             </Link>
           </div>
           
-          {/* Mobile Quick Scanner */}
-          {isMobile && (
-            <QuickMobileScanner
-              onScanSuccess={handleScanSuccess}
-              title="Scan Order"
-              description="Native camera scanner for order barcodes"
-              className="mb-6"
-            />
-          )}
-
           <ScannerInput
             onScanSuccess={handleScanSuccess}
             placeholder="Scan order barcode or enter manually below"
             className="mb-6"
-            showCameraOption={!isMobile}
+            showCameraOption={true}
             autoSearch={true}
           />
 

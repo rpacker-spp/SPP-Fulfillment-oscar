@@ -10,7 +10,7 @@ import { useToast } from "@/hooks/use-toast";
 import type { BigCommerceProductDetails } from "@shared/schema";
 import CameraScanner from "@/components/camera-scanner";
 import ScannerInput from "@/components/scanner-input";
-import QuickMobileScanner from "@/components/quick-mobile-scanner";
+import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export default function ProductLookup() {
@@ -96,75 +96,230 @@ export default function ProductLookup() {
     return <span className="text-lg font-bold text-secondary">{formatter.format(price)}</span>;
   };
 
+  if (isMobile) {
+    return (
+      <div className="min-h-screen bg-background">
+        <MobileHeader title="Product Lookup" showBackButton />
+        
+        <div className="p-4">
+          {/* Scanner Type Toggle */}
+          <div className="flex justify-center mb-6">
+            <div className="flex bg-gray-100 rounded-lg p-1 w-full">
+              <Button
+                variant={scannerType === "keyboard" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("keyboard")}
+                className="rounded-md flex-1"
+              >
+                <i className="fas fa-keyboard mr-2"></i>Keyboard
+              </Button>
+              <Button
+                variant={scannerType === "camera" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("camera")}
+                className="rounded-md flex-1"
+              >
+                <i className="fas fa-camera mr-2"></i>Camera
+              </Button>
+            </div>
+          </div>
+
+          {/* Scanner Input */}
+          {scannerType === "keyboard" ? (
+            <ScannerInput
+              onScanSuccess={handleScanSuccess}
+              placeholder="Scan barcode or enter SKU below"
+              className="mb-6"
+              showCameraOption={false}
+            />
+          ) : (
+            <div className="mb-6">
+              <CameraScanner
+                onScanSuccess={handleScanSuccess}
+                onError={handleScanError}
+                className=""
+              />
+            </div>
+          )}
+
+          {/* Manual Search */}
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="searchTerm" className="block text-base font-medium text-secondary mb-2">
+                SKU or Barcode
+              </Label>
+              <div className="flex space-x-2">
+                <Input
+                  ref={searchInputRef}
+                  id="searchTerm"
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => {
+                    setSearchTerm(e.target.value);
+                    setLookupIdentifier("");
+                  }}
+                  placeholder="Enter SKU or barcode..."
+                  className="flex-1"
+                  autoFocus
+                />
+                {searchTerm && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleClearSearch}
+                    className="px-3"
+                  >
+                    <i className="fas fa-times"></i>
+                  </Button>
+                )}
+              </div>
+            </div>
+            
+            <Button 
+              onClick={() => setLookupIdentifier(searchTerm)}
+              disabled={!searchTerm.trim()}
+              className="w-full h-12 text-lg"
+            >
+              <i className="fas fa-search mr-2"></i>
+              Lookup Product
+            </Button>
+          </div>
+
+          {/* Product Results */}
+          {product && (
+            <div className="mt-8">
+              <Card className="shadow-lg">
+                <CardContent className="p-6">
+                  {/* Product Images */}
+                  {product.images && product.images.length > 0 && (
+                    <div className="mb-6">
+                      <img
+                        src={product.images[0].image_url || product.images[0].standard_url || product.images[0].image_file}
+                        alt={product.name}
+                        className="w-full h-64 object-cover rounded-lg"
+                        onError={(e) => {
+                          const target = e.target as HTMLImageElement;
+                          target.style.display = 'none';
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Product Details */}
+                  <div className="space-y-4">
+                    <div>
+                      <h3 className="text-xl font-bold text-secondary mb-2">{product.name}</h3>
+                      <p className="text-gray-600 text-sm mb-4">
+                        {product.description ? truncateDescription(product.description) : 'No description available'}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <p className="text-sm font-medium text-gray-500">SKU</p>
+                        <p className="text-lg font-mono">{product.sku}</p>
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium text-gray-500">Price</p>
+                        {formatPrice(product.price, product.sale_price)}
+                      </div>
+                    </div>
+
+                    {(product.inventory_level !== undefined || product.upc || product.gtin || product.bin_picking_number) && (
+                      <div className="space-y-2">
+                        {product.inventory_level !== undefined && (
+                          <div className="flex justify-between">
+                            <span className="text-sm font-medium text-gray-500">Stock Level:</span>
+                            <Badge variant={product.inventory_level > 0 ? "default" : "destructive"}>
+                              {product.inventory_level} units
+                            </Badge>
+                          </div>
+                        )}
+                        {product.upc && (
+                          <div className="flex justify-between">
+                            <span className="text-sm font-medium text-gray-500">UPC:</span>
+                            <span className="text-sm font-mono">{product.upc}</span>
+                          </div>
+                        )}
+                        {product.gtin && (
+                          <div className="flex justify-between">
+                            <span className="text-sm font-medium text-gray-500">GTIN:</span>
+                            <span className="text-sm font-mono">{product.gtin}</span>
+                          </div>
+                        )}
+                        {product.bin_picking_number && (
+                          <div className="flex justify-between">
+                            <span className="text-sm font-medium text-gray-500">Bin Location:</span>
+                            <Badge variant="outline">{product.bin_picking_number}</Badge>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
+    <div className="p-6">
       {/* Search Header */}
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <div className={`${isMobile ? 'space-y-3 mb-6' : 'flex justify-between items-center mb-6'}`}>
-            <h2 className={`font-bold text-secondary ${isMobile ? 'text-lg text-center' : 'text-2xl'}`}>
-              <i className="fas fa-search text-primary mr-2"></i>
-              {isMobile ? 'Product Lookup' : 'Product Lookup'}
+          <div className="flex justify-between items-center mb-6">
+            <h2 className="text-2xl font-bold text-secondary">
+              <i className="fas fa-search text-primary mr-3"></i>Product Lookup
             </h2>
             <Link href="/">
-              <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
+              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
                 <i className="fas fa-home mr-2"></i>Home
               </Button>
             </Link>
           </div>
           
-          {/* Mobile Quick Scanner */}
-          {isMobile && (
-            <QuickMobileScanner
-              onScanSuccess={handleScanSuccess}
-              title="Scan Product"
-              description="Native camera scanner for product barcodes"
-              className="mb-6"
-            />
-          )}
-
-          {/* Scanner Type Toggle - Desktop only */}
-          {!isMobile && (
-            <div className="flex justify-center mb-6">
-              <div className="flex bg-gray-100 rounded-lg p-1">
-                <Button
-                  variant={scannerType === "keyboard" ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => setScannerType("keyboard")}
-                  className="rounded-md"
-                >
-                  <i className="fas fa-keyboard mr-2"></i>Keyboard
-                </Button>
-                <Button
-                  variant={scannerType === "camera" ? "default" : "ghost"}
-                  size="sm"
-                  onClick={() => setScannerType("camera")}
-                  className="rounded-md"
-                >
-                  <i className="fas fa-camera mr-2"></i>Camera
-                </Button>
-              </div>
+          {/* Scanner Type Toggle */}
+          <div className="flex justify-center mb-6">
+            <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
+              <Button
+                variant={scannerType === "keyboard" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("keyboard")}
+                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
+              >
+                <i className="fas fa-keyboard mr-2"></i>Keyboard
+              </Button>
+              <Button
+                variant={scannerType === "camera" ? "default" : "ghost"}
+                size="sm"
+                onClick={() => setScannerType("camera")}
+                className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
+              >
+                <i className="fas fa-camera mr-2"></i>Camera
+              </Button>
             </div>
-          )}
+          </div>
 
-          {/* Scanner Input - Desktop only */}
-          {!isMobile && (
-            scannerType === "keyboard" ? (
-              <ScannerInput
+          {/* Scanner Input */}
+          {scannerType === "keyboard" ? (
+            <ScannerInput
+              onScanSuccess={handleScanSuccess}
+              placeholder="Scan barcode or enter SKU below"
+              className="mb-6"
+              showCameraOption={false}
+            />
+          ) : (
+            <div className="mb-6">
+              <CameraScanner
                 onScanSuccess={handleScanSuccess}
-                placeholder="Scan barcode or enter SKU below"
-                className="mb-6"
-                showCameraOption={false}
+                onError={handleScanError}
+                className=""
               />
-            ) : (
-              <div className="mb-6">
-                <CameraScanner
-                  onScanSuccess={handleScanSuccess}
-                  onError={handleScanError}
-                  className=""
-                />
-              </div>
-            )
+            </div>
           )}
 
           {/* Manual Search */}
