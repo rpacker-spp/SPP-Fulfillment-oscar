@@ -809,122 +809,200 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                 No items in this pick list yet. Add items using the "Add Item" button.
               </div>
             ) : (
-              <div className="overflow-x-auto">
-                <Table className="print-table">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-12 col-pick">Pick</TableHead>
-                      <TableHead className="col-sku">
-                        <Button
-                          variant="ghost"
-                          onClick={() => handleSort("sku")}
-                          className="h-auto p-0 font-semibold hover:bg-transparent"
+              <>
+                {/* Desktop Table View */}
+                <div className="hidden md:block overflow-x-auto">
+                  <Table className="print-table">
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-12 col-pick">Pick</TableHead>
+                        <TableHead className="col-sku">
+                          <Button
+                            variant="ghost"
+                            onClick={() => handleSort("sku")}
+                            className="h-auto p-0 font-semibold hover:bg-transparent"
+                          >
+                            SKU
+                            <ArrowUpDown className="w-3 h-3 ml-1" />
+                          </Button>
+                        </TableHead>
+                        <TableHead className="col-product">
+                          <Button
+                            variant="ghost"
+                            onClick={() => handleSort("productName")}
+                            className="h-auto p-0 font-semibold hover:bg-transparent"
+                          >
+                            Product Name
+                            <ArrowUpDown className="w-3 h-3 ml-1" />
+                          </Button>
+                        </TableHead>
+                        <TableHead className="col-bin">Bin Location</TableHead>
+                        <TableHead className="text-center col-qty-needed">
+                          <Button
+                            variant="ghost"
+                            onClick={() => handleSort("quantityNeeded")}
+                            className="h-auto p-0 font-semibold hover:bg-transparent"
+                          >
+                            Qty Needed
+                            <ArrowUpDown className="w-3 h-3 ml-1" />
+                          </Button>
+                        </TableHead>
+                        <TableHead className="text-center col-qty-picked">Qty Picked</TableHead>
+                        <TableHead className="text-center col-status">
+                          <Button
+                            variant="ghost"
+                            onClick={() => handleSort("isPicked")}
+                            className="h-auto p-0 font-semibold hover:bg-transparent"
+                          >
+                            Status
+                            <ArrowUpDown className="w-3 h-3 ml-1" />
+                          </Button>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {sortedItems.map((item) => (
+                        <TableRow 
+                          key={item.id} 
+                          className={cn(
+                            "group",
+                            item.isPicked === "true" && "bg-muted/50"
+                          )}
                         >
-                          SKU
-                          <ArrowUpDown className="w-3 h-3 ml-1" />
-                        </Button>
-                      </TableHead>
-                      <TableHead className="col-product">
-                        <Button
-                          variant="ghost"
-                          onClick={() => handleSort("productName")}
-                          className="h-auto p-0 font-semibold hover:bg-transparent"
-                        >
-                          Product Name
-                          <ArrowUpDown className="w-3 h-3 ml-1" />
-                        </Button>
-                      </TableHead>
-                      <TableHead className="col-bin">Bin Location</TableHead>
-                      <TableHead className="text-center col-qty-needed">
-                        <Button
-                          variant="ghost"
-                          onClick={() => handleSort("quantityNeeded")}
-                          className="h-auto p-0 font-semibold hover:bg-transparent"
-                        >
-                          Qty Needed
-                          <ArrowUpDown className="w-3 h-3 ml-1" />
-                        </Button>
-                      </TableHead>
-                      <TableHead className="text-center col-qty-picked">Qty Picked</TableHead>
-                      <TableHead className="text-center col-status">
-                        <Button
-                          variant="ghost"
-                          onClick={() => handleSort("isPicked")}
-                          className="h-auto p-0 font-semibold hover:bg-transparent"
-                        >
-                          Status
-                          <ArrowUpDown className="w-3 h-3 ml-1" />
-                        </Button>
-                      </TableHead>
+                          <TableCell>
+                            <Checkbox
+                              checked={item.isPicked === "true"}
+                              onCheckedChange={() => handleToggleItemPicked(item)}
+                              disabled={updateItemMutation.isPending}
+                            />
+                          </TableCell>
+                          <TableCell className="font-medium">{item.sku}</TableCell>
+                          <TableCell>
+                            <div className={cn(
+                              "truncate max-w-[200px]",
+                              item.isPicked === "true" && "line-through text-muted-foreground"
+                            )}>
+                              {item.productName}
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-muted-foreground">
+                            {item.binPickingNumber || "-"}
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Input
+                              type="number"
+                              value={item.quantityNeeded}
+                              onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 0)}
+                              className="w-16 text-center"
+                              min="1"
+                              disabled={updateItemMutation.isPending}
+                            />
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Input
+                              type="number"
+                              value={item.quantityPicked || 0}
+                              onChange={(e) => handleQuantityChange(item, parseInt(e.target.value) || 0)}
+                              className="w-16 text-center"
+                              min="0"
+                              max={item.quantityNeeded}
+                              disabled={updateItemMutation.isPending}
+                            />
+                          </TableCell>
+                          <TableCell className="text-center">
+                            <Badge 
+                              variant={item.isPicked === "true" ? "secondary" : "outline"}
+                              className={cn(
+                                item.isPicked === "true" 
+                                  ? "bg-green-500 text-white hover:bg-green-600 print-status-picked" 
+                                  : "bg-orange-500 text-white hover:bg-orange-600 print-status-pending"
+                              )}
+                            >
+                              {item.isPicked === "true" ? "Picked" : "Pending"}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
 
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {sortedItems.map((item) => (
-                      <TableRow 
-                        key={item.id} 
-                        className={cn(
-                          "group",
-                          item.isPicked === "true" && "bg-muted/50"
-                        )}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            checked={item.isPicked === "true"}
-                            onCheckedChange={() => handleToggleItemPicked(item)}
-                            disabled={updateItemMutation.isPending}
-                          />
-                        </TableCell>
-                        <TableCell className="font-medium">{item.sku}</TableCell>
-                        <TableCell>
-                          <div className={cn(
-                            "truncate max-w-[200px]",
-                            item.isPicked === "true" && "line-through text-muted-foreground"
-                          )}>
-                            {item.productName}
+                {/* Mobile Card View */}
+                <div className="md:hidden space-y-3">
+                  {sortedItems.map((item) => (
+                    <Card 
+                      key={item.id} 
+                      className={cn(
+                        "p-4",
+                        item.isPicked === "true" && "bg-muted/50"
+                      )}
+                    >
+                      <div className="space-y-3">
+                        {/* Header with checkbox and SKU */}
+                        <div className="flex items-center justify-between">
+                          <div className="flex items-center gap-3">
+                            <Checkbox
+                              checked={item.isPicked === "true"}
+                              onCheckedChange={() => handleToggleItemPicked(item)}
+                              disabled={updateItemMutation.isPending}
+                            />
+                            <span className="font-medium text-sm">{item.sku}</span>
                           </div>
-                        </TableCell>
-                        <TableCell className="text-muted-foreground">
-                          {item.binPickingNumber || "-"}
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Input
-                            type="number"
-                            value={item.quantityNeeded}
-                            onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 0)}
-                            className="w-16 text-center"
-                            min="1"
-                            disabled={updateItemMutation.isPending}
-                          />
-                        </TableCell>
-                        <TableCell className="text-center">
-                          <Input
-                            type="number"
-                            value={item.quantityPicked || 0}
-                            onChange={(e) => handleQuantityChange(item, parseInt(e.target.value) || 0)}
-                            className="w-16 text-center"
-                            min="0"
-                            max={item.quantityNeeded}
-                            disabled={updateItemMutation.isPending}
-                          />
-                        </TableCell>
-                        <TableCell className="text-center">
                           <Badge 
                             variant={item.isPicked === "true" ? "secondary" : "outline"}
                             className={cn(
+                              "text-xs",
                               item.isPicked === "true" 
-                                ? "bg-green-500 text-white hover:bg-green-600 print-status-picked" 
-                                : "bg-orange-500 text-white hover:bg-orange-600 print-status-pending"
+                                ? "bg-green-500 text-white hover:bg-green-600" 
+                                : "bg-orange-500 text-white hover:bg-orange-600"
                             )}
                           >
                             {item.isPicked === "true" ? "Picked" : "Pending"}
                           </Badge>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
+                        </div>
+
+                        {/* Product Name */}
+                        <div className={cn(
+                          "text-sm",
+                          item.isPicked === "true" && "line-through text-muted-foreground"
+                        )}>
+                          {item.productName}
+                        </div>
+
+                        {/* Details row */}
+                        <div className="flex items-center justify-between text-xs text-muted-foreground">
+                          <span>Bin: {item.binPickingNumber || "-"}</span>
+                          <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-1">
+                              <span>Needed:</span>
+                              <Input
+                                type="number"
+                                value={item.quantityNeeded}
+                                onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 0)}
+                                className="w-12 h-6 text-center text-xs"
+                                min="1"
+                                disabled={updateItemMutation.isPending}
+                              />
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <span>Picked:</span>
+                              <Input
+                                type="number"
+                                value={item.quantityPicked || 0}
+                                onChange={(e) => handleQuantityChange(item, parseInt(e.target.value) || 0)}
+                                className="w-12 h-6 text-center text-xs"
+                                min="0"
+                                max={item.quantityNeeded}
+                                disabled={updateItemMutation.isPending}
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              </>
             )}
           </CardContent>
         </Card>

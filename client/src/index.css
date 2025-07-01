@@ -312,4 +312,13 @@
     max-width: 100% !important;
     overflow: hidden !important;
   }
+
+  /* Force table view for print and hide mobile cards */
+  .md\\:hidden {
+    display: none !important;
+  }
+  
+  .hidden.md\\:block {
+    display: block !important;
+  }
 }
