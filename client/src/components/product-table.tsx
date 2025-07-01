@@ -170,11 +170,12 @@ export default function ProductTable({
                     <Input
                       type="number"
                       min="0"
-                      value={manualQuantities[item.sku] || 0}
+                      value={manualQuantities[item.sku] || ""}
                       onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
                       className="w-16 text-center"
                       title="Enter manual quantity for this product"
                       placeholder="0"
+                      inputMode="numeric"
                     />
                     <Button
                       onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
