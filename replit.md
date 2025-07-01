@@ -213,7 +213,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Optimized print layout for pick lists with reduced padding, compact font sizes, and proper column width distribution
 - Removed status column from printed pick lists and eliminated horizontal scroll bars for clean warehouse-friendly printing
 - Implemented Slack integration with "Send to Slack" button for pick lists, sending formatted tables to proj-restock channel
-- Configured Slack message format to show SKU, Product Name, Bin Location, and Qty Needed (excluding picked quantities)
+- Configured Slack message format as mobile-friendly bullet points: [qty]x [SKU] | [Product Name] ([Bin picking number])
 
 ## Changelog
 - June 30, 2025: Initial setup

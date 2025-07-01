@@ -34,28 +34,23 @@ async function sendSlackMessage(
 }
 
 /**
- * Formats pick list items as a table for Slack
+ * Formats pick list items as a bullet point list for Slack (mobile-friendly)
  */
 function formatPickListForSlack(pickListName: string, items: any[]): string {
   const header = `*Pick List: ${pickListName}*\n\n`;
   
-  // Create table header
-  const tableHeader = "```\n| SKU          | Product Name                        | Bin     | Qty Needed |\n";
-  const separator = "|--------------|-------------------------------------|---------|------------|\n";
-  
-  // Format each item as a table row
-  const rows = items.map(item => {
-    const sku = (item.sku || '').padEnd(12).substring(0, 12);
-    const productName = (item.productName || '').padEnd(35).substring(0, 35);
-    const bin = (item.binPickingNumber || '').padEnd(7).substring(0, 7);
-    const qtyNeeded = String(item.quantityNeeded || 0).padStart(10);
+  // Format each item as a bullet point: [qty]x [SKU] | [Product Name] ([Bin picking number])
+  const bulletPoints = items.map(item => {
+    const qty = item.quantityNeeded || 0;
+    const sku = item.sku || '';
+    const productName = item.productName || '';
+    const bin = item.binPickingNumber || '';
     
-    return `| ${sku} | ${productName} | ${bin} | ${qtyNeeded} |`;
+    const binText = bin ? ` (${bin})` : '';
+    return `• ${qty}x ${sku} | ${productName}${binText}`;
   }).join('\n');
   
-  const tableFooter = "\n```";
-  
-  return header + tableHeader + separator + rows + tableFooter;
+  return header + bulletPoints;
 }
 
 /**
