@@ -536,39 +536,39 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
                   {/* Selected Product Display */}
                   {selectedProduct && (
-                    <div className="p-4 bg-muted rounded-lg">
-                      <div className="flex gap-4">
+                    <div className="p-3 bg-muted rounded-lg">
+                      <div className="flex gap-3">
                         {/* Product Image */}
                         <div className="flex-shrink-0">
                           {selectedProduct.images && selectedProduct.images.length > 0 ? (
                             <img
                               src={selectedProduct.images[0].image_url || selectedProduct.images[0].standard_url || selectedProduct.images[0].image_file}
                               alt={selectedProduct.name}
-                              className="w-20 h-20 object-cover rounded border bg-white"
+                              className="w-16 h-16 object-cover rounded border bg-white"
                               onError={(e) => {
                                 const img = e.target as HTMLImageElement;
                                 img.style.display = 'none';
                               }}
                             />
                           ) : (
-                            <div className="w-20 h-20 bg-gray-200 rounded border flex items-center justify-center">
-                              <Package className="w-8 h-8 text-gray-400" />
+                            <div className="w-16 h-16 bg-gray-200 rounded border flex items-center justify-center">
+                              <Package className="w-6 h-6 text-gray-400" />
                             </div>
                           )}
                         </div>
                         
                         {/* Product Details */}
-                        <div className="flex-1 min-w-0">
-                          <h3 className="font-semibold text-lg mb-2 truncate">{selectedProduct.name}</h3>
-                          <div className="grid grid-cols-1 gap-1 text-sm">
-                            <div><strong>SKU:</strong> {selectedProduct.sku}</div>
+                        <div className="flex-1 min-w-0 overflow-hidden">
+                          <h3 className="font-semibold text-base mb-1 truncate">{selectedProduct.name}</h3>
+                          <div className="space-y-1 text-sm">
+                            <div className="truncate"><strong>SKU:</strong> {selectedProduct.sku}</div>
                             {selectedProduct.bin_picking_number && (
-                              <div><strong>Bin:</strong> {selectedProduct.bin_picking_number}</div>
+                              <div className="truncate"><strong>Bin:</strong> {selectedProduct.bin_picking_number}</div>
                             )}
                             {selectedProduct.variant_options && selectedProduct.variant_options.length > 0 && (
-                              <div className="mt-1">
+                              <div className="mt-1 flex flex-wrap gap-1">
                                 {selectedProduct.variant_options.map((option, index) => (
-                                  <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded mr-1">
+                                  <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-1.5 py-0.5 rounded whitespace-nowrap">
                                     {option.option_name}: {option.option_value}
                                   </span>
                                 ))}

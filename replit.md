@@ -206,6 +206,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added export/print capabilities for pick lists with CSV download and print-friendly formatting
 - Integrated pick list navigation in main dashboard with mobile-optimized interface
 - Created detailed pick list view with real-time progress tracking and completion workflow
+- Enhanced pick list add item dialog to match product lookup page with scanner type toggle (keyboard/camera)
+- Added product images, manual SKU input, and mobile-friendly quantity controls with +/- buttons
+- Implemented product selection workflow requiring valid product selection before quantity entry
+- Fixed modal layout and padding issues to prevent content overflow beyond dialog background
 
 ## Changelog
 - June 30, 2025: Initial setup
