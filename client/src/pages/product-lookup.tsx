@@ -44,16 +44,29 @@ export default function ProductLookup() {
       return;
     }
     setLookupIdentifier(searchTerm.trim());
+    // Clear the search field and refocus for next scan
+    setSearchTerm("");
+    setTimeout(() => {
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+      }
+    }, 100);
   };
 
   const handleScanSuccess = (scannedValue: string) => {
-    setSearchTerm(scannedValue);
     // Automatically start lookup when scanned
     setLookupIdentifier(scannedValue);
     toast({
       title: "Barcode Scanned",
       description: `Searching for: ${scannedValue}`,
     });
+    // Clear the search field and refocus for next scan
+    setSearchTerm("");
+    setTimeout(() => {
+      if (searchInputRef.current) {
+        searchInputRef.current.focus();
+      }
+    }, 100);
   };
 
   const handleClearSearch = () => {
