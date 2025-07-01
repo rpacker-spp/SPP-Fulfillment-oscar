@@ -310,11 +310,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // If variants parameter is specified, skip parent product search and go directly to variant search
       if (variants === 'true') {
-        console.log(`Direct variant search requested for SKU: ${identifier}`);
+        console.log(`Direct variant search requested for identifier: ${identifier}`);
       } else {
-        // Search for product by SKU first (parent products)
-        let productResponse = await fetch(
-          `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
+        // Search by barcode (GTIN) first - highest priority
+        let gtinResponse = await fetch(
+          `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
           {
             headers: {
               'X-Auth-Client': clientId,
@@ -325,9 +325,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         );
         
-        if (productResponse.ok) {
-          const data = await productResponse.json();
+        if (gtinResponse.ok) {
+          const data = await gtinResponse.json();
           products = data.data || [];
+        }
+
+        // If no barcode match, try SKU search
+        if (products.length === 0) {
+          let skuResponse = await fetch(
+            `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (skuResponse.ok) {
+            const data = await skuResponse.json();
+            products = data.data || [];
+          }
         }
       }
 
@@ -335,10 +355,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (products.length === 0 || variants === 'true') {
         console.log(`Searching for SKU ${identifier} in product variants`);
         
-        // Try a more targeted approach - search for products that might have this variant
-        // This is much more efficient than searching all products
+        // Use targeted keyword search to find potential parent products
         try {
-          // Try to find products that contain the identifier in some way
+          console.log(`Keyword search for potential variant parent products containing: ${identifier}`);
           const searchResponse = await fetch(
             `${apiPath}catalog/products?keyword=${encodeURIComponent(identifier)}&limit=20`,
             {
@@ -354,7 +373,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (searchResponse.ok) {
             const searchData = await searchResponse.json();
             const searchProducts = searchData.data || [];
-            console.log(`Found ${searchProducts.length} products with keyword search`);
+            console.log(`Found ${searchProducts.length} potential parent products with keyword search`);
             
             // Check variants for each found product
             for (const product of searchProducts) {
@@ -374,15 +393,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 const variantsData = await variantsResponse.json();
                 const variants = variantsData.data || [];
                 
-                // Check if any variant has our SKU
-                const matchingVariant = variants.find((variant: any) => 
-                  variant.sku && variant.sku.toLowerCase() === identifier.toLowerCase()
-                );
+                // Check if any variant matches our identifier (prioritize GTIN/barcode, then SKU)
+                const matchingVariant = variants.find((variant: any) => {
+                  const variantGtin = variant.gtin?.toLowerCase();
+                  const variantSku = variant.sku?.toLowerCase();
+                  const searchId = identifier.toLowerCase();
+                  
+                  // Check GTIN first (barcode priority), then SKU
+                  return (variantGtin && variantGtin === searchId) || (variantSku && variantSku === searchId);
+                });
                 
                 if (matchingVariant) {
                   foundVariant = matchingVariant;
                   products = [product];
-                  console.log(`Found matching variant SKU ${matchingVariant.sku} in product: ${product.name}`);
+                  console.log(`Found matching variant in product "${product.name}": SKU=${matchingVariant.sku}, GTIN=${matchingVariant.gtin}`);
                   
                   // Get variant option values for display
                   if (foundVariant.option_values && foundVariant.option_values.length > 0) {
@@ -425,45 +449,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // If no product found by SKU, try searching by UPC
-      if (products.length === 0 && variants !== 'true') {
-        const upcResponse = await fetch(
-          `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
-          {
-            headers: {
-              'X-Auth-Client': clientId,
-              'X-Auth-Token': accessToken,
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            }
-          }
-        );
 
-        if (upcResponse.ok) {
-          const data = await upcResponse.json();
-          products = data.data || [];
-        }
-      }
-
-      // If still no product found, try searching by GTIN
-      if (products.length === 0 && variants !== 'true') {
-        const gtinResponse = await fetch(
-          `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
-          {
-            headers: {
-              'X-Auth-Client': clientId,
-              'X-Auth-Token': accessToken,
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            }
-          }
-        );
-
-        if (gtinResponse.ok) {
-          const data = await gtinResponse.json();
-          products = data.data || [];
-        }
-      }
 
       if (products.length === 0) {
         return res.status(404).json({ message: `Product not found for identifier: ${identifier}` });

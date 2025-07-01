@@ -30,7 +30,21 @@ export default function ProductLookup() {
   }, [scannerType]);
 
   const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails>({
-    queryKey: [`/api/products/lookup/${lookupIdentifier}${searchingVariants ? '?variants=true' : ''}`],
+    queryKey: [`/api/products/lookup/${lookupIdentifier}`, searchingVariants],
+    queryFn: async () => {
+      const url = searchingVariants 
+        ? `/api/products/lookup/${encodeURIComponent(lookupIdentifier)}?variants=true`
+        : `/api/products/lookup/${encodeURIComponent(lookupIdentifier)}`;
+      const response = await fetch(url, {
+        headers: {
+          'Content-Type': 'application/json',
+        },
+      });
+      if (!response.ok) {
+        throw new Error(`Product not found for identifier: ${lookupIdentifier}`);
+      }
+      return response.json();
+    },
     enabled: !!lookupIdentifier,
     retry: false
   });
@@ -45,6 +59,7 @@ export default function ProductLookup() {
       return;
     }
     setLookupIdentifier(searchTerm.trim());
+    setSearchingVariants(false); // Reset variant search state
     // Clear the search field and refocus for next scan
     setSearchTerm("");
     setTimeout(() => {
@@ -57,6 +72,7 @@ export default function ProductLookup() {
   const handleScanSuccess = (scannedValue: string) => {
     // Automatically start lookup when scanned
     setLookupIdentifier(scannedValue);
+    setSearchingVariants(false); // Reset variant search state
     toast({
       title: "Barcode Scanned",
       description: `Searching for: ${scannedValue}`,
@@ -81,7 +97,6 @@ export default function ProductLookup() {
 
   const handleSearchVariants = () => {
     setSearchingVariants(true);
-    refetch();
     toast({
       title: "Searching Variants",
       description: `Looking for "${lookupIdentifier}" in product variants...`,
@@ -424,6 +439,12 @@ export default function ProductLookup() {
                   setLookupIdentifier("");
                   setSearchTerm("");
                   setSearchingVariants(false);
+                  // Refocus the search input
+                  setTimeout(() => {
+                    if (searchInputRef.current) {
+                      searchInputRef.current.focus();
+                    }
+                  }, 100);
                 }}
                 variant="outline"
                 className="border-red-300 text-red-700 hover:bg-red-100"
