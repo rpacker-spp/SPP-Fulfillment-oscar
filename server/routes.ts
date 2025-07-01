@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertOrderSchema, insertFulfillmentLogSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
+import { insertOrderSchema, insertFulfillmentLogSchema, insertPickListSchema, insertPickListItemSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 
@@ -713,6 +713,143 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error('Error looking up product:', error);
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Failed to lookup product" 
+      });
+    }
+  });
+
+  // Pick List API endpoints
+
+  // Get all pick lists for the current user
+  app.get("/api/pick-lists", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+      const pickLists = await storage.getPickListsByUser(userId);
+      res.json(pickLists);
+    } catch (error) {
+      console.error("Error fetching pick lists:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch pick lists" 
+      });
+    }
+  });
+
+  // Get specific pick list with items
+  app.get("/api/pick-lists/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const pickList = await storage.getPickList(parseInt(id));
+      
+      if (!pickList) {
+        return res.status(404).json({ message: "Pick list not found" });
+      }
+
+      const items = await storage.getPickListItems(parseInt(id));
+      res.json({ ...pickList, items });
+    } catch (error) {
+      console.error("Error fetching pick list:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch pick list" 
+      });
+    }
+  });
+
+  // Create a new pick list
+  app.post("/api/pick-lists", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      const validatedData = insertPickListSchema.parse({
+        ...req.body,
+        createdBy: userId
+      });
+
+      const pickList = await storage.createPickList(validatedData);
+      res.status(201).json(pickList);
+    } catch (error) {
+      console.error("Error creating pick list:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to create pick list" 
+      });
+    }
+  });
+
+  // Update pick list
+  app.patch("/api/pick-lists/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+
+      const pickList = await storage.updatePickList(parseInt(id), updates);
+      res.json(pickList);
+    } catch (error) {
+      console.error("Error updating pick list:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to update pick list" 
+      });
+    }
+  });
+
+  // Delete pick list
+  app.delete("/api/pick-lists/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deletePickList(parseInt(id));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting pick list:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to delete pick list" 
+      });
+    }
+  });
+
+  // Add item to pick list
+  app.post("/api/pick-lists/:id/items", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const validatedData = insertPickListItemSchema.parse({
+        ...req.body,
+        pickListId: parseInt(id)
+      });
+
+      const item = await storage.addPickListItem(validatedData);
+      res.status(201).json(item);
+    } catch (error) {
+      console.error("Error adding item to pick list:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to add item to pick list" 
+      });
+    }
+  });
+
+  // Update pick list item
+  app.patch("/api/pick-lists/items/:itemId", isAuthenticated, async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      const updates = req.body;
+
+      const item = await storage.updatePickListItem(parseInt(itemId), updates);
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating pick list item:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to update pick list item" 
+      });
+    }
+  });
+
+  // Delete pick list item
+  app.delete("/api/pick-lists/items/:itemId", isAuthenticated, async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      await storage.deletePickListItem(parseInt(itemId));
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting pick list item:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to delete pick list item" 
       });
     }
   });

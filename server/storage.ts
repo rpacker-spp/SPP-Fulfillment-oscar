@@ -2,12 +2,18 @@ import {
   orders, 
   fulfillmentLogs, 
   users,
+  pickLists,
+  pickListItems,
   type Order, 
   type InsertOrder, 
   type FulfillmentLog, 
   type InsertFulfillmentLog,
   type User,
   type UpsertUser,
+  type PickList,
+  type InsertPickList,
+  type PickListItemDB,
+  type InsertPickListItem,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike } from "drizzle-orm";
@@ -29,6 +35,20 @@ export interface IStorage {
   getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]>;
   createFulfillmentLog(log: InsertFulfillmentLog): Promise<FulfillmentLog>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
+  
+  // Pick list operations
+  getPickList(id: number): Promise<PickList | undefined>;
+  getPickLists(): Promise<PickList[]>;
+  getPickListsByUser(userId: string): Promise<PickList[]>;
+  createPickList(pickList: InsertPickList): Promise<PickList>;
+  updatePickList(id: number, updates: Partial<InsertPickList>): Promise<PickList>;
+  deletePickList(id: number): Promise<void>;
+  
+  // Pick list item operations
+  getPickListItems(pickListId: number): Promise<PickListItemDB[]>;
+  addPickListItem(item: InsertPickListItem): Promise<PickListItemDB>;
+  updatePickListItem(id: number, updates: Partial<InsertPickListItem>): Promise<PickListItemDB>;
+  deletePickListItem(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -112,6 +132,82 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(desc(fulfillmentLogs.timestamp));
+  }
+
+  // Pick list operations
+  async getPickList(id: number): Promise<PickList | undefined> {
+    const result = await db
+      .select()
+      .from(pickLists)
+      .where(eq(pickLists.id, id))
+      .limit(1);
+    return result[0];
+  }
+
+  async getPickLists(): Promise<PickList[]> {
+    return await db
+      .select()
+      .from(pickLists)
+      .orderBy(desc(pickLists.createdAt));
+  }
+
+  async getPickListsByUser(userId: string): Promise<PickList[]> {
+    return await db
+      .select()
+      .from(pickLists)
+      .where(eq(pickLists.createdBy, userId))
+      .orderBy(desc(pickLists.createdAt));
+  }
+
+  async createPickList(pickListData: InsertPickList): Promise<PickList> {
+    const [pickList] = await db
+      .insert(pickLists)
+      .values(pickListData)
+      .returning();
+    return pickList;
+  }
+
+  async updatePickList(id: number, updates: Partial<InsertPickList>): Promise<PickList> {
+    const [pickList] = await db
+      .update(pickLists)
+      .set(updates)
+      .where(eq(pickLists.id, id))
+      .returning();
+    return pickList;
+  }
+
+  async deletePickList(id: number): Promise<void> {
+    await db.delete(pickLists).where(eq(pickLists.id, id));
+  }
+
+  // Pick list item operations
+  async getPickListItems(pickListId: number): Promise<PickListItemDB[]> {
+    return await db
+      .select()
+      .from(pickListItems)
+      .where(eq(pickListItems.pickListId, pickListId))
+      .orderBy(pickListItems.sku);
+  }
+
+  async addPickListItem(itemData: InsertPickListItem): Promise<PickListItemDB> {
+    const [item] = await db
+      .insert(pickListItems)
+      .values(itemData)
+      .returning();
+    return item;
+  }
+
+  async updatePickListItem(id: number, updates: Partial<InsertPickListItem>): Promise<PickListItemDB> {
+    const [item] = await db
+      .update(pickListItems)
+      .set(updates)
+      .where(eq(pickListItems.id, id))
+      .returning();
+    return item;
+  }
+
+  async deletePickListItem(id: number): Promise<void> {
+    await db.delete(pickListItems).where(eq(pickListItems.id, id));
   }
 }
 

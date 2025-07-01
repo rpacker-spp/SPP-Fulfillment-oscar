@@ -199,6 +199,13 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Resolved date filtering precision issue: updated all date ranges to use full ISO timestamps instead of date-only format
 - Fixed end date calculations to include current time ensuring recent orders (within hours) are properly captured
 - Verified "Scanned" filter now correctly displays recently fulfilled orders (465928, 465918) with accurate scan status detection
+- Implemented comprehensive Pick List feature with database tables, API endpoints, and full frontend interface
+- Created pick list management system allowing staff to create, manage, and track warehouse pick lists
+- Added barcode scanning integration for adding products to pick lists with automatic BigCommerce product lookup
+- Implemented sortable pick list items with quantity tracking, check-off functionality, and auto-save status updates
+- Added export/print capabilities for pick lists with CSV download and print-friendly formatting
+- Integrated pick list navigation in main dashboard with mobile-optimized interface
+- Created detailed pick list view with real-time progress tracking and completion workflow
 
 ## Changelog
 - June 30, 2025: Initial setup

@@ -30,6 +30,38 @@ export const fulfillmentLogs = pgTable("fulfillment_logs", {
   completedBy: text("completed_by"),
 });
 
+// Pick list item interface (defined early for table reference)
+export interface PickListItem {
+  id?: number;
+  sku: string;
+  productName: string;
+  binPickingNumber?: string;
+  quantityNeeded: number;
+  quantityPicked?: number;
+  isPicked?: boolean;
+  addedAt?: string;
+}
+
+export const pickLists = pgTable("pick_lists", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  createdBy: text("created_by").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  status: text("status").notNull().default("active"), // 'active', 'completed'
+});
+
+export const pickListItems = pgTable("pick_list_items", {
+  id: serial("id").primaryKey(),
+  pickListId: integer("pick_list_id").notNull(),
+  sku: text("sku").notNull(),
+  productName: text("product_name").notNull(),
+  binPickingNumber: text("bin_picking_number"),
+  quantityNeeded: integer("quantity_needed").notNull(),
+  quantityPicked: integer("quantity_picked").notNull().default(0),
+  isPicked: text("is_picked").notNull().default("false"), // 'true', 'false'
+  addedAt: timestamp("added_at").defaultNow().notNull(),
+});
+
 // Session storage table for Replit Auth
 export const sessions = pgTable(
   "sessions",
@@ -147,4 +179,25 @@ export interface BigCommerceProductImage {
   thumbnail_url?: string;
   tiny_url?: string;
   zoom_url?: string;
+}
+
+// Schema definitions for pick lists
+export const insertPickListSchema = createInsertSchema(pickLists).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertPickListItemSchema = createInsertSchema(pickListItems).omit({
+  id: true,
+  addedAt: true,
+});
+
+export type PickList = typeof pickLists.$inferSelect;
+export type InsertPickList = z.infer<typeof insertPickListSchema>;
+export type PickListItemDB = typeof pickListItems.$inferSelect;
+export type InsertPickListItem = z.infer<typeof insertPickListItemSchema>;
+
+// Extended type for pick list with items
+export interface PickListWithItems extends PickList {
+  items: PickListItemDB[];
 }

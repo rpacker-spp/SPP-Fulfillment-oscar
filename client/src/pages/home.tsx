@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Search, Package, History, LogOut, Smartphone } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
@@ -48,6 +48,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     Scan products to view details, prices, and bin locations
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/pick-lists">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <ClipboardList className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Pick Lists
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    Create and manage warehouse pick lists for organized fulfillment
                   </p>
                 </CardContent>
               </Card>
@@ -138,6 +152,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm">
                   Scan products to view details, prices, and bin locations
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/pick-lists">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
+              <CardContent className="p-6 text-center">
+                <ClipboardList className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Pick Lists
+                </h3>
+                <p className="text-secondary/70 text-sm">
+                  Create and manage warehouse pick lists for organized fulfillment
                 </p>
               </CardContent>
             </Card>

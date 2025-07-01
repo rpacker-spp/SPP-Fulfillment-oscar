@@ -1,0 +1,608 @@
+import { useState, useEffect } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRoute } from "wouter";
+import { ArrowLeft, Plus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Checkbox } from "@/components/ui/checkbox";
+import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
+import ScannerInput from "@/components/scanner-input";
+import MobileHeader from "@/components/mobile-header";
+import { cn } from "@/lib/utils";
+import type { PickListWithItems, PickListItemDB, BigCommerceProductDetails } from "@shared/schema";
+
+interface PickListDetailProps {
+  params: { id: string };
+}
+
+type SortField = "sku" | "productName" | "quantityNeeded" | "isPicked";
+type SortDirection = "asc" | "desc";
+
+export default function PickListDetail({ params }: PickListDetailProps) {
+  const { isAuthenticated, isLoading: authLoading } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [match] = useRoute("/pick-list/:id");
+  
+  const [isAddModalOpen, setIsAddModalOpen] = useState(false);
+  const [scannedSku, setScannedSku] = useState("");
+  const [quantityNeeded, setQuantityNeeded] = useState(1);
+  const [sortField, setSortField] = useState<SortField>("sku");
+  const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
+  const [isLookingUpProduct, setIsLookingUpProduct] = useState(false);
+
+  const pickListId = parseInt(params.id);
+
+  // Fetch pick list with items
+  const { data: pickListData, isLoading } = useQuery<PickListWithItems>({
+    queryKey: ["/api/pick-lists", pickListId],
+    enabled: !!isAuthenticated && !isNaN(pickListId),
+  });
+
+  // Lookup product by SKU/barcode
+  const lookupProduct = async (identifier: string): Promise<BigCommerceProductDetails | null> => {
+    try {
+      const response = await fetch(`/api/products/lookup/${encodeURIComponent(identifier)}`);
+      if (!response.ok) {
+        return null;
+      }
+      return response.json();
+    } catch (error) {
+      console.error("Error looking up product:", error);
+      return null;
+    }
+  };
+
+  // Add item to pick list
+  const addItemMutation = useMutation({
+    mutationFn: async (itemData: {
+      sku: string;
+      productName: string;
+      binPickingNumber?: string;
+      quantityNeeded: number;
+    }) => {
+      const response = await fetch(`/api/pick-lists/${pickListId}/items`, {
+        method: "POST",
+        body: JSON.stringify(itemData),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to add item");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      setIsAddModalOpen(false);
+      setScannedSku("");
+      setQuantityNeeded(1);
+      toast({
+        title: "Success",
+        description: "Item added to pick list",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add item",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update item pick status
+  const updateItemMutation = useMutation({
+    mutationFn: async ({ itemId, updates }: { itemId: number; updates: Partial<PickListItemDB> }) => {
+      const response = await fetch(`/api/pick-lists/items/${itemId}`, {
+        method: "PATCH",
+        body: JSON.stringify(updates),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to update item");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update item",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete item from pick list
+  const deleteItemMutation = useMutation({
+    mutationFn: async (itemId: number) => {
+      const response = await fetch(`/api/pick-lists/items/${itemId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) {
+        throw new Error("Failed to delete item");
+      }
+      return response.ok;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      toast({
+        title: "Success",
+        description: "Item removed from pick list",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete item",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Mark pick list as completed
+  const markCompleteeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/pick-lists/${pickListId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: "completed" }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to mark pick list as completed");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      toast({
+        title: "Success",
+        description: "Pick list marked as completed",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to complete pick list",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Redirect to login if not authenticated
+  useEffect(() => {
+    if (!authLoading && !isAuthenticated) {
+      toast({
+        title: "Unauthorized",
+        description: "You are logged out. Logging in again...",
+        variant: "destructive",
+      });
+      setTimeout(() => {
+        window.location.href = "/api/login";
+      }, 500);
+      return;
+    }
+  }, [isAuthenticated, authLoading, toast]);
+
+  const handleScanSuccess = async (identifier: string) => {
+    setScannedSku(identifier);
+    setIsLookingUpProduct(true);
+    
+    // Auto-lookup product details
+    const product = await lookupProduct(identifier);
+    setIsLookingUpProduct(false);
+    
+    if (!product) {
+      toast({
+        title: "Product Not Found",
+        description: `No product found for SKU/barcode: ${identifier}`,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleAddItem = async () => {
+    if (!scannedSku.trim()) {
+      toast({
+        title: "Error",
+        description: "Please scan or enter a SKU",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (quantityNeeded <= 0) {
+      toast({
+        title: "Error",
+        description: "Quantity must be greater than 0",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Check if item already exists
+    const existingItem = pickListData?.items.find(item => item.sku === scannedSku);
+    if (existingItem) {
+      toast({
+        title: "Error",
+        description: "This SKU is already in the pick list",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Lookup product details for name and bin picking number
+    const product = await lookupProduct(scannedSku);
+    
+    const itemData = {
+      sku: scannedSku,
+      productName: product?.name || `Product ${scannedSku}`,
+      binPickingNumber: product?.bin_picking_number || undefined,
+      quantityNeeded: quantityNeeded,
+    };
+
+    addItemMutation.mutate(itemData);
+  };
+
+  const handleToggleItemPicked = (item: PickListItemDB) => {
+    const newPickedStatus = item.isPicked === "true" ? "false" : "true";
+    const newQuantityPicked = newPickedStatus === "true" ? item.quantityNeeded : 0;
+    
+    updateItemMutation.mutate({
+      itemId: item.id,
+      updates: {
+        isPicked: newPickedStatus,
+        quantityPicked: newQuantityPicked,
+      },
+    });
+  };
+
+  const handleDeleteItem = (itemId: number) => {
+    if (confirm("Are you sure you want to remove this item from the pick list?")) {
+      deleteItemMutation.mutate(itemId);
+    }
+  };
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === "asc" ? "desc" : "asc");
+    } else {
+      setSortField(field);
+      setSortDirection("asc");
+    }
+  };
+
+  const handlePrint = () => {
+    window.print();
+  };
+
+  const handleExport = () => {
+    if (!pickListData) return;
+    
+    const csvContent = [
+      ["SKU", "Product Name", "Bin Picking Number", "Quantity Needed", "Quantity Picked", "Status"],
+      ...pickListData.items.map(item => [
+        item.sku,
+        item.productName,
+        item.binPickingNumber || "",
+        item.quantityNeeded.toString(),
+        item.quantityPicked.toString(),
+        item.isPicked === "true" ? "Picked" : "Pending",
+      ]),
+    ].map(row => row.join(",")).join("\n");
+
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `pick-list-${pickListData.name.replace(/[^a-zA-Z0-9]/g, "-")}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // Sort items
+  const sortedItems = pickListData?.items.slice().sort((a, b) => {
+    let aValue: string | number;
+    let bValue: string | number;
+
+    switch (sortField) {
+      case "sku":
+        aValue = a.sku;
+        bValue = b.sku;
+        break;
+      case "productName":
+        aValue = a.productName;
+        bValue = b.productName;
+        break;
+      case "quantityNeeded":
+        aValue = a.quantityNeeded;
+        bValue = b.quantityNeeded;
+        break;
+      case "isPicked":
+        aValue = a.isPicked === "true" ? 1 : 0;
+        bValue = b.isPicked === "true" ? 1 : 0;
+        break;
+      default:
+        aValue = a.sku;
+        bValue = b.sku;
+    }
+
+    if (typeof aValue === "string" && typeof bValue === "string") {
+      return sortDirection === "asc" 
+        ? aValue.localeCompare(bValue)
+        : bValue.localeCompare(aValue);
+    } else {
+      return sortDirection === "asc" 
+        ? (aValue as number) - (bValue as number)
+        : (bValue as number) - (aValue as number);
+    }
+  }) || [];
+
+  const completedItems = sortedItems.filter(item => item.isPicked === "true").length;
+  const totalItems = sortedItems.length;
+  const canComplete = totalItems > 0 && completedItems === totalItems;
+
+  if (authLoading || isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <MobileHeader title="Pick List" showBackButton />
+        <div className="container mx-auto p-4">
+          <div className="text-center py-8">Loading pick list...</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!pickListData) {
+    return (
+      <div className="min-h-screen bg-background">
+        <MobileHeader title="Pick List" showBackButton />
+        <div className="container mx-auto p-4">
+          <div className="text-center py-8">Pick list not found</div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      <MobileHeader title={pickListData.name} showBackButton />
+      
+      <div className="container mx-auto p-4 space-y-6">
+        {/* Header */}
+        <div className="flex flex-col md:flex-row md:items-center gap-4">
+          <div className="flex-1">
+            <h1 className="text-2xl font-bold hidden md:block">{pickListData.name}</h1>
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <span>Created {new Date(pickListData.createdAt).toLocaleDateString()}</span>
+              <Badge variant={pickListData.status === "completed" ? "secondary" : "default"}>
+                {pickListData.status}
+              </Badge>
+            </div>
+          </div>
+          
+          <div className="flex gap-2">
+            <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
+              <DialogTrigger asChild>
+                <Button className="gap-2">
+                  <Plus className="w-4 h-4" />
+                  Add Item
+                </Button>
+              </DialogTrigger>
+              <DialogContent>
+                <DialogHeader>
+                  <DialogTitle>Add Item to Pick List</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-4">
+                  <div>
+                    <Label htmlFor="sku">SKU / Barcode</Label>
+                    <ScannerInput
+                      onScanSuccess={handleScanSuccess}
+                      placeholder="Scan or enter SKU..."
+                      className="w-full"
+                    />
+                    {scannedSku && (
+                      <div className="mt-2 p-2 bg-muted rounded text-sm">
+                        Scanned: <strong>{scannedSku}</strong>
+                        {isLookingUpProduct && <span className="ml-2">Looking up product...</span>}
+                      </div>
+                    )}
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="quantity">Quantity Needed</Label>
+                    <Input
+                      id="quantity"
+                      type="number"
+                      min="1"
+                      value={quantityNeeded}
+                      onChange={(e) => setQuantityNeeded(parseInt(e.target.value) || 1)}
+                    />
+                  </div>
+                  
+                  <div className="flex gap-2 justify-end">
+                    <Button variant="outline" onClick={() => setIsAddModalOpen(false)}>
+                      Cancel
+                    </Button>
+                    <Button 
+                      onClick={handleAddItem}
+                      disabled={addItemMutation.isPending || !scannedSku}
+                    >
+                      {addItemMutation.isPending ? "Adding..." : "Add Item"}
+                    </Button>
+                  </div>
+                </div>
+              </DialogContent>
+            </Dialog>
+            
+            <Button variant="outline" onClick={handlePrint} className="gap-2">
+              <Printer className="w-4 h-4" />
+              Print
+            </Button>
+            
+            <Button variant="outline" onClick={handleExport} className="gap-2">
+              <Download className="w-4 h-4" />
+              Export
+            </Button>
+          </div>
+        </div>
+
+        {/* Progress */}
+        <Card>
+          <CardContent className="pt-6">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-sm font-medium">Progress</span>
+              <span className="text-sm text-muted-foreground">
+                {completedItems} of {totalItems} items picked
+              </span>
+            </div>
+            <div className="w-full bg-muted rounded-full h-2">
+              <div 
+                className="bg-primary h-2 rounded-full transition-all duration-300"
+                style={{ width: totalItems > 0 ? `${(completedItems / totalItems) * 100}%` : "0%" }}
+              />
+            </div>
+            {canComplete && pickListData.status === "active" && (
+              <div className="mt-4">
+                <Button 
+                  onClick={() => markCompleteeMutation.mutate()}
+                  disabled={markCompleteeMutation.isPending}
+                  className="w-full gap-2"
+                >
+                  <Check className="w-4 h-4" />
+                  {markCompleteeMutation.isPending ? "Completing..." : "Mark as Completed"}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Items Table */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Items ({totalItems})</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {sortedItems.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                No items in this pick list yet. Add items using the "Add Item" button.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-12">Pick</TableHead>
+                      <TableHead>
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleSort("sku")}
+                          className="h-auto p-0 font-semibold hover:bg-transparent"
+                        >
+                          SKU
+                          <ArrowUpDown className="w-3 h-3 ml-1" />
+                        </Button>
+                      </TableHead>
+                      <TableHead>
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleSort("productName")}
+                          className="h-auto p-0 font-semibold hover:bg-transparent"
+                        >
+                          Product Name
+                          <ArrowUpDown className="w-3 h-3 ml-1" />
+                        </Button>
+                      </TableHead>
+                      <TableHead>Bin Location</TableHead>
+                      <TableHead className="text-center">
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleSort("quantityNeeded")}
+                          className="h-auto p-0 font-semibold hover:bg-transparent"
+                        >
+                          Qty Needed
+                          <ArrowUpDown className="w-3 h-3 ml-1" />
+                        </Button>
+                      </TableHead>
+                      <TableHead className="text-center">Qty Picked</TableHead>
+                      <TableHead className="text-center">
+                        <Button
+                          variant="ghost"
+                          onClick={() => handleSort("isPicked")}
+                          className="h-auto p-0 font-semibold hover:bg-transparent"
+                        >
+                          Status
+                          <ArrowUpDown className="w-3 h-3 ml-1" />
+                        </Button>
+                      </TableHead>
+                      <TableHead className="w-12">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {sortedItems.map((item) => (
+                      <TableRow 
+                        key={item.id} 
+                        className={cn(
+                          "group",
+                          item.isPicked === "true" && "bg-muted/50"
+                        )}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={item.isPicked === "true"}
+                            onCheckedChange={() => handleToggleItemPicked(item)}
+                            disabled={updateItemMutation.isPending}
+                          />
+                        </TableCell>
+                        <TableCell className="font-medium">{item.sku}</TableCell>
+                        <TableCell>
+                          <div className={cn(
+                            "truncate max-w-[200px]",
+                            item.isPicked === "true" && "line-through text-muted-foreground"
+                          )}>
+                            {item.productName}
+                          </div>
+                        </TableCell>
+                        <TableCell className="text-muted-foreground">
+                          {item.binPickingNumber || "-"}
+                        </TableCell>
+                        <TableCell className="text-center">{item.quantityNeeded}</TableCell>
+                        <TableCell className="text-center">{item.quantityPicked}</TableCell>
+                        <TableCell className="text-center">
+                          <Badge variant={item.isPicked === "true" ? "secondary" : "outline"}>
+                            {item.isPicked === "true" ? "Picked" : "Pending"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => handleDeleteItem(item.id)}
+                            className="text-destructive hover:text-destructive opacity-0 group-hover:opacity-100 transition-opacity"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
