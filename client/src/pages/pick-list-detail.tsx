@@ -472,8 +472,17 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background print-container">
       <MobileHeader title={pickListData.name} showBackButton />
+      
+      {/* Print Header - Hidden on screen, visible on print */}
+      <div className="print-header hidden">
+        <div className="print-title">{pickListData.name}</div>
+        <div className="print-date">Created: {new Date(pickListData.createdAt).toLocaleDateString()}</div>
+        <div className="print-info">
+          Status: {pickListData.status} | Items: {totalItems} | Completed: {completedItems}
+        </div>
+      </div>
       
       <div className="container mx-auto p-4 space-y-6">
         {/* Header */}
@@ -488,7 +497,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
             </div>
           </div>
           
-          <div className="flex gap-2">
+          <div className="flex gap-2 no-print">
             <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
               <DialogTrigger asChild>
                 <Button className="gap-2">
@@ -764,7 +773,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <Table>
+                <Table className="print-table">
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-12">Pick</TableHead>
@@ -865,7 +874,11 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         <TableCell className="text-center">
                           <Badge 
                             variant={item.isPicked === "true" ? "secondary" : "outline"}
-                            className={item.isPicked === "true" ? "bg-green-500 text-white hover:bg-green-600" : "bg-orange-500 text-white hover:bg-orange-600"}
+                            className={cn(
+                              item.isPicked === "true" 
+                                ? "bg-green-500 text-white hover:bg-green-600 print-status-picked" 
+                                : "bg-orange-500 text-white hover:bg-orange-600 print-status-pending"
+                            )}
                           >
                             {item.isPicked === "true" ? "Picked" : "Pending"}
                           </Badge>
