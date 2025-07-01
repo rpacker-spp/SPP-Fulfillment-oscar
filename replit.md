@@ -161,6 +161,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added automatic order completion when all items are fulfilled with real-time quantity checking
 - Implemented auto-redirect to order search page (/search) after completion with 3-second success modal
 - Enhanced order fulfillment workflow for continuous processing without manual intervention
+- Added "Save Draft" functionality allowing users to save incomplete orders with "incomplete" status
+- Implemented red "Save Draft" button for partial fulfillment scenarios with toast notification
+- Added "incomplete" status badge display (orange) in order history and recent orders sections
+- Enhanced order fulfillment page with dual action buttons (Complete Order / Save Draft)
 
 ## Changelog
 - June 30, 2025: Initial setup

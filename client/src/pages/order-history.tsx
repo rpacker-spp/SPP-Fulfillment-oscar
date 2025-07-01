@@ -58,6 +58,12 @@ export default function OrderHistory() {
             <i className="fas fa-check-circle mr-1"></i>Completed
           </Badge>
         );
+      case 'incomplete':
+        return (
+          <Badge className="bg-orange-100 text-orange-800">
+            <i className="fas fa-pause-circle mr-1"></i>Incomplete
+          </Badge>
+        );
       case 'partial':
         return (
           <Badge className="bg-yellow-100 text-yellow-800">
@@ -139,6 +145,7 @@ export default function OrderHistory() {
                 <SelectContent>
                   <SelectItem value="all">All Status</SelectItem>
                   <SelectItem value="fulfilled">Completed</SelectItem>
+                  <SelectItem value="incomplete">Incomplete</SelectItem>
                   <SelectItem value="partial">Partial</SelectItem>
                   <SelectItem value="error">Error</SelectItem>
                 </SelectContent>

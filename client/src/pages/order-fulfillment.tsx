@@ -57,9 +57,23 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     mutationFn: async (fulfillmentData: any) => {
       return apiRequest("POST", "/api/fulfillment-logs", fulfillmentData);
     },
-    onSuccess: () => {
+    onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
-      setShowCompletionModal(true);
+      
+      if (variables.status === 'incomplete') {
+        // For incomplete orders, show a toast and redirect to search
+        toast({
+          title: "Draft Saved",
+          description: "Order progress has been saved. You can continue later.",
+          variant: "default"
+        });
+        setTimeout(() => {
+          setLocation("/search");
+        }, 1500);
+      } else {
+        // For completed orders, show completion modal
+        setShowCompletionModal(true);
+      }
     },
     onError: (error) => {
       toast({
@@ -257,6 +271,24 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     });
   };
 
+  const handleSaveDraft = () => {
+    if (!order) return;
+
+    const fulfillmentItems: FulfillmentItem[] = order.items.map(item => ({
+      sku: item.sku,
+      expected: item.quantity,
+      scanned: scannedItems[item.sku] || 0,
+      manual: manualQuantities[item.sku] || 0
+    }));
+
+    fulfillmentMutation.mutate({
+      orderId: order.bigcommerceOrderId,
+      items: fulfillmentItems,
+      status: 'incomplete',
+      completedBy: 'Warehouse User'
+    });
+  };
+
   // Auto-focus the manual barcode input when the page loads
   useEffect(() => {
     if (manualBarcodeRef.current && order) {
@@ -396,8 +428,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         getTotalQuantity={getTotalQuantity}
       />
 
-      {/* Complete Order Button */}
-      <div className="mt-6 text-center">
+      {/* Action Buttons */}
+      <div className="mt-6 flex flex-col sm:flex-row gap-4 justify-center">
         <Button
           onClick={handleCompleteOrder}
           disabled={!isOrderComplete() || fulfillmentMutation.isPending}
@@ -410,6 +442,22 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
           ) : (
             <>
               <i className="fas fa-check-circle mr-2"></i>Complete Order
+            </>
+          )}
+        </Button>
+        
+        <Button
+          onClick={handleSaveDraft}
+          disabled={fulfillmentMutation.isPending}
+          className="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-8 rounded-xl text-lg"
+        >
+          {fulfillmentMutation.isPending ? (
+            <>
+              <i className="fas fa-spinner fa-spin mr-2"></i>Saving...
+            </>
+          ) : (
+            <>
+              <i className="fas fa-save mr-2"></i>Save Draft
             </>
           )}
         </Button>
