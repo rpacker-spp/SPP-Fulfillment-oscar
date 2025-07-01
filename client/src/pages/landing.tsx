@@ -10,9 +10,7 @@ export default function Landing() {
             <div className="mb-6">
               <i className="fas fa-warehouse text-6xl text-primary mb-4"></i>
               <h1 className="font-bold text-secondary mb-2 text-[24px]">SuperPharmacyPlus</h1>
-              <p className="text-secondary/70">
-                Warehouse order verification system with barcode scanning
-              </p>
+              <p className="text-secondary/70">Fulfillment Team App</p>
             </div>
 
             <div className="space-y-4 mb-8">
