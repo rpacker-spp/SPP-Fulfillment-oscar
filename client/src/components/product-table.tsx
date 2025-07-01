@@ -2,6 +2,10 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
+import ProductImageModal from "./product-image-modal";
 import type { OrderItem } from "@shared/schema";
 
 interface ProductTableProps {
@@ -19,6 +23,63 @@ export default function ProductTable({
   onQuantityChange, 
   getTotalQuantity 
 }: ProductTableProps) {
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
+
+  const handleImageClick = (sku: string, name: string) => {
+    setSelectedProduct({ sku, name });
+    setModalOpen(true);
+  };
+
+  // Component to fetch and display product image
+  const ProductImage = ({ sku, name }: { sku: string; name: string }) => {
+    const { data: product } = useQuery({
+      queryKey: [`/api/products/lookup/${sku}/image`],
+      queryFn: async () => {
+        try {
+          const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`, {
+            headers: { 'Content-Type': 'application/json' },
+          });
+          if (!response.ok) return null;
+          return response.json();
+        } catch {
+          return null;
+        }
+      },
+      retry: false,
+      staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+    });
+
+    const imageUrl = product?.images?.[0]?.thumbnail_url || product?.images?.[0]?.image_url;
+
+    return (
+      <div 
+        className="w-12 h-12 bg-gray-100 rounded-lg border-2 border-gray-200 overflow-hidden cursor-pointer hover:border-blue-400 transition-colors flex-shrink-0"
+        onClick={() => handleImageClick(sku, name)}
+        title="Click to view product details"
+      >
+        {imageUrl ? (
+          <img
+            src={imageUrl}
+            alt={name}
+            className="w-full h-full object-cover"
+            onError={(e) => {
+              const target = e.target as HTMLImageElement;
+              target.style.display = 'none';
+              const parent = target.parentElement;
+              if (parent) {
+                parent.innerHTML = '<div class="w-full h-full flex items-center justify-center"><i class="fas fa-image text-gray-400 text-lg"></i></div>';
+              }
+            }}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center">
+            <i className="fas fa-image text-gray-400 text-lg"></i>
+          </div>
+        )}
+      </div>
+    );
+  };
   
   const getStatusBadge = (item: OrderItem) => {
     const totalQty = getTotalQuantity(item.sku);
@@ -46,7 +107,8 @@ export default function ProductTable({
   };
 
   return (
-    <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
+    <>
+      <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
       <div className="px-6 py-4 border-b border-gray-200">
         <h3 className="text-lg font-semibold text-secondary">
           <i className="fas fa-list text-primary mr-2"></i>Order Items
@@ -78,9 +140,12 @@ export default function ProductTable({
             {items.map((item) => (
               <tr key={item.sku} className="hover:bg-gray-50">
                 <td className="px-6 py-4 whitespace-nowrap">
-                  <div>
-                    <div className="text-sm font-medium text-gray-900">{item.name}</div>
-                    <div className="text-sm text-gray-500">SKU: {item.sku}</div>
+                  <div className="flex items-center space-x-3">
+                    <ProductImage sku={item.sku} name={item.name} />
+                    <div>
+                      <div className="text-sm font-medium text-gray-900">{item.name}</div>
+                      <div className="text-sm text-gray-500">SKU: {item.sku}</div>
+                    </div>
                   </div>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-center">
@@ -127,6 +192,17 @@ export default function ProductTable({
           </tbody>
         </table>
       </div>
-    </Card>
+      </Card>
+      
+      {/* Product Image Modal */}
+      {selectedProduct && (
+        <ProductImageModal
+          isOpen={modalOpen}
+          onClose={() => setModalOpen(false)}
+          sku={selectedProduct.sku}
+          productName={selectedProduct.name}
+        />
+      )}
+    </>
   );
 }
