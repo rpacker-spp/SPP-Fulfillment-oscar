@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { BigCommerceProductImage } from "@shared/schema";
 
@@ -76,6 +76,10 @@ export default function ImageGalleryModal({
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-6xl w-full h-[90vh] p-0 overflow-hidden">
+        <DialogTitle className="sr-only">Product Image Gallery - {productName}</DialogTitle>
+        <DialogDescription className="sr-only">
+          View and navigate through product images. Use arrow keys to navigate between images and spacebar to zoom.
+        </DialogDescription>
         <div className="relative w-full h-full bg-black flex flex-col">
           {/* Header */}
           <div className="bg-white px-6 py-4 border-b">

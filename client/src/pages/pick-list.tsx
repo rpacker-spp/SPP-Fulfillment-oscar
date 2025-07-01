@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import ScannerInput from "@/components/scanner-input";
@@ -161,6 +161,9 @@ export default function PickListPage() {
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Create New Pick List</DialogTitle>
+                <DialogDescription>
+                  Create a new pick list to organize and track warehouse items for fulfillment
+                </DialogDescription>
               </DialogHeader>
               <div className="space-y-4">
                 <div>
