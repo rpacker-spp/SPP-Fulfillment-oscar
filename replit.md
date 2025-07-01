@@ -193,6 +193,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced API to fetch orders by date range from BigCommerce, ensuring all orders within the selected timeframe are available for filtering
 - Updated mobile interface to include all new filter options with responsive design
 - Set default date range to "Last 7 Days" to improve initial page load performance
+- Fixed critical "Scanned" filter bug: updated server functions to use correct property names (orderId vs order_id) from Drizzle schema
+- Resolved mismatch between database column names and object property names in scan status detection
+- Enhanced BigCommerce orders API to properly identify orders with fulfilled status as "Scanned"
 
 ## Changelog
 - June 30, 2025: Initial setup

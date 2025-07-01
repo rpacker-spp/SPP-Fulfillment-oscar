@@ -401,6 +401,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Get fulfillment logs to determine scan status
       const fulfillmentLogs = await storage.getFulfillmentLogs();
+      console.log(`Found ${fulfillmentLogs.length} fulfillment logs in database`);
+      
+      // Check if our test orders are in the fetched data
+      const testOrders = allOrders.filter(order => order.id === 465928 || order.id === 465918);
+      console.log(`Test orders found in BigCommerce data:`, testOrders.map(o => o.id));
+      
+      // Check if our test orders have fulfillment logs
+      const testLogs = fulfillmentLogs.filter(log => log.orderId === '465928' || log.orderId === '465918');
+      console.log(`Test order fulfillment logs:`, testLogs.map(log => ({ orderId: log.orderId, status: log.status })));
       
       // Enhance orders with scan status
       const enhancedOrders = allOrders.map((order: any) => {
