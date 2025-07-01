@@ -1,8 +1,22 @@
-import { orders, fulfillmentLogs, type Order, type InsertOrder, type FulfillmentLog, type InsertFulfillmentLog } from "@shared/schema";
+import { 
+  orders, 
+  fulfillmentLogs, 
+  users,
+  type Order, 
+  type InsertOrder, 
+  type FulfillmentLog, 
+  type InsertFulfillmentLog,
+  type User,
+  type UpsertUser,
+} from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike } from "drizzle-orm";
 
 export interface IStorage {
+  // User operations (required for Replit Auth)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+  
   // Order operations
   getOrder(id: number): Promise<Order | undefined>;
   getOrderByBigCommerceId(bigcommerceOrderId: string): Promise<Order | undefined>;
@@ -17,6 +31,28 @@ export interface IStorage {
 }
 
 export class DatabaseStorage implements IStorage {
+  // User operations (required for Replit Auth)
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
+  }
+
+  // Order operations
   async getOrder(id: number): Promise<Order | undefined> {
     const [order] = await db.select().from(orders).where(eq(orders.id, id));
     return order || undefined;
