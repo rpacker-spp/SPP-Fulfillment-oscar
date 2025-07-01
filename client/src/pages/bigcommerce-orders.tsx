@@ -219,7 +219,7 @@ export default function BigCommerceOrders() {
 
   const getStatusBadge = (status: string) => {
     switch (status) {
-      case 'Fulfilled':
+      case 'Scanned':
         return (
           <Badge className="bg-green-100 text-green-800">
             <i className="fas fa-check-circle mr-1"></i>Scanned
