@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -61,6 +61,33 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     }
   });
 
+  // Auto-completion check function
+  const checkAutoCompletion = useCallback((currentScannedItems: Record<string, number>, currentManualQuantities: Record<string, number>) => {
+    if (!order) return;
+    
+    const isComplete = order.items.every(item => {
+      const totalQuantity = (currentScannedItems[item.sku] || 0) + (currentManualQuantities[item.sku] || 0);
+      return totalQuantity >= item.quantity;
+    });
+    
+    if (isComplete) {
+      // Automatically complete the order
+      const fulfillmentItems: FulfillmentItem[] = order.items.map(item => ({
+        sku: item.sku,
+        expected: item.quantity,
+        scanned: currentScannedItems[item.sku] || 0,
+        manual: currentManualQuantities[item.sku] || 0
+      }));
+
+      fulfillmentMutation.mutate({
+        orderId: order.bigcommerceOrderId,
+        items: fulfillmentItems,
+        status: 'fulfilled',
+        completedBy: 'Warehouse User'
+      });
+    }
+  }, [order, fulfillmentMutation]);
+
   const handleProductScan = (barcode: string) => {
     if (!order) return;
 
@@ -92,10 +119,19 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     const product = order?.items.find(item => item.sku === sku);
     if (!product) return;
 
-    setScannedItems(prev => ({
-      ...prev,
-      [sku]: (prev[sku] || 0) + quantity
-    }));
+    setScannedItems(prev => {
+      const newScannedItems = {
+        ...prev,
+        [sku]: (prev[sku] || 0) + quantity
+      };
+      
+      // Check if order is complete after this scan
+      setTimeout(() => {
+        checkAutoCompletion(newScannedItems, manualQuantities);
+      }, 100);
+      
+      return newScannedItems;
+    });
     
     setLastScanResult({ product: product.name, success: true });
     setTimeout(() => setLastScanResult(null), 3000);
@@ -117,11 +153,22 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     }
   };
 
+
+
   const handleQuantityChange = (sku: string, quantity: number) => {
-    setManualQuantities(prev => ({
-      ...prev,
-      [sku]: Math.max(0, quantity)
-    }));
+    setManualQuantities(prev => {
+      const newManualQuantities = {
+        ...prev,
+        [sku]: Math.max(0, quantity)
+      };
+      
+      // Check if order is complete after this manual quantity change
+      setTimeout(() => {
+        checkAutoCompletion(scannedItems, newManualQuantities);
+      }, 100);
+      
+      return newManualQuantities;
+    });
   };
 
   const getTotalQuantity = (sku: string) => {

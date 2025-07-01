@@ -1,4 +1,5 @@
 import { useLocation } from "wouter";
+import { useEffect } from "react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 
@@ -10,6 +11,18 @@ interface CompletionModalProps {
 
 export default function CompletionModal({ isOpen, onClose, orderId }: CompletionModalProps) {
   const [, setLocation] = useLocation();
+
+  // Auto-redirect to order search after 3 seconds
+  useEffect(() => {
+    if (isOpen) {
+      const timer = setTimeout(() => {
+        onClose();
+        setLocation("/");
+      }, 3000);
+
+      return () => clearTimeout(timer);
+    }
+  }, [isOpen, onClose, setLocation]);
 
   const handleNewOrder = () => {
     onClose();
@@ -28,8 +41,11 @@ export default function CompletionModal({ isOpen, onClose, orderId }: Completion
           <div className="mb-6">
             <i className="fas fa-check-circle text-6xl text-success mb-4"></i>
             <h3 className="text-2xl font-bold text-secondary mb-2">Order Complete!</h3>
-            <p className="text-gray-600">
+            <p className="text-gray-600 mb-3">
               Order #{orderId} has been successfully fulfilled and logged.
+            </p>
+            <p className="text-sm text-gray-500">
+              Automatically returning to order search in 3 seconds...
             </p>
           </div>
           
