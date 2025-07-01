@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import Landing from "@/pages/landing";
 import Home from "@/pages/home";
+import Dashboard from "@/pages/dashboard";
 import OrderSearch from "@/pages/order-search";
 import OrderFulfillment from "@/pages/order-fulfillment";
 import OrderHistory from "@/pages/order-history";
@@ -28,6 +29,7 @@ function Router() {
       ) : (
         <>
           <Route path="/" component={Home} />
+          <Route path="/dashboard" component={Dashboard} />
           <Route path="/search" component={OrderSearch} />
           <Route path="/order/:orderId" component={OrderFulfillment} />
           <Route path="/history" component={OrderHistory} />

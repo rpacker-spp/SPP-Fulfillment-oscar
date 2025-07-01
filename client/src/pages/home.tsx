@@ -3,7 +3,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3 } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
@@ -34,6 +34,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     Find and start fulfilling orders by scanning or entering order numbers
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/dashboard">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Performance Dashboard
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    View your warehouse performance metrics, streaks, and team leaderboard
                   </p>
                 </CardContent>
               </Card>
@@ -138,6 +152,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm">
                   Find and start fulfilling orders by scanning or entering order numbers
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/dashboard">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
+              <CardContent className="p-6 text-center">
+                <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Performance Dashboard
+                </h3>
+                <p className="text-secondary/70 text-sm">
+                  View your performance metrics, streaks, and team leaderboard
                 </p>
               </CardContent>
             </Card>

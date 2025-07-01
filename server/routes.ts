@@ -885,6 +885,269 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Performance Dashboard API endpoints
+
+  // Get user performance metrics
+  app.get("/api/performance/metrics", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      const { days = "7" } = req.query;
+      const daysCount = parseInt(days as string);
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - daysCount);
+
+      // Get fulfillment logs for the user in the time range
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const userLogs = fulfillmentLogs.filter(log => 
+        log.completedBy === userId && 
+        new Date(log.timestamp) >= startDate
+      );
+
+      // Get pick lists for the user in the time range
+      const pickLists = await storage.getPickListsByUser(userId);
+      const recentPickLists = pickLists.filter(list => 
+        new Date(list.createdAt) >= startDate
+      );
+
+      // Calculate metrics
+      const ordersCompleted = userLogs.filter(log => log.status === 'fulfilled').length;
+      const itemsProcessed = userLogs.reduce((total, log) => 
+        total + log.items.reduce((itemTotal, item) => itemTotal + item.scanned + item.manual, 0), 0
+      );
+      const pickListsCompleted = recentPickLists.filter(list => list.status === 'completed').length;
+
+      // Calculate accuracy rate (scanned vs expected)
+      let totalExpected = 0;
+      let totalScanned = 0;
+      userLogs.forEach(log => {
+        log.items.forEach(item => {
+          totalExpected += item.expected;
+          totalScanned += item.scanned;
+        });
+      });
+      const accuracyRate = totalExpected > 0 ? (totalScanned / totalExpected) * 100 : 0;
+
+      // Calculate average order time (simplified - based on orders per day)
+      const averageOrderTime = ordersCompleted > 0 ? (daysCount * 24 * 60) / ordersCompleted : 0;
+
+      // Calculate productivity score (composite of speed, accuracy, and volume)
+      const volumeScore = Math.min((ordersCompleted / daysCount) * 20, 40); // Max 40 points for volume
+      const accuracyScore = Math.min(accuracyRate * 0.3, 30); // Max 30 points for accuracy
+      const speedScore = Math.min((itemsProcessed / daysCount) * 2, 30); // Max 30 points for speed
+      const productivityScore = volumeScore + accuracyScore + speedScore;
+
+      // Calculate streak (consecutive days with completed orders)
+      const today = new Date();
+      let streakDays = 0;
+      for (let i = 0; i < 30; i++) {
+        const checkDate = new Date(today);
+        checkDate.setDate(checkDate.getDate() - i);
+        const dateStr = checkDate.toDateString();
+        
+        const hasActivity = userLogs.some(log => 
+          new Date(log.timestamp).toDateString() === dateStr && log.status === 'fulfilled'
+        );
+        
+        if (hasActivity) {
+          streakDays++;
+        } else {
+          break;
+        }
+      }
+
+      // Get last activity date
+      const lastActivityLog = userLogs
+        .filter(log => log.status === 'fulfilled')
+        .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())[0];
+      
+      const lastActivityDate = lastActivityLog ? lastActivityLog.timestamp : null;
+
+      // Calculate trends (simplified - compare with previous period)
+      const prevStartDate = new Date(startDate);
+      prevStartDate.setDate(prevStartDate.getDate() - daysCount);
+      const prevUserLogs = fulfillmentLogs.filter(log => 
+        log.completedBy === userId && 
+        new Date(log.timestamp) >= prevStartDate &&
+        new Date(log.timestamp) < startDate
+      );
+      const prevOrdersCompleted = prevUserLogs.filter(log => log.status === 'fulfilled').length;
+      const weeklyTrend = prevOrdersCompleted > 0 ? 
+        ((ordersCompleted - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
+
+      const metrics = {
+        ordersCompleted,
+        itemsProcessed,
+        pickListsCompleted,
+        averageOrderTime,
+        accuracyRate,
+        productivityScore,
+        weeklyTrend,
+        monthlyTrend: weeklyTrend, // Simplified
+        streakDays,
+        lastActivityDate
+      };
+
+      res.json(metrics);
+    } catch (error) {
+      console.error('Error fetching performance metrics:', error);
+      res.status(500).json({ message: "Failed to fetch performance metrics" });
+    }
+  });
+
+  // Get user activity timeline
+  app.get("/api/performance/timeline", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      const { days = "7" } = req.query;
+      const daysCount = parseInt(days as string);
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - daysCount);
+
+      // Get fulfillment logs
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const userLogs = fulfillmentLogs.filter(log => 
+        log.completedBy === userId && 
+        new Date(log.timestamp) >= startDate
+      );
+
+      // Get pick lists
+      const pickLists = await storage.getPickListsByUser(userId);
+      const recentPickLists = pickLists.filter(list => 
+        new Date(list.createdAt) >= startDate
+      );
+
+      // Create timeline activities
+      const activities: Array<{
+        date: string;
+        type: 'order' | 'picklist';
+        description: string;
+        itemCount: number;
+        status: 'completed' | 'partial';
+      }> = [];
+
+      // Add fulfillment activities
+      userLogs.forEach(log => {
+        const itemCount = log.items.reduce((total, item) => total + item.scanned + item.manual, 0);
+        activities.push({
+          date: typeof log.timestamp === 'string' ? log.timestamp : log.timestamp.toISOString(),
+          type: 'order' as const,
+          description: `Completed order ${log.orderId}`,
+          itemCount,
+          status: log.status === 'fulfilled' ? 'completed' as const : 'partial' as const
+        });
+      });
+
+      // Add pick list activities
+      recentPickLists.forEach(list => {
+        activities.push({
+          date: typeof list.createdAt === 'string' ? list.createdAt : list.createdAt.toISOString(),
+          type: 'picklist' as const,
+          description: `Created pick list "${list.name}"`,
+          itemCount: 0, // Would need to query items separately
+          status: list.status === 'completed' ? 'completed' as const : 'partial' as const
+        });
+      });
+
+      // Sort by date (most recent first)
+      activities.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+      // Limit to recent 20 activities
+      const timeline = activities.slice(0, 20);
+
+      res.json(timeline);
+    } catch (error) {
+      console.error('Error fetching activity timeline:', error);
+      res.status(500).json({ message: "Failed to fetch activity timeline" });
+    }
+  });
+
+  // Get team leaderboard
+  app.get("/api/performance/leaderboard", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserId = (req.user as any)?.claims?.sub;
+      if (!currentUserId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      const { days = "7" } = req.query;
+      const daysCount = parseInt(days as string);
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - daysCount);
+
+      // Get all fulfillment logs in the time range
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const recentLogs = fulfillmentLogs.filter(log => 
+        new Date(log.timestamp) >= startDate && log.completedBy
+      );
+
+      // Get all users who have activity
+      const userStats = new Map();
+      
+      recentLogs.forEach(log => {
+        const userId = log.completedBy;
+        if (!userId) return;
+
+        if (!userStats.has(userId)) {
+          userStats.set(userId, {
+            ordersCompleted: 0,
+            itemsProcessed: 0,
+            score: 0
+          });
+        }
+
+        const stats = userStats.get(userId);
+        if (log.status === 'fulfilled') {
+          stats.ordersCompleted++;
+        }
+        stats.itemsProcessed += log.items.reduce((total, item) => 
+          total + item.scanned + item.manual, 0
+        );
+      });
+
+      // Calculate scores and create leaderboard
+      const leaderboard = [];
+      const userStatsEntries = Array.from(userStats.entries());
+      for (const [userId, stats] of userStatsEntries) {
+        // Simple scoring: orders * 10 + items processed
+        const score = stats.ordersCompleted * 10 + stats.itemsProcessed;
+        
+        // Get user name (simplified - using email or ID)
+        const user = await storage.getUser(userId);
+        const name = user ? (user.firstName && user.lastName ? 
+          `${user.firstName} ${user.lastName}` : 
+          user.email || userId) : userId;
+
+        leaderboard.push({
+          id: userId,
+          name,
+          ordersCompleted: stats.ordersCompleted,
+          itemsProcessed: stats.itemsProcessed,
+          score,
+          isCurrentUser: userId === currentUserId
+        });
+      }
+
+      // Sort by score (highest first)
+      leaderboard.sort((a, b) => b.score - a.score);
+
+      // Limit to top 10
+      const topLeaderboard = leaderboard.slice(0, 10);
+
+      res.json(topLeaderboard);
+    } catch (error) {
+      console.error('Error fetching leaderboard:', error);
+      res.status(500).json({ message: "Failed to fetch leaderboard" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
