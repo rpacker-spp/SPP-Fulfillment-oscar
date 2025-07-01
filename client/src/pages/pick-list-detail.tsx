@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRoute, Link } from "wouter";
-import { ArrowLeft, Plus, Minus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
+import { ArrowLeft, Plus, Minus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download, MessageSquare } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -194,6 +194,33 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       toast({
         title: "Error",
         description: error.message || "Failed to complete pick list",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Send pick list to Slack
+  const sendToSlackMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/pick-lists/${pickListId}/send-to-slack`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to send pick list to Slack");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Pick list sent to Slack successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send to Slack",
         variant: "destructive",
       });
     },
@@ -727,6 +754,16 @@ export default function PickListDetail({ params }: PickListDetailProps) {
             <Button variant="outline" onClick={handleExport} className="gap-2">
               <Download className="w-4 h-4" />
               Export
+            </Button>
+            
+            <Button 
+              variant="outline" 
+              onClick={() => sendToSlackMutation.mutate()} 
+              disabled={sendToSlackMutation.isPending}
+              className="gap-2"
+            >
+              <MessageSquare className="w-4 h-4" />
+              {sendToSlackMutation.isPending ? "Sending..." : "Send to Slack"}
             </Button>
           </div>
         </div>

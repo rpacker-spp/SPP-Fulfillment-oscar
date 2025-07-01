@@ -1,6 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { sendPickListToSlack } from "./slack";
 import { insertOrderSchema, insertFulfillmentLogSchema, insertPickListSchema, insertPickListItemSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
@@ -850,6 +851,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.error("Error deleting pick list item:", error);
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Failed to delete pick list item" 
+      });
+    }
+  });
+
+  // Send pick list to Slack
+  app.post("/api/pick-lists/:id/send-to-slack", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      
+      // Get pick list details
+      const pickList = await storage.getPickList(parseInt(id));
+      if (!pickList) {
+        return res.status(404).json({ message: "Pick list not found" });
+      }
+
+      // Get pick list items
+      const items = await storage.getPickListItems(parseInt(id));
+      
+      // Send to Slack
+      const timestamp = await sendPickListToSlack(pickList.name, items);
+      
+      res.json({ 
+        success: true, 
+        message: "Pick list sent to Slack successfully",
+        timestamp 
+      });
+    } catch (error) {
+      console.error("Error sending pick list to Slack:", error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to send pick list to Slack" 
       });
     }
   });
