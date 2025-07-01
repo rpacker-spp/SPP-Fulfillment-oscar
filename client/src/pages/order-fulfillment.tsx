@@ -1,15 +1,16 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import type { Order, FulfillmentItem } from "@shared/schema";
 import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
 import CompletionModal from "@/components/completion-modal";
-import QuickMobileScanner from "@/components/quick-mobile-scanner";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 
@@ -29,6 +30,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const [lastScanResult, setLastScanResult] = useState<{ product: string; success: boolean } | null>(null);
   const [scanError, setScanError] = useState<{ barcode: string; show: boolean }>({ barcode: "", show: false });
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [manualBarcode, setManualBarcode] = useState("");
+  const manualBarcodeRef = useRef<HTMLInputElement>(null);
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
@@ -104,6 +107,19 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     return order.items.every(item => getTotalQuantity(item.sku) >= item.quantity);
   };
 
+  const handleManualBarcodeSearch = () => {
+    if (manualBarcode.trim()) {
+      handleProductScan(manualBarcode.trim());
+      setManualBarcode("");
+    }
+  };
+
+  const handleManualBarcodeKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      handleManualBarcodeSearch();
+    }
+  };
+
   const handleCompleteOrder = () => {
     if (!order || !isOrderComplete()) return;
 
@@ -121,6 +137,13 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       completedBy: 'Warehouse User'
     });
   };
+
+  // Auto-focus the manual barcode input when the page loads
+  useEffect(() => {
+    if (manualBarcodeRef.current && order) {
+      manualBarcodeRef.current.focus();
+    }
+  }, [order]);
 
   if (orderLoading) {
     return (
@@ -185,6 +208,41 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
           <h3 className="text-lg font-semibold text-secondary mb-4">
             <i className="fas fa-barcode text-primary mr-2"></i>Scan Product
           </h3>
+
+          {/* Manual Barcode Input */}
+          <div className="mb-4">
+            <Label htmlFor="manual-barcode" className="block text-sm font-medium text-secondary mb-2">
+              Manual Barcode Entry
+            </Label>
+            <div className="flex space-x-2">
+              <Input
+                id="manual-barcode"
+                ref={manualBarcodeRef}
+                type="text"
+                value={manualBarcode}
+                onChange={(e) => setManualBarcode(e.target.value)}
+                onKeyPress={handleManualBarcodeKeyPress}
+                placeholder="Enter or scan barcode here"
+                className="flex-1"
+                autoFocus
+              />
+              <Button 
+                onClick={handleManualBarcodeSearch}
+                disabled={!manualBarcode.trim()}
+                className="bg-primary hover:bg-primary-dark text-white px-4"
+              >
+                <i className="fas fa-search"></i>
+              </Button>
+              <Button 
+                onClick={() => setManualBarcode("")}
+                variant="outline"
+                className="px-3"
+                title="Clear"
+              >
+                <i className="fas fa-times"></i>
+              </Button>
+            </div>
+          </div>
           
           <ScannerInput
             onScanSuccess={handleProductScan}
