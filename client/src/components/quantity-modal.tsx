@@ -123,7 +123,7 @@ export default function QuantityModal({
                 className="w-20 h-12 border-2 hover:bg-green-50 hover:border-green-300 transition-colors flex flex-col items-center justify-center"
               >
                 <i className="fas fa-plus text-sm"></i>
-                <span className="text-xs text-black font-medium">Add</span>
+                <span className="text-black font-medium text-[20px]">+</span>
               </Button>
             </div>
           </div>
