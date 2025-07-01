@@ -485,7 +485,7 @@ export default function ProductLookup() {
                         {truncateDescription(product.description)}
                         {product.description.length > 200 && product.custom_url && (
                           <a 
-                            href={`${product.custom_url.url}`}
+                            href={`https://superpharmacyplus.com.au${product.custom_url.url}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-primary hover:text-primary-dark ml-2 font-medium"
@@ -495,25 +495,6 @@ export default function ProductLookup() {
                         )}
                       </p>
                     </div>
-                  </div>
-                )}
-
-                {/* Product Link */}
-                {product.custom_url && (
-                  <div className="pt-4 border-t border-gray-200">
-                    <Button
-                      asChild
-                      className="bg-primary hover:bg-primary-dark text-white"
-                    >
-                      <a 
-                        href={`${product.custom_url.url}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        <i className="fas fa-external-link-alt mr-2"></i>
-                        View Product Page
-                      </a>
-                    </Button>
                   </div>
                 )}
               </div>
