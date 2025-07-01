@@ -94,12 +94,20 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const checkAutoCompletion = useCallback((currentScannedItems: Record<string, number>, currentManualQuantities: Record<string, number>) => {
     if (!order) return;
     
+    // Check if all items have enough quantity AND no items are overscanned
     const isComplete = order.items.every(item => {
       const totalQuantity = (currentScannedItems[item.sku] || 0) + (currentManualQuantities[item.sku] || 0);
       return totalQuantity >= item.quantity;
     });
     
-    if (isComplete) {
+    // Check if any items are overscanned
+    const hasOverscan = order.items.some(item => {
+      const totalQuantity = (currentScannedItems[item.sku] || 0) + (currentManualQuantities[item.sku] || 0);
+      return totalQuantity > item.quantity;
+    });
+    
+    // Only auto-complete if order is complete AND no items are overscanned
+    if (isComplete && !hasOverscan) {
       // Automatically complete the order
       const fulfillmentItems: FulfillmentItem[] = order.items.map(item => ({
         sku: item.sku,
@@ -243,7 +251,34 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
 
   const isOrderComplete = () => {
     if (!order) return false;
-    return order.items.every(item => getTotalQuantity(item.sku) >= item.quantity);
+    
+    // Check if all items have enough quantity AND no items are overscanned
+    const allItemsComplete = order.items.every(item => getTotalQuantity(item.sku) >= item.quantity);
+    const hasOverscan = order.items.some(item => getTotalQuantity(item.sku) > item.quantity);
+    
+    return allItemsComplete && !hasOverscan;
+  };
+
+  const getOrderCompletionStatus = () => {
+    if (!order) return { canComplete: false, message: "Loading order..." };
+    
+    const allItemsComplete = order.items.every(item => getTotalQuantity(item.sku) >= item.quantity);
+    const hasOverscan = order.items.some(item => getTotalQuantity(item.sku) > item.quantity);
+    const overscanItems = order.items.filter(item => getTotalQuantity(item.sku) > item.quantity);
+    
+    if (hasOverscan) {
+      const itemNames = overscanItems.map(item => item.name).join(", ");
+      return { 
+        canComplete: false, 
+        message: `Cannot complete: ${itemNames} ${overscanItems.length === 1 ? 'is' : 'are'} overscanned. Please correct quantities.` 
+      };
+    }
+    
+    if (!allItemsComplete) {
+      return { canComplete: false, message: "Scan remaining items to complete order" };
+    }
+    
+    return { canComplete: true, message: "Ready to complete!" };
   };
 
   const handleManualBarcodeSearch = () => {
@@ -459,12 +494,26 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         getTotalQuantity={getTotalQuantity}
       />
 
+      {/* Order Status Message */}
+      {(() => {
+        const status = getOrderCompletionStatus();
+        return (
+          <div className={`mt-4 p-4 rounded-lg text-center ${
+            status.canComplete 
+              ? 'bg-green-50 border border-green-200 text-green-800' 
+              : 'bg-amber-50 border border-amber-200 text-amber-800'
+          }`}>
+            <p className="font-medium">{status.message}</p>
+          </div>
+        );
+      })()}
+
       {/* Action Buttons */}
       <div className="mt-6 flex flex-col sm:flex-row gap-4 justify-center">
         <Button
           onClick={handleCompleteOrder}
           disabled={!isOrderComplete() || fulfillmentMutation.isPending}
-          className="bg-success hover:bg-green-700 text-white font-bold py-4 px-8 rounded-xl text-lg"
+          className="bg-success hover:bg-green-700 text-white font-bold py-4 px-8 rounded-xl text-lg disabled:bg-gray-400 disabled:cursor-not-allowed"
         >
           {fulfillmentMutation.isPending ? (
             <>

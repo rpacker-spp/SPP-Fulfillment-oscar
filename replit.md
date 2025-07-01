@@ -175,6 +175,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented thumbnail strip navigation for products with multiple images
 - Added completed order detection in search: redirects to history detail page with "Order Complete" notification
 - Enhanced order search to prevent re-fulfillment of already completed orders
+- Implemented overscan prevention: orders cannot auto-complete or be manually completed when items are overscanned
+- Added real-time status messaging to inform users when overscans prevent order completion
+- Enhanced completion logic to require exact quantities (no overage) before allowing order fulfillment
 
 ## Changelog
 - June 30, 2025: Initial setup
