@@ -49,7 +49,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
   // Fetch pick list with items
   const { data: pickListData, isLoading } = useQuery<PickListWithItems>({
-    queryKey: ["/api/pick-lists", pickListId],
+    queryKey: [`/api/pick-lists/${pickListId}`],
     enabled: !!isAuthenticated && !isNaN(pickListId),
   });
 
@@ -87,12 +87,12 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     },
     onSuccess: async () => {
       // Remove the cache completely to force fresh fetch
-      queryClient.removeQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      queryClient.removeQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
       
       // Add a small delay to ensure the cache is cleared
       setTimeout(() => {
-        queryClient.refetchQueries({ queryKey: ["/api/pick-lists", pickListId] });
+        queryClient.refetchQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
       }, 100);
       
       setIsAddModalOpen(false);
@@ -125,7 +125,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
     },
     onError: (error) => {
@@ -149,7 +149,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       return response.ok;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
       toast({
         title: "Success",
