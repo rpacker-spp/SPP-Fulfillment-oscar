@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, Home, Search, Package, History, LogOut } from 'lucide-react';
+import { Menu, Home, Search, Package, History, LogOut, ClipboardList } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 
 interface MobileHeaderProps {
@@ -18,6 +18,7 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
     { href: '/', icon: Home, label: 'Dashboard' },
     { href: '/search', icon: Search, label: 'Search Orders' },
     { href: '/lookup', icon: Package, label: 'Product Lookup' },
+    { href: '/pick-lists', icon: ClipboardList, label: 'Pick Lists' },
     { href: '/history', icon: History, label: 'Order History' },
   ];
 

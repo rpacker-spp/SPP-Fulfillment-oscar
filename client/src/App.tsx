@@ -66,6 +66,9 @@ function App() {
                     <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                       <i className="fas fa-barcode mr-2"></i>Lookup
                     </a>
+                    <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-clipboard-list mr-2"></i>Pick Lists
+                    </a>
                     <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                       <i className="fas fa-history mr-2"></i>History
                     </a>
