@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRoute } from "wouter";
-import { ArrowLeft, Plus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
+import { ArrowLeft, Plus, Minus, Search, Package, Trash2, Check, X, ArrowUpDown, Printer, Download } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [scannedSku, setScannedSku] = useState("");
+  const [manualSku, setManualSku] = useState("");
   const [quantityNeeded, setQuantityNeeded] = useState(1);
   const [sortField, setSortField] = useState<SortField>("sku");
   const [sortDirection, setSortDirection] = useState<SortDirection>("asc");
@@ -82,6 +83,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
       setIsAddModalOpen(false);
       setScannedSku("");
+      setManualSku("");
       setQuantityNeeded(1);
       toast({
         title: "Success",
@@ -211,7 +213,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   };
 
   const handleAddItem = async () => {
-    if (!scannedSku.trim()) {
+    const skuToAdd = scannedSku.trim() || manualSku.trim();
+    if (!skuToAdd) {
       toast({
         title: "Error",
         description: "Please scan or enter a SKU",
@@ -230,7 +233,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     }
 
     // Check if item already exists
-    const existingItem = (pickListData?.items || []).find(item => item.sku === scannedSku);
+    const existingItem = (pickListData?.items || []).find(item => item.sku === skuToAdd);
     if (existingItem) {
       toast({
         title: "Error",
@@ -241,10 +244,10 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     }
 
     // Lookup product details for name and bin picking number
-    const product = await lookupProduct(scannedSku);
+    const product = await lookupProduct(skuToAdd);
     
     const itemData = {
-      sku: scannedSku,
+      sku: skuToAdd,
       productName: product?.name || `Product ${scannedSku}`,
       binPickingNumber: product?.bin_picking_number || undefined,
       quantityNeeded: quantityNeeded,
@@ -409,11 +412,15 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                 </DialogHeader>
                 <div className="space-y-4">
                   <div>
-                    <Label htmlFor="sku">SKU / Barcode</Label>
+                    <Label htmlFor="sku">Scan Barcode</Label>
                     <ScannerInput
-                      onScanSuccess={handleScanSuccess}
-                      placeholder="Scan or enter SKU..."
+                      onScanSuccess={(identifier) => {
+                        setManualSku(""); // Clear manual input when scanning
+                        handleScanSuccess(identifier);
+                      }}
+                      placeholder="Ready to scan"
                       className="w-full"
+                      showCameraOption={false}
                     />
                     {scannedSku && (
                       <div className="mt-2 p-2 bg-muted rounded text-sm">
@@ -423,15 +430,80 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     )}
                   </div>
                   
+                  <div className="relative">
+                    <div className="flex items-center gap-2 mb-2">
+                      <div className="flex-1 h-px bg-border"></div>
+                      <span className="text-xs text-muted-foreground">OR</span>
+                      <div className="flex-1 h-px bg-border"></div>
+                    </div>
+                  </div>
+                  
+                  <div>
+                    <Label htmlFor="manual-sku">Manual SKU/Barcode Entry</Label>
+                    <Input
+                      id="manual-sku"
+                      type="text"
+                      value={manualSku}
+                      onChange={(e) => {
+                        setManualSku(e.target.value);
+                        setScannedSku(""); // Clear scanned input when typing manually
+                      }}
+                      onKeyDown={async (e) => {
+                        if (e.key === 'Enter' && manualSku.trim()) {
+                          setIsLookingUpProduct(true);
+                          const product = await lookupProduct(manualSku.trim());
+                          setIsLookingUpProduct(false);
+                          if (!product) {
+                            toast({
+                              title: "Product Not Found",
+                              description: `No product found for SKU/barcode: ${manualSku}`,
+                              variant: "destructive",
+                            });
+                          }
+                        }
+                      }}
+                      placeholder="Enter SKU or barcode"
+                      className="w-full"
+                    />
+                    {manualSku && (
+                      <div className="mt-2 p-2 bg-muted rounded text-sm">
+                        Entered: <strong>{manualSku}</strong>
+                        {isLookingUpProduct && <span className="ml-2">Looking up product...</span>}
+                      </div>
+                    )}
+                  </div>
+                  
                   <div>
                     <Label htmlFor="quantity">Quantity Needed</Label>
-                    <Input
-                      id="quantity"
-                      type="number"
-                      min="1"
-                      value={quantityNeeded}
-                      onChange={(e) => setQuantityNeeded(parseInt(e.target.value) || 1)}
-                    />
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setQuantityNeeded(Math.max(1, quantityNeeded - 1))}
+                        disabled={quantityNeeded <= 1}
+                        className="w-10 h-10 p-0"
+                      >
+                        <Minus className="w-4 h-4" />
+                      </Button>
+                      <Input
+                        id="quantity"
+                        type="number"
+                        min="1"
+                        value={quantityNeeded}
+                        onChange={(e) => setQuantityNeeded(Math.max(1, parseInt(e.target.value) || 1))}
+                        className="text-center w-20"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setQuantityNeeded(quantityNeeded + 1)}
+                        className="w-10 h-10 p-0"
+                      >
+                        <Plus className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </div>
                   
                   <div className="flex gap-2 justify-end">
@@ -440,7 +512,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     </Button>
                     <Button 
                       onClick={handleAddItem}
-                      disabled={addItemMutation.isPending || !scannedSku}
+                      disabled={addItemMutation.isPending || (!scannedSku.trim() && !manualSku.trim())}
                     >
                       {addItemMutation.isPending ? "Adding..." : "Add Item"}
                     </Button>
