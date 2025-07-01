@@ -86,7 +86,10 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      // Force refresh by invalidating all related queries
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
+      // Also force refetch of the specific pick list
+      queryClient.refetchQueries({ queryKey: ["/api/pick-lists", pickListId] });
       setIsAddModalOpen(false);
       resetAddModal();
       toast({
@@ -118,6 +121,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
     },
     onError: (error) => {
       toast({
@@ -141,6 +145,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
       toast({
         title: "Success",
         description: "Item removed from pick list",
