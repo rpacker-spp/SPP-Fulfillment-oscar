@@ -53,6 +53,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Auth status endpoint for Replit Auth tab
+  app.get('/api/auth/status', (req, res) => {
+    res.json({
+      configured: true,
+      provider: 'replit',
+      loginUrl: '/api/login',
+      logoutUrl: '/api/logout',
+      callbackUrl: '/api/callback',
+      isAuthenticated: req.isAuthenticated(),
+      endpoints: {
+        login: '/api/login',
+        logout: '/api/logout',
+        callback: '/api/callback',
+        user: '/api/auth/user'
+      }
+    });
+  });
+
   // Profile management routes
   app.put('/api/profile', isAuthenticated, async (req: any, res) => {
     try {
