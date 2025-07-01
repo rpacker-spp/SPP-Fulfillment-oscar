@@ -237,6 +237,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Switched from custom OpenID Connect implementation to Agent-generated Replit Auth for proper Replit Auth (Beta) tab recognition
 - Removed passport and openid-client dependencies in favor of standard Replit Auth header-based authentication
 - Updated all user access patterns throughout application to use new authentication system while maintaining database compatibility
+- Implemented comprehensive authorized users management system with email-based access control instead of requiring Replit accounts
+- Created authorized users database table with admin/user roles and API endpoints for user management with admin-only access
+- Built admin users management page (/admin/users) with full CRUD operations for managing warehouse access permissions
+- Added conditional "Team Management" button to home page dashboard for administrators to access user management features
+- Enhanced mobile navigation with admin section for authorized administrators to manage team access
+- Inserted initial admin users (superpharmacyplus@gmail.com and rpacker@gmail.com) with admin role permissions
 
 ## Changelog
 - June 30, 2025: Initial setup

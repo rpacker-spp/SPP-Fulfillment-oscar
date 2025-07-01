@@ -3,12 +3,28 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
   const { user } = useAuth();
   const isMobile = useIsMobile();
+
+  // Check if user is admin
+  const { data: isAdmin } = useQuery({
+    queryKey: ["/api/authorized-users"],
+    queryFn: async () => {
+      try {
+        const response = await fetch("/api/authorized-users");
+        return response.ok;
+      } catch {
+        return false;
+      }
+    },
+    enabled: !!user,
+    retry: false,
+  });
 
   if (isMobile) {
     return (
@@ -94,6 +110,23 @@ export default function Home() {
                 </CardContent>
               </Card>
             </Link>
+
+            {/* Admin-only Team Management Button */}
+            {isAdmin && (
+              <Link href="/admin/users">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-orange-200 bg-orange-50">
+                  <CardContent className="p-8 text-center">
+                    <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                    <h3 className="font-semibold text-orange-900 mb-2 text-2xl">
+                      Team Management
+                    </h3>
+                    <p className="text-orange-700 text-base">
+                      Manage authorized users and access permissions for the warehouse system
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            )}
           </div>
 
           {/* Mobile PWA Badge */}
@@ -223,6 +256,23 @@ export default function Home() {
               </CardContent>
             </Card>
           </Link>
+
+          {/* Admin-only Team Management Button */}
+          {isAdmin && (
+            <Link href="/admin/users">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-orange-200 bg-orange-50">
+                <CardContent className="p-6 text-center flex flex-col h-full">
+                  <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                  <h3 className="text-xl font-semibold text-orange-900 mb-2">
+                    Team Management
+                  </h3>
+                  <p className="text-orange-700 text-sm flex-1">
+                    Manage authorized users and access permissions for the warehouse system
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+          )}
         </div>
       </div>
     </div>
