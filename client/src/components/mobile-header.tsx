@@ -16,12 +16,12 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
 
   const menuItems = [
     { href: '/', icon: Home, label: 'Home' },
-    { href: '/profile', icon: User, label: 'Profile Settings' },
-    { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
     { href: '/search', icon: Search, label: 'Search Orders' },
     { href: '/lookup', icon: Package, label: 'Product Lookup' },
-    { href: '/pick-lists', icon: ClipboardList, label: 'Pick Lists' },
     { href: '/history', icon: History, label: 'Order History' },
+    { href: '/pick-lists', icon: ClipboardList, label: 'Pick Lists' },
+    { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
+    { href: '/profile', icon: User, label: 'Profile Settings' },
   ];
 
   return (
