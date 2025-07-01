@@ -35,20 +35,97 @@ export default function BigCommerceOrders() {
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [bigCommerceStatusFilter, setBigCommerceStatusFilter] = useState("all");
+  const [dateRange, setDateRange] = useState("last_7_days");
+  const [customStartDate, setCustomStartDate] = useState("");
+  const [customEndDate, setCustomEndDate] = useState("");
   const [sortBy, setSortBy] = useState("date_created:desc");
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
 
-  // Fetch orders from BigCommerce with pagination
+  // Calculate date range for API call
+  const getDateRangeParams = () => {
+    const now = new Date();
+    let startDate = "";
+    let endDate = "";
+
+    switch (dateRange) {
+      case "today":
+        startDate = now.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+        break;
+      case "yesterday":
+        const yesterday = new Date(now);
+        yesterday.setDate(now.getDate() - 1);
+        startDate = yesterday.toISOString().split('T')[0];
+        endDate = yesterday.toISOString().split('T')[0];
+        break;
+      case "this_week":
+        const startOfWeek = new Date(now);
+        startOfWeek.setDate(now.getDate() - now.getDay());
+        startDate = startOfWeek.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+        break;
+      case "last_week":
+        const startOfLastWeek = new Date(now);
+        startOfLastWeek.setDate(now.getDate() - now.getDay() - 7);
+        const endOfLastWeek = new Date(startOfLastWeek);
+        endOfLastWeek.setDate(startOfLastWeek.getDate() + 6);
+        startDate = startOfLastWeek.toISOString().split('T')[0];
+        endDate = endOfLastWeek.toISOString().split('T')[0];
+        break;
+      case "last_7_days":
+        const sevenDaysAgo = new Date(now);
+        sevenDaysAgo.setDate(now.getDate() - 7);
+        startDate = sevenDaysAgo.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+        break;
+      case "last_14_days":
+        const fourteenDaysAgo = new Date(now);
+        fourteenDaysAgo.setDate(now.getDate() - 14);
+        startDate = fourteenDaysAgo.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+        break;
+      case "last_30_days":
+        const thirtyDaysAgo = new Date(now);
+        thirtyDaysAgo.setDate(now.getDate() - 30);
+        startDate = thirtyDaysAgo.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+        break;
+      case "custom":
+        startDate = customStartDate;
+        endDate = customEndDate;
+        break;
+      default:
+        // Default to last 7 days
+        const defaultSevenDaysAgo = new Date(now);
+        defaultSevenDaysAgo.setDate(now.getDate() - 7);
+        startDate = defaultSevenDaysAgo.toISOString().split('T')[0];
+        endDate = now.toISOString().split('T')[0];
+    }
+
+    return { startDate, endDate };
+  };
+
+  // Fetch orders from BigCommerce with pagination and date filtering
   const { data: orders = [], isLoading: ordersLoading } = useQuery<BigCommerceOrder[]>({
-    queryKey: ["/api/bigcommerce/orders", currentPage, pageSize, sortBy],
+    queryKey: ["/api/bigcommerce/orders", currentPage, pageSize, sortBy, dateRange, customStartDate, customEndDate],
     enabled: !!isAuthenticated,
     queryFn: async () => {
+      const { startDate, endDate } = getDateRangeParams();
       const params = new URLSearchParams({
         page: currentPage.toString(),
         limit: pageSize.toString(),
         sort: sortBy
       });
+
+      // Add date range parameters if they exist
+      if (startDate) {
+        params.append('min_date_created', startDate);
+      }
+      if (endDate) {
+        params.append('max_date_created', endDate);
+      }
       
       const response = await fetch(`/api/bigcommerce/orders?${params}`);
       if (!response.ok) {
@@ -112,13 +189,21 @@ export default function BigCommerceOrders() {
                          customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
                          order.billing_address.email.toLowerCase().includes(searchQuery.toLowerCase());
     
-    if (statusFilter === "all") return matchesSearch;
+    // Apply scan status filter
+    let matchesScanStatus = true;
+    if (statusFilter !== "all") {
+      if (statusFilter === "scanned") matchesScanStatus = order.scanStatus === 'Fulfilled';
+      if (statusFilter === "incomplete") matchesScanStatus = order.scanStatus === 'Incomplete';
+      if (statusFilter === "not_scanned") matchesScanStatus = order.scanStatus === 'Not Scanned';
+    }
+
+    // Apply BigCommerce status filter
+    let matchesBigCommerceStatus = true;
+    if (bigCommerceStatusFilter !== "all") {
+      matchesBigCommerceStatus = order.status.toLowerCase().includes(bigCommerceStatusFilter.toLowerCase());
+    }
     
-    if (statusFilter === "fulfilled") return matchesSearch && order.scanStatus === 'Fulfilled';
-    if (statusFilter === "incomplete") return matchesSearch && order.scanStatus === 'Incomplete';
-    if (statusFilter === "not_scanned") return matchesSearch && order.scanStatus === 'Not Scanned';
-    
-    return matchesSearch;
+    return matchesSearch && matchesScanStatus && matchesBigCommerceStatus;
   });
 
   const getStatusBadge = (status: string) => {
@@ -126,7 +211,7 @@ export default function BigCommerceOrders() {
       case 'Fulfilled':
         return (
           <Badge className="bg-green-100 text-green-800">
-            <i className="fas fa-check-circle mr-1"></i>Fulfilled
+            <i className="fas fa-check-circle mr-1"></i>Scanned
           </Badge>
         );
       case 'Incomplete':
@@ -176,28 +261,87 @@ export default function BigCommerceOrders() {
             <div className="grid grid-cols-2 gap-3">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
                 <SelectTrigger>
-                  <SelectValue placeholder="Status" />
+                  <SelectValue placeholder="Scan Status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Status</SelectItem>
-                  <SelectItem value="fulfilled">Fulfilled</SelectItem>
+                  <SelectItem value="all">All Scan</SelectItem>
+                  <SelectItem value="scanned">Scanned</SelectItem>
                   <SelectItem value="incomplete">Incomplete</SelectItem>
                   <SelectItem value="not_scanned">Not Scanned</SelectItem>
                 </SelectContent>
               </Select>
+
+              <Select value={bigCommerceStatusFilter} onValueChange={setBigCommerceStatusFilter}>
+                <SelectTrigger>
+                  <SelectValue placeholder="BC Status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All BC</SelectItem>
+                  <SelectItem value="awaiting pickup">Awaiting Pickup</SelectItem>
+                  <SelectItem value="awaiting shipment">Awaiting Shipment</SelectItem>
+                  <SelectItem value="order confirmed">Order Confirmed</SelectItem>
+                  <SelectItem value="shipped">Shipped</SelectItem>
+                  <SelectItem value="completed">Completed</SelectItem>
+                  <SelectItem value="cancelled">Cancelled</SelectItem>
+                </SelectContent>
+              </Select>
               
-              <Select value={sortBy} onValueChange={setSortBy}>
+              <Select value={dateRange} onValueChange={(value) => {
+                setDateRange(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Date Range" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="yesterday">Yesterday</SelectItem>
+                  <SelectItem value="last_7_days">Last 7 Days</SelectItem>
+                  <SelectItem value="last_14_days">Last 14 Days</SelectItem>
+                  <SelectItem value="last_30_days">Last 30 Days</SelectItem>
+                  <SelectItem value="custom">Custom</SelectItem>
+                </SelectContent>
+              </Select>
+              
+              <Select value={sortBy} onValueChange={(value) => {
+                setSortBy(value);
+                setCurrentPage(1);
+              }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Sort" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="date_desc">Newest First</SelectItem>
-                  <SelectItem value="date_asc">Oldest First</SelectItem>
-                  <SelectItem value="order_desc">Order # (High-Low)</SelectItem>
-                  <SelectItem value="order_asc">Order # (Low-High)</SelectItem>
+                  <SelectItem value="date_created:desc">Newest</SelectItem>
+                  <SelectItem value="date_created:asc">Oldest</SelectItem>
+                  <SelectItem value="id:desc">Order # High</SelectItem>
+                  <SelectItem value="id:asc">Order # Low</SelectItem>
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Custom Date Range - Mobile */}
+            {dateRange === "custom" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Start</label>
+                  <Input
+                    type="date"
+                    value={customStartDate}
+                    onChange={(e) => setCustomStartDate(e.target.value)}
+                    className="w-full"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">End</label>
+                  <Input
+                    type="date"
+                    value={customEndDate}
+                    onChange={(e) => setCustomEndDate(e.target.value)}
+                    className="w-full"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Orders List - Mobile */}
@@ -269,7 +413,7 @@ export default function BigCommerceOrders() {
 
       {/* Search and Filters - Desktop */}
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
           <Input
             type="text"
             placeholder="Search orders or customers..."
@@ -280,28 +424,94 @@ export default function BigCommerceOrders() {
           
           <Select value={statusFilter} onValueChange={setStatusFilter}>
             <SelectTrigger>
-              <SelectValue placeholder="Filter by Status" />
+              <SelectValue placeholder="Scan Status" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="fulfilled">Fulfilled</SelectItem>
+              <SelectItem value="all">All Scan Status</SelectItem>
+              <SelectItem value="scanned">Scanned</SelectItem>
               <SelectItem value="incomplete">Incomplete</SelectItem>
               <SelectItem value="not_scanned">Not Scanned</SelectItem>
             </SelectContent>
           </Select>
+
+          <Select value={bigCommerceStatusFilter} onValueChange={setBigCommerceStatusFilter}>
+            <SelectTrigger>
+              <SelectValue placeholder="BigCommerce Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All BC Status</SelectItem>
+              <SelectItem value="awaiting pickup">Awaiting Pickup</SelectItem>
+              <SelectItem value="awaiting shipment">Awaiting Shipment</SelectItem>
+              <SelectItem value="cancelled">Cancelled</SelectItem>
+              <SelectItem value="completed">Completed</SelectItem>
+              <SelectItem value="declined">Declined</SelectItem>
+              <SelectItem value="manual verification required">Manual Verification Required</SelectItem>
+              <SelectItem value="order confirmed">Order Confirmed</SelectItem>
+              <SelectItem value="partially shipped">Partially Shipped</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="refunded">Refunded</SelectItem>
+              <SelectItem value="shipped">Shipped</SelectItem>
+            </SelectContent>
+          </Select>
           
-          <Select value={sortBy} onValueChange={setSortBy}>
+          <Select value={dateRange} onValueChange={(value) => {
+            setDateRange(value);
+            setCurrentPage(1); // Reset to first page when changing date range
+          }}>
+            <SelectTrigger>
+              <SelectValue placeholder="Date Range" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="today">Today</SelectItem>
+              <SelectItem value="yesterday">Yesterday</SelectItem>
+              <SelectItem value="this_week">This Week</SelectItem>
+              <SelectItem value="last_week">Last Week</SelectItem>
+              <SelectItem value="last_7_days">Last 7 Days</SelectItem>
+              <SelectItem value="last_14_days">Last 14 Days</SelectItem>
+              <SelectItem value="last_30_days">Last 30 Days</SelectItem>
+              <SelectItem value="custom">Custom Range</SelectItem>
+            </SelectContent>
+          </Select>
+          
+          <Select value={sortBy} onValueChange={(value) => {
+            setSortBy(value);
+            setCurrentPage(1); // Reset to first page when changing sort
+          }}>
             <SelectTrigger>
               <SelectValue placeholder="Sort by" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="date_desc">Newest First</SelectItem>
-              <SelectItem value="date_asc">Oldest First</SelectItem>
-              <SelectItem value="order_desc">Order # (High-Low)</SelectItem>
-              <SelectItem value="order_asc">Order # (Low-High)</SelectItem>
+              <SelectItem value="date_created:desc">Newest First</SelectItem>
+              <SelectItem value="date_created:asc">Oldest First</SelectItem>
+              <SelectItem value="id:desc">Order # (High-Low)</SelectItem>
+              <SelectItem value="id:asc">Order # (Low-High)</SelectItem>
             </SelectContent>
           </Select>
         </div>
+
+        {/* Custom Date Range Inputs */}
+        {dateRange === "custom" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Start Date</label>
+              <Input
+                type="date"
+                value={customStartDate}
+                onChange={(e) => setCustomStartDate(e.target.value)}
+                className="w-full"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-2">End Date</label>
+              <Input
+                type="date"
+                value={customEndDate}
+                onChange={(e) => setCustomEndDate(e.target.value)}
+                className="w-full"
+              />
+            </div>
+          </div>
+        )}
       </Card>
 
       {/* Orders Table - Desktop */}

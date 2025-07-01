@@ -323,10 +323,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get BigCommerce orders with pagination
+  // Get BigCommerce orders with pagination and date filtering
   app.get("/api/bigcommerce/orders", isAuthenticated, async (req, res) => {
     try {
-      const { page = 1, limit = 20, sort = 'date_created:desc' } = req.query;
+      const { 
+        page = 1, 
+        limit = 20, 
+        sort = 'date_created:desc',
+        min_date_created,
+        max_date_created
+      } = req.query;
       
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -344,6 +350,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
         limit: limit.toString(),
         sort: sort.toString()
       });
+
+      // Add date filtering parameters if provided
+      if (min_date_created) {
+        queryParams.append('min_date_created', min_date_created.toString());
+      }
+      if (max_date_created) {
+        queryParams.append('max_date_created', max_date_created.toString());
+      }
 
       // Fetch orders from BigCommerce
       const ordersResponse = await fetch(

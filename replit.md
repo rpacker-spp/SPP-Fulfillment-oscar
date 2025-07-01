@@ -186,6 +186,13 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added filtering and sorting capabilities for order management with scan status tracking
 - Integrated fulfillment data display showing completion dates and responsible users
 - Added navigation link from order history page to BigCommerce orders view
+- Enhanced BigCommerce orders page with additional BigCommerce status filter for filtering by order status
+- Changed scan status language from "Fulfilled" to "Scanned" for better clarity
+- Implemented comprehensive date range filtering with presets (today, yesterday, this week, last week, last 7/14/30 days)
+- Added custom date range picker for specific date selections
+- Enhanced API to fetch orders by date range from BigCommerce, ensuring all orders within the selected timeframe are available for filtering
+- Updated mobile interface to include all new filter options with responsive design
+- Set default date range to "Last 7 Days" to improve initial page load performance
 
 ## Changelog
 - June 30, 2025: Initial setup
