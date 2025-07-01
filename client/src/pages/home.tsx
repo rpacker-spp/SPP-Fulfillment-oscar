@@ -39,20 +39,6 @@ export default function Home() {
               </Card>
             </Link>
 
-            <Link href="/dashboard">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Performance Dashboard
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    View your warehouse performance metrics, streaks, and team leaderboard
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
-
             <Link href="/lookup">
               <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
                 <CardContent className="p-8 text-center">
@@ -62,6 +48,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     Scan products to view details, prices, and bin locations
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/history">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <History className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Order History
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    View completed orders and fulfillment history
                   </p>
                 </CardContent>
               </Card>
@@ -81,15 +81,15 @@ export default function Home() {
               </Card>
             </Link>
 
-            <Link href="/history">
+            <Link href="/dashboard">
               <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
                 <CardContent className="p-8 text-center">
-                  <History className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
                   <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Order History
+                    Team Performance
                   </h3>
                   <p className="text-secondary/70 text-base">
-                    View completed orders and fulfillment history
+                    View team performance metrics, streaks, and warehouse collaboration analytics
                   </p>
                 </CardContent>
               </Card>
@@ -144,70 +144,70 @@ export default function Home() {
         {/* Main Actions */}
         <div className="grid gap-6 mb-8 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
           <Link href="/search">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
-              <CardContent className="p-6 text-center">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
                 <Search className="h-12 w-12 text-primary mb-4 mx-auto" />
                 <h3 className="text-xl font-semibold text-secondary mb-2">
                   Search Orders
                 </h3>
-                <p className="text-secondary/70 text-sm">
+                <p className="text-secondary/70 text-sm flex-1">
                   Find and start fulfilling orders by scanning or entering order numbers
                 </p>
               </CardContent>
             </Card>
           </Link>
 
-          <Link href="/dashboard">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
-              <CardContent className="p-6 text-center">
-                <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
-                <h3 className="text-xl font-semibold text-secondary mb-2">
-                  Team Performance Dashboard
-                </h3>
-                <p className="text-secondary/70 text-sm">
-                  View team performance metrics, streaks, and warehouse collaboration analytics
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
-
           <Link href="/lookup">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
-              <CardContent className="p-6 text-center">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
                 <Package className="h-12 w-12 text-primary mb-4 mx-auto" />
                 <h3 className="text-xl font-semibold text-secondary mb-2">
                   Product Lookup
                 </h3>
-                <p className="text-secondary/70 text-sm">
+                <p className="text-secondary/70 text-sm flex-1">
                   Scan products to view details, prices, and bin locations
                 </p>
               </CardContent>
             </Card>
           </Link>
 
+          <Link href="/history">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <History className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Order History
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  View completed orders and fulfillment history
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
           <Link href="/pick-lists">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
-              <CardContent className="p-6 text-center">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
                 <ClipboardList className="h-12 w-12 text-primary mb-4 mx-auto" />
                 <h3 className="text-xl font-semibold text-secondary mb-2">
                   Pick Lists
                 </h3>
-                <p className="text-secondary/70 text-sm">
+                <p className="text-secondary/70 text-sm flex-1">
                   Create and manage warehouse pick lists for organized fulfillment
                 </p>
               </CardContent>
             </Card>
           </Link>
 
-          <Link href="/history">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow">
-              <CardContent className="p-6 text-center">
-                <History className="h-12 w-12 text-primary mb-4 mx-auto" />
+          <Link href="/dashboard">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
                 <h3 className="text-xl font-semibold text-secondary mb-2">
-                  Order History
+                  Team Performance
                 </h3>
-                <p className="text-secondary/70 text-sm">
-                  View completed orders and fulfillment history
+                <p className="text-secondary/70 text-sm flex-1">
+                  View team performance metrics, streaks, and warehouse collaboration analytics
                 </p>
               </CardContent>
             </Card>
