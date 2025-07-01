@@ -325,28 +325,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         products = data.data || [];
       }
 
-      // If no parent product found by SKU, search product variants
+      // If no parent product found by SKU, search through all products and their variants
       if (products.length === 0) {
-        console.log(`Searching variants for SKU: ${identifier}`);
+        console.log(`Searching for SKU ${identifier} in product variants`);
         
-        // Try multiple approaches to find variants
-        let variantResponse = await fetch(
-          `${apiPath}catalog/products/variants?sku=${encodeURIComponent(identifier)}`,
-          {
-            headers: {
-              'X-Auth-Client': clientId,
-              'X-Auth-Token': accessToken,
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            }
-          }
-        );
-
-        // If direct SKU search fails, try searching without the sku parameter and filter manually
-        if (!variantResponse.ok) {
-          console.log(`Direct variant SKU search failed, trying broader search`);
-          variantResponse = await fetch(
-            `${apiPath}catalog/products/variants?limit=250`,
+        // Search all products to find one with matching variant SKU
+        let searchProducts = [];
+        let currentPage = 1;
+        const limit = 50;
+        
+        // Search through products in pages
+        while (searchProducts.length === 0 && currentPage <= 5) { // Max 5 pages = 250 products
+          console.log(`Searching products page ${currentPage}`);
+          const productsResponse = await fetch(
+            `${apiPath}catalog/products?limit=${limit}&page=${currentPage}`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -356,81 +348,88 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             }
           );
-        }
 
-        console.log(`Variant search response status: ${variantResponse.status}`);
-        
-        if (variantResponse.ok) {
-          const variantData = await variantResponse.json();
-          let variants = variantData.data || [];
-          console.log(`Found ${variants.length} total variants`);
-          
-          // If we did a broad search, filter by SKU manually
-          if (variants.length > 0 && !variantResponse.url.includes(`sku=${encodeURIComponent(identifier)}`)) {
-            variants = variants.filter((variant: any) => 
-              variant.sku && variant.sku.toLowerCase() === identifier.toLowerCase()
-            );
-            console.log(`After SKU filtering: ${variants.length} variants`);
-          }
-          
-          if (variants.length > 0) {
-            foundVariant = variants[0];
-            console.log(`Found variant for product ID: ${foundVariant.product_id}`);
+          if (productsResponse.ok) {
+            const productsData = await productsResponse.json();
+            const productsOnPage = productsData.data || [];
+            console.log(`Found ${productsOnPage.length} products on page ${currentPage}`);
             
-            // Get variant option values for display
-            if (foundVariant.option_values && foundVariant.option_values.length > 0) {
-              console.log(`Processing ${foundVariant.option_values.length} option values`);
-              const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
-                const optionResponse = await fetch(
-                  `${apiPath}catalog/products/${foundVariant.product_id}/options/${optionValue.option_id}`,
-                  {
-                    headers: {
-                      'X-Auth-Client': clientId,
-                      'X-Auth-Token': accessToken,
-                      'Content-Type': 'application/json',
-                      'Accept': 'application/json'
-                    }
+            // Check each product for variants matching our SKU
+            for (const product of productsOnPage) {
+              const variantsResponse = await fetch(
+                `${apiPath}catalog/products/${product.id}/variants`,
+                {
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
                   }
+                }
+              );
+
+              if (variantsResponse.ok) {
+                const variantsData = await variantsResponse.json();
+                const variants = variantsData.data || [];
+                
+                // Check if any variant has our SKU
+                const matchingVariant = variants.find((variant: any) => 
+                  variant.sku && variant.sku.toLowerCase() === identifier.toLowerCase()
                 );
                 
-                if (optionResponse.ok) {
-                  const optionData = await optionResponse.json();
-                  return {
-                    option_name: optionData.data.display_name,
-                    option_value: optionValue.label
-                  };
-                }
-                return null;
-              });
-              
-              const optionDetails = await Promise.all(optionDetailsPromises);
-              foundVariant.option_details = optionDetails.filter(Boolean);
-              console.log(`Processed option details:`, foundVariant.option_details);
-            }
-            
-            // Get the parent product for the variant
-            const parentResponse = await fetch(
-              `${apiPath}catalog/products/${foundVariant.product_id}`,
-              {
-                headers: {
-                  'X-Auth-Client': clientId,
-                  'X-Auth-Token': accessToken,
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
+                if (matchingVariant) {
+                  foundVariant = matchingVariant;
+                  products = [product];
+                  console.log(`Found matching variant SKU ${matchingVariant.sku} in product: ${product.name}`);
+                  
+                  // Get variant option values for display
+                  if (foundVariant.option_values && foundVariant.option_values.length > 0) {
+                    console.log(`Processing ${foundVariant.option_values.length} option values`);
+                    const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
+                      const optionResponse = await fetch(
+                        `${apiPath}catalog/products/${product.id}/options/${optionValue.option_id}`,
+                        {
+                          headers: {
+                            'X-Auth-Client': clientId,
+                            'X-Auth-Token': accessToken,
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json'
+                          }
+                        }
+                      );
+                      
+                      if (optionResponse.ok) {
+                        const optionData = await optionResponse.json();
+                        return {
+                          option_name: optionData.data.display_name,
+                          option_value: optionValue.label
+                        };
+                      }
+                      return null;
+                    });
+                    
+                    const optionDetails = await Promise.all(optionDetailsPromises);
+                    foundVariant.option_details = optionDetails.filter(Boolean);
+                    console.log(`Processed option details:`, foundVariant.option_details);
+                  }
+                  
+                  break; // Found our variant, exit the loop
                 }
               }
-            );
-
-            if (parentResponse.ok) {
-              const parentData = await parentResponse.json();
-              products = [parentData.data];
-              console.log(`Retrieved parent product: ${parentData.data.name}`);
+              
+              if (foundVariant) break; // Exit outer loop if found
             }
+            
+            // If we haven't found anything and there are more pages, continue
+            if (!foundVariant && productsOnPage.length === limit) {
+              currentPage++;
+            } else {
+              break;
+            }
+          } else {
+            console.log(`Products search failed on page ${currentPage}`);
+            break;
           }
-        } else {
-          console.log(`Variant search failed with status: ${variantResponse.status}`);
-          const errorText = await variantResponse.text();
-          console.log(`Variant search error: ${errorText}`);
         }
       }
 
