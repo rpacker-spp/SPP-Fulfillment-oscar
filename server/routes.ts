@@ -923,12 +923,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
 
         if (clientId && accessToken && storeHash) {
-          // Format dates for BigCommerce API (RFC 2822 or ISO 8601)
-          const fromDate = startDate.toISOString().split('T')[0]; // YYYY-MM-DD format
-          const toDate = new Date().toISOString().split('T')[0];
+          // Format dates for BigCommerce API - v2 API uses different parameter format
+          const fromDate = startDate.toISOString();
+          const toDate = new Date().toISOString();
           
-          // Use BigCommerce v2 API with proper date filtering
-          const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?date_created:min=${fromDate}&date_created:max=${toDate}&limit=250`;
+          // Use BigCommerce v2 API with proper date filtering (min_date_created and max_date_created)
+          const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${encodeURIComponent(fromDate)}&max_date_created=${encodeURIComponent(toDate)}&limit=250`;
           console.log('Fetching BigCommerce orders from:', url);
           
           const response = await fetch(url, {
