@@ -306,15 +306,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
-    const userDisplayName = user?.firstName && user?.lastName 
-      ? `${user.firstName} ${user.lastName}`
-      : user?.firstName || user?.email || 'Unknown User';
-
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'fulfilled',
-      completedBy: userDisplayName
+      completedBy: user?.id || 'unknown'
     });
   };
 
@@ -328,15 +324,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
-    const userDisplayName = user?.firstName && user?.lastName 
-      ? `${user.firstName} ${user.lastName}`
-      : user?.firstName || user?.email || 'Unknown User';
-
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'incomplete',
-      completedBy: userDisplayName
+      completedBy: user?.id || 'unknown'
     });
   };
 

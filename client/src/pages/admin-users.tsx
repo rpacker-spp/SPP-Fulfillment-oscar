@@ -380,7 +380,7 @@ export default function AdminUsers() {
                         <Badge variant={user.role === 'admin' ? 'default' : undefined} className={user.role === 'admin' ? undefined : 'bg-[#58a60f] text-white hover:bg-[#4a8f0d]'}>
                           {user.role}
                         </Badge>
-                        <Badge variant={user.isActive === 'true' ? 'default' : 'destructive'}>
+                        <Badge variant={user.isActive === 'true' ? 'active' : 'destructive'}>
                           {user.isActive === 'true' ? 'Active' : 'Inactive'}
                         </Badge>
                       </div>
