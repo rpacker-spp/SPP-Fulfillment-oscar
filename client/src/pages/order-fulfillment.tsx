@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import type { Order, FulfillmentItem } from "@shared/schema";
+import type { Order, FulfillmentItem, FulfillmentLog } from "@shared/schema";
 import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
@@ -50,6 +50,12 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
+    enabled: !!orderId,
+  });
+
+  // Fetch existing fulfillment logs to restore previous progress
+  const { data: existingLogs = [] } = useQuery<FulfillmentLog[]>({
+    queryKey: [`/api/fulfillment-logs/order/${orderId}`],
     enabled: !!orderId,
   });
 
@@ -295,6 +301,31 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manualBarcodeRef.current.focus();
     }
   }, [order]);
+
+  // Restore previous fulfillment progress for incomplete orders
+  useEffect(() => {
+    if (existingLogs.length > 0 && order) {
+      const latestLog = existingLogs[0]; // Get the most recent log
+      if (latestLog.status === 'incomplete' && latestLog.items) {
+        const restoredScanned: Record<string, number> = {};
+        const restoredManual: Record<string, number> = {};
+        
+        latestLog.items.forEach((item: FulfillmentItem) => {
+          restoredScanned[item.sku] = item.scanned;
+          restoredManual[item.sku] = item.manual;
+        });
+        
+        setScannedItems(restoredScanned);
+        setManualQuantities(restoredManual);
+        
+        toast({
+          title: "Progress Restored",
+          description: "Previous fulfillment progress has been restored. Continue where you left off.",
+          variant: "default"
+        });
+      }
+    }
+  }, [existingLogs, order, toast]);
 
   if (orderLoading) {
     return (

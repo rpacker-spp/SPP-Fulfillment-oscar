@@ -165,6 +165,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented red "Save Draft" button for partial fulfillment scenarios with toast notification
 - Added "incomplete" status badge display (orange) in order history and recent orders sections
 - Enhanced order fulfillment page with dual action buttons (Complete Order / Save Draft)
+- Implemented incomplete order continuation: clicking incomplete orders redirects to fulfillment page
+- Added automatic progress restoration for incomplete orders with "Continue" indicator
+- Enhanced order links to differentiate between viewing completed orders and continuing incomplete ones
+- Added fulfillment progress restoration from previous sessions with toast confirmation
 
 ## Changelog
 - June 30, 2025: Initial setup

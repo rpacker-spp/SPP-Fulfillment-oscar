@@ -231,10 +231,17 @@ export default function OrderSearch() {
               
               <div className="space-y-3">
                 {recentOrders.slice(0, 3).map((log) => (
-                  <Link key={log.id} href={`/history/${log.orderId}`}>
+                  <Link key={log.id} href={log.status === 'incomplete' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                     <div className="bg-white rounded-lg border border-gray-200 p-4 hover:bg-gray-50 transition-colors">
                       <div className="flex justify-between items-start mb-2">
-                        <span className="font-medium text-blue-600">#{log.orderId}</span>
+                        <span className="font-medium text-blue-600">
+                          #{log.orderId}
+                          {log.status === 'incomplete' && (
+                            <span className="ml-2 text-xs text-orange-600">
+                              <i className="fas fa-edit mr-1"></i>Continue
+                            </span>
+                          )}
+                        </span>
                         {getStatusBadge(log.status)}
                       </div>
                       <div className="flex justify-between items-center text-sm text-gray-600">
@@ -368,9 +375,14 @@ export default function OrderSearch() {
                 {recentOrders.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Link href={`/history/${log.orderId}`}>
+                      <Link href={log.status === 'incomplete' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                         <button className="text-blue-600 hover:text-blue-800 font-medium hover:underline">
                           #{log.orderId}
+                          {log.status === 'incomplete' && (
+                            <span className="ml-2 text-xs text-orange-600">
+                              <i className="fas fa-edit mr-1"></i>Continue
+                            </span>
+                          )}
                         </button>
                       </Link>
                     </td>
