@@ -377,7 +377,7 @@ export default function AdminUsers() {
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
                         <h3 className="font-semibold">{user.name || user.email}</h3>
-                        <Badge variant={user.role === 'admin' ? 'default' : 'secondary'}>
+                        <Badge variant={user.role === 'admin' ? 'default' : undefined} className={user.role === 'admin' ? undefined : 'bg-[#58a60f] text-white hover:bg-[#4a8f0d]'}>
                           {user.role}
                         </Badge>
                         <Badge variant={user.isActive === 'true' ? 'default' : 'destructive'}>
