@@ -107,15 +107,13 @@ export default function BigCommerceOrders() {
     return { startDate, endDate };
   };
 
-  // Fetch orders from BigCommerce with pagination and date filtering
-  const { data: orders = [], isLoading: ordersLoading } = useQuery<BigCommerceOrder[]>({
-    queryKey: ["/api/bigcommerce/orders", currentPage, pageSize, sortBy, dateRange, customStartDate, customEndDate],
+  // Fetch ALL orders from BigCommerce for the selected date range
+  const { data: allOrders = [], isLoading: ordersLoading } = useQuery<BigCommerceOrder[]>({
+    queryKey: ["/api/bigcommerce/orders", sortBy, dateRange, customStartDate, customEndDate],
     enabled: !!isAuthenticated,
     queryFn: async () => {
       const { startDate, endDate } = getDateRangeParams();
       const params = new URLSearchParams({
-        page: currentPage.toString(),
-        limit: pageSize.toString(),
         sort: sortBy
       });
 
@@ -182,8 +180,8 @@ export default function BigCommerceOrders() {
       : <i className="fas fa-sort-down text-primary ml-1"></i>;
   };
 
-  // Filter orders on client side for search/status filtering
-  const filteredOrders = orders.filter(order => {
+  // Filter all orders on client side for search/status filtering
+  const filteredOrders = allOrders.filter(order => {
     const customerName = `${order.billing_address.first_name} ${order.billing_address.last_name}`;
     const matchesSearch = order.id.toString().includes(searchQuery.toLowerCase()) ||
                          customerName.toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -205,6 +203,19 @@ export default function BigCommerceOrders() {
     
     return matchesSearch && matchesScanStatus && matchesBigCommerceStatus;
   });
+
+  // Client-side pagination of filtered results
+  const totalPages = Math.ceil(filteredOrders.length / pageSize);
+  const startIndex = (currentPage - 1) * pageSize;
+  const endIndex = startIndex + pageSize;
+  const paginatedOrders = filteredOrders.slice(startIndex, endIndex);
+
+  // Reset to page 1 when filters change and when filtered results don't include current page
+  useEffect(() => {
+    if (currentPage > totalPages && totalPages > 0) {
+      setCurrentPage(1);
+    }
+  }, [filteredOrders.length, totalPages, currentPage]);
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -352,7 +363,7 @@ export default function BigCommerceOrders() {
                 <p className="text-gray-600">No orders found</p>
               </div>
             ) : (
-              filteredOrders.map((order) => {
+              paginatedOrders.map((order) => {
                 const customerName = `${order.billing_address.first_name} ${order.billing_address.last_name}`;
                 
                 return (
@@ -561,13 +572,15 @@ export default function BigCommerceOrders() {
                   <td colSpan={7} className="px-6 py-12 text-center">
                     <i className="fas fa-search text-4xl text-gray-400 mb-4"></i>
                     <p className="text-gray-600">No orders found</p>
-                    {searchQuery || statusFilter !== "all" ? (
+                    {searchQuery || statusFilter !== "all" || bigCommerceStatusFilter !== "all" ? (
                       <Button 
                         variant="outline" 
                         className="mt-4"
                         onClick={() => {
                           setSearchQuery("");
                           setStatusFilter("all");
+                          setBigCommerceStatusFilter("all");
+                          setCurrentPage(1);
                         }}
                       >
                         Clear Filters
@@ -576,7 +589,7 @@ export default function BigCommerceOrders() {
                   </td>
                 </tr>
               ) : (
-                filteredOrders.map((order) => {
+                paginatedOrders.map((order) => {
                   const customerName = `${order.billing_address.first_name} ${order.billing_address.last_name}`;
                   
                   return (
@@ -658,14 +671,14 @@ export default function BigCommerceOrders() {
           </Button>
           
           <span className="text-sm text-gray-700">
-            Page {currentPage}
+            Page {currentPage} of {totalPages} ({filteredOrders.length} total orders)
           </span>
           
           <Button
             variant="outline"
             size="sm"
             onClick={() => setCurrentPage(currentPage + 1)}
-            disabled={orders.length < pageSize}
+            disabled={currentPage >= totalPages}
           >
             Next<i className="fas fa-chevron-right ml-2"></i>
           </Button>

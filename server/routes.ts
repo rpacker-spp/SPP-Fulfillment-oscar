@@ -323,12 +323,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get BigCommerce orders with pagination and date filtering
+  // Get BigCommerce orders with date filtering (fetches ALL orders in date range)
   app.get("/api/bigcommerce/orders", isAuthenticated, async (req, res) => {
     try {
       const { 
-        page = 1, 
-        limit = 20, 
         sort = 'date_created:desc',
         min_date_created,
         max_date_created
@@ -344,45 +342,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Build query parameters
-      const queryParams = new URLSearchParams({
-        page: page.toString(),
-        limit: limit.toString(),
-        sort: sort.toString()
-      });
+      // Fetch ALL orders in the date range using pagination
+      let allOrders: any[] = [];
+      let currentPage = 1;
+      const limit = 250; // Max limit per BigCommerce API
+      let hasMorePages = true;
 
-      // Add date filtering parameters if provided
-      if (min_date_created) {
-        queryParams.append('min_date_created', min_date_created.toString());
-      }
-      if (max_date_created) {
-        queryParams.append('max_date_created', max_date_created.toString());
-      }
+      while (hasMorePages) {
+        // Build query parameters for this page
+        const queryParams = new URLSearchParams({
+          page: currentPage.toString(),
+          limit: limit.toString(),
+          sort: sort.toString()
+        });
 
-      // Fetch orders from BigCommerce
-      const ordersResponse = await fetch(
-        `${apiPath.replace('/v3/', '/v2/')}orders?${queryParams}`,
-        {
-          headers: {
-            'X-Auth-Client': clientId,
-            'X-Auth-Token': accessToken,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          }
+        // Add date filtering parameters if provided
+        if (min_date_created) {
+          queryParams.append('min_date_created', min_date_created.toString());
         }
-      );
+        if (max_date_created) {
+          queryParams.append('max_date_created', max_date_created.toString());
+        }
 
-      if (!ordersResponse.ok) {
-        throw new Error(`BigCommerce API error: ${ordersResponse.status}`);
+        // Fetch this page of orders from BigCommerce
+        const ordersResponse = await fetch(
+          `${apiPath.replace('/v3/', '/v2/')}orders?${queryParams}`,
+          {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+
+        if (!ordersResponse.ok) {
+          throw new Error(`BigCommerce API error: ${ordersResponse.status}`);
+        }
+
+        const pageData = await ordersResponse.json();
+        
+        // Add orders from this page
+        allOrders = allOrders.concat(pageData);
+        
+        // Check if we have more pages
+        hasMorePages = pageData.length === limit;
+        currentPage++;
+        
+        // Safety limit to prevent infinite loops
+        if (currentPage > 100) {
+          console.warn('Reached maximum page limit for BigCommerce orders fetch');
+          break;
+        }
       }
 
-      const ordersData = await ordersResponse.json();
+      console.log(`Fetched ${allOrders.length} orders from BigCommerce across ${currentPage - 1} pages`);
       
       // Get fulfillment logs to determine scan status
       const fulfillmentLogs = await storage.getFulfillmentLogs();
       
       // Enhance orders with scan status
-      const enhancedOrders = ordersData.map((order: any) => ({
+      const enhancedOrders = allOrders.map((order: any) => ({
         ...order,
         scanStatus: getScanStatusForOrder(order.id.toString(), fulfillmentLogs),
         fulfillmentDetails: getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs)
