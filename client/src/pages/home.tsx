@@ -125,7 +125,7 @@ export default function Home() {
           <div>
             <h1 className="text-3xl font-bold text-secondary mb-2">
               <i className="fas fa-warehouse text-primary mr-3"></i>
-              Warehouse Dashboard
+              Fulfillment Dashboard
             </h1>
             <p className="text-secondary/70">
               Welcome back, {user?.firstName || user?.email || 'User'}
