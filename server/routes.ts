@@ -234,12 +234,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             if (statusCheckResponse.ok) {
               const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
-              const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment'];
+              const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+              const currentStatus = currentOrderData.status?.trim() || '';
               
-              if (!allowedStatuses.includes(currentOrderData.status)) {
+              // Case-insensitive comparison to handle potential formatting differences
+              const isAllowedStatus = allowedStatuses.some(status => 
+                status.toLowerCase() === currentStatus.toLowerCase()
+              );
+              
+              if (!isAllowedStatus) {
                 return res.status(400).json({ 
-                  message: `Order cannot be fulfilled. Current status: "${currentOrderData.status}". Only orders with status "Order Confirmed" or "Awaiting Shipment" can be fulfilled.`,
-                  orderStatus: currentOrderData.status,
+                  message: `Order cannot be fulfilled. Current status: "${currentStatus}". Only orders with status "Order Confirmed", "Awaiting Shipment", or "Awaiting Fulfillment" can be fulfilled.`,
+                  orderStatus: currentStatus,
                   allowedStatuses: allowedStatuses,
                   canFulfill: false
                 });
