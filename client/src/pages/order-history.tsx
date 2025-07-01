@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -105,9 +106,15 @@ export default function OrderHistory() {
     <div>
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <h2 className="text-2xl font-bold text-secondary mb-4">
-            <i className="fas fa-history text-primary mr-3"></i>Fulfillment History
-          </h2>
+          <div className="mb-4">
+            <Link href="/" className="text-lg font-medium text-secondary/60 mb-2 cursor-pointer hover:text-primary transition-colors block">
+              <i className="fas fa-warehouse text-primary mr-2"></i>
+              Order Fulfillment Scanner
+            </Link>
+            <h2 className="text-2xl font-bold text-secondary">
+              <i className="fas fa-history text-primary mr-3"></i>Fulfillment History
+            </h2>
+          </div>
           
           {/* Filter and Search */}
           <div className="flex flex-col md:flex-row gap-4 mb-6">

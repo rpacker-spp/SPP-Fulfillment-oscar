@@ -12,10 +12,10 @@ export default function Home() {
         {/* Header */}
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-3xl font-bold text-secondary mb-2">
+            <Link href="/" className="text-3xl font-bold text-secondary mb-2 cursor-pointer hover:text-primary transition-colors block">
               <i className="fas fa-warehouse text-primary mr-3"></i>
-              Warehouse Dashboard
-            </h1>
+              Order Fulfillment Scanner
+            </Link>
             <p className="text-secondary/70">
               Welcome back, {user?.firstName || user?.email || 'User'}
             </p>

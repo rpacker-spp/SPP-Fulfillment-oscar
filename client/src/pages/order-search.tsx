@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from "react";
-import { useLocation } from "wouter";
+import { useLocation, Link } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -96,9 +96,15 @@ export default function OrderSearch() {
     <div className="max-w-2xl mx-auto">
       <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
         <CardContent className="pt-6">
-          <h2 className="text-2xl font-bold text-secondary mb-6 text-center">
-            <i className="fas fa-search text-primary mr-3"></i>Search Order
-          </h2>
+          <div className="text-center mb-6">
+            <Link href="/" className="text-lg font-medium text-secondary/60 mb-2 cursor-pointer hover:text-primary transition-colors block">
+              <i className="fas fa-warehouse text-primary mr-2"></i>
+              Order Fulfillment Scanner
+            </Link>
+            <h2 className="text-2xl font-bold text-secondary">
+              <i className="fas fa-search text-primary mr-3"></i>Search Order
+            </h2>
+          </div>
           
           <ScannerInput
             onScanSuccess={handleScanSuccess}

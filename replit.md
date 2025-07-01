@@ -114,6 +114,14 @@ This is a React-based web application designed for warehouse order verification.
 
 Preferred communication style: Simple, everyday language.
 
+## Authorized Users
+
+The following users have access to the warehouse fulfillment system:
+- superpharmacyplus@gmail.com
+- rpacker@gmail.com
+
+Users can sign in using their Google accounts through Replit's secure authentication system.
+
 ## Recent Changes
 - Added camera-based barcode scanning using @zxing/library
 - Created product lookup page with BigCommerce product details API integration
@@ -127,6 +135,11 @@ Preferred communication style: Simple, everyday language.
 - Implemented automatic search when barcodes are scanned
 - Added clear buttons to all input fields for quick field clearing
 - Enhanced barcode scanning to replace existing text and trigger automatic search
+- Added Replit Auth with secure user authentication system
+- Created landing page for unauthenticated users and dashboard for authenticated users
+- Protected all API endpoints to require authentication
+- Added homepage links to app title across all pages for easy navigation
+- Updated authorized user list to include rpacker@gmail.com and superpharmacyplus@gmail.com
 
 ## Changelog
 - June 30, 2025: Initial setup
