@@ -173,6 +173,8 @@ export default function ProductTable({
                       value={manualQuantities[item.sku] || 0}
                       onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
                       className="w-16 text-center"
+                      title="Enter manual quantity for this product"
+                      placeholder="0"
                     />
                     <Button
                       onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
