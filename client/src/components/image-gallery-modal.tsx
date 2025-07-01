@@ -137,7 +137,7 @@ export default function ImageGalleryModal({
                   onClick={goToPrevious}
                   className="absolute left-4 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white shadow-lg"
                 >
-                  <i className="fas fa-chevron-left text-xl"></i>
+                  <span className="text-black font-bold text-2xl">&lt;</span>
                 </Button>
                 <Button
                   variant="outline"
@@ -145,7 +145,7 @@ export default function ImageGalleryModal({
                   onClick={goToNext}
                   className="absolute right-4 top-1/2 transform -translate-y-1/2 bg-white/90 hover:bg-white shadow-lg"
                 >
-                  <i className="fas fa-chevron-right text-xl"></i>
+                  <span className="text-black font-bold text-2xl">&gt;</span>
                 </Button>
               </>
             )}
