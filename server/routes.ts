@@ -5,6 +5,28 @@ import { insertOrderSchema, insertFulfillmentLogSchema, type BigCommerceOrder, t
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { z } from "zod";
 
+// Helper functions for BigCommerce orders
+function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string {
+  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
+  if (logs.length === 0) return "Not Scanned";
+  
+  const latestLog = logs[0]; // Logs are sorted by timestamp desc
+  return latestLog.status === 'fulfilled' ? 'Fulfilled' : 'Incomplete';
+}
+
+function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): any | null {
+  const logs = fulfillmentLogs.filter(log => log.orderId === orderId);
+  if (logs.length === 0) return null;
+  
+  const fulfilledLog = logs.find(log => log.status === 'fulfilled');
+  if (!fulfilledLog) return null;
+  
+  return {
+    timestamp: fulfilledLog.timestamp,
+    completedBy: fulfilledLog.completedBy || 'Unknown User'
+  };
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
@@ -290,7 +312,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get all orders
+  // Get all orders from local storage
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
@@ -298,6 +320,67 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching orders:', error);
       res.status(500).json({ message: "Failed to fetch orders" });
+    }
+  });
+
+  // Get BigCommerce orders with pagination
+  app.get("/api/bigcommerce/orders", isAuthenticated, async (req, res) => {
+    try {
+      const { page = 1, limit = 20, sort = 'date_created:desc' } = req.query;
+      
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(500).json({ 
+          message: "BigCommerce API credentials not configured. Please set BIGCOMMERCE_CLIENT_ID, BIGCOMMERCE_ACCESS_TOKEN, and BIGCOMMERCE_API_PATH environment variables." 
+        });
+      }
+
+      // Build query parameters
+      const queryParams = new URLSearchParams({
+        page: page.toString(),
+        limit: limit.toString(),
+        sort: sort.toString()
+      });
+
+      // Fetch orders from BigCommerce
+      const ordersResponse = await fetch(
+        `${apiPath.replace('/v3/', '/v2/')}orders?${queryParams}`,
+        {
+          headers: {
+            'X-Auth-Client': clientId,
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!ordersResponse.ok) {
+        throw new Error(`BigCommerce API error: ${ordersResponse.status}`);
+      }
+
+      const ordersData = await ordersResponse.json();
+      
+      // Get fulfillment logs to determine scan status
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      
+      // Enhance orders with scan status
+      const enhancedOrders = ordersData.map((order: any) => ({
+        ...order,
+        scanStatus: getScanStatusForOrder(order.id.toString(), fulfillmentLogs),
+        fulfillmentDetails: getFulfillmentDetailsForOrder(order.id.toString(), fulfillmentLogs)
+      }));
+
+      res.json(enhancedOrders);
+
+    } catch (error) {
+      console.error('Error fetching BigCommerce orders:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch BigCommerce orders" 
+      });
     }
   });
 
