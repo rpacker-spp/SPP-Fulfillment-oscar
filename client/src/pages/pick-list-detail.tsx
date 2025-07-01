@@ -85,11 +85,16 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       }
       return response.json();
     },
-    onSuccess: () => {
-      // Force refresh by invalidating all related queries
+    onSuccess: async () => {
+      // Remove the cache completely to force fresh fetch
+      queryClient.removeQueries({ queryKey: ["/api/pick-lists", pickListId] });
       queryClient.invalidateQueries({ queryKey: ["/api/pick-lists"] });
-      // Also force refetch of the specific pick list
-      queryClient.refetchQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      
+      // Add a small delay to ensure the cache is cleared
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: ["/api/pick-lists", pickListId] });
+      }, 100);
+      
       setIsAddModalOpen(false);
       resetAddModal();
       toast({
