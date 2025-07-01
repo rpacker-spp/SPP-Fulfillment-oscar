@@ -24,7 +24,7 @@ export default function Landing() {
             </Button>
 
             <p className="text-xs text-secondary/50 mt-4">
-              Secure authentication required for warehouse access
+              Secure authentication required for fulfillment access
             </p>
           </CardContent>
         </Card>
