@@ -12,6 +12,7 @@ import OrderFulfillment from "@/pages/order-fulfillment";
 import OrderHistory from "@/pages/order-history";
 import ProductLookup from "@/pages/product-lookup";
 import NotFound from "@/pages/not-found";
+import ApiTest from "@/pages/api-test";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -27,6 +28,7 @@ function Router() {
           <Route path="/order/:orderId" component={OrderFulfillment} />
           <Route path="/history" component={OrderHistory} />
           <Route path="/lookup" component={ProductLookup} />
+          <Route path="/api-test" component={ApiTest} />
         </>
       )}
       <Route component={NotFound} />
