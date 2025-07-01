@@ -139,6 +139,17 @@ export async function setupAuth(app: Express) {
 
   // Simple login page for production deployments
   app.get("/login-simple", (req, res) => {
+    const error = req.query.error;
+    let errorMessage = '';
+    
+    if (error === 'unauthorized') {
+      errorMessage = '<div class="error">Email address not authorized. Please contact your administrator.</div>';
+    } else if (error === 'email-required') {
+      errorMessage = '<div class="error">Please enter your email address.</div>';
+    } else if (error === 'user-not-found') {
+      errorMessage = '<div class="error">User account not found. Please contact your administrator.</div>';
+    }
+
     res.send(`
       <!DOCTYPE html>
       <html>
@@ -186,13 +197,22 @@ export async function setupAuth(app: Express) {
             font-size: 16px;
           }
           .button:hover { background: #0056b3; }
-          .error { color: #dc3545; margin-top: 10px; }
+          .error { 
+            color: #dc3545; 
+            background: #f8d7da; 
+            border: 1px solid #f5c6cb; 
+            padding: 10px; 
+            border-radius: 4px; 
+            margin-bottom: 20px; 
+            font-size: 14px;
+          }
           .info { color: #6c757d; font-size: 14px; margin-top: 20px; text-align: center; }
         </style>
       </head>
       <body>
         <div class="login-container">
           <h1>SuperPharmacyPlus</h1>
+          ${errorMessage}
           <form action="/api/login-simple" method="POST">
             <div class="form-group">
               <label for="email">Email Address:</label>
