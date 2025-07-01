@@ -120,14 +120,7 @@ export default function OrderHistory() {
               {isMobile ? 'History' : 'Fulfillment History'}
             </h2>
             
-            {!isMobile && (
-              <Link href="/bigcommerce-orders">
-                <Button className="bg-primary hover:bg-primary-600 text-white">
-                  <i className="fas fa-external-link-alt mr-2"></i>
-                  View BigCommerce Orders
-                </Button>
-              </Link>
-            )}
+            
             <Link href="/">
               <Button variant="outline" size="sm" className={`text-secondary border-secondary/20 hover:bg-secondary/5 ${isMobile ? 'w-full' : ''}`}>
                 <i className="fas fa-home mr-2"></i>Home
