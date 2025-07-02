@@ -474,7 +474,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <Button 
               onClick={handleManualBarcodeSearch}
               disabled={!manualBarcode.trim()}
-              className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+              className="flex-1 bg-[#2487eb] hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
             >
               <i className="fas fa-search mr-2"></i>
               Search
