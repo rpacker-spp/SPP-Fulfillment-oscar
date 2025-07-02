@@ -50,6 +50,15 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
   const pickListId = parseInt(params.id);
 
+  // Auto-focus input field when modal opens
+  useEffect(() => {
+    if (isAddModalOpen && manualInputRef.current) {
+      setTimeout(() => {
+        manualInputRef.current?.focus();
+      }, 100);
+    }
+  }, [isAddModalOpen]);
+
   // Fetch pick list with items
   const { data: pickListData, isLoading } = useQuery<PickListWithItems>({
     queryKey: [`/api/pick-lists/${pickListId}`],
@@ -781,16 +790,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     </div>
                   )}
                   
-                  <div className="flex flex-col sm:flex-row gap-2 w-full">
-                    <Link href="/pick-lists" className="sm:flex-1">
-                      <Button variant="outline" onClick={() => {
-                        setIsAddModalOpen(false);
-                        resetAddModal();
-                      }} className="w-full">
-                        View List
-                      </Button>
-                    </Link>
-                    <div className="flex gap-2 sm:flex-1">
+                  <div className="flex flex-col gap-2 w-full">
+                    <div className="flex gap-2">
                       <Button variant="outline" onClick={() => {
                         setIsAddModalOpen(false);
                         resetAddModal();
@@ -805,6 +806,14 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         {addItemMutation.isPending ? "Adding..." : "Add Item"}
                       </Button>
                     </div>
+                    <Link href="/pick-lists" className="w-full">
+                      <Button variant="outline" onClick={() => {
+                        setIsAddModalOpen(false);
+                        resetAddModal();
+                      }} className="w-full">
+                        View Pick Lists
+                      </Button>
+                    </Link>
                   </div>
                 </div>
               </DialogContent>
