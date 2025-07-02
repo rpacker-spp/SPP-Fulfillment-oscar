@@ -16,6 +16,40 @@ interface ProductTableProps {
   getTotalQuantity: (sku: string) => number;
 }
 
+// Component to fetch and display product variants
+const ProductVariants = ({ sku }: { sku: string }) => {
+  const { data: product } = useQuery({
+    queryKey: [`/api/products/lookup/${sku}/variants`],
+    queryFn: async () => {
+      try {
+        const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`, {
+          headers: { 'Content-Type': 'application/json' },
+        });
+        if (!response.ok) return null;
+        return response.json();
+      } catch {
+        return null;
+      }
+    },
+    retry: false,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
+
+  if (!product?.variant_options || product.variant_options.length === 0) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap gap-1 mt-1">
+      {product.variant_options.map((option: any, index: number) => (
+        <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
+          {option.option_name}: {option.option_value}
+        </span>
+      ))}
+    </div>
+  );
+};
+
 export default function ProductTable({ 
   items, 
   scannedItems, 
@@ -109,60 +143,136 @@ export default function ProductTable({
   return (
     <>
       <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
-      <div className="px-6 py-4 border-b border-gray-200">
-        <h3 className="text-lg font-semibold text-secondary">
-          <i className="fas fa-list text-primary mr-2"></i>Order Items
-        </h3>
-      </div>
-      
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Product
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Expected
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Scanned
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Manual Qty
-              </th>
-              <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {items.map((item) => (
-              <tr key={item.sku} className="hover:bg-gray-50">
-                <td className="px-6 py-4 whitespace-nowrap">
-                  <div className="flex items-center space-x-3">
-                    <ProductImage sku={item.sku} name={item.name} />
-                    <div>
-                      <div className="text-sm font-medium text-gray-900">{item.name}</div>
-                      <div className="text-sm text-gray-500">SKU: {item.sku}</div>
+        <div className="px-6 py-4 border-b border-gray-200">
+          <h3 className="text-lg font-semibold text-secondary">
+            <i className="fas fa-list text-primary mr-2"></i>Order Items
+          </h3>
+        </div>
+        
+        {/* Desktop Table View */}
+        <div className="hidden md:block overflow-x-auto">
+          <table className="w-full">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Product
+                </th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Expected
+                </th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Scanned
+                </th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Manual Qty
+                </th>
+                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody className="bg-white divide-y divide-gray-200">
+              {items.map((item) => (
+                <tr key={item.sku} className="hover:bg-gray-50">
+                  <td className="px-6 py-4">
+                    <div className="flex items-center space-x-3">
+                      <ProductImage sku={item.sku} name={item.name} />
+                      <div className="min-w-0 flex-1">
+                        <div className="text-sm font-medium text-gray-900 break-words">{item.name}</div>
+                        <div className="text-sm text-gray-500">SKU: {item.sku}</div>
+                        <ProductVariants sku={item.sku} />
+                      </div>
                     </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-center">
+                    <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-center">
+                    <span className={`text-lg font-semibold ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}>
+                      {scannedItems[item.sku] || 0}
+                    </span>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-center">
+                    <div className="flex items-center justify-center space-x-2">
+                      <Button
+                        onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
+                        variant="outline"
+                        size="sm"
+                        className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
+                        disabled={(manualQuantities[item.sku] || 0) <= 0}
+                      >
+                        <span className="font-bold text-lg">-</span>
+                      </Button>
+                      <Input
+                        type="number"
+                        min="0"
+                        value={manualQuantities[item.sku] || ""}
+                        onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
+                        className="w-16 text-center"
+                        title="Enter manual quantity for this product"
+                        placeholder="0"
+                        inputMode="numeric"
+                      />
+                      <Button
+                        onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
+                        variant="outline"
+                        size="sm"
+                        className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
+                      >
+                        <span className="font-bold text-lg">+</span>
+                      </Button>
+                    </div>
+                  </td>
+                  <td className="px-6 py-4 whitespace-nowrap text-center">
+                    {getStatusBadge(item)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {/* Mobile Card View */}
+        <div className="md:hidden space-y-4 p-4">
+          {items.map((item) => (
+            <Card key={item.sku} className="p-4 bg-white border border-gray-200 rounded-lg">
+              <div className="space-y-3">
+                {/* Header with image and product info */}
+                <div className="flex items-start space-x-3">
+                  <ProductImage sku={item.sku} name={item.name} />
+                  <div className="flex-1 min-w-0">
+                    <h4 className="text-sm font-medium text-gray-900 break-words">{item.name}</h4>
+                    <p className="text-sm text-gray-500">SKU: {item.sku}</p>
+                    <ProductVariants sku={item.sku} />
                   </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center">
-                  <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center">
-                  <span className={`text-lg font-semibold ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}>
-                    {scannedItems[item.sku] || 0}
-                  </span>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center">
+                  <div className="flex-shrink-0">
+                    {getStatusBadge(item)}
+                  </div>
+                </div>
+
+                {/* Quantities Row */}
+                <div className="grid grid-cols-2 gap-4 text-center">
+                  <div>
+                    <div className="text-xs text-gray-500 uppercase tracking-wider mb-1">Expected</div>
+                    <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
+                  </div>
+                  <div>
+                    <div className="text-xs text-gray-500 uppercase tracking-wider mb-1">Scanned</div>
+                    <span className={`text-lg font-semibold ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}>
+                      {scannedItems[item.sku] || 0}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Manual Quantity Controls */}
+                <div>
+                  <div className="text-xs text-gray-500 uppercase tracking-wider mb-2 text-center">Manual Quantity</div>
                   <div className="flex items-center justify-center space-x-2">
                     <Button
                       onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
                       variant="outline"
                       size="sm"
-                      className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
+                      className="w-10 h-10 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
                       disabled={(manualQuantities[item.sku] || 0) <= 0}
                     >
                       <span className="font-bold text-lg">-</span>
@@ -172,7 +282,7 @@ export default function ProductTable({
                       min="0"
                       value={manualQuantities[item.sku] || ""}
                       onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
-                      className="w-16 text-center"
+                      className="w-20 text-center"
                       title="Enter manual quantity for this product"
                       placeholder="0"
                       inputMode="numeric"
@@ -181,20 +291,16 @@ export default function ProductTable({
                       onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
                       variant="outline"
                       size="sm"
-                      className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
+                      className="w-10 h-10 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
                     >
                       <span className="font-bold text-lg">+</span>
                     </Button>
                   </div>
-                </td>
-                <td className="px-6 py-4 whitespace-nowrap text-center">
-                  {getStatusBadge(item)}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                </div>
+              </div>
+            </Card>
+          ))}
+        </div>
       </Card>
       
       {/* Product Image Modal */}

@@ -282,6 +282,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added variant options storage to pick list items database schema with JSON column for product variations
 - Implemented separate quantity input lines on mobile with +/- buttons for improved usability
 - Enhanced pick list add item dialog with auto-focus functionality for immediate barcode scanner readiness
+- Updated product table component with mobile-responsive design eliminating horizontal scroll on mobile devices
+- Added mobile card layout for product table displaying product info, quantities, and manual controls in vertical stacked format
+- Implemented variant information display in both desktop and mobile views with blue badge styling
+- Enhanced product table to show variant details (color, size, etc.) clearly alongside product names
 
 ## Changelog
 - June 30, 2025: Initial setup
