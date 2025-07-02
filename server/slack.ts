@@ -39,15 +39,24 @@ async function sendSlackMessage(
 function formatPickListForSlack(pickListName: string, items: any[]): string {
   const header = `*Pick List: ${pickListName}*\n\n`;
   
-  // Format each item as a bullet point: [qty]x [SKU] | [Product Name] ([Bin picking number])
+  // Format each item as a bullet point: [qty]x [SKU] | [Product Name] [Variants] ([Bin picking number])
   const bulletPoints = items.map(item => {
     const qty = item.quantityNeeded || 0;
     const sku = item.sku || '';
     const productName = item.productName || '';
     const bin = item.binPickingNumber || '';
     
+    // Format variant options if available
+    let variantText = '';
+    if (item.variantOptions && Array.isArray(item.variantOptions) && item.variantOptions.length > 0) {
+      const variants = item.variantOptions.map((option: any) => 
+        `${option.option_name}: ${option.option_value}`
+      ).join(', ');
+      variantText = ` [${variants}]`;
+    }
+    
     const binText = bin ? ` (${bin})` : '';
-    return `• ${qty}x ${sku} | ${productName}${binText}`;
+    return `• ${qty}x ${sku} | ${productName}${variantText}${binText}`;
   }).join('\n');
   
   return header + bulletPoints;

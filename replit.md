@@ -213,7 +213,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Optimized print layout for pick lists with reduced padding, compact font sizes, and proper column width distribution
 - Removed status column from printed pick lists and eliminated horizontal scroll bars for clean warehouse-friendly printing
 - Implemented Slack integration with "Send to Slack" button for pick lists, sending formatted tables to proj-restock channel
-- Configured Slack message format as mobile-friendly bullet points: [qty]x [SKU] | [Product Name] ([Bin picking number])
+- Configured Slack message format as mobile-friendly bullet points: [qty]x [SKU] | [Product Name] [Variants] ([Bin picking number])
+- Enhanced Slack messages to include variant information (color, size, etc.) in square brackets for complete product details
 - Implemented responsive mobile card layout for pick list items to replace horizontal scrolling table on mobile devices
 - Added card-based mobile view showing checkbox, SKU, status, product name, bin location, and quantity inputs in vertical layout
 - Implemented comprehensive Performance Dashboard with personalized metrics, activity timeline, and team leaderboard
