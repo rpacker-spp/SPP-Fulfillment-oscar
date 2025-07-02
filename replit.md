@@ -275,6 +275,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Extended comprehensive UPC, GTIN, and SKU search functionality to pick list add item feature
 - Added "Search Variations" button to pick list add item dialog for finding product variants when initial search fails
 - Enhanced pick list product lookup to use same advanced search capabilities as main product lookup page
+- Fixed pick list creation error by converting user ID from number to string format for database validation
+- Enhanced mobile pick list UI with responsive dialog width constraints and proper text wrapping
+- Redesigned mobile pick list card layout with variant information display and touch-friendly quantity controls
+- Added variant options storage to pick list items database schema with JSON column for product variations
+- Implemented separate quantity input lines on mobile with +/- buttons for improved usability
+- Enhanced pick list add item dialog with auto-focus functionality for immediate barcode scanner readiness
 
 ## Changelog
 - June 30, 2025: Initial setup
