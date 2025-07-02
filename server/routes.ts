@@ -960,7 +960,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userId = (req.user as any)?.id;
       const validatedData = insertPickListSchema.parse({
         ...req.body,
-        createdBy: userId
+        createdBy: userId ? userId.toString() : ""
       });
 
       const pickList = await storage.createPickList(validatedData);
