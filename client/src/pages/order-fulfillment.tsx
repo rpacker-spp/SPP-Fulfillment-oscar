@@ -445,53 +445,49 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       </Card>
 
       {/* Scanner Zone */}
-      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
-        <CardContent className="pt-6">
-          <h3 className="text-lg font-semibold text-secondary mb-4">
-            <i className="fas fa-barcode text-primary mr-2"></i>Scan Product
-          </h3>
-
-          {/* Manual Barcode Input */}
-          <div className="mb-4">
-            <Label htmlFor="manual-barcode" className="block text-sm font-medium text-secondary mb-2">
-              Manual Barcode Entry
-            </Label>
-            <div className="flex space-x-3">
-              <Input
-                id="manual-barcode"
-                ref={manualBarcodeRef}
-                type="text"
-                value={manualBarcode}
-                onChange={(e) => setManualBarcode(e.target.value)}
-                onKeyPress={handleManualBarcodeKeyPress}
-                placeholder="Enter or scan barcode here"
-                className="flex-1 text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
-                autoFocus
-              />
-              <Button 
-                onClick={handleManualBarcodeSearch}
-                disabled={!manualBarcode.trim()}
-                className="bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold px-6 py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 flex items-center space-x-2"
-              >
-                <i className="fas fa-search text-lg"></i>
-                <span className="hidden sm:inline">Search</span>
-              </Button>
-              <Button 
-                onClick={() => setManualBarcode("")}
-                variant="outline"
-                className="border-2 border-gray-300 hover:border-red-500 hover:bg-red-50 text-gray-700 hover:text-red-600 font-semibold px-6 py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200 flex items-center space-x-2"
-              >
-                <i className="fas fa-times text-lg"></i>
-                <span className="hidden sm:inline">Clear</span>
-              </Button>
-            </div>
-          </div>
-          
+      <Card className="bg-surface rounded-xl shadow-lg p-4 mb-6">
+        <CardContent className="pt-4">
+          {/* Scanner Type Toggle */}
           <ScannerInput
             onScanSuccess={handleProductScan}
             placeholder="Ready to scan next item"
             className="mb-4"
           />
+
+          {/* Barcode Input */}
+          <div className="mb-3">
+            <Input
+              id="manual-barcode"
+              ref={manualBarcodeRef}
+              type="text"
+              value={manualBarcode}
+              onChange={(e) => setManualBarcode(e.target.value)}
+              onKeyPress={handleManualBarcodeKeyPress}
+              placeholder="Enter or scan barcode here"
+              className="w-full text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
+              autoFocus
+            />
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex space-x-3">
+            <Button 
+              onClick={handleManualBarcodeSearch}
+              disabled={!manualBarcode.trim()}
+              className="flex-1 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+            >
+              <i className="fas fa-search mr-2"></i>
+              Search
+            </Button>
+            <Button 
+              onClick={() => setManualBarcode("")}
+              variant="outline"
+              className="flex-1 border-2 border-gray-300 hover:border-red-500 hover:bg-red-50 text-gray-700 hover:text-red-600 font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+            >
+              <i className="fas fa-times mr-2"></i>
+              Clear
+            </Button>
+          </div>
 
           {/* Last Scan Result */}
           {lastScanResult && (
