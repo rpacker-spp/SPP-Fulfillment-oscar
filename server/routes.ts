@@ -665,6 +665,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.log(`Direct variant search requested for identifier: ${identifier}`);
       } else {
         // Search by barcode (GTIN) first - highest priority
+        console.log(`Searching for GTIN: ${identifier}`);
         let gtinResponse = await fetch(
           `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
           {
@@ -677,13 +678,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         );
         
+        console.log(`GTIN search response status: ${gtinResponse.status}`);
         if (gtinResponse.ok) {
           const data = await gtinResponse.json();
           products = data.data || [];
+          console.log(`GTIN search found ${products.length} products`);
+        } else {
+          const errorText = await gtinResponse.text();
+          console.log(`GTIN search failed: ${errorText}`);
         }
 
         // If no barcode match, try SKU search
         if (products.length === 0) {
+          console.log(`No GTIN match found, searching for SKU: ${identifier}`);
           let skuResponse = await fetch(
             `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
             {
@@ -696,9 +703,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           );
           
+          console.log(`SKU search response status: ${skuResponse.status}`);
           if (skuResponse.ok) {
             const data = await skuResponse.json();
             products = data.data || [];
+            console.log(`SKU search found ${products.length} products`);
+          } else {
+            const errorText = await skuResponse.text();
+            console.log(`SKU search failed: ${errorText}`);
           }
         }
       }
