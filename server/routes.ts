@@ -693,9 +693,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`GTIN search failed: ${errorText}`);
         }
 
-        // If no barcode match, try SKU search
+        // If no GTIN match, try UPC search
         if (products.length === 0) {
-          console.log(`No GTIN match found, searching for SKU: ${identifier}`);
+          console.log(`No GTIN match found, searching for UPC: ${identifier}`);
+          let upcResponse = await fetch(
+            `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          console.log(`UPC search response status: ${upcResponse.status}`);
+          if (upcResponse.ok) {
+            const data = await upcResponse.json();
+            products = data.data || [];
+            console.log(`UPC search found ${products.length} products`);
+          } else {
+            const errorText = await upcResponse.text();
+            console.log(`UPC search failed: ${errorText}`);
+          }
+        }
+
+        // If no barcode match (GTIN or UPC), try SKU search
+        if (products.length === 0) {
+          console.log(`No barcode match found, searching for SKU: ${identifier}`);
           let skuResponse = await fetch(
             `${apiPath}catalog/products?sku=${encodeURIComponent(identifier)}`,
             {
@@ -762,20 +788,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 const variantsData = await variantsResponse.json();
                 const variants = variantsData.data || [];
                 
-                // Check if any variant matches our identifier (prioritize GTIN/barcode, then SKU)
+                // Check if any variant matches our identifier (prioritize GTIN/UPC barcodes, then SKU)
                 const matchingVariant = variants.find((variant: any) => {
                   const variantGtin = variant.gtin?.toLowerCase();
+                  const variantUpc = variant.upc?.toLowerCase();
                   const variantSku = variant.sku?.toLowerCase();
                   const searchId = identifier.toLowerCase();
                   
-                  // Check GTIN first (barcode priority), then SKU
-                  return (variantGtin && variantGtin === searchId) || (variantSku && variantSku === searchId);
+                  // Check GTIN first, then UPC (barcode priority), then SKU
+                  return (variantGtin && variantGtin === searchId) || 
+                         (variantUpc && variantUpc === searchId) || 
+                         (variantSku && variantSku === searchId);
                 });
                 
                 if (matchingVariant) {
                   foundVariant = matchingVariant;
                   products = [product];
-                  console.log(`Found matching variant in product "${product.name}": SKU=${matchingVariant.sku}, GTIN=${matchingVariant.gtin}`);
+                  console.log(`Found matching variant in product "${product.name}": SKU=${matchingVariant.sku}, GTIN=${matchingVariant.gtin}, UPC=${matchingVariant.upc}`);
                   
                   // Get variant option values for display
                   if (foundVariant.option_values && foundVariant.option_values.length > 0) {

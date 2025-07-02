@@ -268,6 +268,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added dual authentication support: users can sign in with either email/password or Google OAuth (if authorized)
 - Updated profile security section to include password management with proper form validation and error handling
 - Enhanced admin user management page with "Set Password" functionality and password reset email options
+- Fixed product lookup UPC and GTIN barcode search functionality on /lookup page
+- Added comprehensive UPC search alongside existing GTIN and SKU searches for accurate product identification
+- Enhanced variant search logic to properly match UPC barcodes in addition to GTIN and SKU fields
+- Improved search priority order: GTIN (highest), UPC, then SKU for optimal barcode scanning results
 
 ## Changelog
 - June 30, 2025: Initial setup
