@@ -644,17 +644,6 @@ export default function AdminUsers() {
                   Cancel
                 </Button>
               </div>
-
-              <div className="border-t pt-4">
-                <Button
-                  variant="outline"
-                  onClick={() => handleSendPasswordReset(passwordDialogUser?.email || "")}
-                  className="w-full"
-                >
-                  <Mail className="h-4 w-4 mr-2" />
-                  Send Password Reset Email Instead
-                </Button>
-              </div>
             </div>
           </DialogContent>
         </Dialog>
