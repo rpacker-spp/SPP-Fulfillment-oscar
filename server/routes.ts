@@ -646,6 +646,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { identifier } = req.params;
       const { variants } = req.query;
+      console.log(`=== Product Lookup Request ===`);
+      console.log(`Identifier: ${identifier}`);
+      console.log(`Variants: ${variants}`);
+      console.log(`User: ${req.user?.email || 'Unknown'}`);
+      console.log(`=============================`);
       
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
