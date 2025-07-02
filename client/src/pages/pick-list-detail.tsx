@@ -673,9 +673,46 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                             }
                           }
                         }}
-                        placeholder="Enter SKU or barcode and press Enter"
+                        placeholder="Enter SKU or barcode"
                         className="flex-1"
                       />
+                      <Button
+                        type="button"
+                        variant="default"
+                        onClick={async () => {
+                          if (manualSku.trim()) {
+                            setLastSearchIdentifier(manualSku.trim());
+                            setSearchingVariants(false); // Reset variant search state
+                            setIsLookingUpProduct(true);
+                            const product = await lookupProduct(manualSku.trim());
+                            setIsLookingUpProduct(false);
+                            if (!product) {
+                              setSelectedProduct(null);
+                              toast({
+                                title: "Product Not Found",
+                                description: `No product found for SKU/barcode: ${manualSku}`,
+                                variant: "destructive",
+                              });
+                            } else {
+                              setSelectedProduct(product);
+                              toast({
+                                title: "Product Found",
+                                description: `${product.name}`,
+                              });
+                            }
+                          } else {
+                            toast({
+                              title: "Error",
+                              description: "Please enter a SKU or barcode to search",
+                              variant: "destructive",
+                            });
+                          }
+                        }}
+                        disabled={isLookingUpProduct}
+                        className="px-3"
+                      >
+                        <Search className="w-4 h-4" />
+                      </Button>
                       <Button
                         type="button"
                         variant="outline"
@@ -807,14 +844,12 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         {addItemMutation.isPending ? "Adding..." : "Add Item"}
                       </Button>
                     </div>
-                    <Link href="/pick-lists" className="w-full">
-                      <Button variant="outline" onClick={() => {
-                        setIsAddModalOpen(false);
-                        resetAddModal();
-                      }} className="w-full">
-                        View Pick Lists
-                      </Button>
-                    </Link>
+                    <Button variant="outline" onClick={() => {
+                      setIsAddModalOpen(false);
+                      resetAddModal();
+                    }} className="w-full">
+                      Back to Pick List
+                    </Button>
                   </div>
                 </div>
               </DialogContent>
