@@ -42,6 +42,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const [isLookingUpProduct, setIsLookingUpProduct] = useState(false);
   const [scannerType, setScannerType] = useState<"keyboard" | "camera">("keyboard");
   const [selectedProduct, setSelectedProduct] = useState<BigCommerceProductDetails | null>(null);
+  const [searchingVariants, setSearchingVariants] = useState(false);
+  const [lastSearchIdentifier, setLastSearchIdentifier] = useState("");
 
   const manualInputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
@@ -55,9 +57,12 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   });
 
   // Lookup product by SKU/barcode
-  const lookupProduct = async (identifier: string): Promise<BigCommerceProductDetails | null> => {
+  const lookupProduct = async (identifier: string, searchVariants: boolean = false): Promise<BigCommerceProductDetails | null> => {
     try {
-      const response = await fetch(`/api/products/lookup/${encodeURIComponent(identifier)}`);
+      const url = searchVariants 
+        ? `/api/products/lookup/${encodeURIComponent(identifier)}?variants=true`
+        : `/api/products/lookup/${encodeURIComponent(identifier)}`;
+      const response = await fetch(url);
       if (!response.ok) {
         return null;
       }
@@ -244,7 +249,9 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const handleScanSuccess = async (identifier: string) => {
     setScannedSku(identifier);
     setManualSku(""); // Clear manual input
+    setLastSearchIdentifier(identifier);
     setIsLookingUpProduct(true);
+    setSearchingVariants(false); // Reset variant search state
     
     // Auto-lookup product details
     const product = await lookupProduct(identifier);
@@ -266,6 +273,40 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     }
   };
 
+  const handleSearchVariants = async () => {
+    if (!lastSearchIdentifier) return;
+    
+    setSearchingVariants(true);
+    setIsLookingUpProduct(true);
+    
+    try {
+      const product = await lookupProduct(lastSearchIdentifier, true);
+      setIsLookingUpProduct(false);
+      
+      if (!product) {
+        toast({
+          title: "No Variants Found",
+          description: `No product variants found for: ${lastSearchIdentifier}`,
+          variant: "destructive",
+        });
+      } else {
+        setSelectedProduct(product);
+        setScannedSku(lastSearchIdentifier); // Restore the scanned SKU
+        toast({
+          title: "Variant Found",
+          description: `Found variant: ${product.name}`,
+        });
+      }
+    } catch (error) {
+      setIsLookingUpProduct(false);
+      toast({
+        title: "Search Failed",
+        description: "Failed to search product variants",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleScanError = (error: string) => {
     toast({
       title: "Scan Error",
@@ -280,6 +321,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
     setSelectedProduct(null);
     setQuantityNeeded(1);
     setScannerType("keyboard");
+    setSearchingVariants(false);
+    setLastSearchIdentifier("");
   };
 
   const handleAddItem = async () => {
@@ -599,6 +642,8 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         }}
                         onKeyDown={async (e) => {
                           if (e.key === 'Enter' && manualSku.trim()) {
+                            setLastSearchIdentifier(manualSku.trim());
+                            setSearchingVariants(false); // Reset variant search state
                             setIsLookingUpProduct(true);
                             const product = await lookupProduct(manualSku.trim());
                             setIsLookingUpProduct(false);
@@ -635,6 +680,24 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                       </Button>
                     </div>
                   </div>
+
+                  {/* Search Variations Button - Show when no product found but we have a search identifier */}
+                  {!selectedProduct && !isLookingUpProduct && lastSearchIdentifier && (
+                    <div className="text-center">
+                      <Button
+                        variant="outline"
+                        onClick={handleSearchVariants}
+                        disabled={searchingVariants}
+                        className="gap-2"
+                      >
+                        <Search className="w-4 h-4" />
+                        {searchingVariants ? "Searching Variations..." : "Search Variations"}
+                      </Button>
+                      <p className="text-sm text-muted-foreground mt-2">
+                        Try searching for product variants with: {lastSearchIdentifier}
+                      </p>
+                    </div>
+                  )}
 
                   {/* Selected Product Display */}
                   {selectedProduct && (

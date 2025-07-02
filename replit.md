@@ -272,6 +272,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added comprehensive UPC search alongside existing GTIN and SKU searches for accurate product identification
 - Enhanced variant search logic to properly match UPC barcodes in addition to GTIN and SKU fields
 - Improved search priority order: GTIN (highest), UPC, then SKU for optimal barcode scanning results
+- Extended comprehensive UPC, GTIN, and SKU search functionality to pick list add item feature
+- Added "Search Variations" button to pick list add item dialog for finding product variants when initial search fails
+- Enhanced pick list product lookup to use same advanced search capabilities as main product lookup page
 
 ## Changelog
 - June 30, 2025: Initial setup
