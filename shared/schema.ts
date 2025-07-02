@@ -57,6 +57,7 @@ export const pickListItems = pgTable("pick_list_items", {
   sku: text("sku").notNull(),
   productName: text("product_name").notNull(),
   binPickingNumber: text("bin_picking_number"),
+  variantOptions: jsonb("variant_options"), // Store variant options as JSON
   quantityNeeded: integer("quantity_needed").notNull(),
   quantityPicked: integer("quantity_picked").notNull().default(0),
   isPicked: text("is_picked").notNull().default("false"), // 'true', 'false'

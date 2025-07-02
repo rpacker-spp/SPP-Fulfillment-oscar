@@ -390,6 +390,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       sku: skuToAdd,
       productName: product?.name || `Product ${scannedSku}`,
       binPickingNumber: product?.bin_picking_number || undefined,
+      variantOptions: product?.variant_options || null,
       quantityNeeded: quantityNeeded,
     };
 
@@ -1036,38 +1037,96 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
                         {/* Product Name */}
                         <div className={cn(
-                          "text-sm",
+                          "text-sm font-medium",
                           item.isPicked === "true" && "line-through text-muted-foreground"
                         )}>
                           {item.productName}
                         </div>
 
-                        {/* Details row */}
-                        <div className="flex items-center justify-between text-xs text-muted-foreground">
-                          <span>Bin: {item.binPickingNumber || "-"}</span>
-                          <div className="flex items-center gap-4">
-                            <div className="flex items-center gap-1">
-                              <span>Needed:</span>
+                        {/* Variant Options */}
+                        {item.variantOptions && Array.isArray(item.variantOptions) && item.variantOptions.length > 0 && (
+                          <div className="flex flex-wrap gap-1">
+                            {item.variantOptions.map((option: any, index: number) => (
+                              <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-2 py-1 rounded">
+                                {option.option_name}: {option.option_value}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+
+                        {/* Bin Location */}
+                        <div className="text-xs text-muted-foreground">
+                          <span className="font-medium">Bin:</span> {item.binPickingNumber || "Not specified"}
+                        </div>
+
+                        {/* Quantity Inputs - Each on separate line */}
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">Quantity Needed:</span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleQuantityNeededChange(item, Math.max(1, item.quantityNeeded - 1))}
+                                disabled={item.quantityNeeded <= 1 || updateItemMutation.isPending}
+                                className="w-8 h-8 p-0"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </Button>
                               <Input
                                 type="number"
                                 value={item.quantityNeeded}
-                                onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 0)}
-                                className="w-12 h-6 text-center text-xs"
+                                onChange={(e) => handleQuantityNeededChange(item, parseInt(e.target.value) || 1)}
+                                className="w-16 text-center text-sm"
                                 min="1"
                                 disabled={updateItemMutation.isPending}
                               />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleQuantityNeededChange(item, item.quantityNeeded + 1)}
+                                disabled={updateItemMutation.isPending}
+                                className="w-8 h-8 p-0"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </Button>
                             </div>
-                            <div className="flex items-center gap-1">
-                              <span>Picked:</span>
+                          </div>
+                          
+                          <div className="flex items-center justify-between">
+                            <span className="text-sm font-medium">Quantity Picked:</span>
+                            <div className="flex items-center gap-2">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleQuantityChange(item, Math.max(0, (item.quantityPicked || 0) - 1))}
+                                disabled={(item.quantityPicked || 0) <= 0 || updateItemMutation.isPending}
+                                className="w-8 h-8 p-0"
+                              >
+                                <Minus className="w-3 h-3" />
+                              </Button>
                               <Input
                                 type="number"
                                 value={item.quantityPicked || 0}
                                 onChange={(e) => handleQuantityChange(item, parseInt(e.target.value) || 0)}
-                                className="w-12 h-6 text-center text-xs"
+                                className="w-16 text-center text-sm"
                                 min="0"
                                 max={item.quantityNeeded}
                                 disabled={updateItemMutation.isPending}
                               />
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => handleQuantityChange(item, Math.min(item.quantityNeeded, (item.quantityPicked || 0) + 1))}
+                                disabled={(item.quantityPicked || 0) >= item.quantityNeeded || updateItemMutation.isPending}
+                                className="w-8 h-8 p-0"
+                              >
+                                <Plus className="w-3 h-3" />
+                              </Button>
                             </div>
                           </div>
                         </div>
