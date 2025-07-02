@@ -286,6 +286,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added mobile card layout for product table displaying product info, quantities, and manual controls in vertical stacked format
 - Implemented variant information display in both desktop and mobile views with blue badge styling
 - Enhanced product table to show variant details (color, size, etc.) clearly alongside product names
+- Updated scanner interface with compact layout and custom blue search button color (#2487eb)
+- Implemented comprehensive overscan prevention: orders cannot be completed when any items exceed required quantities
+- Added real-time overscan detection with clear warning messages and completion blocking
 
 ## Changelog
 - June 30, 2025: Initial setup
