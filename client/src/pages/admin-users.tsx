@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, Plus, Edit, Shield, Key, Mail } from "lucide-react";
+import { Trash2, Plus, Edit, Shield, Key, Mail, Eye, EyeOff } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
@@ -30,6 +30,9 @@ export default function AdminUsers() {
   const { user } = useAuth();
   const [isAddDialogOpen, setIsAddDialogOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<AuthorizedUser | null>(null);
+  const [passwordDialogUser, setPasswordDialogUser] = useState<AuthorizedUser | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [newUser, setNewUser] = useState({
     email: "",
     name: "",
@@ -177,6 +180,49 @@ export default function AdminUsers() {
     },
   });
 
+  // Set password mutation
+  const setPasswordMutation = useMutation({
+    mutationFn: async ({ userId, password }: { userId: number; password: string }) => {
+      const response = await fetch(`/api/authorized-users/${userId}/set-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to set password');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Password Set",
+        description: "Password has been successfully set for the user.",
+      });
+      setPasswordDialogUser(null);
+      setNewPassword("");
+      setShowNewPassword(false);
+    },
+    onError: (error) => {
+      if (isUnauthorizedError(error as Error)) {
+        toast({
+          title: "Unauthorized",
+          description: "You are logged out. Logging in again...",
+          variant: "destructive",
+        });
+        setTimeout(() => {
+          window.location.href = "/api/login";
+        }, 500);
+        return;
+      }
+      toast({
+        title: "Error",
+        description: error.message || "Failed to set password",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Handle add user
   const handleAddUser = () => {
     if (!newUser.email) {
@@ -230,6 +276,39 @@ export default function AdminUsers() {
         variant: "destructive",
       });
     }
+  };
+
+  // Handle set password
+  const handleSetPassword = (user: AuthorizedUser) => {
+    setPasswordDialogUser(user);
+    setNewPassword("");
+    setShowNewPassword(false);
+  };
+
+  // Handle set password submission
+  const handleSetPasswordSubmit = () => {
+    if (!passwordDialogUser || !newPassword) {
+      toast({
+        title: "Error",
+        description: "Please enter a password",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (newPassword.length < 8) {
+      toast({
+        title: "Error",
+        description: "Password must be at least 8 characters long",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setPasswordMutation.mutate({
+      userId: passwordDialogUser.id,
+      password: newPassword,
+    });
   };
 
   // Check for authorization error
@@ -394,8 +473,8 @@ export default function AdminUsers() {
                       <Button 
                         variant="outline" 
                         size="sm" 
-                        onClick={() => handleSendPasswordReset(user.email)}
-                        title="Send Password Reset Email"
+                        onClick={() => handleSetPassword(user)}
+                        title="Set Password"
                       >
                         <Key className="h-4 w-4" />
                       </Button>
@@ -503,6 +582,82 @@ export default function AdminUsers() {
             </Card>
           )}
         </div>
+
+        {/* Set Password Dialog */}
+        <Dialog open={passwordDialogUser !== null} onOpenChange={(open) => !open && setPasswordDialogUser(null)}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Set Password</DialogTitle>
+              <DialogDescription>
+                Set a new password for {passwordDialogUser?.name || passwordDialogUser?.email}
+              </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="new-password">New Password</Label>
+                <div className="relative">
+                  <Input
+                    id="new-password"
+                    type={showNewPassword ? "text" : "password"}
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    placeholder="Enter new password"
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center"
+                    onClick={() => setShowNewPassword(!showNewPassword)}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="h-4 w-4 text-gray-400" />
+                    ) : (
+                      <Eye className="h-4 w-4 text-gray-400" />
+                    )}
+                  </button>
+                </div>
+                <p className="text-sm text-gray-500">
+                  Password must be at least 8 characters long
+                </p>
+              </div>
+
+              <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg">
+                <p className="text-sm text-amber-700">
+                  This will set a new password for the user. They will be able to sign in with this password immediately.
+                </p>
+              </div>
+
+              <div className="flex gap-2">
+                <Button 
+                  onClick={handleSetPasswordSubmit}
+                  disabled={setPasswordMutation.isPending || !newPassword}
+                  className="flex-1"
+                >
+                  <Key className="h-4 w-4 mr-2" />
+                  {setPasswordMutation.isPending ? "Setting Password..." : "Set Password"}
+                </Button>
+                <Button 
+                  variant="outline" 
+                  onClick={() => setPasswordDialogUser(null)}
+                  disabled={setPasswordMutation.isPending}
+                >
+                  Cancel
+                </Button>
+              </div>
+
+              <div className="border-t pt-4">
+                <Button
+                  variant="outline"
+                  onClick={() => handleSendPasswordReset(passwordDialogUser?.email || "")}
+                  className="w-full"
+                >
+                  <Mail className="h-4 w-4 mr-2" />
+                  Send Password Reset Email Instead
+                </Button>
+              </div>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

@@ -1478,6 +1478,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Set password for user (Admin only)
+  app.post('/api/authorized-users/:id/set-password', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const id = parseInt(req.params.id);
+      const { password } = req.body;
+
+      if (!password) {
+        return res.status(400).json({ message: "Password is required" });
+      }
+
+      if (password.length < 8) {
+        return res.status(400).json({ message: "Password must be at least 8 characters long" });
+      }
+
+      // Hash the new password
+      const hashedPassword = await hashPassword(password);
+
+      // Update the user's password
+      await storage.updateAuthorizedUser(id, {
+        hashedPassword,
+      });
+
+      res.json({ message: "Password set successfully" });
+    } catch (error) {
+      console.error('Error setting password:', error);
+      res.status(500).json({ message: "Failed to set password" });
+    }
+  });
+
   // Password Reset API - Public endpoints for password reset functionality
   app.post('/api/auth/request-password-reset', async (req, res) => {
     try {

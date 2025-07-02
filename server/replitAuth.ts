@@ -177,6 +177,48 @@ export async function setupAuth(app: Express) {
     })(req, res, next);
   });
 
+  // Change password route
+  app.post('/api/auth/change-password', isAuthenticated, async (req: any, res) => {
+    try {
+      const { currentPassword, newPassword } = req.body;
+      const userId = req.user.id;
+
+      if (!currentPassword || !newPassword) {
+        return res.status(400).json({ message: 'Current password and new password are required' });
+      }
+
+      // Get current user from authorized users
+      const user = await storage.getAuthorizedUsers().then(users => 
+        users.find(u => u.id === userId)
+      );
+
+      if (!user || !user.hashedPassword) {
+        return res.status(400).json({ message: 'User not found or no password set' });
+      }
+
+      // Verify current password
+      const { verifyPassword, hashPassword } = await import('./auth-utils');
+      const isCurrentPasswordValid = await verifyPassword(currentPassword, user.hashedPassword);
+      
+      if (!isCurrentPasswordValid) {
+        return res.status(400).json({ message: 'Current password is incorrect' });
+      }
+
+      // Hash new password
+      const hashedNewPassword = await hashPassword(newPassword);
+
+      // Update password
+      await storage.updateAuthorizedUser(userId, {
+        hashedPassword: hashedNewPassword,
+      });
+
+      res.json({ message: 'Password changed successfully' });
+    } catch (error) {
+      console.error('Error changing password:', error);
+      res.status(500).json({ message: 'Failed to change password' });
+    }
+  });
+
   // Google OAuth routes
   app.get('/api/auth/google',
     passport.authenticate('google', { scope: ['profile', 'email'] })
