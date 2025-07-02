@@ -20,7 +20,7 @@ export default function Landing() {
             
 
             <Button
-              onClick={() => window.location.href = "/api/login"}
+              onClick={() => window.location.href = "/login"}
               className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 px-6 rounded-lg"
             >
               <i className="fas fa-sign-in-alt mr-2"></i>

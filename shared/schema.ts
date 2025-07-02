@@ -100,6 +100,8 @@ export const authorizedUsers = pgTable("authorized_users", {
   hashedPassword: varchar("hashed_password"), // Bcrypt hashed password
   passwordResetToken: varchar("password_reset_token"), // Temporary reset token
   passwordResetExpires: timestamp("password_reset_expires"), // Token expiry
+  googleId: varchar("google_id"), // Google OAuth ID
+  profilePicture: varchar("profile_picture"), // Profile picture URL
 });
 
 export const insertAuthorizedUserSchema = createInsertSchema(authorizedUsers).omit({

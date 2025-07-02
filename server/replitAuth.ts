@@ -1,13 +1,11 @@
+import passport from "passport";
+import { Strategy as LocalStrategy } from "passport-local";
+import { Strategy as GoogleStrategy } from "passport-google-oauth20";
 import session from "express-session";
 import type { Express, RequestHandler } from "express";
 import connectPg from "connect-pg-simple";
 import { storage } from "./storage";
-
-// Check if we're on a Replit deployment
-function isReplitDeployment(req: any): boolean {
-  const host = req.get('host') || '';
-  return host.includes('.replit.app') || host.includes('.repl.co');
-}
+import { verifyPassword } from "./auth-utils";
 
 export function getSession() {
   const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
@@ -25,295 +23,200 @@ export function getSession() {
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: true,
+      secure: process.env.NODE_ENV === 'production',
       maxAge: sessionTtl,
     },
   });
 }
 
-// Get user info from Replit Auth headers
-function getUserFromHeaders(req: any) {
-  const userId = req.headers['x-replit-user-id'];
-  const userName = req.headers['x-replit-user-name'];
-  const userEmail = req.headers['x-replit-user-email'];
-  const userProfileUrl = req.headers['x-replit-user-profile-image'];
-  const userRoles = req.headers['x-replit-user-roles'];
-  
-  if (!userId) return null;
-  
-  return {
-    id: userId,
-    name: userName,
-    email: userEmail,
-    profileImageUrl: userProfileUrl,
-    roles: userRoles ? userRoles.split(',') : [],
-  };
-}
-
 export async function setupAuth(app: Express) {
   app.set("trust proxy", 1);
   app.use(getSession());
+  app.use(passport.initialize());
+  app.use(passport.session());
 
-  // Auth login endpoint
-  app.get("/api/login", async (req, res) => {
-    if (process.env.NODE_ENV === 'development') {
-      // For development, simulate successful auth by setting session
-      const mockUser = {
-        id: '44439819',
-        name: 'Roy Packer',
-        email: 'rpacker@gmail.com',
-        profileImageUrl: null,
-        roles: []
-      };
-      (req.session as any).user = mockUser;
-      
-      // Upsert mock user to database
-      await storage.upsertUser({
-        id: mockUser.id,
-        email: mockUser.email,
-        firstName: 'Roy',
-        lastName: 'Packer',
-        profileImageUrl: mockUser.profileImageUrl,
-      });
-      
-      res.redirect('/');
-    } else {
-      // For production, log debug info and check if already authenticated
-      console.log('Login attempt - Headers:', {
-        userId: req.headers['x-replit-user-id'],
-        userName: req.headers['x-replit-user-name'],
-        userEmail: req.headers['x-replit-user-email'],
-        host: req.get('host'),
-        replId: process.env.REPL_ID
-      });
-      
-      // Check if user is already authenticated via headers
-      const user = getUserFromHeaders(req);
-      if (user) {
-        // User is already authenticated, store in session and redirect
-        (req.session as any).user = user;
-        await storage.upsertUser({
-          id: user.id,
-          email: user.email || null,
-          firstName: user.name ? user.name.split(' ')[0] : null,
-          lastName: user.name ? user.name.split(' ').slice(1).join(' ') : null,
-          profileImageUrl: user.profileImageUrl || null,
-        });
-        res.redirect('/');
-      } else {
-        // For production deployments without Replit Auth, redirect to simple login page
-        res.redirect('/login-simple');
+  // Configure Local Strategy (email/password)
+  passport.use(new LocalStrategy(
+    {
+      usernameField: 'email',
+      passwordField: 'password'
+    },
+    async (email, password, done) => {
+      try {
+        const user = await storage.getAuthorizedUserByEmail(email);
+        if (!user) {
+          return done(null, false, { message: 'Email not found' });
+        }
+
+        if (!user.hashedPassword) {
+          return done(null, false, { message: 'Please set up your password first' });
+        }
+
+        if (user.isActive !== 'true') {
+          return done(null, false, { message: 'Account is inactive' });
+        }
+
+        const isValid = await verifyPassword(password, user.hashedPassword);
+        if (!isValid) {
+          return done(null, false, { message: 'Incorrect password' });
+        }
+
+        return done(null, user);
+      } catch (error) {
+        return done(error);
       }
     }
+  ));
+
+  // Configure Google OAuth Strategy
+  if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    passport.use(new GoogleStrategy(
+      {
+        clientID: process.env.GOOGLE_CLIENT_ID,
+        clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+        callbackURL: "/api/auth/google/callback"
+      },
+      async (accessToken, refreshToken, profile, done) => {
+        try {
+          const email = profile.emails?.[0]?.value;
+          if (!email) {
+            return done(null, false, { message: 'No email found in Google profile' });
+          }
+
+          // Check if user exists in authorized users
+          let user = await storage.getAuthorizedUserByEmail(email);
+          
+          if (!user) {
+            return done(null, false, { message: 'Email not authorized' });
+          }
+
+          if (user.isActive !== 'true') {
+            return done(null, false, { message: 'Account is inactive' });
+          }
+
+          // Update user with Google info if not already set
+          if (!user.googleId) {
+            user = await storage.updateAuthorizedUser(user.id, {
+              googleId: profile.id,
+              profilePicture: profile.photos?.[0]?.value,
+              name: user.name || profile.displayName
+            });
+          }
+
+          return done(null, user);
+        } catch (error) {
+          return done(error);
+        }
+      }
+    ));
+  }
+
+  // Passport serialization
+  passport.serializeUser((user: any, done) => {
+    done(null, user.id);
   });
 
-  // Auth callback endpoint
-  app.get("/api/callback", async (req, res) => {
-    if (process.env.NODE_ENV === 'development') {
-      // Development mode - redirect to home
-      res.redirect("/");
-      return;
+  passport.deserializeUser(async (id: number, done) => {
+    try {
+      const users = await storage.getAuthorizedUsers();
+      const user = users.find(u => u.id === id);
+      if (user) {
+        done(null, user);
+      } else {
+        done(null, false);
+      }
+    } catch (error) {
+      console.error('Error deserializing user:', error);
+      done(null, false);
     }
-    
-    // Check if Replit provided auth headers after authentication
-    const user = getUserFromHeaders(req);
-    if (user) {
-      // Store user in session for subsequent requests
-      (req.session as any).user = user;
+  });
+
+  // Auth routes
+  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
+    try {
+      const authorizedUser = req.user;
       
-      // Upsert user to database
-      await storage.upsertUser({
-        id: user.id,
-        email: user.email || null,
-        firstName: user.name ? user.name.split(' ')[0] : null,
-        lastName: user.name ? user.name.split(' ').slice(1).join(' ') : null,
-        profileImageUrl: user.profileImageUrl || null,
-      });
-      
-      res.redirect("/");
-    } else {
-      // No auth headers found, redirect back to login
-      res.redirect("/api/login");
-    }
-  });
-
-  // Simple login page for production deployments
-  app.get("/login-simple", (req, res) => {
-    const error = req.query.error;
-    let errorMessage = '';
-    
-    if (error === 'unauthorized') {
-      errorMessage = '<div class="error">Email address not authorized. Please contact your administrator.</div>';
-    } else if (error === 'email-required') {
-      errorMessage = '<div class="error">Please enter your email address.</div>';
-    } else if (error === 'user-not-found') {
-      errorMessage = '<div class="error">User account not found. Please contact your administrator.</div>';
-    }
-
-    res.send(`
-      <!DOCTYPE html>
-      <html>
-      <head>
-        <title>SuperPharmacyPlus - Login</title>
-        <meta name="viewport" content="width=device-width, initial-scale=1">
-        <style>
-          body { 
-            font-family: Arial, sans-serif; 
-            margin: 0; 
-            padding: 20px; 
-            background: #f5f5f5;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            min-height: 100vh;
-          }
-          .login-container { 
-            background: white;
-            padding: 40px;
-            border-radius: 8px;
-            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
-            max-width: 400px;
-            width: 100%;
-          }
-          h1 { color: #333; text-align: center; margin-bottom: 30px; }
-          .form-group { margin-bottom: 20px; }
-          label { display: block; margin-bottom: 5px; color: #555; }
-          input { 
-            width: 100%; 
-            padding: 12px; 
-            border: 1px solid #ddd; 
-            border-radius: 4px; 
-            box-sizing: border-box;
-            font-size: 16px;
-          }
-          .button { 
-            width: 100%;
-            background: #007bff; 
-            color: white; 
-            padding: 12px; 
-            border: none; 
-            border-radius: 4px; 
-            cursor: pointer;
-            font-size: 16px;
-          }
-          .button:hover { background: #0056b3; }
-          .error { 
-            color: #dc3545; 
-            background: #f8d7da; 
-            border: 1px solid #f5c6cb; 
-            padding: 10px; 
-            border-radius: 4px; 
-            margin-bottom: 20px; 
-            font-size: 14px;
-          }
-          .info { color: #6c757d; font-size: 14px; margin-top: 20px; text-align: center; }
-        </style>
-      </head>
-      <body>
-        <div class="login-container">
-          <h1>SuperPharmacyPlus</h1>
-          ${errorMessage}
-          <form action="/api/login-simple" method="POST">
-            <div class="form-group">
-              <label for="email">Email Address:</label>
-              <input type="email" id="email" name="email" required>
-            </div>
-            <button type="submit" class="button">Sign In</button>
-          </form>
-          <div class="info">
-            Enter your authorized email address to access the warehouse system.
-          </div>
-        </div>
-      </body>
-      </html>
-    `);
-  });
-
-  // Handle simple login form submission
-  app.post("/api/login-simple", async (req, res) => {
-    const { email } = req.body;
-    
-    if (!email) {
-      return res.redirect('/login-simple?error=email-required');
-    }
-
-    // Check if email is authorized
-    const isAuthorized = await storage.isEmailAuthorized(email);
-    if (!isAuthorized) {
-      return res.redirect('/login-simple?error=unauthorized');
-    }
-
-    // Create user session
-    const authorizedUser = await storage.getAuthorizedUserByEmail(email);
-    if (authorizedUser) {
+      // Convert to User format for frontend
+      const userId = authorizedUser.id.toString();
       const user = {
-        id: authorizedUser.id.toString(),
-        name: authorizedUser.name || email,
+        id: userId,
         email: authorizedUser.email,
-        profileImageUrl: null,
-        roles: [authorizedUser.role]
+        firstName: authorizedUser.name ? authorizedUser.name.split(' ')[0] : null,
+        lastName: authorizedUser.name ? authorizedUser.name.split(' ').slice(1).join(' ') : null,
+        profileImageUrl: authorizedUser.profilePicture || null,
+        createdAt: authorizedUser.createdAt,
+        updatedAt: new Date()
       };
 
-      (req.session as any).user = user;
-
-      // Upsert to main users table
-      const nameParts = (authorizedUser.name || email).split(' ');
-      await storage.upsertUser({
-        id: user.id,
-        email: user.email,
-        firstName: nameParts[0] || null,
-        lastName: nameParts.slice(1).join(' ') || null,
-        profileImageUrl: null,
-      });
-
-      res.redirect('/');
-    } else {
-      res.redirect('/login-simple?error=user-not-found');
+      // Upsert to main users table for consistency
+      await storage.upsertUser(user);
+      
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
     }
   });
 
-  // Auth logout endpoint  
+  // Local login route
+  app.post('/api/auth/login', (req, res, next) => {
+    passport.authenticate('local', (err: any, user: any, info: any) => {
+      if (err) {
+        return res.status(500).json({ message: 'Authentication error' });
+      }
+      if (!user) {
+        return res.status(401).json({ message: info?.message || 'Authentication failed' });
+      }
+      
+      req.logIn(user, (err) => {
+        if (err) {
+          return res.status(500).json({ message: 'Login error' });
+        }
+        return res.json({ message: 'Login successful', user: { email: user.email, name: user.name } });
+      });
+    })(req, res, next);
+  });
+
+  // Google OAuth routes
+  app.get('/api/auth/google',
+    passport.authenticate('google', { scope: ['profile', 'email'] })
+  );
+
+  app.get('/api/auth/google/callback',
+    passport.authenticate('google', { failureRedirect: '/login?error=auth_failed' }),
+    (req, res) => {
+      res.redirect('/');
+    }
+  );
+
+  // Legacy login endpoint (for backward compatibility)
+  app.get("/api/login", (req, res) => {
+    res.redirect('/login');
+  });
+
+  // Logout endpoint
+  app.post("/api/auth/logout", (req, res) => {
+    req.logout(() => {
+      req.session.destroy(() => {
+        res.json({ message: 'Logged out successfully' });
+      });
+    });
+  });
+
+  // Legacy logout endpoint
   app.get("/api/logout", (req, res) => {
-    req.session.destroy(() => {
-      res.redirect("/");
+    req.logout(() => {
+      req.session.destroy(() => {
+        res.redirect("/");
+      });
     });
   });
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
-  // Check session first (works in all environments)
-  if (req.session?.user) {
-    req.user = req.session.user;
+  if (req.isAuthenticated && req.isAuthenticated() && req.user) {
     return next();
   }
-
-  // Check for Replit auth headers (if available)
-  const headerUser = getUserFromHeaders(req);
-  if (headerUser) {
-    req.user = headerUser;
-    
-    // Store in session for future requests
-    (req.session as any).user = headerUser;
-    
-    // Upsert user to database
-    await storage.upsertUser({
-      id: headerUser.id,
-      email: headerUser.email || null,
-      firstName: headerUser.name ? headerUser.name.split(' ')[0] : null,
-      lastName: headerUser.name ? headerUser.name.split(' ').slice(1).join(' ') : null,
-      profileImageUrl: headerUser.profileImageUrl || null,
-    });
-    
-    return next();
-  }
-
-  // For production deployments without Replit Auth, use email-based login
-  if (process.env.NODE_ENV !== 'development') {
-    return res.status(401).json({ 
-      message: "Unauthorized",
-      loginRequired: true
-    });
-  }
-
+  
   res.status(401).json({ message: "Unauthorized" });
 };
