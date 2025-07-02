@@ -575,7 +575,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                   Add Item
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-w-[95vw] sm:max-w-lg">
                 <DialogHeader>
                   <DialogTitle>Add Item to Pick List</DialogTitle>
                   <DialogDescription>
@@ -701,7 +701,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
 
                   {/* Selected Product Display */}
                   {selectedProduct && (
-                    <div className="p-3 bg-muted rounded-lg">
+                    <div className="p-3 bg-muted rounded-lg max-w-full">
                       <div className="flex gap-3">
                         {/* Product Image */}
                         <div className="flex-shrink-0">
@@ -724,16 +724,16 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                         
                         {/* Product Details */}
                         <div className="flex-1 min-w-0 overflow-hidden">
-                          <h3 className="font-semibold text-base mb-1 truncate">{selectedProduct.name}</h3>
+                          <h3 className="font-semibold text-base mb-1 break-words">{selectedProduct.name}</h3>
                           <div className="space-y-1 text-sm">
-                            <div className="truncate"><strong>SKU:</strong> {selectedProduct.sku}</div>
+                            <div className="break-all"><strong>SKU:</strong> {selectedProduct.sku}</div>
                             {selectedProduct.bin_picking_number && (
-                              <div className="truncate"><strong>Bin:</strong> {selectedProduct.bin_picking_number}</div>
+                              <div className="break-all"><strong>Bin:</strong> {selectedProduct.bin_picking_number}</div>
                             )}
                             {selectedProduct.variant_options && selectedProduct.variant_options.length > 0 && (
                               <div className="mt-1 flex flex-wrap gap-1">
                                 {selectedProduct.variant_options.map((option, index) => (
-                                  <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-1.5 py-0.5 rounded whitespace-nowrap">
+                                  <span key={index} className="inline-block bg-blue-100 text-blue-800 text-xs px-1.5 py-0.5 rounded break-words">
                                     {option.option_name}: {option.option_value}
                                   </span>
                                 ))}
@@ -781,25 +781,26 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                     </div>
                   )}
                   
-                  <div className="flex gap-2 justify-between">
-                    <Link href="/pick-lists">
+                  <div className="flex flex-col sm:flex-row gap-2 w-full">
+                    <Link href="/pick-lists" className="sm:flex-1">
                       <Button variant="outline" onClick={() => {
                         setIsAddModalOpen(false);
                         resetAddModal();
-                      }}>
+                      }} className="w-full">
                         View List
                       </Button>
                     </Link>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 sm:flex-1">
                       <Button variant="outline" onClick={() => {
                         setIsAddModalOpen(false);
                         resetAddModal();
-                      }}>
+                      }} className="flex-1">
                         Cancel
                       </Button>
                       <Button 
                         onClick={handleAddItem}
                         disabled={addItemMutation.isPending || !selectedProduct}
+                        className="flex-1"
                       >
                         {addItemMutation.isPending ? "Adding..." : "Add Item"}
                       </Button>
