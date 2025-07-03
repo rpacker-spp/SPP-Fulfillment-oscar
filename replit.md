@@ -299,6 +299,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced order fulfillment page with access history tracking for multi-session order completion workflow
 - Fixed partial order restoration issue: previously scanned items now properly display when returning to incomplete orders
 - Enhanced progress restoration with robust data validation, complete initialization, and integrity checks
+- Fixed Save Draft pending state issue: enhanced query invalidation and reduced redirect delay for immediate UI feedback
 
 ## Changelog
 - June 30, 2025: Initial setup
