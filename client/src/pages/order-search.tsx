@@ -37,10 +37,25 @@ export default function OrderSearch() {
     enabled: isAuthenticated
   });
 
-  // Get the 5 most recent orders
-  const recentOrders = recentLogs
-    .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
-    .slice(0, 5);
+  // Get the 5 most recent orders (unique by order ID, showing only latest status)
+  const recentOrders = (() => {
+    const orderMap = new Map<string, FulfillmentLog>();
+    
+    // Sort all logs by timestamp descending first
+    const sortedLogs = recentLogs.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+    
+    // Keep only the latest entry for each order ID
+    sortedLogs.forEach(log => {
+      if (!orderMap.has(log.orderId)) {
+        orderMap.set(log.orderId, log);
+      }
+    });
+    
+    // Convert back to array and take the 5 most recent
+    return Array.from(orderMap.values())
+      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime())
+      .slice(0, 5);
+  })();
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -265,12 +280,12 @@ export default function OrderSearch() {
               
               <div className="space-y-3">
                 {recentOrders.slice(0, 3).map((log) => (
-                  <Link key={log.id} href={log.status === 'incomplete' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
+                  <Link key={log.id} href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                     <div className="bg-white rounded-lg border border-gray-200 p-4 hover:bg-gray-50 transition-colors">
                       <div className="flex justify-between items-start mb-2">
                         <span className="font-medium text-blue-600">
                           #{log.orderId}
-                          {log.status === 'incomplete' && (
+                          {(log.status === 'partial' || log.status === 'incomplete') && (
                             <span className="ml-2 text-xs text-orange-600">
                               <i className="fas fa-edit mr-1"></i>Continue
                             </span>
