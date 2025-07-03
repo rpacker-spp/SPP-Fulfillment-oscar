@@ -1794,13 +1794,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Fetched ${schedules.length} schedules and ${employees.length} employees from Tanda`);
       
-      // Standard departments - in a real implementation you'd extract this from Tanda data
-      const departments = [
-        { id: 1, name: 'Pharmacy', colour: '#3b82f6' },
-        { id: 2, name: 'Warehouse', colour: '#10b981' },
-        { id: 3, name: 'Customer Service', colour: '#f59e0b' },
-        { id: 4, name: 'Management', colour: '#8b5cf6' }
-      ];
+      // Extract unique departments from the actual schedule data
+      const departmentMap = new Map();
+      const departmentColors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#8b5cf6', '#f97316'];
+      
+      schedules.forEach((schedule, index) => {
+        if (schedule.department_id && schedule.department_name && !departmentMap.has(schedule.department_id)) {
+          departmentMap.set(schedule.department_id, {
+            id: schedule.department_id,
+            name: schedule.department_name,
+            colour: departmentColors[departmentMap.size % departmentColors.length]
+          });
+        }
+      });
+      
+      const departments = Array.from(departmentMap.values());
+      console.log('Extracted departments from Tanda data:', departments);
 
       // Filter employees if specific user is requested
       let filteredEmployees = employees;
