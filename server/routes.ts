@@ -1757,15 +1757,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const fromDate = weekStart.toISOString().split('T')[0];
       const toDate = weekEnd.toISOString().split('T')[0];
       
-      // Demo employees data
-      const demoEmployees = [
-        { id: 1, name: 'Sarah Johnson', email: 'sarah@superpharmacyplus.com.au', status: 'active' },
-        { id: 2, name: 'Michael Chen', email: 'michael@superpharmacyplus.com.au', status: 'active' },
-        { id: 3, name: 'Emma Williams', email: 'emma@superpharmacyplus.com.au', status: 'active' },
-        { id: 4, name: 'David Brown', email: 'david@superpharmacyplus.com.au', status: 'active' },
-        { id: 5, name: 'Lisa Thompson', email: 'lisa@superpharmacyplus.com.au', status: 'active' }
-      ];
+      // Build query parameters for schedules endpoint
+      let queryParams = `from=${fromDate}&to=${toDate}&include_names=true`;
+      if (user_id && user_id !== 'all') queryParams += `&user_ids=${user_id}`;
       
+      console.log('Fetching Tanda schedules with params:', queryParams);
+      
+      // Fetch real data from Tanda API
+      const [schedulesResponse, employeesResponse] = await Promise.all([
+        fetch(`https://my.tanda.co/api/v2/schedules?${queryParams}`, {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
+          },
+        }),
+        fetch('https://my.tanda.co/api/v2/users', {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
+          },
+        })
+      ]);
+
+      if (!schedulesResponse.ok) {
+        console.error(`Tanda API schedules error: ${schedulesResponse.status}`);
+        throw new Error(`Tanda API schedules error: ${schedulesResponse.status}`);
+      }
+
+      if (!employeesResponse.ok) {
+        console.error(`Tanda API employees error: ${employeesResponse.status}`);
+        throw new Error(`Tanda API employees error: ${employeesResponse.status}`);
+      }
+
+      const schedules = await schedulesResponse.json();
+      const employees = await employeesResponse.json();
+      
+      console.log(`Fetched ${schedules.length} schedules and ${employees.length} employees from Tanda`);
+      
+      // Standard departments - in a real implementation you'd extract this from Tanda data
       const departments = [
         { id: 1, name: 'Pharmacy', colour: '#3b82f6' },
         { id: 2, name: 'Warehouse', colour: '#10b981' },
@@ -1773,65 +1802,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         { id: 4, name: 'Management', colour: '#8b5cf6' }
       ];
 
-      // Generate demo shifts for the week
-      const generateDemoShifts = () => {
-        const shifts = [];
-        const now = new Date();
-        
-        for (let dayOffset = 0; dayOffset < 7; dayOffset++) {
-          const shiftDate = new Date(weekStart);
-          shiftDate.setDate(weekStart.getDate() + dayOffset);
-          
-          demoEmployees.forEach((employee, index) => {
-            // Skip some employees on weekends for variety
-            if ((dayOffset === 0 || dayOffset === 6) && index > 2) return;
-            
-            const startHour = 9 + (index % 3); // Stagger start times
-            const duration = 8; // 8 hour shifts
-            
-            const start = new Date(shiftDate);
-            start.setHours(startHour, 0, 0, 0);
-            
-            const finish = new Date(start);
-            finish.setHours(startHour + duration, 0, 0, 0);
-            
-            const breakStart = new Date(start);
-            breakStart.setHours(startHour + 4, 0, 0, 0); // 4 hours after start
-            
-            const breakFinish = new Date(breakStart);
-            breakFinish.setMinutes(30); // 30 minute break
-            
-            shifts.push({
-              id: shifts.length + 1,
-              user_id: employee.id,
-              roster_id: 1,
-              start: start.toISOString(),
-              finish: finish.toISOString(),
-              break_start: breakStart.toISOString(),
-              break_finish: breakFinish.toISOString(),
-              status: 'approved',
-              notes: dayOffset === 0 ? 'Opening shift' : dayOffset === 6 ? 'Weekend coverage' : '',
-              department_id: (index % 4) + 1,
-              cost: 0
-            });
-          });
-        }
-        
-        return shifts;
-      };
-
       // Filter employees if specific user is requested
-      let filteredEmployees = demoEmployees;
+      let filteredEmployees = employees;
       if (user_id && user_id !== 'all') {
-        filteredEmployees = demoEmployees.filter(emp => emp.id.toString() === user_id);
-      }
-
-      const demoShifts = generateDemoShifts();
-      
-      // Filter shifts by user if specified
-      let filteredShifts = demoShifts;
-      if (user_id && user_id !== 'all') {
-        filteredShifts = demoShifts.filter(shift => shift.user_id.toString() === user_id);
+        filteredEmployees = employees.filter(emp => emp.id.toString() === user_id);
       }
 
       res.json({
@@ -1839,7 +1813,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         week_end: toDate,
         employees: filteredEmployees,
         departments,
-        shifts: filteredShifts
+        shifts: schedules
       });
     } catch (error) {
       console.error('Error fetching roster:', error);
