@@ -12,12 +12,16 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
+type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress';
+type SortDirection = 'asc' | 'desc';
 
 export default function PartialOrders() {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
+  const [sortField, setSortField] = useState<SortField>('lastUpdated');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -91,13 +95,65 @@ export default function PartialOrders() {
           (item.completedBy?.toLowerCase().includes(query))
         );
       })
-      .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      .sort((a, b) => {
+        let aValue: any, bValue: any;
+        
+        switch (sortField) {
+          case 'orderId':
+            aValue = parseInt(a.orderId);
+            bValue = parseInt(b.orderId);
+            break;
+          case 'customerName':
+            aValue = a.orderData?.customerName || '';
+            bValue = b.orderData?.customerName || '';
+            break;
+          case 'createdAt':
+            aValue = a.orderData?.createdAt ? new Date(a.orderData.createdAt).getTime() : 0;
+            bValue = b.orderData?.createdAt ? new Date(b.orderData.createdAt).getTime() : 0;
+            break;
+          case 'lastUpdated':
+            aValue = new Date(a.timestamp).getTime();
+            bValue = new Date(b.timestamp).getTime();
+            break;
+          case 'progress':
+            const aProgress = getExpectedItems(a) > 0 ? getTotalItems(a) / getExpectedItems(a) : 0;
+            const bProgress = getExpectedItems(b) > 0 ? getTotalItems(b) / getExpectedItems(b) : 0;
+            aValue = aProgress;
+            bValue = bProgress;
+            break;
+          default:
+            aValue = new Date(a.timestamp).getTime();
+            bValue = new Date(b.timestamp).getTime();
+        }
+
+        if (typeof aValue === 'string') {
+          aValue = aValue.toLowerCase();
+          bValue = bValue.toLowerCase();
+        }
+
+        if (sortDirection === 'asc') {
+          return aValue > bValue ? 1 : aValue < bValue ? -1 : 0;
+        } else {
+          return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
+        }
+      });
 
     return uniqueOrders;
-  }, [fulfillmentLogs, orders, dateRange, searchQuery]);
+  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection]);
 
   const handleOrderClick = (orderId: string) => {
     setLocation(`/order/${orderId}`);
+  };
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      // Toggle direction if same field
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      // Set new field with default direction
+      setSortField(field);
+      setSortDirection('desc');
+    }
   };
 
   const getTotalItems = (log: FulfillmentLog) => {
@@ -130,6 +186,15 @@ export default function PartialOrders() {
       case 'last30Days': return 'Last 30 Days';
       default: return 'Last 30 Days';
     }
+  };
+
+  const getSortIcon = (field: SortField) => {
+    if (sortField !== field) {
+      return <i className="fas fa-sort text-gray-400 ml-1"></i>;
+    }
+    return sortDirection === 'asc' 
+      ? <i className="fas fa-sort-up text-blue-600 ml-1"></i>
+      : <i className="fas fa-sort-down text-blue-600 ml-1"></i>;
   };
 
   if (isMobile) {
@@ -172,9 +237,32 @@ export default function PartialOrders() {
               </SelectContent>
             </Select>
             
-            <div className="text-sm text-gray-600 text-center">
-              <i className="fas fa-exclamation-circle mr-1"></i>
-              {filteredPartialOrders.length} partial orders found ({getDateRangeLabel(dateRange)})
+            <div className="flex items-center justify-between text-sm text-gray-600">
+              <div>
+                <i className="fas fa-exclamation-circle mr-1"></i>
+                {filteredPartialOrders.length} orders ({getDateRangeLabel(dateRange)})
+              </div>
+              <Select value={`${sortField}-${sortDirection}`} onValueChange={(value) => {
+                const [field, direction] = value.split('-') as [SortField, SortDirection];
+                setSortField(field);
+                setSortDirection(direction);
+              }}>
+                <SelectTrigger className="w-40 h-8 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="lastUpdated-desc">Latest First</SelectItem>
+                  <SelectItem value="lastUpdated-asc">Oldest First</SelectItem>
+                  <SelectItem value="orderId-desc">Order ID (High-Low)</SelectItem>
+                  <SelectItem value="orderId-asc">Order ID (Low-High)</SelectItem>
+                  <SelectItem value="customerName-asc">Customer (A-Z)</SelectItem>
+                  <SelectItem value="customerName-desc">Customer (Z-A)</SelectItem>
+                  <SelectItem value="createdAt-desc">BC Created (Newest)</SelectItem>
+                  <SelectItem value="createdAt-asc">BC Created (Oldest)</SelectItem>
+                  <SelectItem value="progress-desc">Progress (High-Low)</SelectItem>
+                  <SelectItem value="progress-asc">Progress (Low-High)</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
@@ -322,8 +410,23 @@ export default function PartialOrders() {
               <i className="fas fa-exclamation-circle mr-1"></i>
               {filteredPartialOrders.length} partial orders found
             </div>
-            <div>
-              Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+            <div className="flex items-center space-x-4">
+              <div>
+                Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+              </div>
+              <div className="flex items-center">
+                <i className="fas fa-sort mr-1"></i>
+                Sorted by: <span className="font-medium ml-1">
+                  {sortField === 'orderId' && 'Order ID'}
+                  {sortField === 'customerName' && 'Customer'}
+                  {sortField === 'createdAt' && 'BC Created'}
+                  {sortField === 'lastUpdated' && 'Last Updated'}
+                  {sortField === 'progress' && 'Progress'}
+                </span>
+                <span className="text-xs ml-1">
+                  ({sortDirection === 'asc' ? 'ascending' : 'descending'})
+                </span>
+              </div>
             </div>
           </div>
         </CardContent>
@@ -357,12 +460,52 @@ export default function PartialOrders() {
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-200">
-                    <th className="text-left py-4 px-2 font-semibold text-gray-700">Order ID</th>
-                    <th className="text-left py-4 px-2 font-semibold text-gray-700">Customer</th>
-                    <th className="text-left py-4 px-2 font-semibold text-gray-700">BC Created</th>
+                    <th className="text-left py-4 px-2">
+                      <button
+                        onClick={() => handleSort('orderId')}
+                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
+                      >
+                        Order ID
+                        {getSortIcon('orderId')}
+                      </button>
+                    </th>
+                    <th className="text-left py-4 px-2">
+                      <button
+                        onClick={() => handleSort('customerName')}
+                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
+                      >
+                        Customer
+                        {getSortIcon('customerName')}
+                      </button>
+                    </th>
+                    <th className="text-left py-4 px-2">
+                      <button
+                        onClick={() => handleSort('createdAt')}
+                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
+                      >
+                        BC Created
+                        {getSortIcon('createdAt')}
+                      </button>
+                    </th>
                     <th className="text-left py-4 px-2 font-semibold text-gray-700">Status</th>
-                    <th className="text-left py-4 px-2 font-semibold text-gray-700">Last Updated</th>
-                    <th className="text-center py-4 px-2 font-semibold text-gray-700">Progress</th>
+                    <th className="text-left py-4 px-2">
+                      <button
+                        onClick={() => handleSort('lastUpdated')}
+                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
+                      >
+                        Last Updated
+                        {getSortIcon('lastUpdated')}
+                      </button>
+                    </th>
+                    <th className="text-center py-4 px-2">
+                      <button
+                        onClick={() => handleSort('progress')}
+                        className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
+                      >
+                        Progress
+                        {getSortIcon('progress')}
+                      </button>
+                    </th>
                     <th className="text-center py-4 px-2 font-semibold text-gray-700">By</th>
                   </tr>
                 </thead>

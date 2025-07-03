@@ -308,6 +308,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added partial order count display showing quantity of incomplete orders matching current date filter
 - Integrated yellow "View Partial Orders" link buttons on search page (both mobile and desktop views)
 - Optimized mobile layout with card-based design and comprehensive order information display
+- Added comprehensive table sorting functionality with clickable column headers and sort direction indicators
+- Implemented default sorting by "Last Updated" (descending) with toggle capability between ascending/descending
+- Enhanced desktop table headers with hover effects and visual sort indicators (blue up/down arrows)
+- Added mobile sort dropdown with user-friendly options (Latest First, Order ID High-Low, Customer A-Z, etc.)
+- Integrated sort status display in desktop info bar showing current sort field and direction
+- Enhanced sorting logic to handle multiple data types: numbers, strings, dates, and percentages
 
 ## Changelog
 - June 30, 2025: Initial setup
