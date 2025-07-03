@@ -18,6 +18,7 @@ import BigCommerceOrders from "@/pages/bigcommerce-orders";
 import ProductLookup from "@/pages/product-lookup";
 import PickList from "@/pages/pick-list";
 import PickListDetail from "@/pages/pick-list-detail";
+import PartialOrders from "@/pages/partial-orders";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
@@ -51,6 +52,7 @@ function Router() {
           <Route path="/lookup" component={ProductLookup} />
           <Route path="/pick-lists" component={PickList} />
           <Route path="/pick-list/:id" component={PickListDetail} />
+          <Route path="/partial-orders" component={PartialOrders} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
         </>

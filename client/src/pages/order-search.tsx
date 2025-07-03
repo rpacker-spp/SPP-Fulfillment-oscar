@@ -264,6 +264,15 @@ export default function OrderSearch() {
             </Button>
           </div>
 
+          {/* Partial Orders Link - Mobile */}
+          <div className="mt-6">
+            <Link href="/partial-orders">
+              <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200">
+                <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
+              </Button>
+            </Link>
+          </div>
+
           {/* Recent Orders - Mobile */}
           {recentOrders.length > 0 && (
             <div className="mt-6">
@@ -379,6 +388,16 @@ export default function OrderSearch() {
           </div>
         </CardContent>
       </Card>
+      
+      {/* Partial Orders Link */}
+      <div className="mb-6">
+        <Link href="/partial-orders">
+          <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-4 px-6 rounded-xl text-lg shadow-md hover:shadow-lg transition-all duration-200">
+            <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
+          </Button>
+        </Link>
+      </div>
+      
       {/* Recent Orders */}
       <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200">
