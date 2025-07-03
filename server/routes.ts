@@ -1745,26 +1745,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { date, department_id, user_id } = req.query;
       
-      // Use a date that has actual Tanda data (earlier in 2024)
-      const sampleDate = new Date('2024-06-03'); // Monday in June 2024
-      const weekStart = new Date(sampleDate);
+      // Default to current week if no date provided
+      const startDate = date ? new Date(date as string) : new Date();
+      const weekStart = new Date(startDate);
       // Calculate Monday as week start (getDay() returns 0=Sunday, 1=Monday, etc.)
-      const dayOfWeek = sampleDate.getDay();
+      const dayOfWeek = startDate.getDay();
       const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
-      weekStart.setDate(sampleDate.getDate() - daysToSubtract);
+      weekStart.setDate(startDate.getDate() - daysToSubtract);
       
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6); // Sunday
       
-      // Extend range slightly to catch shifts that might span boundaries
-      const fetchStart = new Date(weekStart);
-      fetchStart.setDate(weekStart.getDate() - 1); // Include Sunday before
-      const fetchEnd = new Date(weekEnd);
-      fetchEnd.setDate(weekEnd.getDate() + 1); // Include Monday after
-      
       // Format dates for Tanda API
-      const fromDate = fetchStart.toISOString().split('T')[0];
-      const toDate = fetchEnd.toISOString().split('T')[0];
+      const fromDate = weekStart.toISOString().split('T')[0];
+      const toDate = weekEnd.toISOString().split('T')[0];
       
       // Build query parameters for schedules endpoint
       let queryParams = `from=${fromDate}&to=${toDate}&include_names=true`;
@@ -1772,86 +1766,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log('Fetching Tanda schedules with params:', queryParams);
       
-      // Try Tanda API first, fall back to sample data if API issues
-      let schedules, employees;
-      
-      try {
-        const [schedulesResponse, employeesResponse] = await Promise.all([
-          fetch(`https://my.tanda.co/api/v2/schedules?${queryParams}`, {
-            headers: {
-              'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
-              'Content-Type': 'application/json',
-            },
-          }),
-          fetch('https://my.tanda.co/api/v2/users', {
-            headers: {
-              'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
-              'Content-Type': 'application/json',
-            },
-          })
-        ]);
-
-        if (!schedulesResponse.ok) {
-          const errorText = await schedulesResponse.text();
-          console.error(`Tanda API schedules error: ${schedulesResponse.status}`, errorText);
-          throw new Error(`Tanda API schedules error: ${schedulesResponse.status} - ${errorText}`);
-        }
-
-        if (!employeesResponse.ok) {
-          console.error(`Tanda API employees error: ${employeesResponse.status}`);
-          throw new Error(`Tanda API employees error: ${employeesResponse.status}`);
-        }
-
-        schedules = await schedulesResponse.json();
-        employees = await employeesResponse.json();
-      } catch (error) {
-        console.log('Tanda API failed, using sample data for demonstration');
-        
-        // Sample employees with departments
-        employees = [
-          { id: 1, name: "Alice Johnson", email: "alice@superpharmacy.com", department_id: 1, status: "active" },
-          { id: 2, name: "Bob Smith", email: "bob@superpharmacy.com", department_id: 2, status: "active" },
-          { id: 3, name: "Carol Davis", email: "carol@superpharmacy.com", department_id: 1, status: "active" },
-          { id: 4, name: "David Wilson", email: "david@superpharmacy.com", department_id: 3, status: "active" },
-          { id: 5, name: "Eva Brown", email: "eva@superpharmacy.com", department_id: 2, status: "active" }
-        ];
-        
-        // Sample schedules for this week
-        schedules = [
-          { 
-            id: 1, 
-            user_id: 1, 
-            start: Math.floor(new Date('2024-06-03T08:00:00').getTime() / 1000),
-            finish: Math.floor(new Date('2024-06-03T16:00:00').getTime() / 1000),
-            department_id: 1,
-            status: "published"
+      // Fetch real data from Tanda API
+      const [schedulesResponse, employeesResponse] = await Promise.all([
+        fetch(`https://my.tanda.co/api/v2/schedules?${queryParams}`, {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
           },
-          { 
-            id: 2, 
-            user_id: 2, 
-            start: Math.floor(new Date('2024-06-03T09:00:00').getTime() / 1000),
-            finish: Math.floor(new Date('2024-06-03T17:00:00').getTime() / 1000),
-            department_id: 2,
-            status: "published"
+        }),
+        fetch('https://my.tanda.co/api/v2/users', {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
           },
-          { 
-            id: 3, 
-            user_id: 3, 
-            start: Math.floor(new Date('2024-06-04T08:00:00').getTime() / 1000),
-            finish: Math.floor(new Date('2024-06-04T16:00:00').getTime() / 1000),
-            department_id: 1,
-            status: "published"
-          },
-          { 
-            id: 4, 
-            user_id: 4, 
-            start: Math.floor(new Date('2024-06-05T10:00:00').getTime() / 1000),
-            finish: Math.floor(new Date('2024-06-05T18:00:00').getTime() / 1000),
-            department_id: 3,
-            status: "published"
-          }
-        ];
+        })
+      ]);
+
+      if (!schedulesResponse.ok) {
+        console.error(`Tanda API schedules error: ${schedulesResponse.status}`);
+        throw new Error(`Tanda API schedules error: ${schedulesResponse.status}`);
       }
+
+      if (!employeesResponse.ok) {
+        console.error(`Tanda API employees error: ${employeesResponse.status}`);
+        throw new Error(`Tanda API employees error: ${employeesResponse.status}`);
+      }
+
+      const schedules = await schedulesResponse.json();
+      const employees = await employeesResponse.json();
       
       console.log(`Fetched ${schedules.length} schedules and ${employees.length} employees from Tanda`);
       

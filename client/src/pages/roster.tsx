@@ -68,7 +68,6 @@ export default function Roster() {
   const organizeByDepartment = () => {
     if (!rosterData) return [];
 
-    // Use the server's week_start to ensure consistency
     const weekStart = new Date(rosterData.week_start);
     
     // Filter departments based on selected department
@@ -94,8 +93,6 @@ export default function Roster() {
             : typeof shift.start === 'string' 
             ? shift.start.split('T')[0] 
             : new Date(shift.start).toISOString().split('T')[0];
-          
-
           
           return shiftStartDate === dateStr && shift.department_id === department.id;
         });
