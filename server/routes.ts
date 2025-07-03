@@ -1640,6 +1640,115 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Tanda Roster API routes
+  app.get('/api/roster/employees', isAuthenticated, async (req, res) => {
+    try {
+      const tandaResponse = await fetch('https://my.tanda.co/api/v2/users', {
+        headers: {
+          'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!tandaResponse.ok) {
+        throw new Error(`Tanda API error: ${tandaResponse.status}`);
+      }
+
+      const employees = await tandaResponse.json();
+      res.json(employees);
+    } catch (error) {
+      console.error('Error fetching employees:', error);
+      res.status(500).json({ message: "Failed to fetch employees" });
+    }
+  });
+
+  app.get('/api/roster/departments', isAuthenticated, async (req, res) => {
+    try {
+      const tandaResponse = await fetch('https://my.tanda.co/api/v2/departments', {
+        headers: {
+          'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!tandaResponse.ok) {
+        throw new Error(`Tanda API error: ${tandaResponse.status}`);
+      }
+
+      const departments = await tandaResponse.json();
+      res.json(departments);
+    } catch (error) {
+      console.error('Error fetching departments:', error);
+      res.status(500).json({ message: "Failed to fetch departments" });
+    }
+  });
+
+  app.get('/api/roster/week', isAuthenticated, async (req, res) => {
+    try {
+      const { date, department_id, user_id } = req.query;
+      
+      // Default to current week if no date provided
+      const startDate = date ? new Date(date as string) : new Date();
+      const weekStart = new Date(startDate);
+      weekStart.setDate(startDate.getDate() - startDate.getDay()); // Go to Sunday
+      
+      const weekEnd = new Date(weekStart);
+      weekEnd.setDate(weekStart.getDate() + 6); // Saturday
+      
+      // Format dates for Tanda API
+      const fromDate = weekStart.toISOString().split('T')[0];
+      const toDate = weekEnd.toISOString().split('T')[0];
+      
+      // Build query parameters
+      let queryParams = `from=${fromDate}&to=${toDate}`;
+      if (department_id) queryParams += `&department_id=${department_id}`;
+      if (user_id) queryParams += `&user_id=${user_id}`;
+      
+      const tandaResponse = await fetch(`https://my.tanda.co/api/v2/rosters?${queryParams}`, {
+        headers: {
+          'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!tandaResponse.ok) {
+        throw new Error(`Tanda API error: ${tandaResponse.status}`);
+      }
+
+      const roster = await tandaResponse.json();
+      
+      // Fetch employees and departments in parallel
+      const [employeesResponse, departmentsResponse] = await Promise.all([
+        fetch('https://my.tanda.co/api/v2/users', {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
+          },
+        }),
+        fetch('https://my.tanda.co/api/v2/departments', {
+          headers: {
+            'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
+            'Content-Type': 'application/json',
+          },
+        })
+      ]);
+
+      const employees = employeesResponse.ok ? await employeesResponse.json() : [];
+      const departments = departmentsResponse.ok ? await departmentsResponse.json() : [];
+
+      res.json({
+        week_start: fromDate,
+        week_end: toDate,
+        employees,
+        departments,
+        shifts: roster
+      });
+    } catch (error) {
+      console.error('Error fetching roster:', error);
+      res.status(500).json({ message: "Failed to fetch roster data" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

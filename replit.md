@@ -317,6 +317,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated product status badges to show dynamic progress states: Pending (gray), Partial (yellow), Complete (green)
 - Enhanced real-time visual feedback as users scan items or manually enter quantities on order fulfillment pages
 - Applied consistent badge status logic to both desktop and mobile product table views
+- Implemented comprehensive Roster page with Tanda API integration for weekly schedule management
+- Added Tanda employee, department, and shift data types with real-time roster fetching
+- Created responsive roster interface with desktop table view and mobile card layout
+- Added week navigation, department/employee filtering, and shift time calculations with break deductions
+- Integrated roster navigation links in mobile menu and desktop dashboard home page
 
 ## Changelog
 - June 30, 2025: Initial setup

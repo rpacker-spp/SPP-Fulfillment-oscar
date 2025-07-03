@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet';
-import { Menu, Home, Search, Package, History, LogOut, ClipboardList, BarChart3, User, Shield } from 'lucide-react';
+import { Menu, Home, Search, Package, History, LogOut, ClipboardList, BarChart3, User, Shield, Calendar } from 'lucide-react';
 import { useAuth } from '@/hooks/useAuth';
 import { useQuery } from '@tanstack/react-query';
 
@@ -36,6 +36,7 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
     { href: '/lookup', icon: Package, label: 'Product Lookup' },
     { href: '/history', icon: History, label: 'Order History' },
     { href: '/pick-lists', icon: ClipboardList, label: 'Pick Lists' },
+    { href: '/roster', icon: Calendar, label: 'Weekly Roster' },
     { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
     { href: '/profile', icon: User, label: 'Profile Settings' },
   ];

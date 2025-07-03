@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
@@ -92,6 +92,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     Create and manage warehouse pick lists for organized fulfillment
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/roster">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <Calendar className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Weekly Roster
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    View team schedule, shifts, and departmental coverage for the week
                   </p>
                 </CardContent>
               </Card>
@@ -238,6 +252,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   Create and manage warehouse pick lists for organized fulfillment
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/roster">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <Calendar className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Weekly Roster
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  View team schedule, shifts, and departmental coverage for the week
                 </p>
               </CardContent>
             </Card>

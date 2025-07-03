@@ -227,3 +227,61 @@ export type InsertPickListItem = z.infer<typeof insertPickListItemSchema>;
 export interface PickListWithItems extends PickList {
   items: PickListItemDB[];
 }
+
+// Tanda API types for roster management
+export interface TandaEmployee {
+  id: number;
+  name: string;
+  email: string;
+  employee_id?: string;
+  department?: string;
+  photo_url?: string;
+  status: string;
+}
+
+export interface TandaShift {
+  id: number;
+  user_id: number;
+  roster_id: number;
+  start: string; // ISO datetime
+  finish: string; // ISO datetime
+  break_start?: string;
+  break_finish?: string;
+  status: string;
+  notes?: string;
+  department_id?: number;
+  cost?: number;
+}
+
+export interface TandaRoster {
+  id: number;
+  date: string; // ISO date
+  shifts: TandaShift[];
+}
+
+export interface TandaDepartment {
+  id: number;
+  name: string;
+  colour: string;
+}
+
+// Combined roster data for frontend display
+export interface RosterData {
+  week_start: string; // ISO date
+  week_end: string; // ISO date
+  employees: TandaEmployee[];
+  departments: TandaDepartment[];
+  shifts: TandaShift[];
+}
+
+export interface RosterDay {
+  date: string;
+  day_name: string;
+  shifts: TandaShift[];
+}
+
+export interface EmployeeWeeklyRoster {
+  employee: TandaEmployee;
+  days: RosterDay[];
+  total_hours: number;
+}
