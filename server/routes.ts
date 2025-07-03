@@ -30,7 +30,15 @@ function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string 
   
   const latestLog = logs[0]; // Logs are sorted by timestamp desc
   if (latestLog.status === 'fulfilled') return 'Scanned';
-  if (latestLog.status === 'partial') return 'Partial';
+  
+  // For partial/incomplete, check if any items have been scanned or manually entered
+  if (latestLog.status === 'partial' || latestLog.status === 'incomplete') {
+    const hasAnyProgress = latestLog.items && latestLog.items.some((item: any) => 
+      (item.scanned && item.scanned > 0) || (item.manual && item.manual > 0)
+    );
+    return hasAnyProgress ? 'Partial' : 'Incomplete';
+  }
+  
   return 'Incomplete';
 }
 

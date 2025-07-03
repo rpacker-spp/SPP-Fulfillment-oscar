@@ -289,11 +289,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated scanner interface with compact layout and custom blue search button color (#2487eb)
 - Implemented comprehensive overscan prevention: orders cannot be completed when any items exceed required quantities
 - Added real-time overscan detection with clear warning messages and completion blocking
-- Implemented partial order functionality: incomplete orders are saved as "Partial" status instead of "Incomplete"
+- Implemented intelligent partial order functionality: orders with scanned items saved as "Partial", orders with no progress saved as "Incomplete"
 - Added draft saving capability preserving scanned and manual quantities for incomplete fulfillments
-- Enhanced order resumption: partial orders restore previous progress and allow continuation from where left off
-- Updated order navigation: partial orders redirect to fulfillment page for continuation instead of detail view
+- Enhanced order resumption: both partial and incomplete orders restore previous progress and allow continuation from where left off
+- Updated order navigation: partial and incomplete orders redirect to fulfillment page for continuation instead of detail view
 - Added "Partial" status badge and filtering options throughout BigCommerce orders and history interfaces
+- Refined status logic: "Partial" requires at least one scanned/manual item, "Incomplete" for orders with no progress
 
 ## Changelog
 - June 30, 2025: Initial setup

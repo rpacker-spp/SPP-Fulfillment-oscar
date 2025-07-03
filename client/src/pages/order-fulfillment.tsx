@@ -68,11 +68,16 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
       
-      if (variables.status === 'partial') {
-        // For partial orders, show a toast and redirect to search
+      if (variables.status === 'partial' || variables.status === 'incomplete') {
+        // For partial/incomplete orders, show appropriate toast and redirect to search
+        const title = variables.status === 'partial' ? "Partial Order Saved" : "Draft Saved";
+        const description = variables.status === 'partial' 
+          ? "Order progress has been saved as partial. You can continue later."
+          : "Order saved as incomplete. You can continue later.";
+        
         toast({
-          title: "Partial Order Saved",
-          description: "Order progress has been saved as draft. You can continue later.",
+          title: title,
+          description: description,
           variant: "default"
         });
         setTimeout(() => {
@@ -324,10 +329,14 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
+    // Determine status based on whether any items have been scanned or manually entered
+    const hasAnyProgress = fulfillmentItems.some(item => item.scanned > 0 || item.manual > 0);
+    const status = hasAnyProgress ? 'partial' : 'incomplete';
+
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
-      status: 'partial',
+      status: status,
       completedBy: user?.id || 'unknown'
     });
   };
@@ -343,7 +352,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   useEffect(() => {
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
-      if (latestLog.status === 'partial' && latestLog.items) {
+      if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
         
