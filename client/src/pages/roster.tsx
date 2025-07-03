@@ -267,7 +267,10 @@ export default function Roster() {
                           <CardTitle className="text-lg">{deptRoster.department.name}</CardTitle>
                         </div>
                         <div className="text-right">
-                          <Badge variant="secondary" className="text-xs">
+                          <Badge 
+                            className="text-xs text-white border-0" 
+                            style={{ backgroundColor: deptRoster.department.colour }}
+                          >
                             {deptRoster.total_staff_this_week} staff • {deptRoster.total_shifts} shifts
                           </Badge>
                         </div>
@@ -420,7 +423,10 @@ export default function Roster() {
                         <CardTitle className="text-xl">{deptRoster.department.name}</CardTitle>
                       </div>
                       <div className="text-right">
-                        <Badge variant="secondary" className="text-sm">
+                        <Badge 
+                          className="text-sm text-white border-0" 
+                          style={{ backgroundColor: deptRoster.department.colour }}
+                        >
                           {deptRoster.total_staff_this_week} staff • {deptRoster.total_shifts} shifts this week
                         </Badge>
                       </div>
