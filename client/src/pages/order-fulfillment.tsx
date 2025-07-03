@@ -576,24 +576,24 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
 
       {/* Access Log for Partial Orders */}
       {existingLogs.length > 1 && existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete') && (
-        <Card className="bg-surface rounded-xl shadow-lg mt-6">
-          <CardContent className="pt-6">
-            <h3 className="text-lg font-semibold text-secondary mb-4">
-              <i className="fas fa-history text-primary mr-2"></i>
-              Order Access History ({existingLogs.length} records)
-            </h3>
-            <div className="space-y-3">
+        <Card className="bg-gray-50 border border-gray-200 rounded-lg mt-4">
+          <CardContent className="p-3">
+            <h4 className="text-sm font-medium text-gray-700 mb-2">
+              <i className="fas fa-history text-gray-500 mr-1"></i>
+              Access History ({existingLogs.length})
+            </h4>
+            <div className="space-y-1">
               {existingLogs.map((log, index) => {
                 const getStatusInfo = (status: string) => {
                   switch (status) {
                     case 'fulfilled':
-                      return { icon: 'fas fa-check-circle', color: 'text-green-600', bg: 'bg-green-50', label: 'Completed' };
+                      return { icon: 'fas fa-check-circle', color: 'text-green-600', label: 'Completed' };
                     case 'partial':
-                      return { icon: 'fas fa-exclamation-circle', color: 'text-yellow-600', bg: 'bg-yellow-50', label: 'Partial' };
+                      return { icon: 'fas fa-exclamation-circle', color: 'text-yellow-600', label: 'Partial' };
                     case 'incomplete':
-                      return { icon: 'fas fa-pause-circle', color: 'text-orange-600', bg: 'bg-orange-50', label: 'Incomplete' };
+                      return { icon: 'fas fa-pause-circle', color: 'text-orange-600', label: 'Incomplete' };
                     default:
-                      return { icon: 'fas fa-circle', color: 'text-gray-600', bg: 'bg-gray-50', label: status };
+                      return { icon: 'fas fa-circle', color: 'text-gray-600', label: status };
                   }
                 };
                 
@@ -601,28 +601,24 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                 const isLatest = index === 0;
                 
                 return (
-                  <div key={log.id} className={`flex items-center justify-between p-3 rounded-lg border ${
-                    isLatest ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-gray-50'
+                  <div key={log.id} className={`flex items-center justify-between p-2 rounded border ${
+                    isLatest ? 'border-blue-200 bg-blue-50' : 'border-gray-100 bg-white'
                   }`}>
-                    <div className="flex items-center space-x-3">
-                      <div className={`flex items-center justify-center w-8 h-8 rounded-full ${statusInfo.bg}`}>
-                        <i className={`${statusInfo.icon} ${statusInfo.color} text-sm`}></i>
-                      </div>
+                    <div className="flex items-center space-x-2">
+                      <i className={`${statusInfo.icon} ${statusInfo.color} text-xs`}></i>
                       <div>
-                        <div className="text-sm font-medium text-gray-900">
-                          {format(new Date(log.timestamp), "MMM dd, yyyy h:mm a")}
-                          {isLatest && <span className="ml-2 text-xs text-blue-600 font-semibold">(Current Session)</span>}
+                        <div className="text-xs font-medium text-gray-800">
+                          {format(new Date(log.timestamp), "MMM dd, h:mm a")}
+                          {isLatest && <span className="ml-1 text-xs text-blue-600">(Current)</span>}
                         </div>
-                        <div className="text-xs text-gray-600">
-                          Status: {statusInfo.label} • by {log.completedBy || "Unknown User"}
+                        <div className="text-xs text-gray-500">
+                          {statusInfo.label} • {log.completedBy || "Unknown"}
                         </div>
                       </div>
                     </div>
                     {log.items && (
-                      <div className="text-right">
-                        <div className="text-sm text-gray-600">
-                          {log.items.reduce((total: number, item: any) => total + (item.scanned || 0) + (item.manual || 0), 0)} items processed
-                        </div>
+                      <div className="text-xs text-gray-500">
+                        {log.items.reduce((total: number, item: any) => total + (item.scanned || 0) + (item.manual || 0), 0)} items
                       </div>
                     )}
                   </div>
