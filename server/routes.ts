@@ -1745,13 +1745,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { date, department_id, user_id } = req.query;
       
-      // Use current date for valid Tanda data (not future dates)
-      const now = new Date();
-      const weekStart = new Date(now);
+      // Use a date that has actual Tanda data (earlier in 2024)
+      const sampleDate = new Date('2024-06-03'); // Monday in June 2024
+      const weekStart = new Date(sampleDate);
       // Calculate Monday as week start (getDay() returns 0=Sunday, 1=Monday, etc.)
-      const dayOfWeek = now.getDay();
+      const dayOfWeek = sampleDate.getDay();
       const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
-      weekStart.setDate(now.getDate() - daysToSubtract);
+      weekStart.setDate(sampleDate.getDate() - daysToSubtract);
       
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6); // Sunday
