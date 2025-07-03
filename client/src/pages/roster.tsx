@@ -81,13 +81,16 @@ export default function Roster() {
     const dayMap = new Map<string, Map<number, TandaShift[]>>();
     
     rosterData.shifts.forEach(shift => {
-      const shiftDate = shift.start.split('T')[0];
+      // Handle different date formats from Tanda API
+      const shiftStartDate = typeof shift.start === 'string' 
+        ? shift.start.split('T')[0] 
+        : new Date(shift.start).toISOString().split('T')[0];
       
-      if (!dayMap.has(shiftDate)) {
-        dayMap.set(shiftDate, new Map());
+      if (!dayMap.has(shiftStartDate)) {
+        dayMap.set(shiftStartDate, new Map());
       }
       
-      const dayShifts = dayMap.get(shiftDate)!;
+      const dayShifts = dayMap.get(shiftStartDate)!;
       if (!dayShifts.has(shift.user_id)) {
         dayShifts.set(shift.user_id, []);
       }
