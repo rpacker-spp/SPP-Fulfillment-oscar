@@ -18,8 +18,8 @@ export default function Roster() {
   const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
   const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
 
-  // Get the start of the current week (Sunday)
-  const weekStart = startOfWeek(currentWeek, { weekStartsOn: 0 });
+  // Get the start of the current week (Monday)
+  const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
   const weekStartDate = format(weekStart, 'yyyy-MM-dd');
 
   // Fetch roster data

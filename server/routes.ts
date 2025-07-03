@@ -1748,10 +1748,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Default to current week if no date provided
       const startDate = date ? new Date(date as string) : new Date();
       const weekStart = new Date(startDate);
-      weekStart.setDate(startDate.getDate() - startDate.getDay()); // Go to Sunday
+      // Calculate Monday as week start (getDay() returns 0=Sunday, 1=Monday, etc.)
+      const dayOfWeek = startDate.getDay();
+      const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
+      weekStart.setDate(startDate.getDate() - daysToSubtract);
       
       const weekEnd = new Date(weekStart);
-      weekEnd.setDate(weekStart.getDate() + 6); // Saturday
+      weekEnd.setDate(weekStart.getDate() + 6); // Sunday
       
       // Format dates for Tanda API
       const fromDate = weekStart.toISOString().split('T')[0];
