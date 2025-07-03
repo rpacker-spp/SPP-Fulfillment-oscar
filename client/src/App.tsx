@@ -34,6 +34,7 @@ function Router() {
       {/* Public routes available without authentication */}
       <Route path="/reset-password" component={ResetPassword} />
       <Route path="/login" component={Login} />
+      <Route path="/login-simple" component={Login} />
       
       {isLoading || !isAuthenticated ? (
         <>

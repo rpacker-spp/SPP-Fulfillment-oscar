@@ -1688,19 +1688,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error(`Tanda API users error: ${tandaResponse.status} - ${tandaResponse.statusText}`);
         const errorText = await tandaResponse.text();
         console.error('Tanda API error response:', errorText);
-        
-        // Return demo data when Tanda API is not available
-        const demoEmployees = [
-          { id: 1, name: 'Sarah Johnson', email: 'sarah@superpharmacyplus.com.au', status: 'active' },
-          { id: 2, name: 'Michael Chen', email: 'michael@superpharmacyplus.com.au', status: 'active' },
-          { id: 3, name: 'Emma Williams', email: 'emma@superpharmacyplus.com.au', status: 'active' },
-          { id: 4, name: 'David Brown', email: 'david@superpharmacyplus.com.au', status: 'active' },
-          { id: 5, name: 'Lisa Thompson', email: 'lisa@superpharmacyplus.com.au', status: 'active' }
-        ];
-        return res.json(demoEmployees);
+        throw new Error(`Tanda API error: ${tandaResponse.status}`);
       }
 
       const employees = await tandaResponse.json();
+      console.log('Tanda employees fetched successfully:', employees.length, 'employees');
       res.json(employees);
     } catch (error) {
       console.error('Error fetching employees:', error);
