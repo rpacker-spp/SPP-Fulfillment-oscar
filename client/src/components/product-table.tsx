@@ -118,6 +118,7 @@ export default function ProductTable({
   const getStatusBadge = (item: OrderItem) => {
     const totalQty = getTotalQuantity(item.sku);
     const isComplete = totalQty >= item.quantity;
+    const hasProgress = totalQty > 0;
     
     if (isComplete) {
       return (
@@ -125,9 +126,15 @@ export default function ProductTable({
           <i className="fas fa-check-circle mr-1"></i>Complete
         </Badge>
       );
-    } else {
+    } else if (hasProgress) {
       return (
         <Badge className="bg-yellow-100 text-yellow-800">
+          <i className="fas fa-exclamation-circle mr-1"></i>Partial
+        </Badge>
+      );
+    } else {
+      return (
+        <Badge className="bg-gray-100 text-gray-800">
           <i className="fas fa-clock mr-1"></i>Pending
         </Badge>
       );
