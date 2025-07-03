@@ -449,7 +449,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     <div>
       {/* Order Header */}
       <Card className="border text-card-foreground bg-surface rounded-xl shadow-lg p-6 mb-6 pt-[2px] pb-[2px]">
-        <CardContent className="pt-6">
+        <CardContent className="p-6 pt-[2px] pb-[2px]">
           <div className="flex items-center justify-between mb-4">
             <div>
               <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
