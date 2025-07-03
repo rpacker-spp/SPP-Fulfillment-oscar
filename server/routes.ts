@@ -1809,7 +1809,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       const departments = Array.from(departmentMap.values());
-      console.log('Extracted departments from Tanda data:', departments);
 
       // Filter employees if specific user is requested
       let filteredEmployees = employees;

@@ -325,6 +325,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added week navigation, department/employee filtering, and shift time calculations with break deductions
 - Enhanced with proper time formatting, shift duration display, and department color coding
 - Integrated roster navigation links in mobile menu and desktop dashboard home page
+- Reorganized roster to use accordion-based department grouping with real Tanda department data
+- Implemented collapsible department sections showing staff count and total shifts per department
+- Enhanced mobile and desktop views with department-specific color coding and summary statistics
 
 ## Changelog
 - June 30, 2025: Initial setup
