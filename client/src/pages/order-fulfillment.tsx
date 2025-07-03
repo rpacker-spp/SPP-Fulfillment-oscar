@@ -448,7 +448,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   return (
     <div>
       {/* Order Header */}
-      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+      <Card className="border text-card-foreground bg-surface rounded-xl shadow-lg p-6 mb-6 pt-[2px] pb-[2px]">
         <CardContent className="pt-6">
           <div className="flex items-center justify-between mb-4">
             <div>
