@@ -295,6 +295,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated order navigation: partial and incomplete orders redirect to fulfillment page for continuation instead of detail view
 - Added "Partial" status badge and filtering options throughout BigCommerce orders and history interfaces
 - Refined status logic: "Partial" requires at least one scanned/manual item, "Incomplete" for orders with no progress
+- Added comprehensive access log for partial orders showing all interaction history with timestamps and user names
+- Enhanced order fulfillment page with access history tracking for multi-session order completion workflow
 
 ## Changelog
 - June 30, 2025: Initial setup

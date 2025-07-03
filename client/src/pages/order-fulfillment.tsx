@@ -17,6 +17,7 @@ import ErrorModal from "@/components/error-modal";
 import OverscanWarningModal from "@/components/overscan-warning-modal";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { format } from "date-fns";
 
 interface OrderFulfillmentProps {
   params: { orderId: string };
@@ -514,6 +515,65 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
 
         </CardContent>
       </Card>
+
+      {/* Access Log for Partial Orders */}
+      {existingLogs.length > 1 && existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete') && (
+        <Card className="bg-surface rounded-xl shadow-lg mb-6">
+          <CardContent className="pt-6">
+            <h3 className="text-lg font-semibold text-secondary mb-4">
+              <i className="fas fa-history text-primary mr-2"></i>
+              Order Access History ({existingLogs.length} records)
+            </h3>
+            <div className="space-y-3">
+              {existingLogs.map((log, index) => {
+                const getStatusInfo = (status: string) => {
+                  switch (status) {
+                    case 'fulfilled':
+                      return { icon: 'fas fa-check-circle', color: 'text-green-600', bg: 'bg-green-50', label: 'Completed' };
+                    case 'partial':
+                      return { icon: 'fas fa-exclamation-circle', color: 'text-yellow-600', bg: 'bg-yellow-50', label: 'Partial' };
+                    case 'incomplete':
+                      return { icon: 'fas fa-pause-circle', color: 'text-orange-600', bg: 'bg-orange-50', label: 'Incomplete' };
+                    default:
+                      return { icon: 'fas fa-circle', color: 'text-gray-600', bg: 'bg-gray-50', label: status };
+                  }
+                };
+                
+                const statusInfo = getStatusInfo(log.status);
+                const isLatest = index === 0;
+                
+                return (
+                  <div key={log.id} className={`flex items-center justify-between p-3 rounded-lg border ${
+                    isLatest ? 'border-blue-200 bg-blue-50' : 'border-gray-200 bg-gray-50'
+                  }`}>
+                    <div className="flex items-center space-x-3">
+                      <div className={`flex items-center justify-center w-8 h-8 rounded-full ${statusInfo.bg}`}>
+                        <i className={`${statusInfo.icon} ${statusInfo.color} text-sm`}></i>
+                      </div>
+                      <div>
+                        <div className="text-sm font-medium text-gray-900">
+                          {format(new Date(log.timestamp), "MMM dd, yyyy h:mm a")}
+                          {isLatest && <span className="ml-2 text-xs text-blue-600 font-semibold">(Current Session)</span>}
+                        </div>
+                        <div className="text-xs text-gray-600">
+                          Status: {statusInfo.label} • by {log.completedBy || "Unknown User"}
+                        </div>
+                      </div>
+                    </div>
+                    {log.items && (
+                      <div className="text-right">
+                        <div className="text-sm text-gray-600">
+                          {log.items.reduce((total: number, item: any) => total + (item.scanned || 0) + (item.manual || 0), 0)} items processed
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Products Table */}
       <ProductTable
