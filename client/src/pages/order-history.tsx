@@ -218,10 +218,10 @@ export default function OrderHistory() {
                 {filteredLogs.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Link href={log.status === 'incomplete' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
+                      <Link href={log.status === 'partial' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                         <div className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer">
                           #{log.orderId}
-                          {log.status === 'incomplete' && (
+                          {log.status === 'partial' && (
                             <span className="ml-2 text-xs text-orange-600">
                               <i className="fas fa-edit mr-1"></i>Continue
                             </span>

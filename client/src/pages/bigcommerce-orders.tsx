@@ -199,6 +199,7 @@ export default function BigCommerceOrders() {
     let matchesScanStatus = true;
     if (statusFilter !== "all") {
       if (statusFilter === "scanned") matchesScanStatus = order.scanStatus === 'Scanned';
+      if (statusFilter === "partial") matchesScanStatus = order.scanStatus === 'Partial';
       if (statusFilter === "incomplete") matchesScanStatus = order.scanStatus === 'Incomplete';
       if (statusFilter === "not_scanned") matchesScanStatus = order.scanStatus === 'Not Scanned';
     }
@@ -233,10 +234,16 @@ export default function BigCommerceOrders() {
             <i className="fas fa-check-circle mr-1"></i>Scanned
           </Badge>
         );
-      case 'Incomplete':
+      case 'Partial':
         return (
           <Badge className="bg-yellow-100 text-yellow-800">
-            <i className="fas fa-exclamation-circle mr-1"></i>Incomplete
+            <i className="fas fa-exclamation-circle mr-1"></i>Partial
+          </Badge>
+        );
+      case 'Incomplete':
+        return (
+          <Badge className="bg-orange-100 text-orange-800">
+            <i className="fas fa-pause-circle mr-1"></i>Incomplete
           </Badge>
         );
       case 'Not Scanned':
@@ -449,6 +456,7 @@ export default function BigCommerceOrders() {
             <SelectContent>
               <SelectItem value="all">All Scan Status</SelectItem>
               <SelectItem value="scanned">Scanned</SelectItem>
+              <SelectItem value="partial">Partial</SelectItem>
               <SelectItem value="incomplete">Incomplete</SelectItem>
               <SelectItem value="not_scanned">Not Scanned</SelectItem>
             </SelectContent>

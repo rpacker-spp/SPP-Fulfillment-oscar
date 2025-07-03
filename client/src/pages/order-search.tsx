@@ -408,10 +408,10 @@ export default function OrderSearch() {
                 {recentOrders.map((log) => (
                   <tr key={log.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
-                      <Link href={log.status === 'incomplete' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
+                      <Link href={log.status === 'partial' ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                         <button className="text-blue-600 hover:text-blue-800 font-medium hover:underline">
                           #{log.orderId}
-                          {log.status === 'incomplete' && (
+                          {log.status === 'partial' && (
                             <span className="ml-2 text-xs text-[#cf2915]">
                               <i className="fas fa-edit mr-1"></i>Continue
                             </span>

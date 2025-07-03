@@ -68,11 +68,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
       
-      if (variables.status === 'incomplete') {
-        // For incomplete orders, show a toast and redirect to search
+      if (variables.status === 'partial') {
+        // For partial orders, show a toast and redirect to search
         toast({
-          title: "Draft Saved",
-          description: "Order progress has been saved. You can continue later.",
+          title: "Partial Order Saved",
+          description: "Order progress has been saved as draft. You can continue later.",
           variant: "default"
         });
         setTimeout(() => {
@@ -327,7 +327,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     fulfillmentMutation.mutate({
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
-      status: 'incomplete',
+      status: 'partial',
       completedBy: user?.id || 'unknown'
     });
   };
@@ -343,7 +343,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   useEffect(() => {
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
-      if (latestLog.status === 'incomplete' && latestLog.items) {
+      if (latestLog.status === 'partial' && latestLog.items) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
         

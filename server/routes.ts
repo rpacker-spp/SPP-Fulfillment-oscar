@@ -29,7 +29,9 @@ function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string 
   if (logs.length === 0) return "Not Scanned";
   
   const latestLog = logs[0]; // Logs are sorted by timestamp desc
-  return latestLog.status === 'fulfilled' ? 'Scanned' : 'Incomplete';
+  if (latestLog.status === 'fulfilled') return 'Scanned';
+  if (latestLog.status === 'partial') return 'Partial';
+  return 'Incomplete';
 }
 
 async function getFulfillmentDetailsForOrder(orderId: string, fulfillmentLogs: any[]): Promise<any | null> {
