@@ -62,71 +62,66 @@ export default function Roster() {
     return hours;
   };
 
-  // Organize data by employee
-  const organizeRosterData = (): EmployeeWeeklyRoster[] => {
+  // Organize data by calendar days (Monday to Sunday)
+  const organizeCalendarData = () => {
     if (!rosterData) return [];
 
-    const employeeMap = new Map<number, EmployeeWeeklyRoster>();
+    const weekStart = new Date(rosterData.week_start);
+    const calendarDays = [];
     
-    // Initialize all employees
-    rosterData.employees.forEach(employee => {
-      employeeMap.set(employee.id, {
-        employee,
-        days: [],
-        total_hours: 0
-      });
-    });
-
-    // Group shifts by date and employee
-    const dayMap = new Map<string, Map<number, TandaShift[]>>();
-    
-    rosterData.shifts.forEach(shift => {
-      // Handle different date formats from Tanda API
-      const shiftStartDate = typeof shift.start === 'string' 
-        ? shift.start.split('T')[0] 
-        : new Date(shift.start).toISOString().split('T')[0];
-      
-      if (!dayMap.has(shiftStartDate)) {
-        dayMap.set(shiftStartDate, new Map());
-      }
-      
-      const dayShifts = dayMap.get(shiftStartDate)!;
-      if (!dayShifts.has(shift.user_id)) {
-        dayShifts.set(shift.user_id, []);
-      }
-      
-      dayShifts.get(shift.user_id)!.push(shift);
-    });
-
-    // Create day structure for each employee
+    // Create 7 days (Monday to Sunday)
     for (let i = 0; i < 7; i++) {
       const date = new Date(weekStart);
       date.setDate(date.getDate() + i);
       const dateStr = format(date, 'yyyy-MM-dd');
       const dayName = format(date, 'EEEE');
       
-      rosterData.employees.forEach(employee => {
-        const employeeRoster = employeeMap.get(employee.id)!;
-        const dayShifts = dayMap.get(dateStr)?.get(employee.id) || [];
+      // Get shifts for this day
+      const dayShifts = rosterData.shifts.filter(shift => {
+        const shiftStartDate = typeof shift.start === 'string' 
+          ? shift.start.split('T')[0] 
+          : new Date(shift.start).toISOString().split('T')[0];
+        return shiftStartDate === dateStr;
+      });
+      
+      // Get employees working this day with their shifts
+      const workingEmployees = dayShifts.map(shift => {
+        const employee = rosterData.employees.find(emp => emp.id === shift.user_id);
+        if (!employee) return null;
         
-        employeeRoster.days.push({
-          date: dateStr,
-          day_name: dayName,
-          shifts: dayShifts
-        });
-        
-        // Calculate total hours
-        dayShifts.forEach(shift => {
-          employeeRoster.total_hours += calculateShiftHours(shift);
-        });
+        return {
+          employee,
+          shift,
+          hours: calculateShiftHours(shift),
+          startTime: format(new Date(shift.start), 'h:mm a'),
+          endTime: format(new Date(shift.finish), 'h:mm a')
+        };
+      }).filter(Boolean); // Remove null entries
+      
+      // Apply department filter if selected
+      const filteredEmployees = selectedDepartment === "all" 
+        ? workingEmployees 
+        : workingEmployees.filter(item => item.shift.department_id?.toString() === selectedDepartment);
+      
+      // Apply employee filter if selected
+      const finalEmployees = selectedEmployee === "all"
+        ? filteredEmployees
+        : filteredEmployees.filter(item => item.employee.id.toString() === selectedEmployee);
+      
+      calendarDays.push({
+        date: dateStr,
+        day_name: dayName,
+        display_date: format(date, 'MMM d'),
+        working_employees: finalEmployees,
+        total_staff: finalEmployees.length,
+        is_weekend: i === 5 || i === 6 // Saturday = 5, Sunday = 6
       });
     }
-
-    return Array.from(employeeMap.values())
-      .filter(emp => selectedEmployee === "all" || emp.employee.id.toString() === selectedEmployee);
+    
+    return calendarDays;
   };
 
-  const employeeRosters = organizeRosterData();
+  const calendarDays = organizeCalendarData();
 
   // Get department color
   const getDepartmentColor = (departmentId?: number): string => {
@@ -225,62 +220,61 @@ export default function Roster() {
             </CardContent>
           </Card>
 
-          {/* Mobile Roster Display */}
+          {/* Mobile Calendar Display */}
           {isLoading ? (
             <div className="space-y-4">
-              {[1, 2, 3].map(i => (
+              {[1, 2, 3, 4, 5, 6, 7].map(i => (
                 <Card key={i}>
                   <CardContent className="p-4">
-                    <Skeleton className="h-20 w-full" />
+                    <Skeleton className="h-16 w-full" />
                   </CardContent>
                 </Card>
               ))}
             </div>
           ) : (
-            <div className="space-y-4">
-              {employeeRosters.map(empRoster => (
-                <Card key={empRoster.employee.id}>
-                  <CardHeader className="pb-2">
+            <div className="space-y-3">
+              {calendarDays.map(day => (
+                <Card key={day.date} className={`${day.is_weekend ? 'bg-blue-50' : ''}`}>
+                  <CardHeader className="pb-3">
                     <div className="flex items-center justify-between">
-                      <CardTitle className="text-lg">{empRoster.employee.name}</CardTitle>
-                      <Badge variant="secondary">
-                        {empRoster.total_hours.toFixed(1)}h
-                      </Badge>
+                      <CardTitle className="text-lg">
+                        {day.day_name}
+                      </CardTitle>
+                      <div className="text-right">
+                        <div className="text-sm font-medium text-gray-600">{day.display_date}</div>
+                        <Badge variant={day.total_staff > 0 ? "default" : "secondary"} className="text-xs">
+                          {day.total_staff} staff
+                        </Badge>
+                      </div>
                     </div>
                   </CardHeader>
                   <CardContent className="p-4 pt-0">
-                    <div className="space-y-3">
-                      {empRoster.days.map(day => (
-                        <div key={day.date} className="border-l-4 border-gray-200 pl-3">
-                          <div className="font-medium text-sm text-gray-700">
-                            {day.day_name} - {format(parseISO(day.date), 'MMM d')}
-                          </div>
-                          {day.shifts.length === 0 ? (
-                            <div className="text-xs text-gray-400">No shifts</div>
-                          ) : (
-                            <div className="space-y-1">
-                              {day.shifts.map(shift => (
-                                <div 
-                                  key={shift.id}
-                                  className="text-xs p-2 rounded border-l-4"
-                                  style={{ borderLeftColor: getDepartmentColor(shift.department_id) }}
-                                >
-                                  <div className="font-medium">
-                                    {formatTime(shift.start)} - {formatTime(shift.finish)}
-                                  </div>
-                                  <div className="text-gray-600">
-                                    {calculateShiftHours(shift).toFixed(1)} hours
-                                  </div>
-                                  {shift.notes && (
-                                    <div className="text-gray-500 mt-1">{shift.notes}</div>
-                                  )}
-                                </div>
-                              ))}
+                    {day.working_employees.length === 0 ? (
+                      <div className="text-center text-gray-400 py-4">No staff scheduled</div>
+                    ) : (
+                      <div className="space-y-3">
+                        {day.working_employees.map((employee, idx) => (
+                          <div 
+                            key={`${employee.employee.id}-${idx}`}
+                            className="p-3 rounded-lg border-l-4 bg-gray-50"
+                            style={{ borderLeftColor: getDepartmentColor(employee.shift.department_id) }}
+                          >
+                            <div className="flex items-center justify-between mb-1">
+                              <div className="font-medium text-sm">{employee.employee.name}</div>
+                              <Badge variant="outline" className="text-xs">
+                                {employee.hours.toFixed(1)}h
+                              </Badge>
                             </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                            <div className="text-xs text-gray-600">
+                              {employee.startTime} - {employee.endTime}
+                            </div>
+                            {employee.shift.notes && (
+                              <div className="text-xs text-gray-500 mt-1">{employee.shift.notes}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </CardContent>
                 </Card>
               ))}
@@ -365,86 +359,68 @@ export default function Roster() {
 
       <div className="max-w-7xl mx-auto p-6">
         {isLoading ? (
-          <Card>
-            <CardContent className="p-6">
-              <Skeleton className="h-96 w-full" />
-            </CardContent>
-          </Card>
+          <div className="grid grid-cols-1 md:grid-cols-7 gap-4">
+            {[1, 2, 3, 4, 5, 6, 7].map(i => (
+              <Card key={i}>
+                <CardContent className="p-4">
+                  <Skeleton className="h-48 w-full" />
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         ) : (
-          <Card>
-            <CardContent className="p-0">
-              <div className="overflow-x-auto">
-                <table className="w-full">
-                  <thead className="bg-gray-50">
-                    <tr>
-                      <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider sticky left-0 bg-gray-50 z-10">
-                        Employee
-                      </th>
-                      {employeeRosters[0]?.days.map(day => (
-                        <th key={day.date} className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider min-w-[140px]">
-                          <div>{day.day_name}</div>
-                          <div className="font-normal text-gray-400">
-                            {format(parseISO(day.date), 'MMM d')}
+          <div className="grid grid-cols-1 md:grid-cols-7 gap-4">
+            {calendarDays.map(day => (
+              <Card key={day.date} className={`${day.is_weekend ? 'bg-blue-50 border-blue-200' : 'bg-white'}`}>
+                <CardHeader className="pb-3">
+                  <div className="text-center">
+                    <CardTitle className="text-lg font-semibold">
+                      {day.day_name}
+                    </CardTitle>
+                    <div className="text-sm text-gray-600 mt-1">{day.display_date}</div>
+                    <Badge variant={day.total_staff > 0 ? "default" : "secondary"} className="text-xs mt-2">
+                      {day.total_staff} staff
+                    </Badge>
+                  </div>
+                </CardHeader>
+                <CardContent className="p-4 pt-0">
+                  {day.working_employees.length === 0 ? (
+                    <div className="text-center text-gray-400 py-8 text-sm">No staff scheduled</div>
+                  ) : (
+                    <div className="space-y-3">
+                      {day.working_employees.map((employee, idx) => (
+                        <div 
+                          key={`${employee.employee.id}-${idx}`}
+                          className="p-3 rounded-lg border-l-4 bg-gray-50 hover:bg-gray-100 transition-colors"
+                          style={{ borderLeftColor: getDepartmentColor(employee.shift.department_id) }}
+                        >
+                          <div className="font-medium text-sm mb-1">{employee.employee.name}</div>
+                          <div className="text-xs text-gray-600 mb-1">
+                            {employee.startTime} - {employee.endTime}
                           </div>
-                        </th>
-                      ))}
-                      <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                        Total Hours
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="bg-white divide-y divide-gray-200">
-                    {employeeRosters.map(empRoster => (
-                      <tr key={empRoster.employee.id} className="hover:bg-gray-50">
-                        <td className="px-6 py-4 whitespace-nowrap sticky left-0 bg-white z-10">
-                          <div className="text-sm font-medium text-gray-900">
-                            {empRoster.employee.name}
-                          </div>
-                          <div className="text-sm text-gray-500">
-                            {empRoster.employee.email}
-                          </div>
-                        </td>
-                        {empRoster.days.map(day => (
-                          <td key={day.date} className="px-4 py-4 text-center align-top">
-                            {day.shifts.length === 0 ? (
-                              <div className="text-gray-400 text-xs">-</div>
-                            ) : (
-                              <div className="space-y-1">
-                                {day.shifts.map(shift => (
-                                  <div 
-                                    key={shift.id}
-                                    className="text-xs p-2 rounded border-l-4 bg-gray-50"
-                                    style={{ borderLeftColor: getDepartmentColor(shift.department_id) }}
-                                  >
-                                    <div className="font-medium">
-                                      {formatTime(shift.start)} - {formatTime(shift.finish)}
-                                    </div>
-                                    <div className="text-gray-600">
-                                      {calculateShiftHours(shift).toFixed(1)}h
-                                    </div>
-                                    {shift.notes && (
-                                      <div className="text-gray-500 mt-1 truncate" title={shift.notes}>
-                                        {shift.notes}
-                                      </div>
-                                    )}
-                                  </div>
-                                ))}
-                              </div>
+                          <div className="flex items-center justify-between">
+                            <Badge variant="outline" className="text-xs">
+                              {employee.hours.toFixed(1)}h
+                            </Badge>
+                            {employee.shift.department_id && (
+                              <div 
+                                className="w-3 h-3 rounded-full"
+                                style={{ backgroundColor: getDepartmentColor(employee.shift.department_id) }}
+                                title="Department"
+                              />
                             )}
-                          </td>
-                        ))}
-                        <td className="px-4 py-4 text-center">
-                          <Badge variant="secondary">
-                            {empRoster.total_hours.toFixed(1)}h
-                          </Badge>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
+                          </div>
+                          {employee.shift.notes && (
+                            <div className="text-xs text-gray-500 mt-2 italic">{employee.shift.notes}</div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
         )}
       </div>
     </div>
