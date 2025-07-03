@@ -300,6 +300,14 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed partial order restoration issue: previously scanned items now properly display when returning to incomplete orders
 - Enhanced progress restoration with robust data validation, complete initialization, and integrity checks
 - Fixed Save Draft pending state issue: enhanced query invalidation and reduced redirect delay for immediate UI feedback
+- Created comprehensive Partial Orders page (/partial-orders) with advanced search, filtering, and navigation capabilities
+- Added search functionality for orders by order number, customer name, or user with real-time filtering
+- Implemented date range filtering with presets (Today, Yesterday, This Week, Last Week, Last 7/14/30 Days)
+- Enhanced table columns: BigCommerce Created Date, Customer Name, compact progress indicators, and user initials
+- Replaced continue buttons with clickable order number hyperlinks for direct navigation to fulfillment pages
+- Added partial order count display showing quantity of incomplete orders matching current date filter
+- Integrated yellow "View Partial Orders" link buttons on search page (both mobile and desktop views)
+- Optimized mobile layout with card-based design and comprehensive order information display
 
 ## Changelog
 - June 30, 2025: Initial setup
