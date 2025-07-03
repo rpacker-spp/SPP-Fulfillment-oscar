@@ -328,6 +328,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Reorganized roster to use accordion-based department grouping with real Tanda department data
 - Implemented collapsible department sections showing staff count and total shifts per department
 - Enhanced mobile and desktop views with department-specific color coding and summary statistics
+- Updated department summary badges to use each department's specific color for better visual identification
+- Fixed week calculation to properly start on Monday instead of Sunday for standard business week format
+- Enhanced date range fetching to ensure accurate shift-to-day alignment and prevent day/date mismatches
 
 ## Changelog
 - June 30, 2025: Initial setup

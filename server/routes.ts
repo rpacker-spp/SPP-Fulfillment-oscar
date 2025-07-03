@@ -1756,9 +1756,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6); // Sunday
       
+      // Extend range slightly to catch shifts that might span boundaries
+      const fetchStart = new Date(weekStart);
+      fetchStart.setDate(weekStart.getDate() - 1); // Include Sunday before
+      const fetchEnd = new Date(weekEnd);
+      fetchEnd.setDate(weekEnd.getDate() + 1); // Include Monday after
+      
       // Format dates for Tanda API
-      const fromDate = weekStart.toISOString().split('T')[0];
-      const toDate = weekEnd.toISOString().split('T')[0];
+      const fromDate = fetchStart.toISOString().split('T')[0];
+      const toDate = fetchEnd.toISOString().split('T')[0];
       
       // Build query parameters for schedules endpoint
       let queryParams = `from=${fromDate}&to=${toDate}&include_names=true`;
