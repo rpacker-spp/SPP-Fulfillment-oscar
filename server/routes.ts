@@ -1793,6 +1793,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const employees = await employeesResponse.json();
       
       console.log(`Fetched ${schedules.length} schedules and ${employees.length} employees from Tanda`);
+      console.log('Sample schedule data:', JSON.stringify(schedules.slice(0, 2), null, 2));
       
       // Standard departments - in a real implementation you'd extract this from Tanda data
       const departments = [

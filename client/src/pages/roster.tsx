@@ -89,12 +89,15 @@ export default function Roster() {
         const employee = rosterData.employees.find(emp => emp.id === shift.user_id);
         if (!employee) return null;
         
+        // Debug log to see actual data format
+        console.log('Processing shift:', shift);
+        
         return {
           employee,
           shift,
           hours: calculateShiftHours(shift),
-          startTime: format(new Date(shift.start), 'h:mm a'),
-          endTime: format(new Date(shift.finish), 'h:mm a')
+          startTime: shift.start ? format(new Date(shift.start), 'h:mm a') : 'N/A',
+          endTime: shift.finish ? format(new Date(shift.finish), 'h:mm a') : 'N/A'
         };
       }).filter(Boolean); // Remove null entries
       
