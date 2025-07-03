@@ -68,6 +68,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     },
     onSuccess: (data, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
       
       if (variables.status === 'partial' || variables.status === 'incomplete') {
         // For partial/incomplete orders, show appropriate toast and redirect to search
@@ -81,9 +82,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
           description: description,
           variant: "default"
         });
+        
+        // Use a shorter delay and ensure navigation happens
         setTimeout(() => {
           setLocation("/search");
-        }, 1500);
+        }, 800);
       } else {
         // For completed orders, show completion modal
         setShowCompletionModal(true);
