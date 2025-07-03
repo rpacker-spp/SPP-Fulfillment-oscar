@@ -297,6 +297,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Refined status logic: "Partial" requires at least one scanned/manual item, "Incomplete" for orders with no progress
 - Added comprehensive access log for partial orders showing all interaction history with timestamps and user names
 - Enhanced order fulfillment page with access history tracking for multi-session order completion workflow
+- Fixed partial order restoration issue: previously scanned items now properly display when returning to incomplete orders
+- Enhanced progress restoration with robust data validation, complete initialization, and integrity checks
 
 ## Changelog
 - June 30, 2025: Initial setup

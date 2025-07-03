@@ -353,23 +353,38 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   useEffect(() => {
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
-      if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items) {
+      if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
         
+        // Initialize all order items to 0 first
+        order.items.forEach(orderItem => {
+          restoredScanned[orderItem.sku] = 0;
+          restoredManual[orderItem.sku] = 0;
+        });
+        
+        // Then restore quantities from the log
         latestLog.items.forEach((item: FulfillmentItem) => {
-          restoredScanned[item.sku] = item.scanned;
-          restoredManual[item.sku] = item.manual;
+          if (item.sku && typeof item.scanned === 'number' && typeof item.manual === 'number') {
+            restoredScanned[item.sku] = item.scanned || 0;
+            restoredManual[item.sku] = item.manual || 0;
+          }
         });
         
-        setScannedItems(restoredScanned);
-        setManualQuantities(restoredManual);
+        // Only set state if we have valid data
+        const totalScanned = Object.values(restoredScanned).reduce((sum, val) => sum + val, 0);
+        const totalManual = Object.values(restoredManual).reduce((sum, val) => sum + val, 0);
         
-        toast({
-          title: "Progress Restored",
-          description: "Previous fulfillment progress has been restored. Continue where you left off.",
-          variant: "default"
-        });
+        if (totalScanned > 0 || totalManual > 0) {
+          setScannedItems(restoredScanned);
+          setManualQuantities(restoredManual);
+          
+          toast({
+            title: "Progress Restored",
+            description: `Previous progress restored: ${totalScanned} scanned, ${totalManual} manual entries.`,
+            variant: "default"
+          });
+        }
       }
     }
   }, [existingLogs, order, toast]);
