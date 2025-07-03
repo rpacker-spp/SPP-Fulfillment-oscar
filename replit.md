@@ -319,8 +319,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Applied consistent badge status logic to both desktop and mobile product table views
 - Implemented comprehensive Roster page with Tanda API integration for weekly schedule management
 - Added Tanda employee, department, and shift data types with real-time roster fetching
-- Created responsive roster interface with desktop table view and mobile card layout
+- Created responsive calendar-style interface showing Monday-Sunday with staff working each day
+- Converted from employee-centric table view to day-centric calendar cards showing only scheduled staff
+- Fixed Unix timestamp handling from Tanda API (start/finish times as numbers, not ISO strings)
 - Added week navigation, department/employee filtering, and shift time calculations with break deductions
+- Enhanced with proper time formatting, shift duration display, and department color coding
 - Integrated roster navigation links in mobile menu and desktop dashboard home page
 
 ## Changelog

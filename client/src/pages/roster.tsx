@@ -93,8 +93,7 @@ export default function Roster() {
         const employee = rosterData.employees.find(emp => emp.id === shift.user_id);
         if (!employee) return null;
         
-        // Debug log to see actual data format
-        console.log('Processing shift:', shift);
+
         
         return {
           employee,
