@@ -47,14 +47,15 @@ export default function Roster() {
 
   // Calculate hours for a shift
   const calculateShiftHours = (shift: TandaShift): number => {
-    const start = new Date(shift.start);
-    const finish = new Date(shift.finish);
+    // Handle Unix timestamps from Tanda API
+    const start = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
+    const finish = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
     const hours = (finish.getTime() - start.getTime()) / (1000 * 60 * 60);
     
     // Subtract break time if present
     if (shift.break_start && shift.break_finish) {
-      const breakStart = new Date(shift.break_start);
-      const breakEnd = new Date(shift.break_finish);
+      const breakStart = new Date(typeof shift.break_start === 'number' ? shift.break_start * 1000 : shift.break_start);
+      const breakEnd = new Date(typeof shift.break_finish === 'number' ? shift.break_finish * 1000 : shift.break_finish);
       const breakHours = (breakEnd.getTime() - breakStart.getTime()) / (1000 * 60 * 60);
       return Math.max(0, hours - breakHours);
     }
@@ -78,7 +79,10 @@ export default function Roster() {
       
       // Get shifts for this day
       const dayShifts = rosterData.shifts.filter(shift => {
-        const shiftStartDate = typeof shift.start === 'string' 
+        // Convert Unix timestamp to date string
+        const shiftStartDate = typeof shift.start === 'number'
+          ? new Date(shift.start * 1000).toISOString().split('T')[0]
+          : typeof shift.start === 'string' 
           ? shift.start.split('T')[0] 
           : new Date(shift.start).toISOString().split('T')[0];
         return shiftStartDate === dateStr;
@@ -96,8 +100,8 @@ export default function Roster() {
           employee,
           shift,
           hours: calculateShiftHours(shift),
-          startTime: shift.start ? format(new Date(shift.start), 'h:mm a') : 'N/A',
-          endTime: shift.finish ? format(new Date(shift.finish), 'h:mm a') : 'N/A'
+          startTime: shift.start ? format(new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start), 'h:mm a') : 'N/A',
+          endTime: shift.finish ? format(new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish), 'h:mm a') : 'N/A'
         };
       }).filter(Boolean); // Remove null entries
       
