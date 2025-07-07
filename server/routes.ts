@@ -1078,11 +1078,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get all pick lists for the current user
   app.get("/api/pick-lists", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.id;
-      if (!userId) {
-        return res.status(401).json({ message: "User not authenticated" });
-      }
-      const pickLists = await storage.getPickListsByUser(userId);
+      // Fetch all pick lists for all staff members to enable collaboration
+      const pickLists = await storage.getPickLists();
       res.json(pickLists);
     } catch (error) {
       console.error("Error fetching pick lists:", error);

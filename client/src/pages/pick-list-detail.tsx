@@ -44,6 +44,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const [selectedProduct, setSelectedProduct] = useState<BigCommerceProductDetails | null>(null);
   const [searchingVariants, setSearchingVariants] = useState(false);
   const [lastSearchIdentifier, setLastSearchIdentifier] = useState("");
+  const [notes, setNotes] = useState("");
 
   const manualInputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
@@ -239,6 +240,55 @@ export default function PickListDetail({ params }: PickListDetailProps) {
       });
     },
   });
+
+  // Update pick list notes
+  const updateNotesMutation = useMutation({
+    mutationFn: async (newNotes: string) => {
+      const response = await fetch(`/api/pick-lists/${pickListId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ notes: newNotes.trim() || null }),
+        headers: { "Content-Type": "application/json" },
+      });
+      if (!response.ok) {
+        throw new Error("Failed to update notes");
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/pick-lists/${pickListId}`] });
+      toast({
+        title: "Success",
+        description: "Notes updated successfully",
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update notes",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Initialize notes when pick list data loads
+  useEffect(() => {
+    if (pickListData && pickListData.notes) {
+      setNotes(pickListData.notes);
+    }
+  }, [pickListData]);
+
+  // Auto-save notes when they change (debounced)
+  useEffect(() => {
+    if (!pickListData) return;
+    
+    const timeoutId = setTimeout(() => {
+      if (notes !== (pickListData.notes || "")) {
+        updateNotesMutation.mutate(notes);
+      }
+    }, 2000); // 2 second debounce
+
+    return () => clearTimeout(timeoutId);
+  }, [notes, pickListData, updateNotesMutation]);
 
   // Redirect to login if not authenticated
   useEffect(() => {
@@ -904,6 +954,33 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                 </Button>
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        {/* Notes Section */}
+        <Card className="no-print">
+          <CardHeader>
+            <CardTitle className="text-lg font-semibold flex items-center gap-2">
+              <MessageSquare className="w-5 h-5" />
+              Team Notes
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-3">
+              <textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add notes for team communication about this pick list..."
+                className="w-full h-24 p-3 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg resize-none"
+                maxLength={500}
+              />
+              <div className="flex justify-between items-center text-sm text-gray-500">
+                <span>{notes.length}/500 characters</span>
+                {updateNotesMutation.isPending && (
+                  <span className="text-blue-600">Saving...</span>
+                )}
+              </div>
+            </div>
           </CardContent>
         </Card>
 

@@ -50,6 +50,7 @@ export const pickLists = pgTable("pick_lists", {
   createdBy: text("created_by").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   status: text("status").notNull().default("active"), // 'active', 'completed'
+  notes: text("notes"), // Staff communication notes for the pick list
 });
 
 export const pickListItems = pgTable("pick_list_items", {
