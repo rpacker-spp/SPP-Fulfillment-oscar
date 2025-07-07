@@ -128,13 +128,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         manual: currentManualQuantities[item.sku] || 0
       }));
 
-      fulfillmentMutation.mutate({
+      const fulfillmentData = {
         orderId: order.bigcommerceOrderId,
         items: fulfillmentItems,
         status: 'fulfilled',
         completedBy: 'Warehouse User',
         notes: notes.trim() || undefined
-      });
+      };
+      console.log('Auto-completion fulfillment data:', fulfillmentData);
+      fulfillmentMutation.mutate(fulfillmentData);
     }
   }, [order, fulfillmentMutation]);
 
@@ -317,13 +319,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       manual: manualQuantities[item.sku] || 0
     }));
 
-    fulfillmentMutation.mutate({
+    const fulfillmentData = {
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'fulfilled',
       completedBy: user?.id || 'unknown',
       notes: notes.trim() || undefined
-    });
+    };
+    console.log('Manual completion fulfillment data:', fulfillmentData);
+    fulfillmentMutation.mutate(fulfillmentData);
   };
 
   const handleSaveDraft = () => {
@@ -340,13 +344,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     const hasAnyProgress = fulfillmentItems.some(item => item.scanned > 0 || item.manual > 0);
     const status = hasAnyProgress ? 'partial' : 'incomplete';
 
-    fulfillmentMutation.mutate({
+    const fulfillmentData = {
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: status,
       completedBy: user?.id || 'unknown',
       notes: notes.trim() || undefined
-    });
+    };
+    console.log('Save draft fulfillment data:', fulfillmentData);
+    fulfillmentMutation.mutate(fulfillmentData);
   };
 
   // Auto-focus the manual barcode input when the page loads
@@ -360,6 +366,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   useEffect(() => {
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
+      console.log('Attempting to restore from log:', latestLog);
       if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
@@ -396,6 +403,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             description: `Previous progress restored: ${totalScanned} scanned, ${totalManual} manual entries.`,
             variant: "default"
           });
+        } else {
+          // Even if no items were scanned, still restore notes if they exist
+          if (latestLog.notes) {
+            setNotes(latestLog.notes);
+          }
         }
       }
     }
