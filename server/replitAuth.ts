@@ -70,18 +70,11 @@ export async function setupAuth(app: Express) {
 
   // Configure Google OAuth Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
-    // Use dynamic callback URL based on current domain
-    const getCallbackURL = (req: any) => {
-      const protocol = req.get('x-forwarded-proto') || req.protocol || 'https';
-      const host = req.get('host');
-      return `${protocol}://${host}/api/auth/google/callback`;
-    };
-    
     passport.use(new GoogleStrategy(
       {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: "/api/auth/google/callback" // This will be overridden dynamically
+        callbackURL: "/api/auth/google/callback"
       },
       async (accessToken, refreshToken, profile, done) => {
         try {
@@ -138,128 +131,7 @@ export async function setupAuth(app: Express) {
     }
   });
 
-  // Auth routes
-  app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
-    try {
-      const authorizedUser = req.user;
-      
-      // Convert to User format for frontend
-      const userId = authorizedUser.id.toString();
-      const user = {
-        id: userId,
-        email: authorizedUser.email,
-        firstName: authorizedUser.name ? authorizedUser.name.split(' ')[0] : null,
-        lastName: authorizedUser.name ? authorizedUser.name.split(' ').slice(1).join(' ') : null,
-        profileImageUrl: authorizedUser.profilePicture || null,
-        createdAt: authorizedUser.createdAt,
-        updatedAt: new Date()
-      };
 
-      // Upsert to main users table for consistency
-      await storage.upsertUser(user);
-      
-      res.json(user);
-    } catch (error) {
-      console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
-    }
-  });
-
-  // Local login route
-  app.post('/api/auth/login', (req, res, next) => {
-    passport.authenticate('local', (err: any, user: any, info: any) => {
-      if (err) {
-        return res.status(500).json({ message: 'Authentication error' });
-      }
-      if (!user) {
-        return res.status(401).json({ message: info?.message || 'Authentication failed' });
-      }
-      
-      req.logIn(user, (err) => {
-        if (err) {
-          return res.status(500).json({ message: 'Login error' });
-        }
-        return res.json({ message: 'Login successful', user: { email: user.email, name: user.name } });
-      });
-    })(req, res, next);
-  });
-
-  // Change password route
-  app.post('/api/auth/change-password', isAuthenticated, async (req: any, res) => {
-    try {
-      const { currentPassword, newPassword } = req.body;
-      const userId = req.user.id;
-
-      if (!currentPassword || !newPassword) {
-        return res.status(400).json({ message: 'Current password and new password are required' });
-      }
-
-      // Get current user from authorized users
-      const user = await storage.getAuthorizedUsers().then(users => 
-        users.find(u => u.id === userId)
-      );
-
-      if (!user || !user.hashedPassword) {
-        return res.status(400).json({ message: 'User not found or no password set' });
-      }
-
-      // Verify current password
-      const { verifyPassword, hashPassword } = await import('./auth-utils');
-      const isCurrentPasswordValid = await verifyPassword(currentPassword, user.hashedPassword);
-      
-      if (!isCurrentPasswordValid) {
-        return res.status(400).json({ message: 'Current password is incorrect' });
-      }
-
-      // Hash new password
-      const hashedNewPassword = await hashPassword(newPassword);
-
-      // Update password
-      await storage.updateAuthorizedUser(userId, {
-        hashedPassword: hashedNewPassword,
-      });
-
-      res.json({ message: 'Password changed successfully' });
-    } catch (error) {
-      console.error('Error changing password:', error);
-      res.status(500).json({ message: 'Failed to change password' });
-    }
-  });
-
-  // Google OAuth routes
-  app.get('/api/auth/google',
-    passport.authenticate('google', { scope: ['profile', 'email'] })
-  );
-
-  app.get('/api/auth/google/callback',
-    passport.authenticate('google', { failureRedirect: '/login?error=auth_failed' }),
-    (req, res) => {
-      res.redirect('/');
-    }
-  );
-
-  // Legacy login endpoint (for backward compatibility)
-  app.get("/api/login", (req, res) => {
-    res.redirect('/login');
-  });
-
-  // Logout endpoint
-  app.post("/api/auth/logout", (req, res) => {
-    req.logout(() => {
-      req.session.destroy(() => {
-        res.json({ message: 'Logged out successfully' });
-      });
-    });
-  });
-
-  // Legacy logout endpoint
-  app.get("/api/logout", (req, res) => {
-    req.logout(() => {
-      req.session.destroy(() => {
-        res.redirect("/");
-      });
-    });
-  });
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
