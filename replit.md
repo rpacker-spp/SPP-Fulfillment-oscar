@@ -331,6 +331,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented comprehensive order fulfillment notes system with textarea input and character limit (500 max)
 - Added notes persistence: saves with order completion/draft and restores when reopening partial/incomplete orders
 - Enhanced fulfillment database schema to include notes field with proper API integration and validation
+- Implemented pick list notes functionality with auto-save and team communication features
+- Enhanced pick list collaboration: all staff can view all pick lists regardless of creator for improved team coordination
+- Added notes field to pick lists database schema with 2-second debounced auto-save functionality
 
 ## Changelog
 - June 30, 2025: Initial setup
