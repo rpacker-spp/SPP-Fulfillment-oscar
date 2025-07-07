@@ -328,6 +328,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Reorganized roster to use accordion-based department grouping with real Tanda department data
 - Implemented collapsible department sections showing staff count and total shifts per department
 - Enhanced mobile and desktop views with department-specific color coding and summary statistics
+- Implemented comprehensive order fulfillment notes system with textarea input and character limit (500 max)
+- Added notes persistence: saves with order completion/draft and restores when reopening partial/incomplete orders
+- Enhanced fulfillment database schema to include notes field with proper API integration and validation
 
 ## Changelog
 - June 30, 2025: Initial setup
