@@ -29,6 +29,7 @@ export const fulfillmentLogs = pgTable("fulfillment_logs", {
   items: json("items").$type<FulfillmentItem[]>().notNull(),
   status: text("status").notNull(), // 'fulfilled', 'partial', 'error'
   completedBy: text("completed_by"),
+  notes: text("notes"), // User notes for the order fulfillment
 });
 
 // Pick list item interface (defined early for table reference)

@@ -50,6 +50,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     current: number; 
     excess: number; 
   } | null>(null);
+  const [notes, setNotes] = useState("");
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
     queryKey: [`/api/orders/${orderId}`],
@@ -131,7 +132,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         orderId: order.bigcommerceOrderId,
         items: fulfillmentItems,
         status: 'fulfilled',
-        completedBy: 'Warehouse User'
+        completedBy: 'Warehouse User',
+        notes: notes.trim() || undefined
       });
     }
   }, [order, fulfillmentMutation]);
@@ -319,7 +321,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: 'fulfilled',
-      completedBy: user?.id || 'unknown'
+      completedBy: user?.id || 'unknown',
+      notes: notes.trim() || undefined
     });
   };
 
@@ -341,7 +344,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       orderId: order.bigcommerceOrderId,
       items: fulfillmentItems,
       status: status,
-      completedBy: user?.id || 'unknown'
+      completedBy: user?.id || 'unknown',
+      notes: notes.trim() || undefined
     });
   };
 
@@ -381,6 +385,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         if (totalScanned > 0 || totalManual > 0) {
           setScannedItems(restoredScanned);
           setManualQuantities(restoredManual);
+          
+          // Restore notes if they exist
+          if (latestLog.notes) {
+            setNotes(latestLog.notes);
+          }
           
           toast({
             title: "Progress Restored",
@@ -542,6 +551,29 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         onQuantityChange={handleQuantityChange}
         getTotalQuantity={getTotalQuantity}
       />
+
+      {/* Notes Section */}
+      <Card className="bg-surface rounded-xl shadow-lg p-4 mt-6">
+        <CardContent className="pt-4">
+          <div className="space-y-3">
+            <Label htmlFor="notes" className="text-lg font-semibold text-secondary">
+              <i className="fas fa-sticky-note text-primary mr-2"></i>
+              Order Notes
+            </Label>
+            <textarea
+              id="notes"
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Add any notes about this order fulfillment..."
+              className="w-full h-24 p-3 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg resize-none"
+              maxLength={500}
+            />
+            <div className="text-sm text-gray-500">
+              {notes.length}/500 characters
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Order Status Message */}
       {(() => {
