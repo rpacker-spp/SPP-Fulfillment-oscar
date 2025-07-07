@@ -333,3 +333,4 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - June 30, 2025: Initial setup
 - June 30, 2025: Added camera scanning, product lookup, and manual quantity entry features
 - January 02, 2025: Implemented password-based authentication with Google OAuth integration
+- July 07, 2025: Fixed Google OAuth error 400 by resolving route conflicts and updating redirect URI configuration
