@@ -460,24 +460,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
               existingOrder.canFulfill = canFulfill;
               
               // Always ensure BigCommerce data structure exists and is up to date
-              existingOrder.bigcommerceData = {
-                orderDetails: {
-                  id: currentOrderData.id,
-                  status: currentOrderData.status,
-                  date_created: (currentOrderData as any).date_created,
-                  date_modified: (currentOrderData as any).date_modified,
-                  date_shipped: (currentOrderData as any).date_shipped,
-                  subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
-                  subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
-                  total_ex_tax: (currentOrderData as any).total_ex_tax,
-                  total_inc_tax: (currentOrderData as any).total_inc_tax,
-                  shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
-                  shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
-                },
-                billingAddress: currentOrderData.billing_address,
-                shippingAddresses: currentOrderData.shipping_addresses || [],
-                products: currentOrderData.products || []
-              };
+              // Fetch updated shipping addresses for cached orders
+              try {
+                const shippingResponse = await fetch(
+                  `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}/shipping_addresses`,
+                  {
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken,
+                      'Content-Type': 'application/json',
+                      'Accept': 'application/json'
+                    }
+                  }
+                );
+
+                let shippingData = [];
+                if (shippingResponse.ok) {
+                  shippingData = await shippingResponse.json();
+                }
+
+                existingOrder.bigcommerceData = {
+                  orderDetails: {
+                    id: currentOrderData.id,
+                    status: currentOrderData.status,
+                    date_created: (currentOrderData as any).date_created,
+                    date_modified: (currentOrderData as any).date_modified,
+                    date_shipped: (currentOrderData as any).date_shipped,
+                    subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
+                    subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
+                    total_ex_tax: (currentOrderData as any).total_ex_tax,
+                    total_inc_tax: (currentOrderData as any).total_inc_tax,
+                    shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
+                    shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
+                  },
+                  billingAddress: currentOrderData.billing_address,
+                  shippingAddresses: shippingData,
+                  products: currentOrderData.products || []
+                };
+              } catch (shippingError) {
+                console.warn('Failed to fetch shipping addresses for cached order:', shippingError);
+                existingOrder.bigcommerceData = {
+                  orderDetails: {
+                    id: currentOrderData.id,
+                    status: currentOrderData.status,
+                    date_created: (currentOrderData as any).date_created,
+                    date_modified: (currentOrderData as any).date_modified,
+                    date_shipped: (currentOrderData as any).date_shipped,
+                    subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
+                    subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
+                    total_ex_tax: (currentOrderData as any).total_ex_tax,
+                    total_inc_tax: (currentOrderData as any).total_inc_tax,
+                    shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
+                    shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
+                  },
+                  billingAddress: currentOrderData.billing_address,
+                  shippingAddresses: currentOrderData.shipping_addresses || [],
+                  products: currentOrderData.products || []
+                };
+              }
             }
           } catch (error) {
             // If status check fails, log but continue with cached order
