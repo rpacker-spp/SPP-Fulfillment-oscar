@@ -187,9 +187,10 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                   <div>
                     <span className="font-medium text-blue-800">Carrier:</span>{" "}
                     <span className="text-blue-700">
-                      {orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
-                       orderData.bigcommerceData.shipments?.[0]?.shipping_method ||
-                       orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
+                      {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
+                       orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                       orderData.bigcommerceData.shipments?.[0]?.shipping_method || 
+                       'Not specified'}
                     </span>
                   </div>
                 </div>

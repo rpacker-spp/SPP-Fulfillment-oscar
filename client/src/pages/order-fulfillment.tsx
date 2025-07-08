@@ -603,9 +603,10 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                   <div>
                     <span className="font-medium text-blue-800">Carrier:</span>{" "}
                     <span className="text-blue-700">
-                      {order.bigcommerceData.shipments?.[0]?.shipping_provider || 
-                       order.bigcommerceData.shipments?.[0]?.shipping_method ||
-                       order.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
+                      {order.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
+                       order.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                       order.bigcommerceData.shipments?.[0]?.shipping_method || 
+                       'Not specified'}
                     </span>
                   </div>
                 </div>
