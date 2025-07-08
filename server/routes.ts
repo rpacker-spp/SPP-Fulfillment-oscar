@@ -428,7 +428,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             if (statusCheckResponse.ok) {
               const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
               const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
-              const viewableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment', 'Completed', 'Shipped'];
+              const completedStatuses = ['Completed', 'Shipped'];
+              const blockedStatuses = ['Cancelled', 'Refunded', 'Partial Refund', 'Incomplete'];
               const currentStatus = currentOrderData.status?.trim() || '';
               
               // Case-insensitive comparison to handle potential formatting differences
@@ -436,17 +437,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 status.toLowerCase() === currentStatus.toLowerCase()
               );
               
-              const canView = viewableStatuses.some(status => 
+              const isCompleted = completedStatuses.some(status => 
                 status.toLowerCase() === currentStatus.toLowerCase()
               );
               
-              if (!canView) {
+              const isBlocked = blockedStatuses.some(status => 
+                status.toLowerCase() === currentStatus.toLowerCase()
+              );
+              
+              // Block access to cancelled/refunded orders entirely
+              if (isBlocked) {
                 return res.status(400).json({ 
-                  message: `Order cannot be accessed. Current status: "${currentStatus}". Only orders with allowed statuses can be viewed.`,
+                  message: `Order cannot be accessed. Current status: "${currentStatus}". This order has been ${currentStatus.toLowerCase()} and cannot be processed.`,
                   orderStatus: currentStatus,
-                  allowedStatuses: viewableStatuses,
                   canFulfill: false,
-                  canView: false
+                  canView: false,
+                  isBlocked: true
                 });
               }
 
@@ -494,36 +500,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const orderData: BigCommerceOrder = await orderResponse.json();
 
-      // Check if order status allows fulfillment vs view-only access
+      // Check order status and determine access level
       const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
-      const viewableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment', 'Completed', 'Shipped'];
+      const completedStatuses = ['Completed', 'Shipped'];
+      const blockedStatuses = ['Cancelled', 'Refunded', 'Partial Refund', 'Incomplete'];
       const orderStatus = orderData.status?.trim() || '';
       
       console.log(`Order ${orderId} status check: "${orderStatus}" (type: ${typeof orderStatus})`);
       console.log('Fulfillable statuses:', fulfillableStatuses);
-      console.log('Viewable statuses:', viewableStatuses);
+      console.log('Completed statuses:', completedStatuses);
+      console.log('Blocked statuses:', blockedStatuses);
       
       // Case-insensitive comparison to handle potential formatting differences
       const canFulfill = fulfillableStatuses.some(status => 
         status.toLowerCase() === orderStatus.toLowerCase()
       );
       
-      const canView = viewableStatuses.some(status => 
+      const isCompleted = completedStatuses.some(status => 
+        status.toLowerCase() === orderStatus.toLowerCase()
+      );
+      
+      const isBlocked = blockedStatuses.some(status => 
         status.toLowerCase() === orderStatus.toLowerCase()
       );
       
       console.log('Can fulfill:', canFulfill);
-      console.log('Can view:', canView);
+      console.log('Is completed:', isCompleted);
+      console.log('Is blocked:', isBlocked);
       
-      if (!canView) {
+      // Block access to cancelled/refunded orders entirely
+      if (isBlocked) {
         return res.status(400).json({ 
-          message: `Order cannot be accessed. Current status: "${orderStatus}". Only orders with allowed statuses can be viewed.`,
+          message: `Order cannot be accessed. Current status: "${orderStatus}". This order has been ${orderStatus.toLowerCase()} and cannot be processed.`,
           orderStatus: orderStatus,
-          allowedStatuses: viewableStatuses,
           canFulfill: false,
-          canView: false
+          canView: false,
+          isBlocked: true
         });
       }
+      
+      // Allow viewing of completed orders but no fulfillment
+      const canView = canFulfill || isCompleted;
 
       // Fetch order products
       const productsResponse = await fetch(
