@@ -456,30 +456,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 });
               }
 
-              // Parse the response data first
-              const statusOrderData: BigCommerceOrder = await statusCheckResponse.json();
-              
               // Update the existing order with current fulfillment capability and status
               existingOrder.canFulfill = canFulfill;
               
               // Always ensure BigCommerce data structure exists and is up to date
               existingOrder.bigcommerceData = {
                 orderDetails: {
-                  id: statusOrderData.id,
-                  status: statusOrderData.status,
-                  date_created: (statusOrderData as any).date_created,
-                  date_modified: (statusOrderData as any).date_modified,
-                  date_shipped: (statusOrderData as any).date_shipped,
-                  subtotal_ex_tax: (statusOrderData as any).subtotal_ex_tax,
-                  subtotal_inc_tax: (statusOrderData as any).subtotal_inc_tax,
-                  total_ex_tax: (statusOrderData as any).total_ex_tax,
-                  total_inc_tax: (statusOrderData as any).total_inc_tax,
-                  shipping_cost_ex_tax: (statusOrderData as any).shipping_cost_ex_tax,
-                  shipping_cost_inc_tax: (statusOrderData as any).shipping_cost_inc_tax,
+                  id: currentOrderData.id,
+                  status: currentOrderData.status,
+                  date_created: (currentOrderData as any).date_created,
+                  date_modified: (currentOrderData as any).date_modified,
+                  date_shipped: (currentOrderData as any).date_shipped,
+                  subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
+                  subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
+                  total_ex_tax: (currentOrderData as any).total_ex_tax,
+                  total_inc_tax: (currentOrderData as any).total_inc_tax,
+                  shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
+                  shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
                 },
-                billingAddress: statusOrderData.billing_address,
-                shippingAddresses: statusOrderData.shipping_addresses || [],
-                products: statusOrderData.products || []
+                billingAddress: currentOrderData.billing_address,
+                shippingAddresses: currentOrderData.shipping_addresses || [],
+                products: currentOrderData.products || []
               };
             }
           } catch (error) {
