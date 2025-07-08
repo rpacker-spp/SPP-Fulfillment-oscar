@@ -34,10 +34,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
       if (!response.ok) {
         return null; // Order might not exist in BigCommerce, that's okay
       }
-      const data = await response.json();
-      console.log('Order detail page received data for', orderId, ':', data);
-      console.log('BigCommerce data present:', !!data.bigcommerceData);
-      return data;
+      return response.json();
     },
     retry: false
   });
@@ -160,18 +157,18 @@ export default function OrderDetail({ params }: OrderDetailProps) {
 
           {/* BigCommerce Order Information */}
           {orderData?.bigcommerceData && (
-            <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <h3 className="text-sm font-semibold text-blue-800 mb-2">
+            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <h3 className="text-sm font-semibold text-blue-800 mb-3">
                 <i className="fas fa-store mr-2"></i>BigCommerce Order Details
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
                 {orderData.bigcommerceData.orderDetails?.date_created && (
                   <div className="flex items-center">
                     <i className="fas fa-calendar-alt text-blue-600 mr-2 w-4"></i>
                     <div>
-                      <span className="font-medium text-blue-800">Order Date:</span>{" "}
+                      <span className="font-medium text-blue-800">Date:</span>{" "}
                       <span className="text-blue-700">
-                        {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy h:mm a")}
+                        {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
                       </span>
                     </div>
                   </div>
@@ -180,24 +177,22 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                   <div className="flex items-center">
                     <i className="fas fa-info-circle text-blue-600 mr-2 w-4"></i>
                     <div>
-                      <span className="font-medium text-blue-800">BC Status:</span>{" "}
+                      <span className="font-medium text-blue-800">Status:</span>{" "}
                       <span className="text-blue-700">{orderData.bigcommerceData.orderDetails.status}</span>
                     </div>
                   </div>
                 )}
-                {(orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
-                  orderData.bigcommerceData.shipments?.[0]?.shipping_provider) && (
-                  <div className="flex items-center">
-                    <i className="fas fa-truck text-blue-600 mr-2 w-4"></i>
-                    <div>
-                      <span className="font-medium text-blue-800">Carrier:</span>{" "}
-                      <span className="text-blue-700">
-                        {orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
-                         orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
-                      </span>
-                    </div>
+                <div className="flex items-center">
+                  <i className="fas fa-truck text-blue-600 mr-2 w-4"></i>
+                  <div>
+                    <span className="font-medium text-blue-800">Carrier:</span>{" "}
+                    <span className="text-blue-700">
+                      {orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                       orderData.bigcommerceData.shipments?.[0]?.shipping_method ||
+                       orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
+                    </span>
                   </div>
-                )}
+                </div>
                 {orderData.bigcommerceData.billingAddress && (
                   <div className="flex items-center">
                     <i className="fas fa-user text-blue-600 mr-2 w-4"></i>
