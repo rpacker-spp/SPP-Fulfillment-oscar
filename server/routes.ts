@@ -427,21 +427,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             if (statusCheckResponse.ok) {
               const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
-              const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+              const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+              const viewableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment', 'Completed', 'Shipped'];
               const currentStatus = currentOrderData.status?.trim() || '';
               
               // Case-insensitive comparison to handle potential formatting differences
-              const isAllowedStatus = allowedStatuses.some(status => 
+              const canFulfill = fulfillableStatuses.some(status => 
                 status.toLowerCase() === currentStatus.toLowerCase()
               );
               
-              if (!isAllowedStatus) {
+              const canView = viewableStatuses.some(status => 
+                status.toLowerCase() === currentStatus.toLowerCase()
+              );
+              
+              if (!canView) {
                 return res.status(400).json({ 
-                  message: `Order cannot be fulfilled. Current status: "${currentStatus}". Only orders with status "Order Confirmed", "Awaiting Shipment", or "Awaiting Fulfillment" can be fulfilled.`,
+                  message: `Order cannot be accessed. Current status: "${currentStatus}". Only orders with allowed statuses can be viewed.`,
                   orderStatus: currentStatus,
-                  allowedStatuses: allowedStatuses,
-                  canFulfill: false
+                  allowedStatuses: viewableStatuses,
+                  canFulfill: false,
+                  canView: false
                 });
+              }
+
+              // Update the existing order with current fulfillment capability and status
+              existingOrder.canFulfill = canFulfill;
+              if (existingOrder.bigcommerceData && existingOrder.bigcommerceData.orderDetails) {
+                existingOrder.bigcommerceData.orderDetails.status = currentStatus;
               }
             }
           } catch (error) {
@@ -567,7 +579,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           );
 
           if (shipmentResponse.ok) {
-            shipmentData = await shipmentResponse.json();
+            const responseText = await shipmentResponse.text();
+            if (responseText.trim()) {
+              shipmentData = JSON.parse(responseText);
+            }
           }
         } catch (error) {
           console.warn('Failed to fetch shipment data:', error);
