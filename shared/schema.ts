@@ -130,6 +130,54 @@ export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type FulfillmentLog = typeof fulfillmentLogs.$inferSelect;
 export type InsertFulfillmentLog = z.infer<typeof insertFulfillmentLogSchema>;
 
+// Extended order type with BigCommerce data
+export interface OrderWithBigCommerceData extends Order {
+  bigcommerceData?: {
+    orderDetails?: {
+      id: number;
+      status: string;
+      date_created?: string;
+      date_modified?: string;
+      subtotal_ex_tax?: string;
+      subtotal_inc_tax?: string;
+      total_ex_tax?: string;
+      total_inc_tax?: string;
+      shipping_cost_ex_tax?: string;
+      shipping_cost_inc_tax?: string;
+      shipping_addresses?: Array<{
+        first_name: string;
+        last_name: string;
+        company?: string;
+        street_1: string;
+        street_2?: string;
+        city: string;
+        state: string;
+        zip: string;
+        country: string;
+        shipping_method?: string;
+      }>;
+    };
+    billingAddress?: {
+      first_name: string;
+      last_name: string;
+      email: string;
+    };
+    shippingAddresses?: Array<{
+      first_name: string;
+      last_name: string;
+      company?: string;
+      street_1: string;
+      street_2?: string;
+      city: string;
+      state: string;
+      zip: string;
+      country: string;
+      shipping_method?: string;
+    }>;
+    products?: BigCommerceProduct[];
+  };
+}
+
 export interface OrderItem {
   sku: string;
   name: string;

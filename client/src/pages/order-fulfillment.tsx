@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
-import type { Order, FulfillmentItem, FulfillmentLog } from "@shared/schema";
+import type { OrderWithBigCommerceData, FulfillmentItem, FulfillmentLog } from "@shared/schema";
 import ScannerInput from "@/components/scanner-input";
 import ProgressBar from "@/components/progress-bar";
 import ProductTable from "@/components/product-table";
@@ -52,7 +52,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   } | null>(null);
   const [notes, setNotes] = useState("");
 
-  const { data: order, isLoading: orderLoading, error: orderError } = useQuery<Order>({
+  const { data: order, isLoading: orderLoading, error: orderError } = useQuery<OrderWithBigCommerceData>({
     queryKey: [`/api/orders/${orderId}`],
     enabled: !!orderId,
   });
@@ -468,6 +468,22 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <div>
               <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
               <p className="text-gray-600">Customer: {order.customerName}</p>
+              {order.bigcommerceData && (
+                <div className="flex flex-wrap gap-4 text-xs text-gray-500 mt-1">
+                  {order.bigcommerceData.orderDetails?.date_created && (
+                    <span>
+                      <i className="fas fa-calendar mr-1"></i>
+                      Order Date: {format(new Date(order.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
+                    </span>
+                  )}
+                  {order.bigcommerceData.shippingAddresses?.[0]?.shipping_method && (
+                    <span>
+                      <i className="fas fa-truck mr-1"></i>
+                      Carrier: {order.bigcommerceData.shippingAddresses[0].shipping_method}
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
             <Button 
               onClick={() => setLocation("/search")} 
