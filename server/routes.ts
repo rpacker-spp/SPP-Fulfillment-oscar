@@ -460,11 +460,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
               existingOrder.canFulfill = canFulfill;
               if (existingOrder.bigcommerceData && existingOrder.bigcommerceData.orderDetails) {
                 existingOrder.bigcommerceData.orderDetails.status = currentStatus;
+              } else {
+                // If existing order doesn't have BigCommerce data structure, create it from status check
+                const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
+                existingOrder.bigcommerceData = {
+                  orderDetails: {
+                    id: currentOrderData.id,
+                    status: currentOrderData.status,
+                    date_created: (currentOrderData as any).date_created,
+                    date_modified: (currentOrderData as any).date_modified,
+                    date_shipped: (currentOrderData as any).date_shipped,
+                    subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
+                    subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
+                    total_ex_tax: (currentOrderData as any).total_ex_tax,
+                    total_inc_tax: (currentOrderData as any).total_inc_tax,
+                    shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
+                    shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
+                  },
+                  billingAddress: currentOrderData.billing_address,
+                  shippingAddresses: currentOrderData.shipping_addresses || [],
+                  products: currentOrderData.products || []
+                };
               }
             }
           } catch (error) {
             // If status check fails, log but continue with cached order
             console.warn('Status check failed for existing order:', error);
+          }
+        } else {
+          // No BigCommerce credentials, but ensure basic structure exists
+          if (!existingOrder.bigcommerceData) {
+            existingOrder.bigcommerceData = {
+              orderDetails: {
+                id: parseInt(orderId),
+                status: 'Unknown',
+                date_created: null,
+                date_modified: null
+              },
+              billingAddress: {
+                first_name: existingOrder.customerName?.split(' ')[0] || 'Unknown',
+                last_name: existingOrder.customerName?.split(' ').slice(1).join(' ') || '',
+                email: existingOrder.customerEmail || 'unknown@email.com'
+              },
+              shippingAddresses: [],
+              products: existingOrder.items || []
+            };
           }
         }
         
