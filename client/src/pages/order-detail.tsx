@@ -155,56 +155,31 @@ export default function OrderDetail({ params }: OrderDetailProps) {
             </div>
           </div>
 
-          {/* BigCommerce Order Information */}
+          {/* Compact Order Details */}
           {orderData?.bigcommerceData && (
-            <div className="mb-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-              <h3 className="text-sm font-semibold text-blue-800 mb-3">
-                <i className="fas fa-store mr-2"></i>BigCommerce Order Details
-              </h3>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-                {orderData.bigcommerceData.orderDetails?.date_created && (
-                  <div className="flex items-center">
-                    <i className="fas fa-calendar-alt text-blue-600 mr-2 w-4"></i>
-                    <div>
-                      <span className="font-medium text-blue-800">Date:</span>{" "}
-                      <span className="text-blue-700">
-                        {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
-                      </span>
-                    </div>
-                  </div>
-                )}
-                {orderData.bigcommerceData.orderDetails?.status && (
-                  <div className="flex items-center">
-                    <i className="fas fa-info-circle text-blue-600 mr-2 w-4"></i>
-                    <div>
-                      <span className="font-medium text-blue-800">Status:</span>{" "}
-                      <span className="text-blue-700">{orderData.bigcommerceData.orderDetails.status}</span>
-                    </div>
-                  </div>
-                )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-sm text-gray-600 border-t pt-3">
+              {orderData.bigcommerceData.orderDetails?.date_created && (
                 <div className="flex items-center">
-                  <i className="fas fa-truck text-blue-600 mr-2 w-4"></i>
-                  <div>
-                    <span className="font-medium text-blue-800">Carrier:</span>{" "}
-                    <span className="text-blue-700">
-                      {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
-                       orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
-                       orderData.bigcommerceData.shipments?.[0]?.shipping_method || 
-                       'Not specified'}
-                    </span>
-                  </div>
+                  <i className="fas fa-calendar-alt text-gray-500 mr-2 w-4"></i>
+                  <span>
+                    {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
+                  </span>
                 </div>
-                {orderData.bigcommerceData.billingAddress && (
-                  <div className="flex items-center">
-                    <i className="fas fa-user text-blue-600 mr-2 w-4"></i>
-                    <div>
-                      <span className="font-medium text-blue-800">Customer:</span>{" "}
-                      <span className="text-blue-700">
-                        {orderData.bigcommerceData.billingAddress.first_name} {orderData.bigcommerceData.billingAddress.last_name}
-                      </span>
-                    </div>
-                  </div>
-                )}
+              )}
+              {orderData.bigcommerceData.orderDetails?.status && (
+                <div className="flex items-center">
+                  <i className="fas fa-info-circle text-gray-500 mr-2 w-4"></i>
+                  <span>{orderData.bigcommerceData.orderDetails.status}</span>
+                </div>
+              )}
+              <div className="flex items-center">
+                <i className="fas fa-truck text-gray-500 mr-2 w-4"></i>
+                <span>
+                  {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
+                   orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                   orderData.bigcommerceData.shipments?.[0]?.shipping_method || 
+                   'Not specified'}
+                </span>
               </div>
             </div>
           )}

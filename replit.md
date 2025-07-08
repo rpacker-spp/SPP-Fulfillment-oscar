@@ -343,6 +343,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced BigCommerce information display with prominent blue section showing order date, carrier, status, and customer details
 - Added comprehensive BigCommerce order details to both order fulfillment and order detail page headers
 - Improved visibility of carrier information and BigCommerce order placement dates at the top of order pages
+- Fixed critical "Body already read" server error preventing BigCommerce data from loading for cached orders
+- Enhanced API endpoint to ensure cached orders always include proper BigCommerce data structure with carrier information
+- Updated carrier display priority to correctly show shipping method from BigCommerce shipping addresses API
+- Redesigned order header UI to be more compact by integrating BigCommerce details directly into top card without separate blue background
+- Simplified order information layout with subtle gray styling and border separator for cleaner appearance
 
 ## Changelog
 - June 30, 2025: Initial setup
