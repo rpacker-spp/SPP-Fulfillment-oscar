@@ -155,6 +155,61 @@ export default function OrderDetail({ params }: OrderDetailProps) {
             </div>
           </div>
 
+          {/* BigCommerce Order Information */}
+          {orderData?.bigcommerceData && (
+            <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <h3 className="text-sm font-semibold text-blue-800 mb-2">
+                <i className="fas fa-store mr-2"></i>BigCommerce Order Details
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {orderData.bigcommerceData.orderDetails?.date_created && (
+                  <div className="flex items-center">
+                    <i className="fas fa-calendar-alt text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Order Date:</span>{" "}
+                      <span className="text-blue-700">
+                        {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy h:mm a")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {orderData.bigcommerceData.orderDetails?.status && (
+                  <div className="flex items-center">
+                    <i className="fas fa-info-circle text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">BC Status:</span>{" "}
+                      <span className="text-blue-700">{orderData.bigcommerceData.orderDetails.status}</span>
+                    </div>
+                  </div>
+                )}
+                {(orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
+                  orderData.bigcommerceData.shipments?.[0]?.shipping_provider) && (
+                  <div className="flex items-center">
+                    <i className="fas fa-truck text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Carrier:</span>{" "}
+                      <span className="text-blue-700">
+                        {orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                         orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {orderData.bigcommerceData.billingAddress && (
+                  <div className="flex items-center">
+                    <i className="fas fa-user text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Customer:</span>{" "}
+                      <span className="text-blue-700">
+                        {orderData.bigcommerceData.billingAddress.first_name} {orderData.bigcommerceData.billingAddress.last_name}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
           {/* Order Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="text-center p-4 bg-gray-50 rounded-lg">
@@ -172,26 +227,6 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               </div>
             </div>
           </div>
-
-          {/* Additional Order Information */}
-          {orderData?.bigcommerceData && (
-            <div className="mt-4 pt-4 border-t border-gray-200">
-              <div className="flex flex-wrap gap-4 text-xs text-gray-500">
-                {orderData.bigcommerceData.orderDetails?.date_created && (
-                  <div>
-                    <span className="font-medium">Order Date:</span>{" "}
-                    {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
-                  </div>
-                )}
-                {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method && (
-                  <div>
-                    <span className="font-medium">Carrier:</span>{" "}
-                    {orderData.bigcommerceData.shippingAddresses[0].shipping_method}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
         </CardContent>
       </Card>
 

@@ -560,22 +560,6 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <div>
               <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
               <p className="text-gray-600">Customer: {order.customerName}</p>
-              {order.bigcommerceData && (
-                <div className="flex flex-wrap gap-4 text-xs text-gray-500 mt-1">
-                  {order.bigcommerceData.orderDetails?.date_created && (
-                    <span>
-                      <i className="fas fa-calendar mr-1"></i>
-                      Order Date: {format(new Date(order.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
-                    </span>
-                  )}
-                  {order.bigcommerceData.shippingAddresses?.[0]?.shipping_method && (
-                    <span>
-                      <i className="fas fa-truck mr-1"></i>
-                      Carrier: {order.bigcommerceData.shippingAddresses[0].shipping_method}
-                    </span>
-                  )}
-                </div>
-              )}
             </div>
             <Button 
               onClick={() => setLocation("/search")} 
@@ -586,6 +570,61 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
               <i className="fas fa-arrow-left mr-2"></i>Back
             </Button>
           </div>
+
+          {/* BigCommerce Order Information */}
+          {order.bigcommerceData && (
+            <div className="mb-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
+              <h3 className="text-sm font-semibold text-blue-800 mb-2">
+                <i className="fas fa-store mr-2"></i>BigCommerce Order Details
+              </h3>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                {order.bigcommerceData.orderDetails?.date_created && (
+                  <div className="flex items-center">
+                    <i className="fas fa-calendar-alt text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Order Date:</span>{" "}
+                      <span className="text-blue-700">
+                        {format(new Date(order.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy h:mm a")}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {order.bigcommerceData.orderDetails?.status && (
+                  <div className="flex items-center">
+                    <i className="fas fa-info-circle text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">BC Status:</span>{" "}
+                      <span className="text-blue-700">{order.bigcommerceData.orderDetails.status}</span>
+                    </div>
+                  </div>
+                )}
+                {(order.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
+                  order.bigcommerceData.shipments?.[0]?.shipping_provider) && (
+                  <div className="flex items-center">
+                    <i className="fas fa-truck text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Carrier:</span>{" "}
+                      <span className="text-blue-700">
+                        {order.bigcommerceData.shipments?.[0]?.shipping_provider || 
+                         order.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 'Not specified'}
+                      </span>
+                    </div>
+                  </div>
+                )}
+                {order.bigcommerceData.billingAddress && (
+                  <div className="flex items-center">
+                    <i className="fas fa-user text-blue-600 mr-2 w-4"></i>
+                    <div>
+                      <span className="font-medium text-blue-800">Customer:</span>{" "}
+                      <span className="text-blue-700">
+                        {order.bigcommerceData.billingAddress.first_name} {order.bigcommerceData.billingAddress.last_name}
+                      </span>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
           
           <ProgressBar 
             completed={getCompletedItems()} 

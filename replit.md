@@ -340,6 +340,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced server-side status validation to block access to cancelled/refunded orders while allowing view-only access to completed orders
 - Updated order fulfillment interface to disable scanning, manual controls, and completion buttons for non-fulfillable orders
 - Fixed duplicate status validation issues that were preventing proper access to completed orders
+- Enhanced BigCommerce information display with prominent blue section showing order date, carrier, status, and customer details
+- Added comprehensive BigCommerce order details to both order fulfillment and order detail page headers
+- Improved visibility of carrier information and BigCommerce order placement dates at the top of order pages
 
 ## Changelog
 - June 30, 2025: Initial setup
