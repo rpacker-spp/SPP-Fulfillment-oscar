@@ -482,26 +482,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const orderData: BigCommerceOrder = await orderResponse.json();
 
-      // Check if order status allows fulfillment
-      const allowedStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+      // Check if order status allows fulfillment vs view-only access
+      const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+      const viewableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment', 'Completed', 'Shipped'];
       const orderStatus = orderData.status?.trim() || '';
       
       console.log(`Order ${orderId} status check: "${orderStatus}" (type: ${typeof orderStatus})`);
-      console.log('Allowed statuses:', allowedStatuses);
+      console.log('Fulfillable statuses:', fulfillableStatuses);
+      console.log('Viewable statuses:', viewableStatuses);
       
       // Case-insensitive comparison to handle potential formatting differences
-      const isAllowedStatus = allowedStatuses.some(status => 
+      const canFulfill = fulfillableStatuses.some(status => 
         status.toLowerCase() === orderStatus.toLowerCase()
       );
       
-      console.log('Status match check (case-insensitive):', isAllowedStatus);
+      const canView = viewableStatuses.some(status => 
+        status.toLowerCase() === orderStatus.toLowerCase()
+      );
       
-      if (!isAllowedStatus) {
+      console.log('Can fulfill:', canFulfill);
+      console.log('Can view:', canView);
+      
+      if (!canView) {
         return res.status(400).json({ 
-          message: `Order cannot be fulfilled. Current status: "${orderStatus}". Only orders with status "Order Confirmed", "Awaiting Shipment", or "Awaiting Fulfillment" can be fulfilled.`,
+          message: `Order cannot be accessed. Current status: "${orderStatus}". Only orders with allowed statuses can be viewed.`,
           orderStatus: orderStatus,
-          allowedStatuses: allowedStatuses,
-          canFulfill: false
+          allowedStatuses: viewableStatuses,
+          canFulfill: false,
+          canView: false
         });
       }
 
@@ -542,6 +550,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shippingData = await shippingResponse.json();
       }
 
+      // Fetch shipment data for completed/shipped orders
+      let shipmentData = [];
+      if (['Completed', 'Shipped'].some(status => status.toLowerCase() === orderStatus.toLowerCase())) {
+        try {
+          const shipmentResponse = await fetch(
+            `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}/shipments`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+
+          if (shipmentResponse.ok) {
+            shipmentData = await shipmentResponse.json();
+          }
+        } catch (error) {
+          console.warn('Failed to fetch shipment data:', error);
+        }
+      }
+
       // Create local order record
       const orderToInsert = insertOrderSchema.parse({
         bigcommerceOrderId: orderId,
@@ -560,12 +592,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Enhanced response with shipping information
       const enhancedOrder = {
         ...savedOrder,
+        canFulfill: canFulfill,
         bigcommerceData: {
           orderDetails: {
             id: orderData.id,
             status: orderData.status,
             date_created: (orderData as any).date_created,
             date_modified: (orderData as any).date_modified,
+            date_shipped: (orderData as any).date_shipped,
             subtotal_ex_tax: (orderData as any).subtotal_ex_tax,
             subtotal_inc_tax: (orderData as any).subtotal_inc_tax,
             total_ex_tax: (orderData as any).total_ex_tax,
@@ -576,6 +610,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           },
           billingAddress: orderData.billing_address,
           shippingAddresses: shippingData,
+          shipments: shipmentData,
           products: productsData
         }
       };

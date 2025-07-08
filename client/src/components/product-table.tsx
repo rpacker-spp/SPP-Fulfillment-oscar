@@ -14,6 +14,7 @@ interface ProductTableProps {
   manualQuantities: Record<string, number>;
   onQuantityChange: (sku: string, quantity: number) => void;
   getTotalQuantity: (sku: string) => number;
+  disabled?: boolean;
 }
 
 // Component to fetch and display product variants
@@ -55,7 +56,8 @@ export default function ProductTable({
   scannedItems, 
   manualQuantities, 
   onQuantityChange, 
-  getTotalQuantity 
+  getTotalQuantity,
+  disabled = false
 }: ProductTableProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
@@ -206,7 +208,7 @@ export default function ProductTable({
                         variant="outline"
                         size="sm"
                         className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
-                        disabled={(manualQuantities[item.sku] || 0) <= 0}
+                        disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
                       >
                         <span className="font-bold text-lg">-</span>
                       </Button>
@@ -215,16 +217,18 @@ export default function ProductTable({
                         min="0"
                         value={manualQuantities[item.sku] || ""}
                         onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
-                        className="w-16 text-center"
-                        title="Enter manual quantity for this product"
+                        className={`w-16 text-center ${disabled ? 'bg-gray-100' : ''}`}
+                        title={disabled ? "Order is read-only" : "Enter manual quantity for this product"}
                         placeholder="0"
                         inputMode="numeric"
+                        disabled={disabled}
                       />
                       <Button
                         onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
                         variant="outline"
                         size="sm"
                         className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
+                        disabled={disabled}
                       >
                         <span className="font-bold text-lg">+</span>
                       </Button>
@@ -280,7 +284,7 @@ export default function ProductTable({
                       variant="outline"
                       size="sm"
                       className="w-10 h-10 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
-                      disabled={(manualQuantities[item.sku] || 0) <= 0}
+                      disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
                     >
                       <span className="font-bold text-lg">-</span>
                     </Button>
@@ -289,16 +293,18 @@ export default function ProductTable({
                       min="0"
                       value={manualQuantities[item.sku] || ""}
                       onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
-                      className="w-20 text-center"
-                      title="Enter manual quantity for this product"
+                      className={`w-20 text-center ${disabled ? 'bg-gray-100' : ''}`}
+                      title={disabled ? "Order is read-only" : "Enter manual quantity for this product"}
                       placeholder="0"
                       inputMode="numeric"
+                      disabled={disabled}
                     />
                     <Button
                       onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
                       variant="outline"
                       size="sm"
                       className="w-10 h-10 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
+                      disabled={disabled}
                     >
                       <span className="font-bold text-lg">+</span>
                     </Button>

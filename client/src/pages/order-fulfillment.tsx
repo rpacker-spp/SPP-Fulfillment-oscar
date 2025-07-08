@@ -459,8 +459,65 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     );
   }
 
+  const isCompleted = order.bigcommerceData?.orderDetails?.status && 
+    ['Completed', 'Shipped'].some(status => 
+      status.toLowerCase() === order.bigcommerceData?.orderDetails?.status?.toLowerCase()
+    );
+
   return (
     <div>
+      {/* Completion Banner for Shipped/Completed Orders */}
+      {isCompleted && (
+        <Card className="border-green-500 bg-green-50 rounded-xl shadow-lg p-4 mb-6">
+          <CardContent className="pt-4">
+            <div className="flex items-center justify-center mb-4">
+              <div className="flex items-center text-green-800">
+                <i className="fas fa-check-circle text-2xl mr-3"></i>
+                <div>
+                  <h3 className="text-lg font-bold">Order {order.bigcommerceData?.orderDetails?.status}</h3>
+                  <p className="text-sm">This order has been processed and is no longer editable</p>
+                </div>
+              </div>
+            </div>
+            
+            {/* Shipping Information */}
+            {order.bigcommerceData && (
+              <div className="bg-green-100 rounded-lg p-4">
+                <h4 className="font-semibold text-green-800 mb-2">
+                  <i className="fas fa-shipping-fast mr-2"></i>Shipping Information
+                </h4>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm text-green-700">
+                  {order.bigcommerceData.orderDetails?.date_shipped && (
+                    <div>
+                      <span className="font-medium">Shipped Date:</span>{" "}
+                      {format(new Date(order.bigcommerceData.orderDetails.date_shipped), "MMM dd, yyyy h:mm a")}
+                    </div>
+                  )}
+                  {order.bigcommerceData.shipments?.[0]?.tracking_number && (
+                    <div>
+                      <span className="font-medium">Tracking Number:</span>{" "}
+                      {order.bigcommerceData.shipments[0].tracking_number}
+                    </div>
+                  )}
+                  {order.bigcommerceData.shipments?.[0]?.shipping_provider && (
+                    <div>
+                      <span className="font-medium">Carrier:</span>{" "}
+                      {order.bigcommerceData.shipments[0].shipping_provider}
+                    </div>
+                  )}
+                  {order.bigcommerceData.shippingAddresses?.[0]?.shipping_method && (
+                    <div>
+                      <span className="font-medium">Shipping Method:</span>{" "}
+                      {order.bigcommerceData.shippingAddresses[0].shipping_method}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {/* Order Header */}
       <Card className="border text-card-foreground bg-surface rounded-xl shadow-lg p-6 mb-6 pt-[2px] pb-[2px]">
         <CardContent className="p-6 pt-[2px] pb-[2px]">
@@ -502,75 +559,76 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         </CardContent>
       </Card>
 
-      {/* Scanner Zone */}
-      <Card className="bg-surface rounded-xl shadow-lg p-4 mb-6">
-        <CardContent className="pt-4">
-          {/* Scanner Type Toggle */}
-          <ScannerInput
-            onScanSuccess={handleProductScan}
-            placeholder="Ready to scan next item"
-            className="mb-4"
-          />
-
-          {/* Barcode Input */}
-          <div className="mb-3">
-            <Input
-              id="manual-barcode"
-              ref={manualBarcodeRef}
-              type="text"
-              value={manualBarcode}
-              onChange={(e) => setManualBarcode(e.target.value)}
-              onKeyPress={handleManualBarcodeKeyPress}
-              placeholder="Enter or scan barcode here"
-              className="w-full text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
-              autoFocus
+      {/* Scanner Zone - Only show for fulfillable orders */}
+      {!isCompleted && (
+        <Card className="bg-surface rounded-xl shadow-lg p-4 mb-6">
+          <CardContent className="pt-4">
+            {/* Scanner Type Toggle */}
+            <ScannerInput
+              onScanSuccess={handleProductScan}
+              placeholder="Ready to scan next item"
+              className="mb-4"
             />
-          </div>
 
-          {/* Action Buttons */}
-          <div className="flex space-x-3">
-            <Button 
-              onClick={handleManualBarcodeSearch}
-              disabled={!manualBarcode.trim()}
-              className="flex-1 bg-[#2487eb] hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
-            >
-              <i className="fas fa-search mr-2"></i>
-              Search
-            </Button>
-            <Button 
-              onClick={() => setManualBarcode("")}
-              variant="outline"
-              className="flex-1 border-2 border-gray-300 hover:border-red-500 hover:bg-red-50 text-gray-700 hover:text-red-600 font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
-            >
-              <i className="fas fa-times mr-2"></i>
-              Clear
-            </Button>
-          </div>
+            {/* Barcode Input */}
+            <div className="mb-3">
+              <Input
+                id="manual-barcode"
+                ref={manualBarcodeRef}
+                type="text"
+                value={manualBarcode}
+                onChange={(e) => setManualBarcode(e.target.value)}
+                onKeyPress={handleManualBarcodeKeyPress}
+                placeholder="Enter or scan barcode here"
+                className="w-full text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
+                autoFocus
+              />
+            </div>
 
-          {/* Last Scan Result */}
-          {lastScanResult && (
-            <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-              <div className="flex items-center">
-                <i className="fas fa-check-circle text-success mr-3"></i>
-                <div>
-                  <p className="font-medium text-success">Successfully scanned!</p>
-                  <p className="text-sm text-gray-600">{lastScanResult.product}</p>
+            {/* Action Buttons */}
+            <div className="flex space-x-3">
+              <Button 
+                onClick={handleManualBarcodeSearch}
+                disabled={!manualBarcode.trim()}
+                className="flex-1 bg-[#2487eb] hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+              >
+                <i className="fas fa-search mr-2"></i>
+                Search
+              </Button>
+              <Button 
+                onClick={() => setManualBarcode("")}
+                variant="outline"
+                className="flex-1 border-2 border-gray-300 hover:border-red-500 hover:bg-red-50 text-gray-700 hover:text-red-600 font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200"
+              >
+                <i className="fas fa-times mr-2"></i>
+                Clear
+              </Button>
+            </div>
+
+            {/* Last Scan Result */}
+            {lastScanResult && (
+              <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                <div className="flex items-center">
+                  <i className="fas fa-check-circle text-success mr-3"></i>
+                  <div>
+                    <p className="font-medium text-success">Successfully scanned!</p>
+                    <p className="text-sm text-gray-600">{lastScanResult.product}</p>
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
-
-
-        </CardContent>
-      </Card>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Products Table */}
       <ProductTable
         items={order.items}
         scannedItems={scannedItems}
         manualQuantities={manualQuantities}
-        onQuantityChange={handleQuantityChange}
+        onQuantityChange={isCompleted ? () => {} : handleQuantityChange}
         getTotalQuantity={getTotalQuantity}
+        disabled={isCompleted}
       />
 
       {/* Notes Section */}
@@ -584,10 +642,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <textarea
               id="notes"
               value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Add any notes about this order fulfillment..."
-              className="w-full h-24 p-3 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg resize-none"
+              onChange={isCompleted ? () => {} : (e) => setNotes(e.target.value)}
+              placeholder={isCompleted ? "Order notes (read-only)" : "Add any notes about this order fulfillment..."}
+              className={`w-full h-24 p-3 border-2 ${isCompleted ? 'border-gray-200 bg-gray-50' : 'border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20'} rounded-lg resize-none`}
               maxLength={500}
+              disabled={isCompleted}
             />
             <div className="text-sm text-gray-500">
               {notes.length}/500 characters
@@ -596,8 +655,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         </CardContent>
       </Card>
 
-      {/* Order Status Message */}
-      {(() => {
+      {/* Order Status Message - Only show for fulfillable orders */}
+      {!isCompleted && (() => {
         const status = getOrderCompletionStatus();
         return (
           <div className={`mt-4 p-4 rounded-lg text-center ${
@@ -610,40 +669,42 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         );
       })()}
 
-      {/* Action Buttons */}
-      <div className="mt-6 flex flex-col sm:flex-row gap-4 justify-center">
-        <Button
-          onClick={handleCompleteOrder}
-          disabled={!isOrderComplete() || fulfillmentMutation.isPending}
-          className="bg-success hover:bg-green-700 text-white font-bold py-4 px-8 rounded-xl text-lg disabled:bg-gray-400 disabled:cursor-not-allowed"
-        >
-          {fulfillmentMutation.isPending ? (
-            <>
-              <i className="fas fa-spinner fa-spin mr-2"></i>Processing...
-            </>
-          ) : (
-            <>
-              <i className="fas fa-check-circle mr-2"></i>Complete Order
-            </>
-          )}
-        </Button>
-        
-        <Button
-          onClick={handleSaveDraft}
-          disabled={fulfillmentMutation.isPending}
-          className="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-8 rounded-xl text-lg"
-        >
-          {fulfillmentMutation.isPending ? (
-            <>
-              <i className="fas fa-spinner fa-spin mr-2"></i>Saving...
-            </>
-          ) : (
-            <>
-              <i className="fas fa-save mr-2"></i>Save Draft
-            </>
-          )}
-        </Button>
-      </div>
+      {/* Action Buttons - Only show for fulfillable orders */}
+      {!isCompleted && (
+        <div className="mt-6 flex flex-col sm:flex-row gap-4 justify-center">
+          <Button
+            onClick={handleCompleteOrder}
+            disabled={!isOrderComplete() || fulfillmentMutation.isPending}
+            className="bg-success hover:bg-green-700 text-white font-bold py-4 px-8 rounded-xl text-lg disabled:bg-gray-400 disabled:cursor-not-allowed"
+          >
+            {fulfillmentMutation.isPending ? (
+              <>
+                <i className="fas fa-spinner fa-spin mr-2"></i>Processing...
+              </>
+            ) : (
+              <>
+                <i className="fas fa-check-circle mr-2"></i>Complete Order
+              </>
+            )}
+          </Button>
+          
+          <Button
+            onClick={handleSaveDraft}
+            disabled={fulfillmentMutation.isPending}
+            className="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-8 rounded-xl text-lg"
+          >
+            {fulfillmentMutation.isPending ? (
+              <>
+                <i className="fas fa-spinner fa-spin mr-2"></i>Saving...
+              </>
+            ) : (
+              <>
+                <i className="fas fa-save mr-2"></i>Save Draft
+              </>
+            )}
+          </Button>
+        </div>
+      )}
 
       {/* Access Log for Partial Orders */}
       {existingLogs.length > 1 && existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete') && (

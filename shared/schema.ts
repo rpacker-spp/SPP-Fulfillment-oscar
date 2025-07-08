@@ -132,12 +132,14 @@ export type InsertFulfillmentLog = z.infer<typeof insertFulfillmentLogSchema>;
 
 // Extended order type with BigCommerce data
 export interface OrderWithBigCommerceData extends Order {
+  canFulfill?: boolean;
   bigcommerceData?: {
     orderDetails?: {
       id: number;
       status: string;
       date_created?: string;
       date_modified?: string;
+      date_shipped?: string;
       subtotal_ex_tax?: string;
       subtotal_inc_tax?: string;
       total_ex_tax?: string;
@@ -173,6 +175,13 @@ export interface OrderWithBigCommerceData extends Order {
       zip: string;
       country: string;
       shipping_method?: string;
+    }>;
+    shipments?: Array<{
+      id: number;
+      date_created: string;
+      tracking_number?: string;
+      shipping_method?: string;
+      shipping_provider?: string;
     }>;
     products?: BigCommerceProduct[];
   };
