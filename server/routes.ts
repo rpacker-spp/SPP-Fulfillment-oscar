@@ -536,6 +536,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const orderData: BigCommerceOrder = await orderResponse.json();
+      console.log(`Main order data for ${orderId}:`, JSON.stringify(orderData, null, 2));
 
       // Check order status and determine access level
       const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
@@ -614,6 +615,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let shippingData = [];
       if (shippingResponse.ok) {
         shippingData = await shippingResponse.json();
+        console.log(`Shipping addresses for order ${orderId}:`, JSON.stringify(shippingData, null, 2));
       }
 
       // Fetch shipment data for completed/shipped orders
@@ -636,6 +638,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             const responseText = await shipmentResponse.text();
             if (responseText.trim()) {
               shipmentData = JSON.parse(responseText);
+              console.log(`Shipment data for order ${orderId}:`, JSON.stringify(shipmentData, null, 2));
             }
           }
         } catch (error) {
