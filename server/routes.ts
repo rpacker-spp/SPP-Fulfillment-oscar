@@ -571,7 +571,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total_ex_tax: (orderData as any).total_ex_tax,
             total_inc_tax: (orderData as any).total_inc_tax,
             shipping_cost_ex_tax: (orderData as any).shipping_cost_ex_tax,
-            shipping_cost_inc_tax: (orderData as any).shipping_cost_inc_tax
+            shipping_cost_inc_tax: (orderData as any).shipping_cost_inc_tax,
+            shipping_addresses: shippingData
           },
           billingAddress: orderData.billing_address,
           shippingAddresses: shippingData,

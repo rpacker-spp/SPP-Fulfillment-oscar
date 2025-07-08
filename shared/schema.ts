@@ -170,6 +170,18 @@ export interface BigCommerceOrder {
     last_name: string;
     email: string;
   };
+  shipping_addresses?: Array<{
+    first_name: string;
+    last_name: string;
+    company?: string;
+    street_1: string;
+    street_2?: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+    shipping_method?: string;
+  }>;
   products?: BigCommerceProduct[];
 }
 

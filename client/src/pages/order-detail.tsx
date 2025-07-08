@@ -26,6 +26,19 @@ export default function OrderDetail({ params }: OrderDetailProps) {
     }
   });
 
+  // Fetch BigCommerce order data for carrier and date information
+  const { data: orderData } = useQuery({
+    queryKey: ["/api/orders", orderId],
+    queryFn: async () => {
+      const response = await fetch(`/api/orders/${encodeURIComponent(orderId)}`);
+      if (!response.ok) {
+        return null; // Order might not exist in BigCommerce, that's okay
+      }
+      return response.json();
+    },
+    retry: false
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'fulfilled':
@@ -159,6 +172,26 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               </div>
             </div>
           </div>
+
+          {/* Additional Order Information */}
+          {orderData?.bigcommerceData && (
+            <div className="mt-4 pt-4 border-t border-gray-200">
+              <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+                {orderData.bigcommerceData.orderDetails?.date_created && (
+                  <div>
+                    <span className="font-medium">Order Date:</span>{" "}
+                    {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
+                  </div>
+                )}
+                {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method && (
+                  <div>
+                    <span className="font-medium">Carrier:</span>{" "}
+                    {orderData.bigcommerceData.shippingAddresses[0].shipping_method}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </CardContent>
       </Card>
 
