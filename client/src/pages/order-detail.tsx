@@ -34,7 +34,10 @@ export default function OrderDetail({ params }: OrderDetailProps) {
       if (!response.ok) {
         return null; // Order might not exist in BigCommerce, that's okay
       }
-      return response.json();
+      const data = await response.json();
+      console.log('Order detail page received data for', orderId, ':', data);
+      console.log('BigCommerce data present:', !!data.bigcommerceData);
+      return data;
     },
     retry: false
   });

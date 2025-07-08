@@ -507,6 +507,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
+        console.log('Returning cached order for', orderId, 'with BigCommerce data:', !!existingOrder.bigcommerceData);
         return res.json(existingOrder);
       }
 
