@@ -51,6 +51,7 @@ export interface IStorage {
   getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]>;
   createFulfillmentLog(log: InsertFulfillmentLog): Promise<FulfillmentLog>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
+  searchOrdersBySku(sku: string): Promise<string[]>;
   
   // Pick list operations
   getPickList(id: number): Promise<PickList | undefined>;
@@ -188,6 +189,27 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(desc(fulfillmentLogs.timestamp));
+  }
+
+  async searchOrdersBySku(sku: string): Promise<string[]> {
+    // Search through all orders and their items to find orders containing the specified SKU
+    const orders = await this.getAllOrders();
+    const matchingOrderIds: string[] = [];
+    
+    for (const order of orders) {
+      if (order.items && Array.isArray(order.items)) {
+        // Check if any item in the order matches the SKU
+        const hasMatchingSku = order.items.some((item: any) => 
+          item.sku && item.sku.toLowerCase() === sku.toLowerCase()
+        );
+        
+        if (hasMatchingSku) {
+          matchingOrderIds.push(order.bigcommerceOrderId);
+        }
+      }
+    }
+    
+    return matchingOrderIds;
   }
 
   // Pick list operations

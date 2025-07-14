@@ -351,6 +351,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced barcode scanning on order fulfillment pages to use BigCommerce product lookup for barcode-to-SKU mapping
 - Fixed issue where barcodes in BigCommerce weren't being recognized during order fulfillment scanning
 - Updated order fulfillment scanning to first check direct SKU matches, then perform BigCommerce API lookup for barcode matches
+- Implemented SKU/barcode search functionality in partial orders page to find orders containing specific products
+- Added intelligent search detection that recognizes SKU/barcode patterns and searches BigCommerce for product matches
+- Enhanced partial orders search to support both text-based search and product-based search with automatic detection
 
 ## Changelog
 - June 30, 2025: Initial setup

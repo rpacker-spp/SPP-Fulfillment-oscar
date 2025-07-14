@@ -944,6 +944,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Search orders by SKU or barcode
+  app.get("/api/orders/search-by-sku/:identifier", isAuthenticated, async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      console.log(`=== SKU/Barcode Order Search ===`);
+      console.log(`Identifier: ${identifier}`);
+      console.log(`User: ${req.user?.email || 'Unknown'}`);
+      console.log(`===============================`);
+      
+      // First try direct SKU search in local orders
+      const directOrderIds = await storage.searchOrdersBySku(identifier);
+      let orderIds = [...directOrderIds];
+      
+      // If no direct matches, try BigCommerce product lookup to find the SKU
+      if (orderIds.length === 0) {
+        try {
+          // Call the BigCommerce API directly (same logic as in product lookup endpoint)
+          const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+          const apiPath = process.env.BIGCOMMERCE_API_PATH;
+          
+          if (clientId && accessToken && apiPath) {
+            let foundSku = null;
+            
+            // Search by GTIN first
+            let gtinResponse = await fetch(
+              `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            
+            if (gtinResponse.ok) {
+              const data = await gtinResponse.json();
+              if (data.data && data.data.length > 0) {
+                foundSku = data.data[0].sku;
+              }
+            }
+            
+            // If no GTIN match, try UPC
+            if (!foundSku) {
+              let upcResponse = await fetch(
+                `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
+                {
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  }
+                }
+              );
+              
+              if (upcResponse.ok) {
+                const data = await upcResponse.json();
+                if (data.data && data.data.length > 0) {
+                  foundSku = data.data[0].sku;
+                }
+              }
+            }
+            
+            // If found a product, search orders with its SKU
+            if (foundSku) {
+              console.log(`Found product via BigCommerce: ${foundSku}`);
+              const bcOrderIds = await storage.searchOrdersBySku(foundSku);
+              orderIds = [...orderIds, ...bcOrderIds];
+            }
+          }
+        } catch (error) {
+          console.error('Error looking up product via BigCommerce:', error);
+        }
+      }
+      
+      console.log(`Found ${orderIds.length} orders containing SKU/barcode: ${identifier}`);
+      res.json({ orderIds, searchedSku: identifier });
+    } catch (error) {
+      console.error('Error searching orders by SKU:', error);
+      res.status(500).json({ message: "Failed to search orders by SKU" });
+    }
+  });
+
   // Product lookup by SKU or barcode
   app.get("/api/products/lookup/:identifier", isAuthenticated, async (req, res) => {
     try {

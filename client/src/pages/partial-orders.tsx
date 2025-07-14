@@ -22,6 +22,7 @@ export default function PartialOrders() {
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
   const [sortField, setSortField] = useState<SortField>('lastUpdated');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [skuSearchOrderIds, setSkuSearchOrderIds] = useState<string[]>([]);
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -30,6 +31,51 @@ export default function PartialOrders() {
   const { data: orders = [] } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
   });
+
+  // Function to detect if search query looks like a SKU or barcode
+  const isSkuOrBarcode = (query: string) => {
+    if (!query.trim()) return false;
+    // Basic patterns for SKU/barcode detection:
+    // - Contains only alphanumeric characters (and maybe dashes/underscores)
+    // - Doesn't contain common words
+    const trimmed = query.trim();
+    const alphanumericPattern = /^[A-Za-z0-9\-_]+$/;
+    const isAlphanumeric = alphanumericPattern.test(trimmed);
+    const commonWords = ['order', 'customer', 'name', 'user', 'warehouse'];
+    const containsCommonWords = commonWords.some(word => 
+      trimmed.toLowerCase().includes(word.toLowerCase())
+    );
+    
+    return isAlphanumeric && !containsCommonWords;
+  };
+
+  // Function to search orders by SKU/barcode
+  const searchOrdersBySku = async (identifier: string) => {
+    try {
+      const response = await fetch(`/api/orders/search-by-sku/${encodeURIComponent(identifier)}`);
+      if (response.ok) {
+        const data = await response.json();
+        return data.orderIds || [];
+      }
+    } catch (error) {
+      console.error('Error searching orders by SKU:', error);
+    }
+    return [];
+  };
+
+  // Handle search query changes
+  const handleSearchChange = async (query: string) => {
+    setSearchQuery(query);
+    
+    if (isSkuOrBarcode(query)) {
+      // This looks like a SKU/barcode, search for orders containing it
+      const orderIds = await searchOrdersBySku(query);
+      setSkuSearchOrderIds(orderIds);
+    } else {
+      // Regular text search, clear SKU search results
+      setSkuSearchOrderIds([]);
+    }
+  };
 
   // Get date range bounds
   const getDateRangeBounds = (range: DateRange) => {
@@ -88,6 +134,13 @@ export default function PartialOrders() {
       })
       .filter(item => {
         if (!searchQuery.trim()) return true;
+        
+        // If we have SKU search results, only show orders that contain the SKU
+        if (skuSearchOrderIds.length > 0) {
+          return skuSearchOrderIds.includes(item.orderId);
+        }
+        
+        // Otherwise do regular text search
         const query = searchQuery.toLowerCase();
         return (
           item.orderId.toLowerCase().includes(query) ||
@@ -139,7 +192,7 @@ export default function PartialOrders() {
       });
 
     return uniqueOrders;
-  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection]);
+  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds]);
 
   const handleOrderClick = (orderId: string) => {
     setLocation(`/order/${orderId}`);
@@ -207,13 +260,13 @@ export default function PartialOrders() {
           <div className="mb-6 space-y-4">
             <div className="flex space-x-3">
               <Input
-                placeholder="Search orders or customers..."
+                placeholder="Search orders, customers, or scan SKU/barcode..."
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 className="flex-1"
               />
               <Button
-                onClick={() => setSearchQuery("")}
+                onClick={() => handleSearchChange("")}
                 variant="outline"
                 size="sm"
                 className="px-3"
@@ -369,9 +422,9 @@ export default function PartialOrders() {
               <label className="block text-sm font-medium text-gray-700 mb-2">Search Orders</label>
               <div className="relative">
                 <Input
-                  placeholder="Search by order number, customer name, or user..."
+                  placeholder="Search by order number, customer name, user, or scan SKU/barcode..."
                   value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  onChange={(e) => handleSearchChange(e.target.value)}
                   className="pl-10"
                 />
                 <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
@@ -397,7 +450,7 @@ export default function PartialOrders() {
             </div>
             
             <Button
-              onClick={() => setSearchQuery("")}
+              onClick={() => handleSearchChange("")}
               variant="outline"
               className="whitespace-nowrap"
             >
