@@ -204,21 +204,31 @@ export default function ProductTable({
                   <td className="px-6 py-4 whitespace-nowrap text-center">
                     <div className="flex items-center justify-center space-x-2">
                       <Button
-                        onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
+                        onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) - 1)}
                         variant="outline"
                         size="sm"
                         className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
-                        disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
+                        disabled={disabled}
+                        title="Reduce quantity (can go negative to override scanned items)"
                       >
                         <span className="font-bold text-lg">-</span>
                       </Button>
                       <Input
                         type="number"
-                        min="0"
                         value={manualQuantities[item.sku] || ""}
-                        onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          if (value === "" || value === "-") {
+                            onQuantityChange(item.sku, 0);
+                          } else {
+                            const numValue = parseInt(value);
+                            if (!isNaN(numValue)) {
+                              onQuantityChange(item.sku, numValue);
+                            }
+                          }
+                        }}
                         className={`w-16 text-center ${disabled ? 'bg-gray-100' : ''}`}
-                        title={disabled ? "Order is read-only" : "Enter manual quantity for this product"}
+                        title={disabled ? "Order is read-only" : "Manual quantity - negative values reduce scanned count"}
                         placeholder="0"
                         inputMode="numeric"
                         disabled={disabled}
@@ -280,21 +290,31 @@ export default function ProductTable({
                   <div className="text-xs text-gray-500 uppercase tracking-wider mb-2 text-center">Manual Quantity</div>
                   <div className="flex items-center justify-center space-x-2">
                     <Button
-                      onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
+                      onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) - 1)}
                       variant="outline"
                       size="sm"
                       className="w-10 h-10 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
-                      disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
+                      disabled={disabled}
+                      title="Reduce quantity (can go negative to override scanned items)"
                     >
                       <span className="font-bold text-lg">-</span>
                     </Button>
                     <Input
                       type="number"
-                      min="0"
                       value={manualQuantities[item.sku] || ""}
-                      onChange={(e) => onQuantityChange(item.sku, parseInt(e.target.value) || 0)}
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        if (value === "" || value === "-") {
+                          onQuantityChange(item.sku, 0);
+                        } else {
+                          const numValue = parseInt(value);
+                          if (!isNaN(numValue)) {
+                            onQuantityChange(item.sku, numValue);
+                          }
+                        }
+                      }}
                       className={`w-20 text-center ${disabled ? 'bg-gray-100' : ''}`}
-                      title={disabled ? "Order is read-only" : "Enter manual quantity for this product"}
+                      title={disabled ? "Order is read-only" : "Manual quantity - negative values reduce scanned count"}
                       placeholder="0"
                       inputMode="numeric"
                       disabled={disabled}

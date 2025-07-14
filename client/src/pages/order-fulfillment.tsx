@@ -238,14 +238,16 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     const product = order?.items.find(item => item.sku === sku);
     
     setManualQuantities(prev => {
+      // Allow negative manual quantities to override scanned quantities
+      // This lets users fix overscanning by reducing the manual count
       const newManualQuantities = {
         ...prev,
-        [sku]: Math.max(0, quantity)
+        [sku]: quantity // Don't enforce minimum 0, allow negative to override scanned
       };
       
       // Check for overscan after manual quantity change
       if (product) {
-        const totalQuantity = (scannedItems[sku] || 0) + newManualQuantities[sku];
+        const totalQuantity = getTotalQuantityWithManual(sku, scannedItems[sku] || 0, newManualQuantities[sku] || 0);
         if (totalQuantity > product.quantity) {
           const excess = totalQuantity - product.quantity;
           setOverscanProduct({
@@ -268,8 +270,17 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     });
   };
 
+  // Helper function to calculate total quantity with manual override logic
+  const getTotalQuantityWithManual = (sku: string, scanned: number, manual: number) => {
+    // If manual quantity is negative, it reduces the scanned amount
+    // If manual quantity is positive, it adds to the scanned amount
+    // Manual quantity effectively overrides/adjusts the scanned quantity
+    const total = scanned + manual;
+    return Math.max(0, total); // Ensure total never goes below 0
+  };
+
   const getTotalQuantity = (sku: string) => {
-    return (scannedItems[sku] || 0) + (manualQuantities[sku] || 0);
+    return getTotalQuantityWithManual(sku, scannedItems[sku] || 0, manualQuantities[sku] || 0);
   };
 
   const getCompletedItems = () => {

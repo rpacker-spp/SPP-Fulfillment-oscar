@@ -354,6 +354,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented SKU/barcode search functionality in partial orders page to find orders containing specific products
 - Added intelligent search detection that recognizes SKU/barcode patterns and searches BigCommerce for product matches
 - Enhanced partial orders search to support both text-based search and product-based search with automatic detection
+- Enabled manual quantity reset functionality in order fulfillment pages to fix accidental overscanning
+- Updated manual quantity logic to allow negative values that override scanned quantities for error correction
+- Enhanced both desktop and mobile interfaces to support quantity reduction through manual adjustments
 
 ## Changelog
 - June 30, 2025: Initial setup
