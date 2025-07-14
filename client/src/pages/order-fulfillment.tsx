@@ -138,10 +138,25 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     }
   }, [order, fulfillmentMutation]);
 
-  const handleProductScan = (barcode: string) => {
+  const handleProductScan = async (barcode: string) => {
     if (!order) return;
 
-    const product = order.items.find(item => item.sku === barcode);
+    // First check if the barcode directly matches any SKU in the order
+    let product = order.items.find(item => item.sku === barcode);
+    
+    // If no direct SKU match, do a BigCommerce product lookup to find the SKU
+    if (!product) {
+      try {
+        const response = await fetch(`/api/products/lookup/${encodeURIComponent(barcode)}`);
+        if (response.ok) {
+          const productData = await response.json();
+          // Look for the found product's SKU in the order items
+          product = order.items.find(item => item.sku === productData.sku);
+        }
+      } catch (error) {
+        console.error('Error looking up product:', error);
+      }
+    }
     
     if (product) {
       // If quantity is greater than 1, show quantity modal
@@ -294,16 +309,16 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     return { canComplete: true, message: "Ready to complete!" };
   };
 
-  const handleManualBarcodeSearch = () => {
+  const handleManualBarcodeSearch = async () => {
     if (manualBarcode.trim()) {
-      handleProductScan(manualBarcode.trim());
+      await handleProductScan(manualBarcode.trim());
       setManualBarcode("");
     }
   };
 
-  const handleManualBarcodeKeyPress = (e: React.KeyboardEvent) => {
+  const handleManualBarcodeKeyPress = async (e: React.KeyboardEvent) => {
     if (e.key === 'Enter') {
-      handleManualBarcodeSearch();
+      await handleManualBarcodeSearch();
     }
   };
 

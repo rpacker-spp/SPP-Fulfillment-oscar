@@ -348,6 +348,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated carrier display priority to correctly show shipping method from BigCommerce shipping addresses API
 - Redesigned order header UI to be more compact by integrating BigCommerce details directly into top card without separate blue background
 - Simplified order information layout with subtle gray styling and border separator for cleaner appearance
+- Enhanced barcode scanning on order fulfillment pages to use BigCommerce product lookup for barcode-to-SKU mapping
+- Fixed issue where barcodes in BigCommerce weren't being recognized during order fulfillment scanning
+- Updated order fulfillment scanning to first check direct SKU matches, then perform BigCommerce API lookup for barcode matches
 
 ## Changelog
 - June 30, 2025: Initial setup
