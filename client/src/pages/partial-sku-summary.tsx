@@ -1,0 +1,519 @@
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "wouter";
+import { useState, useMemo } from "react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
+import MobileHeader from "@/components/mobile-header";
+import { useIsMobile } from "@/hooks/use-mobile";
+import type { FulfillmentLog, Order } from "@shared/schema";
+
+type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
+type SortField = 'sku' | 'productName' | 'quantity' | 'binPickingNumber';
+type SortDirection = 'asc' | 'desc';
+
+interface SkuSummaryItem {
+  sku: string;
+  productName: string;
+  quantity: number;
+  binPickingNumber?: string;
+  orderIds: string[];
+}
+
+export default function PartialSkuSummary() {
+  const [, setLocation] = useLocation();
+  const isMobile = useIsMobile();
+  const [dateRange, setDateRange] = useState<DateRange>('last30Days');
+  const [sortField, setSortField] = useState<SortField>('binPickingNumber');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+
+  const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
+    queryKey: ["/api/fulfillment-logs"],
+  });
+
+  const { data: orders = [] } = useQuery<Order[]>({
+    queryKey: ["/api/orders"],
+  });
+
+  // Get date range bounds
+  const getDateRangeBounds = (range: DateRange) => {
+    const today = new Date();
+    switch (range) {
+      case 'today':
+        return { start: startOfDay(today), end: endOfDay(today) };
+      case 'yesterday':
+        return { start: startOfYesterday(), end: endOfYesterday() };
+      case 'thisWeek':
+        return { start: startOfWeek(today, { weekStartsOn: 1 }), end: endOfWeek(today, { weekStartsOn: 1 }) };
+      case 'lastWeek':
+        const lastWeekStart = startOfWeek(subDays(today, 7), { weekStartsOn: 1 });
+        const lastWeekEnd = endOfWeek(subDays(today, 7), { weekStartsOn: 1 });
+        return { start: lastWeekStart, end: lastWeekEnd };
+      case 'last7Days':
+        return { start: startOfDay(subDays(today, 7)), end: endOfDay(today) };
+      case 'last14Days':
+        return { start: startOfDay(subDays(today, 14)), end: endOfDay(today) };
+      case 'last30Days':
+        return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
+      default:
+        return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
+    }
+  };
+
+  // Fetch product details for bin picking numbers
+  const { data: productDetails = {} } = useQuery({
+    queryKey: ["/api/products/batch-lookup"],
+    queryFn: async () => {
+      // Get all unique SKUs from partial orders
+      const { start, end } = getDateRangeBounds(dateRange);
+      const partialLogs = fulfillmentLogs.filter(log => {
+        if (log.status !== 'partial') return false;
+        const logDate = new Date(log.timestamp);
+        return logDate >= start && logDate <= end;
+      });
+
+      const skus = new Set<string>();
+      partialLogs.forEach(log => {
+        if (log.items && Array.isArray(log.items)) {
+          log.items.forEach((item: any) => {
+            if (item.sku) skus.add(item.sku);
+          });
+        }
+      });
+
+      // Fetch product details for each SKU
+      const productMap: Record<string, any> = {};
+      const fetchPromises = Array.from(skus).map(async (sku) => {
+        try {
+          const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`);
+          if (response.ok) {
+            const product = await response.json();
+            productMap[sku] = product;
+          }
+        } catch (error) {
+          console.error(`Error fetching product details for SKU ${sku}:`, error);
+        }
+      });
+
+      await Promise.all(fetchPromises);
+      return productMap;
+    },
+    enabled: fulfillmentLogs.length > 0,
+  });
+
+  // Calculate SKU summary from partial orders
+  const skuSummary = useMemo(() => {
+    const { start, end } = getDateRangeBounds(dateRange);
+    
+    // Filter for partial orders within date range
+    const partialLogs = fulfillmentLogs.filter(log => {
+      if (log.status !== 'partial') return false;
+      const logDate = new Date(log.timestamp);
+      return logDate >= start && logDate <= end;
+    });
+
+    // Get the latest entry for each order
+    const latestPartialLogs = partialLogs.reduce((acc, log) => {
+      const existingLogIndex = acc.findIndex(item => item.orderId === log.orderId);
+      if (existingLogIndex === -1) {
+        acc.push(log);
+      } else if (new Date(log.timestamp) > new Date(acc[existingLogIndex].timestamp)) {
+        acc[existingLogIndex] = log;
+      }
+      return acc;
+    }, [] as FulfillmentLog[]);
+
+    // Aggregate quantities by SKU
+    const skuMap = new Map<string, SkuSummaryItem>();
+
+    latestPartialLogs.forEach(log => {
+      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+      if (!orderData || !orderData.items) return;
+
+      // Calculate what's still needed for this order
+      orderData.items.forEach((orderItem: any) => {
+        const sku = orderItem.sku;
+        const expectedQty = orderItem.quantity;
+        
+        // Find how much was already fulfilled from the log
+        let fulfilledQty = 0;
+        if (log.items && Array.isArray(log.items)) {
+          const logItem = log.items.find((item: any) => item.sku === sku);
+          if (logItem) {
+            fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
+          }
+        }
+
+        const remainingQty = Math.max(0, expectedQty - fulfilledQty);
+        
+        if (remainingQty > 0) {
+          const existing = skuMap.get(sku);
+          const productInfo = productDetails[sku];
+          
+          if (existing) {
+            existing.quantity += remainingQty;
+            existing.orderIds.push(log.orderId);
+          } else {
+            skuMap.set(sku, {
+              sku,
+              productName: orderItem.name || productInfo?.name || `Unknown Product (${sku})`,
+              quantity: remainingQty,
+              binPickingNumber: productInfo?.bin_picking_number || '',
+              orderIds: [log.orderId]
+            });
+          }
+        }
+      });
+    });
+
+    // Convert to array and sort
+    const summaryArray = Array.from(skuMap.values()).sort((a, b) => {
+      let aValue: any, bValue: any;
+
+      switch (sortField) {
+        case 'sku':
+          aValue = a.sku;
+          bValue = b.sku;
+          break;
+        case 'productName':
+          aValue = a.productName;
+          bValue = b.productName;
+          break;
+        case 'quantity':
+          aValue = a.quantity;
+          bValue = b.quantity;
+          break;
+        case 'binPickingNumber':
+          aValue = a.binPickingNumber || 'ZZZ'; // Put empty bin numbers at end
+          bValue = b.binPickingNumber || 'ZZZ';
+          break;
+        default:
+          aValue = a.binPickingNumber || 'ZZZ';
+          bValue = b.binPickingNumber || 'ZZZ';
+      }
+
+      if (sortDirection === 'asc') {
+        return aValue < bValue ? -1 : aValue > bValue ? 1 : 0;
+      } else {
+        return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
+      }
+    });
+
+    return summaryArray;
+  }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection]);
+
+  const handleSort = (field: SortField) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('asc');
+    }
+  };
+
+  const getSortIcon = (field: SortField) => {
+    if (sortField !== field) {
+      return <i className="fas fa-sort text-gray-400 ml-1"></i>;
+    }
+    return sortDirection === 'asc' 
+      ? <i className="fas fa-sort-up text-blue-600 ml-1"></i>
+      : <i className="fas fa-sort-down text-blue-600 ml-1"></i>;
+  };
+
+  const getDateRangeLabel = (range: DateRange) => {
+    switch (range) {
+      case 'today': return 'Today';
+      case 'yesterday': return 'Yesterday';
+      case 'thisWeek': return 'This Week';
+      case 'lastWeek': return 'Last Week';
+      case 'last7Days': return 'Last 7 Days';
+      case 'last14Days': return 'Last 14 Days';
+      case 'last30Days': return 'Last 30 Days';
+      default: return 'Last 30 Days';
+    }
+  };
+
+  const handlePrint = () => {
+    const printWindow = window.open('', '_blank');
+    if (!printWindow) return;
+
+    const printContent = `
+      <!DOCTYPE html>
+      <html>
+        <head>
+          <title>Partial SKU Summary - ${getDateRangeLabel(dateRange)}</title>
+          <style>
+            body { font-family: Arial, sans-serif; margin: 20px; }
+            h1 { color: #2563eb; margin-bottom: 10px; }
+            .summary { margin-bottom: 20px; color: #666; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th { background-color: #f8fafc; font-weight: bold; }
+            tr:nth-child(even) { background-color: #f9f9f9; }
+            .qty { text-align: center; font-weight: bold; }
+            .bin { text-align: center; }
+            @media print { body { margin: 0; } }
+          </style>
+        </head>
+        <body>
+          <h1>Partial SKU Summary</h1>
+          <div class="summary">
+            <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
+            <p><strong>Total Items:</strong> ${skuSummary.length} unique SKUs</p>
+            <p><strong>Total Quantity:</strong> ${skuSummary.reduce((sum, item) => sum + item.quantity, 0)} items</p>
+            <p><strong>Generated:</strong> ${format(new Date(), "MMM dd, yyyy 'at' h:mm a")}</p>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>SKU</th>
+                <th>Product Name</th>
+                <th>Qty Needed</th>
+                <th>Bin Picking Number</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${skuSummary.map(item => `
+                <tr>
+                  <td>${item.sku}</td>
+                  <td>${item.productName}</td>
+                  <td class="qty">${item.quantity}</td>
+                  <td class="bin">${item.binPickingNumber || '-'}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </body>
+      </html>
+    `;
+
+    printWindow.document.write(printContent);
+    printWindow.document.close();
+    printWindow.focus();
+    printWindow.print();
+  };
+
+  if (isMobile) {
+    return (
+      <div>
+        <MobileHeader title="Partial SKU Summary" showBackButton />
+        
+        <div className="p-4">
+          {/* Controls */}
+          <div className="mb-6 space-y-4">
+            <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Select date range" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="today">Today</SelectItem>
+                <SelectItem value="yesterday">Yesterday</SelectItem>
+                <SelectItem value="thisWeek">This Week</SelectItem>
+                <SelectItem value="lastWeek">Last Week</SelectItem>
+                <SelectItem value="last7Days">Last 7 Days</SelectItem>
+                <SelectItem value="last14Days">Last 14 Days</SelectItem>
+                <SelectItem value="last30Days">Last 30 Days</SelectItem>
+              </SelectContent>
+            </Select>
+            
+            <div className="flex space-x-2">
+              <Button onClick={handlePrint} variant="outline" className="flex-1">
+                <i className="fas fa-print mr-2"></i>Print
+              </Button>
+              <Button onClick={() => setLocation("/partial-orders")} variant="outline" className="flex-1">
+                <i className="fas fa-arrow-left mr-2"></i>Back
+              </Button>
+            </div>
+            
+            <div className="text-sm text-gray-600 text-center">
+              <i className="fas fa-info-circle mr-1"></i>
+              {skuSummary.length} unique SKUs, {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
+            </div>
+          </div>
+
+          {isLoading ? (
+            <div className="flex items-center justify-center min-h-64">
+              <div className="text-center">
+                <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+                <p className="text-lg">Loading SKU summary...</p>
+              </div>
+            </div>
+          ) : skuSummary.length === 0 ? (
+            <Card className="bg-surface">
+              <CardContent className="p-8 text-center">
+                <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
+                <h3 className="text-xl font-semibold text-gray-600 mb-2">No Items Required</h3>
+                <p className="text-gray-500">No outstanding items found in partial orders for the selected date range.</p>
+              </CardContent>
+            </Card>
+          ) : (
+            <div className="space-y-3">
+              {skuSummary.map((item) => (
+                <Card key={item.sku} className="p-4 bg-white border border-gray-200 rounded-lg">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <div className="text-sm font-medium text-gray-900">{item.sku}</div>
+                      <div className="text-lg font-bold text-primary">{item.quantity}</div>
+                    </div>
+                    <div className="text-sm text-gray-600">{item.productName}</div>
+                    {item.binPickingNumber && (
+                      <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
+                        Bin: {item.binPickingNumber}
+                      </div>
+                    )}
+                    <div className="text-xs text-gray-500">
+                      {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
+                    </div>
+                  </div>
+                </Card>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="max-w-7xl mx-auto p-6">
+      <div className="flex items-center justify-between mb-6">
+        <div>
+          <h1 className="text-3xl font-bold text-secondary">Partial SKU Summary</h1>
+          <p className="text-gray-600 mt-2">Outstanding items across all partial orders</p>
+        </div>
+        <div className="flex space-x-3">
+          <Button onClick={handlePrint} variant="outline">
+            <i className="fas fa-print mr-2"></i>Print Summary
+          </Button>
+          <Button onClick={() => setLocation("/partial-orders")} variant="outline">
+            <i className="fas fa-arrow-left mr-2"></i>Back to Partial Orders
+          </Button>
+        </div>
+      </div>
+
+      {/* Controls */}
+      <Card className="bg-surface mb-6">
+        <CardContent className="p-6">
+          <div className="flex flex-col lg:flex-row gap-4 items-end">
+            <div className="w-full lg:w-64">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+              <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select date range" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="yesterday">Yesterday</SelectItem>
+                  <SelectItem value="thisWeek">This Week</SelectItem>
+                  <SelectItem value="lastWeek">Last Week</SelectItem>
+                  <SelectItem value="last7Days">Last 7 Days</SelectItem>
+                  <SelectItem value="last14Days">Last 14 Days</SelectItem>
+                  <SelectItem value="last30Days">Last 30 Days</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          
+          <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
+            <div>
+              <i className="fas fa-list mr-1"></i>
+              {skuSummary.length} unique SKUs requiring {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items
+            </div>
+            <div>
+              Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Table */}
+      {isLoading ? (
+        <div className="flex items-center justify-center min-h-64">
+          <div className="text-center">
+            <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+            <p className="text-lg">Loading SKU summary...</p>
+          </div>
+        </div>
+      ) : skuSummary.length === 0 ? (
+        <Card className="bg-surface">
+          <CardContent className="p-8 text-center">
+            <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
+            <h3 className="text-xl font-semibold text-gray-600 mb-2">No Items Required</h3>
+            <p className="text-gray-500 mb-6">No outstanding items found in partial orders for the selected date range.</p>
+            <Button onClick={() => setLocation("/partial-orders")} variant="outline">
+              <i className="fas fa-arrow-left mr-2"></i>Return to Partial Orders
+            </Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <Card className="bg-surface">
+          <div className="overflow-x-auto">
+            <table className="w-full">
+              <thead className="bg-gray-50">
+                <tr>
+                  <th 
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('sku')}
+                  >
+                    SKU {getSortIcon('sku')}
+                  </th>
+                  <th 
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('productName')}
+                  >
+                    Product Name {getSortIcon('productName')}
+                  </th>
+                  <th 
+                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('quantity')}
+                  >
+                    Qty Needed {getSortIcon('quantity')}
+                  </th>
+                  <th 
+                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('binPickingNumber')}
+                  >
+                    Bin Picking Number {getSortIcon('binPickingNumber')}
+                  </th>
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Orders
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="bg-white divide-y divide-gray-200">
+                {skuSummary.map((item) => (
+                  <tr key={item.sku} className="hover:bg-gray-50">
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className="text-sm font-medium text-gray-900">{item.sku}</span>
+                    </td>
+                    <td className="px-6 py-4">
+                      <span className="text-sm text-gray-900">{item.productName}</span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <span className="text-lg font-bold text-primary">{item.quantity}</span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                      {item.binPickingNumber ? (
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+                          {item.binPickingNumber}
+                        </span>
+                      ) : (
+                        <span className="text-gray-400">-</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <span className="text-sm text-gray-500">
+                        {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+    </div>
+  );
+}

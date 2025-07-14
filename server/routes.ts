@@ -1304,6 +1304,146 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Batch product lookup for multiple SKUs (for SKU summary reports)
+  app.post("/api/products/batch-lookup", isAuthenticated, async (req, res) => {
+    try {
+      const { skus } = req.body;
+      console.log(`=== Batch Product Lookup Request ===`);
+      console.log(`SKUs: ${skus?.join(', ')}`);
+      console.log(`User: ${req.user?.email || 'Unknown'}`);
+      console.log(`====================================`);
+      
+      if (!skus || !Array.isArray(skus)) {
+        return res.status(400).json({ message: "SKUs array is required" });
+      }
+
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(500).json({ 
+          message: "BigCommerce API credentials not configured" 
+        });
+      }
+
+      const productMap: Record<string, any> = {};
+      
+      // Process SKUs in batches to avoid overwhelming the API
+      const batchSize = 10;
+      for (let i = 0; i < skus.length; i += batchSize) {
+        const batchSkus = skus.slice(i, i + batchSize);
+        
+        const batchPromises = batchSkus.map(async (sku: string) => {
+          try {
+            // Search by SKU first
+            const skuResponse = await fetch(
+              `${apiPath}catalog/products?sku=${encodeURIComponent(sku)}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            
+            if (skuResponse.ok) {
+              const data = await skuResponse.json();
+              const products = data.data || [];
+              
+              if (products.length > 0) {
+                const product = products[0];
+                productMap[sku] = {
+                  id: product.id,
+                  name: product.name,
+                  sku: product.sku,
+                  bin_picking_number: product.bin_picking_number || '',
+                  price: parseFloat(product.price || '0')
+                };
+                return;
+              }
+            }
+            
+            // If SKU search failed, try variant search
+            console.log(`SKU search failed for ${sku}, trying variant search...`);
+            const variantResponse = await fetch(
+              `${apiPath}catalog/products?include=variants&limit=50`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            
+            if (variantResponse.ok) {
+              const variantData = await variantResponse.json();
+              const products = variantData.data || [];
+              
+              for (const product of products) {
+                // Get variants for this product
+                const variantsResponse = await fetch(
+                  `${apiPath}catalog/products/${product.id}/variants`,
+                  {
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken,
+                      'Content-Type': 'application/json',
+                      'Accept': 'application/json'
+                    }
+                  }
+                );
+                
+                if (variantsResponse.ok) {
+                  const variantsData = await variantsResponse.json();
+                  const variants = variantsData.data || [];
+                  
+                  const matchingVariant = variants.find((variant: any) => 
+                    variant.sku?.toLowerCase() === sku.toLowerCase()
+                  );
+                  
+                  if (matchingVariant) {
+                    productMap[sku] = {
+                      id: product.id,
+                      name: `${product.name} (${matchingVariant.sku})`,
+                      sku: matchingVariant.sku,
+                      bin_picking_number: product.bin_picking_number || matchingVariant.bin_picking_number || '',
+                      price: parseFloat(matchingVariant.price || product.price || '0')
+                    };
+                    break;
+                  }
+                }
+              }
+            }
+          } catch (error) {
+            console.error(`Error fetching product for SKU ${sku}:`, error);
+          }
+        });
+        
+        await Promise.all(batchPromises);
+        
+        // Add small delay between batches to be nice to the API
+        if (i + batchSize < skus.length) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
+      }
+      
+      console.log(`Batch lookup completed. Found ${Object.keys(productMap).length}/${skus.length} products`);
+      res.json(productMap);
+      
+    } catch (error) {
+      console.error('Batch product lookup error:', error);
+      res.status(500).json({ 
+        message: "An error occurred during batch product lookup",
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   // Pick List API endpoints
 
   // Get all pick lists for the current user

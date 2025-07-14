@@ -357,6 +357,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enabled manual quantity reset functionality in order fulfillment pages to fix accidental overscanning
 - Updated manual quantity logic to allow negative values that override scanned quantities for error correction
 - Enhanced both desktop and mobile interfaces to support quantity reduction through manual adjustments
+- Created comprehensive "Partial SKU Summary" feature analyzing outstanding items across all partial orders in selected date range
+- Added SKU aggregation functionality showing consolidated quantities needed, grouped by SKU with bin picking number display
+- Implemented sortable table (SKU, Product Name, Quantity, Bin Picking Number) with print functionality for warehouse pick lists
+- Enhanced partial orders page with "Partial SKU Summary" button linking to new consolidated reporting feature
 
 ## Changelog
 - June 30, 2025: Initial setup

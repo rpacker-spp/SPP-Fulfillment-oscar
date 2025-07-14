@@ -338,6 +338,14 @@ export default function PartialOrders() {
                 </SelectContent>
               </Select>
             </div>
+            
+            {/* Partial SKU Summary Button - Mobile */}
+            <Button 
+              onClick={() => setLocation("/partial-sku-summary")}
+              className="w-full bg-purple-600 hover:bg-purple-700 text-white mt-4"
+            >
+              <i className="fas fa-chart-bar mr-2"></i>Partial SKU Summary
+            </Button>
           </div>
 
           {isLoading ? (
@@ -426,13 +434,21 @@ export default function PartialOrders() {
           <h1 className="text-3xl font-bold text-secondary">Partial Orders</h1>
           <p className="text-gray-600 mt-2">Orders that have been partially scanned and need completion</p>
         </div>
-        <Button 
-          onClick={() => setLocation("/search")} 
-          variant="outline"
-          className="text-secondary border-secondary/20 hover:bg-secondary/5"
-        >
-          <i className="fas fa-arrow-left mr-2"></i>Back to Search
-        </Button>
+        <div className="flex space-x-3">
+          <Button 
+            onClick={() => setLocation("/partial-sku-summary")}
+            className="bg-purple-600 hover:bg-purple-700 text-white"
+          >
+            <i className="fas fa-chart-bar mr-2"></i>Partial SKU Summary
+          </Button>
+          <Button 
+            onClick={() => setLocation("/search")} 
+            variant="outline"
+            className="text-secondary border-secondary/20 hover:bg-secondary/5"
+          >
+            <i className="fas fa-arrow-left mr-2"></i>Back to Search
+          </Button>
+        </div>
       </div>
 
       {/* Search and Filter Controls - Desktop */}

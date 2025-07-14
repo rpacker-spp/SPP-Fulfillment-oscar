@@ -19,6 +19,7 @@ import ProductLookup from "@/pages/product-lookup";
 import PickList from "@/pages/pick-list";
 import PickListDetail from "@/pages/pick-list-detail";
 import PartialOrders from "@/pages/partial-orders";
+import PartialSkuSummary from "@/pages/partial-sku-summary";
 import Roster from "@/pages/roster";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
@@ -55,6 +56,7 @@ function Router() {
           <Route path="/pick-lists" component={PickList} />
           <Route path="/pick-list/:id" component={PickListDetail} />
           <Route path="/partial-orders" component={PartialOrders} />
+          <Route path="/partial-sku-summary" component={PartialSkuSummary} />
           <Route path="/roster" component={Roster} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
