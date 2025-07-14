@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,6 +23,7 @@ export default function PartialOrders() {
   const [sortField, setSortField] = useState<SortField>('lastUpdated');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [skuSearchOrderIds, setSkuSearchOrderIds] = useState<string[]>([]);
+  const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -63,16 +64,26 @@ export default function PartialOrders() {
     return [];
   };
 
-  // Handle search query changes
-  const handleSearchChange = async (query: string) => {
+  // Handle search query changes with debouncing for SKU search
+  const handleSearchChange = (query: string) => {
     setSearchQuery(query);
     
-    if (isSkuOrBarcode(query)) {
-      // This looks like a SKU/barcode, search for orders containing it
-      const orderIds = await searchOrdersBySku(query);
-      setSkuSearchOrderIds(orderIds);
+    // Clear previous timeout
+    if (searchTimeoutRef.current) {
+      clearTimeout(searchTimeoutRef.current);
+    }
+    
+    if (isSkuOrBarcode(query) && query.length >= 3) {
+      // Debounce SKU/barcode search to avoid too many API calls
+      searchTimeoutRef.current = setTimeout(async () => {
+        console.log(`Searching for SKU/barcode: ${query}`);
+        const orderIds = await searchOrdersBySku(query);
+        console.log(`Found orders containing SKU ${query}:`, orderIds);
+        console.log(`Available partial orders:`, filteredPartialOrders.map(o => o.orderId));
+        setSkuSearchOrderIds(orderIds);
+      }, 500); // Wait 500ms after user stops typing
     } else {
-      // Regular text search, clear SKU search results
+      // Regular text search or short query, clear SKU search results immediately
       setSkuSearchOrderIds([]);
     }
   };
@@ -106,13 +117,22 @@ export default function PartialOrders() {
   const filteredPartialOrders = useMemo(() => {
     const { start, end } = getDateRangeBounds(dateRange);
     
+    console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
+    console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
+    
     // Filter for partial orders within date range
     const filteredLogs = fulfillmentLogs
       .filter(log => {
         if (log.status !== 'partial') return false;
         const logDate = new Date(log.timestamp);
-        return logDate >= start && logDate <= end;
+        const inRange = logDate >= start && logDate <= end;
+        if (!inRange) {
+          console.log(`Order ${log.orderId} excluded by date: ${logDate.toISOString()}`);
+        }
+        return inRange;
       });
+    
+    console.log(`Partial orders in date range: ${filteredLogs.length}`);
 
     // Get the latest entry for each order and merge with order data
     const uniqueOrders = filteredLogs
@@ -137,6 +157,7 @@ export default function PartialOrders() {
         
         // If we have SKU search results, only show orders that contain the SKU
         if (skuSearchOrderIds.length > 0) {
+          console.log(`Checking if order ${item.orderId} is in SKU search results:`, skuSearchOrderIds);
           return skuSearchOrderIds.includes(item.orderId);
         }
         
