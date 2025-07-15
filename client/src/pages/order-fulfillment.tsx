@@ -6,6 +6,17 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { useAuth } from "@/hooks/useAuth";
 import type { OrderWithBigCommerceData, FulfillmentItem, FulfillmentLog } from "@shared/schema";
 import ScannerInput from "@/components/scanner-input";
@@ -61,6 +72,54 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const { data: existingLogs = [] } = useQuery<FulfillmentLog[]>({
     queryKey: [`/api/fulfillment-logs/order/${orderId}`],
     enabled: !!orderId,
+  });
+
+  // Mark order as complete mutation
+  const markCompleteMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/fulfillment-logs/mark-complete/${orderId}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      toast({
+        title: "Order Marked Complete",
+        description: "Order has been marked as complete with all items fulfilled.",
+        variant: "default"
+      });
+      setLocation("/search");
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Mark Complete",
+        description: error instanceof Error ? error.message : "Failed to mark order as complete",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Delete order mutation
+  const deleteOrderMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("DELETE", `/api/fulfillment-logs/order/${orderId}`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      toast({
+        title: "Order Deleted",
+        description: "All fulfillment records for this order have been deleted.",
+        variant: "default"
+      });
+      setLocation("/search");
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Delete Order",
+        description: error instanceof Error ? error.message : "Failed to delete order records",
+        variant: "destructive"
+      });
+    }
   });
 
   const fulfillmentMutation = useMutation({
@@ -375,6 +434,14 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     });
   };
 
+  const handleMarkComplete = () => {
+    markCompleteMutation.mutate();
+  };
+
+  const handleDeleteOrder = () => {
+    deleteOrderMutation.mutate();
+  };
+
   // Auto-focus the manual barcode input when the page loads
   useEffect(() => {
     if (manualBarcodeRef.current && order) {
@@ -587,14 +654,73 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
               <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
               <p className="text-gray-600">Customer: {order.customerName}</p>
             </div>
-            <Button 
-              onClick={() => setLocation("/search")} 
-              variant="outline"
-              size="sm"
-              className="text-secondary border-secondary/20 hover:bg-secondary/5"
-            >
-              <i className="fas fa-arrow-left mr-2"></i>Back
-            </Button>
+            <div className="flex gap-2">
+              <Button 
+                onClick={() => setLocation("/search")} 
+                variant="outline"
+                size="sm"
+                className="text-secondary border-secondary/20 hover:bg-secondary/5"
+              >
+                <i className="fas fa-arrow-left mr-2"></i>Back
+              </Button>
+
+              {/* Order Management Buttons */}
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    size="sm" 
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                    disabled={markCompleteMutation.isPending}
+                  >
+                    <i className="fas fa-check mr-2"></i>
+                    {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will create a new fulfillment record marking all items in order #{order.bigcommerceOrderId} as complete. 
+                      This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
+                      Mark Complete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    disabled={deleteOrderMutation.isPending}
+                  >
+                    <i className="fas fa-trash mr-2"></i>
+                    {deleteOrderMutation.isPending ? 'Deleting...' : 'Delete Order'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Order</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will permanently delete all fulfillment records for order #{order.bigcommerceOrderId}. 
+                      This action cannot be undone and will remove all scanning history for this order.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
+                      Delete Order
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+            </div>
           </div>
 
           {/* Compact Order Details */}
