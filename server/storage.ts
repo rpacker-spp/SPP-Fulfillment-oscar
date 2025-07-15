@@ -50,6 +50,7 @@ export interface IStorage {
   getFulfillmentLogs(): Promise<FulfillmentLog[]>;
   getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]>;
   createFulfillmentLog(log: InsertFulfillmentLog): Promise<FulfillmentLog>;
+  deleteFulfillmentLog(id: number): Promise<void>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
   searchOrdersBySku(sku: string): Promise<string[]>;
   
@@ -176,6 +177,10 @@ export class DatabaseStorage implements IStorage {
       .values(insertLog as any)
       .returning();
     return log;
+  }
+
+  async deleteFulfillmentLog(id: number): Promise<void> {
+    await db.delete(fulfillmentLogs).where(eq(fulfillmentLogs.id, id));
   }
 
   async searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]> {

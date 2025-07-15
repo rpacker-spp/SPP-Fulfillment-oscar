@@ -1,11 +1,24 @@
-import { useQuery } from "@tanstack/react-query";
-import { Link } from "wouter";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { Link, useLocation } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { 
+  AlertDialog, 
+  AlertDialogAction, 
+  AlertDialogCancel, 
+  AlertDialogContent, 
+  AlertDialogDescription, 
+  AlertDialogFooter, 
+  AlertDialogHeader, 
+  AlertDialogTitle, 
+  AlertDialogTrigger 
+} from "@/components/ui/alert-dialog";
 import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useToast } from "@/hooks/use-toast";
+import { useState } from "react";
 
 interface OrderDetailProps {
   params: { orderId: string };
@@ -14,6 +27,11 @@ interface OrderDetailProps {
 export default function OrderDetail({ params }: OrderDetailProps) {
   const { orderId } = params;
   const isMobile = useIsMobile();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [, setLocation] = useLocation();
+  const [isMarkingComplete, setIsMarkingComplete] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
 
   const { data: logs = [], isLoading, error } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/order", orderId],
@@ -131,6 +149,75 @@ export default function OrderDetail({ params }: OrderDetailProps) {
   // Get the most recent log for order summary
   const mostRecentLog = logs[0];
 
+  // Mark order as complete mutation
+  const markCompleteMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/fulfillment-logs/mark-complete/${encodeURIComponent(orderId)}`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to mark order as complete');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Order Marked as Complete",
+        description: `Order #${orderId} has been successfully marked as complete.`,
+      });
+      // Refresh the data
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete order mutation
+  const deleteOrderMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/fulfillment-logs/order/${encodeURIComponent(orderId)}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to delete order');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Order Deleted",
+        description: `All fulfillment records for order #${orderId} have been deleted.`,
+      });
+      // Redirect to history page
+      setLocation("/history");
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleMarkComplete = () => {
+    setIsMarkingComplete(true);
+    markCompleteMutation.mutate();
+  };
+
+  const handleDeleteOrder = () => {
+    setIsDeleting(true);
+    deleteOrderMutation.mutate();
+  };
+
   return (
     <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
       {/* Header */}
@@ -141,7 +228,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               <i className="fas fa-box text-primary mr-2"></i>
               Order #{orderId}
             </h1>
-            <div className={`flex gap-2 ${isMobile ? 'justify-center' : ''}`}>
+            <div className={`flex gap-2 ${isMobile ? 'justify-center flex-wrap' : ''}`}>
               <Link href="/history">
                 <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
                   <i className="fas fa-arrow-left mr-2"></i>Back to History
@@ -152,6 +239,65 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                   <i className="fas fa-home mr-2"></i>Home
                 </Button>
               </Link>
+              
+              {/* Order Management Buttons */}
+              {mostRecentLog?.status !== 'fulfilled' && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      size="sm" 
+                      className="bg-green-600 hover:bg-green-700 text-white"
+                      disabled={markCompleteMutation.isPending}
+                    >
+                      <i className="fas fa-check mr-2"></i>
+                      {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will create a new fulfillment record marking all items in order #{orderId} as complete. 
+                        This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
+                        Mark Complete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    disabled={deleteOrderMutation.isPending}
+                  >
+                    <i className="fas fa-trash mr-2"></i>
+                    {deleteOrderMutation.isPending ? 'Deleting...' : 'Delete Order'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Order</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will permanently delete all fulfillment records for order #{orderId}. 
+                      This action cannot be undone and will remove all scanning history for this order.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
+                      Delete Order
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
 

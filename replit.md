@@ -370,6 +370,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added BigCommerce Status column to partial orders table showing order status from BigCommerce API
 - Enhanced both desktop table and mobile card views to display BigCommerce status information
 - Updated sorting functionality to include BigCommerce Status sorting options in both desktop and mobile interfaces
+- Fixed BigCommerce API integration: corrected endpoint from v3 to v2 for proper order status retrieval
+- Successfully implemented real-time BigCommerce status display showing actual order statuses (Shipped, Awaiting Shipment, etc.)
 
 ## Changelog
 - June 30, 2025: Initial setup

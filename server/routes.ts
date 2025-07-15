@@ -738,8 +738,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
-      console.log(`Fetching ${orders.length} orders from local storage`);
-      
       // Enhance orders with BigCommerce data
       const enhancedOrders = await Promise.all(orders.map(async (order) => {
         try {
@@ -749,11 +747,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const apiPath = process.env.BIGCOMMERCE_API_PATH;
 
           if (!clientId || !accessToken || !apiPath) {
-            console.log('BigCommerce credentials not configured, returning order without enhancement');
             return order;
           }
-
-          console.log(`Enhancing order ${order.bigcommerceOrderId} with BigCommerce data`);
 
           // Fetch fresh BigCommerce data for this order (orders are in v2 API)
           const orderResponse = await fetch(`${apiPath.replace('/v3/', '/v2/')}orders/${order.bigcommerceOrderId}`, {
@@ -766,8 +761,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
 
           if (!orderResponse.ok) {
-            console.log(`Failed to fetch BigCommerce data for order ${order.bigcommerceOrderId}, status: ${orderResponse.status}`);
-            // Return with archived status for failed requests
+            // Return with unavailable status for failed requests
             return {
               ...order,
               bigcommerceData: {
@@ -780,7 +774,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           const orderData = await orderResponse.json();
-          console.log(`Successfully fetched BigCommerce data for order ${order.bigcommerceOrderId}, status: ${orderData.status}`);
           
           // Return enhanced order with BigCommerce data
           const enhancedOrder = {
@@ -802,7 +795,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           };
           
-          console.log(`Enhanced order ${order.bigcommerceOrderId} with status: ${enhancedOrder.bigcommerceData.orderDetails.status}`);
           return enhancedOrder;
         } catch (enhancementError) {
           console.error(`Error enhancing order ${order.bigcommerceOrderId}:`, enhancementError);
@@ -810,7 +802,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }));
       
-      console.log(`Returning ${enhancedOrders.length} enhanced orders`);
       res.json(enhancedOrders);
     } catch (error) {
       console.error('Error fetching orders:', error);
@@ -1014,6 +1005,73 @@ export async function registerRoutes(app: Express): Promise<Server> {
         console.error('Error creating fulfillment log:', error);
         res.status(500).json({ message: "Failed to create fulfillment log" });
       }
+    }
+  });
+
+  // Mark order as complete (creates a new fulfillment log with status: fulfilled)
+  app.post("/api/fulfillment-logs/mark-complete/:orderId", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      // Get the most recent fulfillment log for this order to copy item structure
+      const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+      
+      if (existingLogs.length === 0) {
+        return res.status(404).json({ message: "No fulfillment logs found for this order" });
+      }
+
+      const mostRecentLog = existingLogs[0];
+
+      // Create a new fulfillment log with status "fulfilled" and all items marked as complete
+      const completeItems = mostRecentLog.items.map(item => ({
+        sku: item.sku,
+        expected: item.expected,
+        scanned: item.expected, // Mark all as scanned for completion
+        manual: 0
+      }));
+
+      const completionLogData = {
+        orderId: orderId,
+        items: completeItems,
+        status: 'fulfilled' as const,
+        completedBy: user.id,
+        notes: 'Manually marked as complete'
+      };
+
+      const savedLog = await storage.createFulfillmentLog(completionLogData);
+      res.status(201).json(savedLog);
+    } catch (error) {
+      console.error('Error marking order as complete:', error);
+      res.status(500).json({ message: "Failed to mark order as complete" });
+    }
+  });
+
+  // Delete all fulfillment logs for an order
+  app.delete("/api/fulfillment-logs/order/:orderId", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      
+      // Get all fulfillment logs for the order
+      const logs = await storage.getFulfillmentLogsByOrderId(orderId);
+      
+      if (logs.length === 0) {
+        return res.status(404).json({ message: "No fulfillment logs found for this order" });
+      }
+
+      // Delete each fulfillment log
+      for (const log of logs) {
+        await storage.deleteFulfillmentLog(log.id);
+      }
+
+      res.json({ message: `Deleted ${logs.length} fulfillment log(s) for order ${orderId}` });
+    } catch (error) {
+      console.error('Error deleting fulfillment logs:', error);
+      res.status(500).json({ message: "Failed to delete fulfillment logs" });
     }
   });
 
