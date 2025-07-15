@@ -385,6 +385,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced note view modal to allow direct editing with textarea, character count, and Save/Cancel buttons
 - Added Partial Orders navigation card to dashboard (both mobile and desktop) with yellow Clock icon
 - Integrated Partial Orders into top header navigation menu and mobile hamburger menu for easier access
+- Created "View Orders" button for each SKU line in Partial SKU Summary showing all partial orders containing that SKU
+- Implemented accordion-style modal displaying orders with detailed item breakdowns when clicked
+- Added comprehensive order details including customer name, completion status, and individual SKU progress tracking
+- Enhanced both mobile and desktop interfaces with Eye icon buttons for viewing orders by SKU
+- Highlighted selected SKU in blue with "Selected" badge for easy identification in order details
 
 ## Changelog
 - June 30, 2025: Initial setup

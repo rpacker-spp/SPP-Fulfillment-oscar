@@ -4,9 +4,13 @@ import { useState, useMemo } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Badge } from "@/components/ui/badge";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { Eye, Package } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
@@ -27,6 +31,8 @@ export default function PartialSkuSummary() {
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
   const [sortField, setSortField] = useState<SortField>('binPickingNumber');
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [showOrdersModal, setShowOrdersModal] = useState(false);
+  const [selectedSku, setSelectedSku] = useState<string>('');
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -34,6 +40,83 @@ export default function PartialSkuSummary() {
 
   const { data: orders = [] } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
+  });
+
+  // Fetch orders containing the selected SKU
+  const { data: skuOrders = [], isLoading: skuOrdersLoading } = useQuery({
+    queryKey: ["/api/orders/by-sku", selectedSku, dateRange],
+    queryFn: async () => {
+      if (!selectedSku) return [];
+      
+      const { start, end } = getDateRangeBounds(dateRange);
+      
+      // Filter partial orders within date range that contain the SKU
+      const partialLogs = fulfillmentLogs.filter(log => {
+        if (log.status !== 'partial') return false;
+        const logDate = new Date(log.timestamp);
+        return logDate >= start && logDate <= end;
+      });
+
+      // Get the latest entry for each order
+      const latestPartialLogs = partialLogs.reduce((acc, log) => {
+        const existingLogIndex = acc.findIndex(item => item.orderId === log.orderId);
+        if (existingLogIndex === -1) {
+          acc.push(log);
+        } else if (new Date(log.timestamp) > new Date(acc[existingLogIndex].timestamp)) {
+          acc[existingLogIndex] = log;
+        }
+        return acc;
+      }, [] as FulfillmentLog[]);
+
+      // Find orders that contain the selected SKU
+      const ordersWithSku = latestPartialLogs.filter(log => {
+        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        if (!orderData || !orderData.items) return false;
+        
+        return orderData.items.some((item: any) => item.sku === selectedSku);
+      });
+
+      // Get order details with SKU information
+      const orderDetails = ordersWithSku.map(log => {
+        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        if (!orderData) return null;
+
+        const orderItems = orderData.items.map((item: any) => {
+          const expectedQty = item.quantity;
+          
+          // Find how much was already fulfilled from the log
+          let fulfilledQty = 0;
+          if (log.items && Array.isArray(log.items)) {
+            const logItem = log.items.find((logItem: any) => logItem.sku === item.sku);
+            if (logItem) {
+              fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
+            }
+          }
+
+          const remainingQty = Math.max(0, expectedQty - fulfilledQty);
+          
+          return {
+            ...item,
+            expectedQty,
+            fulfilledQty,
+            remainingQty,
+            progress: expectedQty > 0 ? (fulfilledQty / expectedQty) * 100 : 0
+          };
+        });
+
+        return {
+          orderId: log.orderId,
+          timestamp: log.timestamp,
+          items: orderItems,
+          customerName: orderData.customerName || 'Unknown Customer',
+          totalItems: orderItems.length,
+          completedItems: orderItems.filter(item => item.remainingQty === 0).length
+        };
+      }).filter(Boolean);
+
+      return orderDetails;
+    },
+    enabled: !!selectedSku && fulfillmentLogs.length > 0 && orders.length > 0,
   });
 
   // Get date range bounds
@@ -212,6 +295,11 @@ export default function PartialSkuSummary() {
     }
   };
 
+  const handleViewOrders = (sku: string) => {
+    setSelectedSku(sku);
+    setShowOrdersModal(true);
+  };
+
   const getSortIcon = (field: SortField) => {
     if (sortField !== field) {
       return <i className="fas fa-sort text-gray-400 ml-1"></i>;
@@ -362,8 +450,19 @@ export default function PartialSkuSummary() {
                         Bin: {item.binPickingNumber}
                       </div>
                     )}
-                    <div className="text-xs text-gray-500">
-                      {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
+                    <div className="flex items-center justify-between">
+                      <div className="text-xs text-gray-500">
+                        {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleViewOrders(item.sku)}
+                        className="text-xs ml-2"
+                      >
+                        <Eye size={12} className="mr-1" />
+                        View
+                      </Button>
                     </div>
                   </div>
                 </Card>
@@ -503,9 +602,15 @@ export default function PartialSkuSummary() {
                       )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className="text-sm text-gray-500">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handleViewOrders(item.sku)}
+                        className="text-xs"
+                      >
+                        <Eye size={14} className="mr-1" />
                         {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}
-                      </span>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -514,6 +619,130 @@ export default function PartialSkuSummary() {
           </div>
         </Card>
       )}
+
+      {/* Orders Modal */}
+      <Dialog open={showOrdersModal} onOpenChange={setShowOrdersModal}>
+        <DialogContent className="max-w-4xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Orders containing SKU: {selectedSku}</DialogTitle>
+            <DialogDescription>
+              Partial orders in {getDateRangeLabel(dateRange)} that contain this SKU
+            </DialogDescription>
+          </DialogHeader>
+          
+          {skuOrdersLoading ? (
+            <div className="flex items-center justify-center min-h-64">
+              <div className="text-center">
+                <Package className="mx-auto h-12 w-12 text-gray-400 animate-pulse mb-4" />
+                <p className="text-lg">Loading orders...</p>
+              </div>
+            </div>
+          ) : skuOrders.length === 0 ? (
+            <div className="text-center py-8">
+              <Package className="mx-auto h-12 w-12 text-gray-400 mb-4" />
+              <p className="text-lg text-gray-600">No orders found containing this SKU</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              <div className="text-sm text-gray-600 mb-4">
+                Found {skuOrders.length} partial order{skuOrders.length > 1 ? 's' : ''} containing SKU {selectedSku}
+              </div>
+              
+              <Accordion type="multiple" className="w-full">
+                {skuOrders.map((order: any) => (
+                  <AccordionItem key={order.orderId} value={order.orderId}>
+                    <AccordionTrigger className="hover:no-underline">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="flex items-center space-x-3">
+                          <span className="font-medium">Order #{order.orderId}</span>
+                          <span className="text-sm text-gray-500">{order.customerName}</span>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          <Badge variant="outline">
+                            {order.completedItems}/{order.totalItems} items
+                          </Badge>
+                          <span className="text-xs text-gray-500">
+                            {format(new Date(order.timestamp), "MMM dd, h:mm a")}
+                          </span>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="pt-4">
+                        <div className="overflow-x-auto">
+                          <table className="min-w-full divide-y divide-gray-200">
+                            <thead className="bg-gray-50">
+                              <tr>
+                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  SKU
+                                </th>
+                                <th className="px-4 py-2 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Product Name
+                                </th>
+                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Expected
+                                </th>
+                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Fulfilled
+                                </th>
+                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Remaining
+                                </th>
+                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Status
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody className="bg-white divide-y divide-gray-200">
+                              {order.items.map((item: any) => (
+                                <tr key={item.sku} className={item.sku === selectedSku ? 'bg-blue-50' : ''}>
+                                  <td className="px-4 py-2 whitespace-nowrap text-sm font-medium text-gray-900">
+                                    {item.sku}
+                                    {item.sku === selectedSku && (
+                                      <Badge variant="default" className="ml-2 text-xs">
+                                        Selected
+                                      </Badge>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2 text-sm text-gray-900">
+                                    {item.name}
+                                  </td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-center text-sm text-gray-900">
+                                    {item.expectedQty}
+                                  </td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-center text-sm text-gray-900">
+                                    {item.fulfilledQty}
+                                  </td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-center text-sm font-medium">
+                                    <span className={item.remainingQty > 0 ? 'text-orange-600' : 'text-green-600'}>
+                                      {item.remainingQty}
+                                    </span>
+                                  </td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-center">
+                                    {item.remainingQty === 0 ? (
+                                      <Badge variant="default" className="bg-green-100 text-green-800">
+                                        Complete
+                                      </Badge>
+                                    ) : (
+                                      <Badge variant="outline" className="text-orange-600 border-orange-200">
+                                        {Math.round(item.progress)}%
+                                      </Badge>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                ))}
+              </Accordion>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
