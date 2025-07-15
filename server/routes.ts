@@ -738,7 +738,63 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
-      res.json(orders);
+      
+      // Enhance orders with BigCommerce data
+      const enhancedOrders = await Promise.all(orders.map(async (order) => {
+        try {
+          // Get BigCommerce credentials
+          const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+          const apiPath = process.env.BIGCOMMERCE_API_PATH;
+
+          if (!clientId || !accessToken || !apiPath) {
+            console.log('BigCommerce credentials not configured, returning order without enhancement');
+            return order;
+          }
+
+          // Fetch fresh BigCommerce data for this order
+          const orderResponse = await fetch(`${apiPath}/orders/${order.bigcommerceOrderId}`, {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          });
+
+          if (!orderResponse.ok) {
+            console.log(`Failed to fetch BigCommerce data for order ${order.bigcommerceOrderId}`);
+            return order;
+          }
+
+          const orderData = await orderResponse.json();
+          
+          // Return enhanced order with BigCommerce data
+          return {
+            ...order,
+            bigcommerceData: {
+              orderDetails: {
+                id: orderData.id,
+                status: orderData.status,
+                date_created: orderData.date_created,
+                date_modified: orderData.date_modified,
+                date_shipped: orderData.date_shipped,
+                subtotal_ex_tax: orderData.subtotal_ex_tax,
+                subtotal_inc_tax: orderData.subtotal_inc_tax,
+                total_ex_tax: orderData.total_ex_tax,
+                total_inc_tax: orderData.total_inc_tax,
+                shipping_cost_ex_tax: orderData.shipping_cost_ex_tax,
+                shipping_cost_inc_tax: orderData.shipping_cost_inc_tax
+              }
+            }
+          };
+        } catch (enhancementError) {
+          console.error(`Error enhancing order ${order.bigcommerceOrderId}:`, enhancementError);
+          return order;
+        }
+      }));
+      
+      res.json(enhancedOrders);
     } catch (error) {
       console.error('Error fetching orders:', error);
       res.status(500).json({ message: "Failed to fetch orders" });
