@@ -12,7 +12,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
-type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress';
+type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus';
 type SortDirection = 'asc' | 'desc';
 
 export default function PartialOrders() {
@@ -20,8 +20,8 @@ export default function PartialOrders() {
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState("");
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
-  const [sortField, setSortField] = useState<SortField>('lastUpdated');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
+  const [sortField, setSortField] = useState<SortField>('createdAt');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [skuSearchOrderIds, setSkuSearchOrderIds] = useState<string[]>([]);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -195,6 +195,10 @@ export default function PartialOrders() {
             aValue = aProgress;
             bValue = bProgress;
             break;
+          case 'bigcommerceStatus':
+            aValue = a.orderData?.bigcommerceData?.orderDetails?.status || '';
+            bValue = b.orderData?.bigcommerceData?.orderDetails?.status || '';
+            break;
           default:
             aValue = new Date(a.timestamp).getTime();
             bValue = new Date(b.timestamp).getTime();
@@ -333,6 +337,8 @@ export default function PartialOrders() {
                   <SelectItem value="customerName-desc">Customer (Z-A)</SelectItem>
                   <SelectItem value="createdAt-desc">BC Created (Newest)</SelectItem>
                   <SelectItem value="createdAt-asc">BC Created (Oldest)</SelectItem>
+                  <SelectItem value="bigcommerceStatus-asc">BC Status (A-Z)</SelectItem>
+                  <SelectItem value="bigcommerceStatus-desc">BC Status (Z-A)</SelectItem>
                   <SelectItem value="progress-desc">Progress (High-Low)</SelectItem>
                   <SelectItem value="progress-asc">Progress (Low-High)</SelectItem>
                 </SelectContent>
@@ -397,6 +403,12 @@ export default function PartialOrders() {
                         <div className="flex items-center">
                           <i className="fas fa-calendar mr-2 text-gray-400 w-4"></i>
                           {format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}
+                        </div>
+                      )}
+                      {item.orderData?.bigcommerceData?.orderDetails?.status && (
+                        <div className="flex items-center">
+                          <i className="fas fa-shopping-cart mr-2 text-gray-400 w-4"></i>
+                          BC Status: {item.orderData.bigcommerceData.orderDetails.status}
                         </div>
                       )}
                       <div className="flex items-center">
@@ -577,6 +589,15 @@ export default function PartialOrders() {
                         {getSortIcon('createdAt')}
                       </button>
                     </th>
+                    <th className="text-left py-4 px-2">
+                      <button
+                        onClick={() => handleSort('bigcommerceStatus')}
+                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
+                      >
+                        BC Status
+                        {getSortIcon('bigcommerceStatus')}
+                      </button>
+                    </th>
                     <th className="text-left py-4 px-2 font-semibold text-gray-700">Status</th>
                     <th className="text-left py-4 px-2">
                       <button
@@ -618,6 +639,9 @@ export default function PartialOrders() {
                           ? format(new Date(item.orderData.createdAt), "MMM dd, yyyy")
                           : "—"
                         }
+                      </td>
+                      <td className="py-4 px-2 text-gray-600">
+                        {item.orderData?.bigcommerceData?.orderDetails?.status || "—"}
                       </td>
                       <td className="py-4 px-2">
                         <Badge className="bg-yellow-100 text-yellow-800">

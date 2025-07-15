@@ -366,6 +366,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Converted Recent Orders to collapsible accordion dropdown (closed by default) for improved UI focus
 - Enhanced header navigation with HOME icon button and clear navigation links to main app pages
 - Removed Home button from order search section to reduce UI clutter and improve user flow
+- Updated partial orders page with default sort by BigCommerce Created date (oldest first) for better chronological ordering
+- Added BigCommerce Status column to partial orders table showing order status from BigCommerce API
+- Enhanced both desktop table and mobile card views to display BigCommerce status information
+- Updated sorting functionality to include BigCommerce Status sorting options in both desktop and mobile interfaces
 
 ## Changelog
 - June 30, 2025: Initial setup
