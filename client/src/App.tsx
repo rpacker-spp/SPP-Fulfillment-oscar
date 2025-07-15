@@ -83,18 +83,25 @@ function App() {
                   <h1 className="text-xl font-bold">SUPERTeam</h1>
                 </div>
                 {!isMobile && (
-                  <nav className="flex space-x-4">
-                    <a href="/" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-search mr-2"></i>Orders
+                  <nav className="flex items-center space-x-2">
+                    <a href="/" className="px-3 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200" title="Home">
+                      <i className="fas fa-home text-lg"></i>
+                    </a>
+                    <div className="h-6 w-px bg-white/30 mx-2"></div>
+                    <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-search mr-2"></i>Search Orders
                     </a>
                     <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-barcode mr-2"></i>Lookup
+                      <i className="fas fa-barcode mr-2"></i>Product Lookup
                     </a>
                     <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                       <i className="fas fa-clipboard-list mr-2"></i>Pick Lists
                     </a>
                     <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-history mr-2"></i>History
+                      <i className="fas fa-history mr-2"></i>Order History
+                    </a>
+                    <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-shopping-cart mr-2"></i>All Orders
                     </a>
                   </nav>
                 )}

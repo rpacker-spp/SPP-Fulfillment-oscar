@@ -361,6 +361,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added SKU aggregation functionality showing consolidated quantities needed, grouped by SKU with bin picking number display
 - Implemented sortable table (SKU, Product Name, Quantity, Bin Picking Number) with print functionality for warehouse pick lists
 - Enhanced partial orders page with "Partial SKU Summary" button linking to new consolidated reporting feature
+- Created custom Superman logo with animated flying cape for header branding
+- Redesigned order search page layout with 80% width for search functionality and 20% for recent orders sidebar
+- Converted Recent Orders to collapsible accordion dropdown (closed by default) for improved UI focus
+- Enhanced header navigation with HOME icon button and clear navigation links to main app pages
+- Removed Home button from order search section to reduce UI clutter and improve user flow
 
 ## Changelog
 - June 30, 2025: Initial setup

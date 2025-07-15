@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
@@ -318,162 +319,145 @@ export default function OrderSearch() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto p-6">
-      <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
-        <CardContent className="pt-6">
-          <div className="flex justify-between items-center mb-6">
-            <h2 className="text-2xl font-bold text-secondary">
-              <i className="fas fa-search text-primary mr-3"></i>Search Order
-            </h2>
-            <Link href="/">
-              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
-                <i className="fas fa-home mr-2"></i>Home
-              </Button>
-            </Link>
-          </div>
-          
-          <ScannerInput
-            onScanSuccess={handleScanSuccess}
-            placeholder="Scan order barcode or enter manually below"
-            className="mb-6"
-            showCameraOption={true}
-            autoSearch={true}
-          />
-
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="orderNumber" className="block text-sm font-medium text-secondary mb-2">
-                Order Number
-              </Label>
-              <div className="relative">
-                <Input
-                  ref={orderInputRef}
-                  id="orderNumber"
-                  type="text"
-                  value={orderNumber}
-                  onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder="Enter order number"
-                  className="text-lg pr-10"
-                  onKeyPress={(e) => e.key === 'Enter' && handleSearchOrder()}
-                  autoFocus
-                />
-                {orderNumber && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleClearOrder}
-                    className="absolute right-2 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0 hover:bg-gray-100"
-                  >
-                    <i className="fas fa-times text-gray-400"></i>
-                  </Button>
-                )}
+    <div className="max-w-7xl mx-auto p-6">
+      {/* Search Order Section - 80% width */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        <div className="lg:col-span-4">
+          <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+            <CardContent className="pt-6">
+              <div className="mb-6">
+                <h2 className="text-2xl font-bold text-secondary">
+                  <i className="fas fa-search text-primary mr-3"></i>Search Order
+                </h2>
               </div>
-            </div>
-            
-            <Button
-              onClick={handleSearchOrder}
-              disabled={isLoading}
-              className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 px-6 rounded-lg"
-            >
-              {isLoading ? (
-                <>
-                  <i className="fas fa-spinner fa-spin mr-2"></i>Loading Order...
-                </>
-              ) : (
-                <>
-                  <i className="fas fa-search mr-2"></i>Load Order
-                </>
-              )}
+              
+              <ScannerInput
+                onScanSuccess={handleScanSuccess}
+                placeholder="Scan order barcode or enter manually below"
+                className="mb-6"
+                showCameraOption={true}
+                autoSearch={true}
+              />
+
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="orderNumber" className="block text-sm font-medium text-secondary mb-2">
+                    Order Number
+                  </Label>
+                  <div className="relative">
+                    <Input
+                      ref={orderInputRef}
+                      id="orderNumber"
+                      type="text"
+                      value={orderNumber}
+                      onChange={(e) => setOrderNumber(e.target.value)}
+                      placeholder="Enter order number"
+                      className="text-lg pr-10"
+                      onKeyPress={(e) => e.key === 'Enter' && handleSearchOrder()}
+                      autoFocus
+                    />
+                    {orderNumber && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={handleClearOrder}
+                        className="absolute right-2 top-1/2 transform -translate-y-1/2 h-8 w-8 p-0 hover:bg-gray-100"
+                      >
+                        <i className="fas fa-times text-gray-400"></i>
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                
+                <Button
+                  onClick={handleSearchOrder}
+                  disabled={isLoading}
+                  className="w-full bg-primary hover:bg-primary-dark text-white font-semibold py-3 px-6 rounded-lg"
+                >
+                  {isLoading ? (
+                    <>
+                      <i className="fas fa-spinner fa-spin mr-2"></i>Loading Order...
+                    </>
+                  ) : (
+                    <>
+                      <i className="fas fa-search mr-2"></i>Load Order
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+        </Card>
+        
+        {/* Partial Orders Link */}
+        <div className="mb-6">
+          <Link href="/partial-orders">
+            <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-4 px-6 rounded-xl text-lg shadow-md hover:shadow-lg transition-all duration-200">
+              <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
             </Button>
-          </div>
-        </CardContent>
-      </Card>
-      
-      {/* Partial Orders Link */}
-      <div className="mb-6">
-        <Link href="/partial-orders">
-          <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-4 px-6 rounded-xl text-lg shadow-md hover:shadow-lg transition-all duration-200">
-            <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
-          </Button>
-        </Link>
+          </Link>
+        </div>
       </div>
       
-      {/* Recent Orders */}
-      <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
-        <div className="px-6 py-4 border-b border-gray-200">
-          <div className="flex justify-between items-center">
-            <h3 className="text-lg font-semibold text-secondary">
-              <i className="fas fa-clock text-primary mr-2"></i>Recent Orders
-            </h3>
-            <Link href="/history">
-              <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
-                <i className="fas fa-history mr-2"></i>View All
-              </Button>
-            </Link>
-          </div>
-        </div>
-        
-        <div className="overflow-x-auto">
-          {recentOrders.length === 0 ? (
-            <div className="p-8 text-center">
-              <i className="fas fa-inbox text-4xl text-gray-400 mb-4"></i>
-              <h3 className="text-lg font-semibold text-secondary mb-2">No Recent Orders</h3>
-              <p className="text-gray-600">Recent orders will appear here after processing</p>
-            </div>
-          ) : (
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Order
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Items
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Status
-                  </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Completed
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {recentOrders.map((log) => (
-                  <tr key={log.id} className="hover:bg-gray-50">
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
-                        <button className="text-blue-600 hover:text-blue-800 font-medium hover:underline">
-                          #{log.orderId}
-                          {(log.status === 'partial' || log.status === 'incomplete') && (
-                            <span className="ml-2 text-xs text-[#cf2915]">
-                              <i className="fas fa-edit mr-1"></i>Continue
-                            </span>
-                          )}
-                        </button>
-                      </Link>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className="text-sm font-medium text-gray-900">{getTotalItems(log)}</span>
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      {getStatusBadge(log.status)}
-                    </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <div className="text-sm text-gray-900">
-                        {format(new Date(log.timestamp), 'MMM d, yyyy')}
+      {/* Recent Orders Section - 20% width */}
+      <div className="lg:col-span-1">
+        <Accordion type="single" collapsible className="w-full">
+          <AccordionItem value="recent-orders" className="border rounded-xl shadow-lg">
+            <AccordionTrigger className="px-6 py-4 hover:no-underline bg-surface rounded-t-xl">
+              <div className="flex items-center">
+                <i className="fas fa-clock text-primary mr-2"></i>
+                <span className="font-semibold text-secondary">Recent Orders</span>
+              </div>
+            </AccordionTrigger>
+            <AccordionContent className="px-0 pb-0">
+              <div className="border-t border-gray-200">
+                <div className="px-6 py-2 bg-gray-50 flex justify-end">
+                  <Link href="/history">
+                    <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                      <i className="fas fa-history mr-2"></i>View All
+                    </Button>
+                  </Link>
+                </div>
+                
+                {recentOrders.length === 0 ? (
+                  <div className="p-6 text-center">
+                    <i className="fas fa-inbox text-2xl text-gray-400 mb-2"></i>
+                    <p className="text-sm text-gray-600">No recent orders</p>
+                  </div>
+                ) : (
+                  <div className="divide-y divide-gray-200">
+                    {recentOrders.map((log) => (
+                      <div key={log.id} className="p-4 hover:bg-gray-50">
+                        <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
+                          <div className="space-y-2">
+                            <div className="flex justify-between items-start">
+                              <span className="text-blue-600 hover:text-blue-800 font-medium text-sm">
+                                #{log.orderId}
+                              </span>
+                              {getStatusBadge(log.status)}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {getTotalItems(log)} items
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {format(new Date(log.timestamp), 'MMM d, h:mm a')}
+                            </div>
+                            {(log.status === 'partial' || log.status === 'incomplete') && (
+                              <div className="text-xs text-[#cf2915]">
+                                <i className="fas fa-edit mr-1"></i>Continue
+                              </div>
+                            )}
+                          </div>
+                        </Link>
                       </div>
-                      <div className="text-xs text-gray-500">
-                        {format(new Date(log.timestamp), 'h:mm a')}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      </Card>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      </div>
+    </div>
     </div>
   );
 }
