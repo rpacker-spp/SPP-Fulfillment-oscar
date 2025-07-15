@@ -80,7 +80,7 @@ function App() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
                   <SupermanLogo className="animate-bounce" />
-                  <h1 className="text-xl font-bold">SuperTeam</h1>
+                  <h1 className="text-xl font-bold">SUPERTeam</h1>
                 </div>
                 {!isMobile && (
                   <nav className="flex space-x-4">
