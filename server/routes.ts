@@ -753,28 +753,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
             return order;
           }
 
-          // Only enhance recent orders to avoid 404s on archived orders
-          const orderCreatedAt = new Date(order.createdAt);
-          const threeDaysAgo = new Date();
-          threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-          
-          if (orderCreatedAt < threeDaysAgo) {
-            // For older orders, return with a placeholder status
-            return {
-              ...order,
-              bigcommerceData: {
-                orderDetails: {
-                  id: parseInt(order.bigcommerceOrderId),
-                  status: "Archived"
-                }
-              }
-            };
-          }
+          console.log(`Enhancing order ${order.bigcommerceOrderId} with BigCommerce data`);
 
-          console.log(`Enhancing recent order ${order.bigcommerceOrderId} with BigCommerce data`);
-
-          // Fetch fresh BigCommerce data for recent orders only
-          const orderResponse = await fetch(`${apiPath}/orders/${order.bigcommerceOrderId}`, {
+          // Fetch fresh BigCommerce data for this order (orders are in v2 API)
+          const orderResponse = await fetch(`${apiPath.replace('/v3/', '/v2/')}orders/${order.bigcommerceOrderId}`, {
             headers: {
               'X-Auth-Client': clientId,
               'X-Auth-Token': accessToken,
