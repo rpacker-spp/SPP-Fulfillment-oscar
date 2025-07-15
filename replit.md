@@ -377,6 +377,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed React Query cache invalidation issues to ensure order status updates display immediately after manual operations
 - Fixed critical partial orders filtering bug: updated logic to check most recent log status per order instead of any partial log
 - Enhanced partial orders page to properly exclude completed orders from the list when marked as complete
+- Added comprehensive note and action management to partial orders page with note viewing/editing modals and dropdown action menus
+- Enhanced both desktop table and mobile card layouts with note icons (blue when notes exist, gray outline when empty) and 3-dot action menus
+- Implemented API endpoint for updating order notes with proper cache invalidation and toast notifications
+- Added note viewing modal, note editing modal with character count, and dropdown actions for Mark Complete/Delete Order/Edit Note
 
 ## Changelog
 - June 30, 2025: Initial setup

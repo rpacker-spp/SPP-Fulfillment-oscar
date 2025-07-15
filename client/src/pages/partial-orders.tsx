@@ -511,9 +511,59 @@ export default function PartialOrders() {
                       >
                         Order #{item.orderId}
                       </button>
-                      <Badge className="bg-yellow-100 text-yellow-800">
-                        <i className="fas fa-exclamation-circle mr-1"></i>Partial
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        <Badge className="bg-yellow-100 text-yellow-800">
+                          <i className="fas fa-exclamation-circle mr-1"></i>Partial
+                        </Badge>
+                        
+                        {/* Note icon */}
+                        {item.notes && item.notes.trim() ? (
+                          <button
+                            onClick={() => openNoteModal(item)}
+                            className="text-blue-600 hover:text-blue-800 transition-colors p-1"
+                            title="View order notes"
+                          >
+                            <i className="fas fa-sticky-note text-lg"></i>
+                          </button>
+                        ) : (
+                          <span className="text-gray-300 p-1">
+                            <i className="far fa-sticky-note text-lg"></i>
+                          </span>
+                        )}
+                        
+                        {/* Actions dropdown */}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0 text-gray-600 hover:text-gray-900">
+                              <span className="sr-only">Open menu</span>
+                              <i className="fas fa-ellipsis-v text-lg"></i>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => handleMarkComplete(item.orderId)}
+                              disabled={markCompleteMutation.isPending}
+                            >
+                              <i className="fas fa-check mr-2"></i>
+                              Mark Complete
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openEditNoteModal(item)}
+                            >
+                              <i className="fas fa-edit mr-2"></i>
+                              Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleDeleteOrder(item.orderId)}
+                              disabled={deleteOrderMutation.isPending}
+                              className="text-red-600"
+                            >
+                              <i className="fas fa-trash mr-2"></i>
+                              Delete Order
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </div>
                     </div>
                     
                     <div className="text-sm text-gray-600 mb-3 space-y-1">
@@ -811,16 +861,16 @@ export default function PartialOrders() {
                           </button>
                         ) : (
                           <span className="text-gray-300">
-                            <i className="fas fa-sticky-note text-lg"></i>
+                            <i className="far fa-sticky-note text-lg"></i>
                           </span>
                         )}
                       </td>
                       <td className="py-4 px-2 text-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
+                            <Button variant="ghost" className="h-8 w-8 p-0 text-gray-600 hover:text-gray-900">
                               <span className="sr-only">Open menu</span>
-                              <i className="fas fa-ellipsis-v"></i>
+                              <i className="fas fa-ellipsis-v text-lg"></i>
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
