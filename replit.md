@@ -390,6 +390,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added comprehensive order details including customer name, completion status, and individual SKU progress tracking
 - Enhanced both mobile and desktop interfaces with Eye icon buttons for viewing orders by SKU
 - Highlighted selected SKU in blue with "Selected" badge for easy identification in order details
+- Optimized print summary format with reduced text sizes (12px body, 11px table), minimized spacing, and 2-column layout for generation info
+- Created warehouse-friendly compact print layout using CSS Grid for better space utilization
 
 ## Changelog
 - June 30, 2025: Initial setup
