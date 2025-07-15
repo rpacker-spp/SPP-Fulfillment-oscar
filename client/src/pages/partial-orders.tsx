@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown } from "lucide-react";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -523,11 +524,11 @@ export default function PartialOrders() {
                             className="text-blue-600 hover:text-blue-800 transition-colors p-1"
                             title="View order notes"
                           >
-                            <i className="fas fa-sticky-note text-lg"></i>
+                            <StickyNote size={20} className="fill-current" />
                           </button>
                         ) : (
                           <span className="text-gray-300 p-1">
-                            <i className="far fa-sticky-note text-lg"></i>
+                            <StickyNote size={20} />
                           </span>
                         )}
                         
@@ -536,7 +537,7 @@ export default function PartialOrders() {
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0 text-gray-600 hover:text-gray-900">
                               <span className="sr-only">Open menu</span>
-                              <i className="fas fa-ellipsis-v text-lg"></i>
+                              <MoreVertical size={18} />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -544,13 +545,13 @@ export default function PartialOrders() {
                               onClick={() => handleMarkComplete(item.orderId)}
                               disabled={markCompleteMutation.isPending}
                             >
-                              <i className="fas fa-check mr-2"></i>
+                              <Check size={16} className="mr-2" />
                               Mark Complete
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => openEditNoteModal(item)}
                             >
-                              <i className="fas fa-edit mr-2"></i>
+                              <Edit size={16} className="mr-2" />
                               Edit Note
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -558,7 +559,7 @@ export default function PartialOrders() {
                               disabled={deleteOrderMutation.isPending}
                               className="text-red-600"
                             >
-                              <i className="fas fa-trash mr-2"></i>
+                              <Trash2 size={16} className="mr-2" />
                               Delete Order
                             </DropdownMenuItem>
                           </DropdownMenuContent>
@@ -854,14 +855,14 @@ export default function PartialOrders() {
                         {item.notes && item.notes.trim() ? (
                           <button
                             onClick={() => openNoteModal(item)}
-                            className="text-blue-600 hover:text-blue-800 transition-colors"
+                            className="text-blue-600 hover:text-blue-800 transition-colors p-1"
                             title="View order notes"
                           >
-                            <i className="fas fa-sticky-note text-lg"></i>
+                            <StickyNote size={18} className="fill-current" />
                           </button>
                         ) : (
-                          <span className="text-gray-300">
-                            <i className="far fa-sticky-note text-lg"></i>
+                          <span className="text-gray-300 p-1">
+                            <StickyNote size={18} />
                           </span>
                         )}
                       </td>
@@ -870,7 +871,7 @@ export default function PartialOrders() {
                           <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0 text-gray-600 hover:text-gray-900">
                               <span className="sr-only">Open menu</span>
-                              <i className="fas fa-ellipsis-v text-lg"></i>
+                              <MoreVertical size={16} />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
@@ -878,13 +879,13 @@ export default function PartialOrders() {
                               onClick={() => handleMarkComplete(item.orderId)}
                               disabled={markCompleteMutation.isPending}
                             >
-                              <i className="fas fa-check mr-2"></i>
+                              <Check size={16} className="mr-2" />
                               Mark Complete
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => openEditNoteModal(item)}
                             >
-                              <i className="fas fa-edit mr-2"></i>
+                              <Edit size={16} className="mr-2" />
                               Edit Note
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -892,7 +893,7 @@ export default function PartialOrders() {
                               disabled={deleteOrderMutation.isPending}
                               className="text-red-600"
                             >
-                              <i className="fas fa-trash mr-2"></i>
+                              <Trash2 size={16} className="mr-2" />
                               Delete Order
                             </DropdownMenuItem>
                           </DropdownMenuContent>
