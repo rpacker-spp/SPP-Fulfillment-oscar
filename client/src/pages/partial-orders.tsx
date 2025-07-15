@@ -493,7 +493,7 @@ export default function PartialOrders() {
           ) : (
             <div className="space-y-4">
               {filteredPartialOrders.map((item: any) => (
-                <Card key={item.id} className={`${getCommunicationStatusColor(item.communicationStatus || "Not Contacted")} border-2`}>
+                <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2`}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <button 
@@ -789,7 +789,7 @@ export default function PartialOrders() {
                 </thead>
                 <tbody>
                   {filteredPartialOrders.map((item: any) => (
-                    <tr key={item.id} className={`border-b border-gray-100 transition-colors ${getCommunicationStatusColor(item.communicationStatus || "Not Contacted")}`}>
+                    <tr key={item.id} className={`border-b border-gray-100 transition-colors ${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")}`}>
                       <td className="py-4 px-2">
                         <button
                           onClick={() => handleOrderClick(item.orderId)}

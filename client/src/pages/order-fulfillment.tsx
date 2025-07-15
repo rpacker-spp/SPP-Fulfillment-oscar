@@ -179,6 +179,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/bigcommerce/orders"] });
       toast({
         title: "Status Updated",
         description: "Communication status has been updated successfully.",
