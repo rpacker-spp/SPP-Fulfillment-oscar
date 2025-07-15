@@ -753,9 +753,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
             return order;
           }
 
-          console.log(`Enhancing order ${order.bigcommerceOrderId} with BigCommerce data`);
+          // Only enhance recent orders to avoid 404s on archived orders
+          const orderCreatedAt = new Date(order.createdAt);
+          const threeDaysAgo = new Date();
+          threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
+          
+          if (orderCreatedAt < threeDaysAgo) {
+            // For older orders, return with a placeholder status
+            return {
+              ...order,
+              bigcommerceData: {
+                orderDetails: {
+                  id: parseInt(order.bigcommerceOrderId),
+                  status: "Archived"
+                }
+              }
+            };
+          }
 
-          // Fetch fresh BigCommerce data for this order
+          console.log(`Enhancing recent order ${order.bigcommerceOrderId} with BigCommerce data`);
+
+          // Fetch fresh BigCommerce data for recent orders only
           const orderResponse = await fetch(`${apiPath}/orders/${order.bigcommerceOrderId}`, {
             headers: {
               'X-Auth-Client': clientId,
@@ -767,7 +785,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           if (!orderResponse.ok) {
             console.log(`Failed to fetch BigCommerce data for order ${order.bigcommerceOrderId}, status: ${orderResponse.status}`);
-            return order;
+            // Return with archived status for failed requests
+            return {
+              ...order,
+              bigcommerceData: {
+                orderDetails: {
+                  id: parseInt(order.bigcommerceOrderId),
+                  status: "Unavailable"
+                }
+              }
+            };
           }
 
           const orderData = await orderResponse.json();

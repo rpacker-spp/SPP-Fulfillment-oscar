@@ -37,11 +37,10 @@ export default function PartialOrders() {
   useEffect(() => {
     if (orders.length > 0) {
       console.log('Orders data sample:', orders.slice(0, 2)); // Log first 2 orders
-      const orderWithBigCommerce = orders.find(order => order.bigcommerceData?.orderDetails?.status);
-      if (orderWithBigCommerce) {
-        console.log('Found order with BigCommerce data:', orderWithBigCommerce);
-      } else {
-        console.log('No orders found with BigCommerce data');
+      const ordersWithBigCommerce = orders.filter(order => order.bigcommerceData?.orderDetails?.status);
+      console.log(`Found ${ordersWithBigCommerce.length} orders with BigCommerce data out of ${orders.length} total orders`);
+      if (ordersWithBigCommerce.length > 0) {
+        console.log('Sample order with BigCommerce data:', ordersWithBigCommerce[0]);
       }
     }
   }, [orders]);
