@@ -372,6 +372,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated sorting functionality to include BigCommerce Status sorting options in both desktop and mobile interfaces
 - Fixed BigCommerce API integration: corrected endpoint from v3 to v2 for proper order status retrieval
 - Successfully implemented real-time BigCommerce status display showing actual order statuses (Shipped, Awaiting Shipment, etc.)
+- Added manual order management buttons to order fulfillment pages with "Mark Complete" and "Delete Order" functionality
+- Implemented comprehensive API endpoints for manual order operations with proper validation and error handling
+- Fixed React Query cache invalidation issues to ensure order status updates display immediately after manual operations
 
 ## Changelog
 - June 30, 2025: Initial setup

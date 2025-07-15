@@ -81,7 +81,9 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
       queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders", orderId] });
       toast({
         title: "Order Marked Complete",
         description: "Order has been marked as complete with all items fulfilled.",
@@ -105,7 +107,9 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
       queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders", orderId] });
       toast({
         title: "Order Deleted",
         description: "All fulfillment records for this order have been deleted.",
