@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 
 export default function Home() {
@@ -78,6 +78,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     View completed orders and fulfillment history
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/partial-orders">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <Clock className="h-12 w-12 text-yellow-600 mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Partial Orders
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    View and continue incomplete order fulfillments
                   </p>
                 </CardContent>
               </Card>
@@ -238,6 +252,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   View completed orders and fulfillment history
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/partial-orders">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <Clock className="h-12 w-12 text-yellow-600 mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Partial Orders
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  View and continue incomplete order fulfillments
                 </p>
               </CardContent>
             </Card>

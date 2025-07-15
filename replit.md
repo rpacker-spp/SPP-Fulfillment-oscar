@@ -381,6 +381,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced both desktop table and mobile card layouts with note icons (blue when notes exist, gray outline when empty) and 3-dot action menus
 - Implemented API endpoint for updating order notes with proper cache invalidation and toast notifications
 - Added note viewing modal, note editing modal with character count, and dropdown actions for Mark Complete/Delete Order/Edit Note
+- Replaced FontAwesome icons with Lucide React icons for better visibility and reliability (StickyNote, MoreVertical, Check, Edit, Trash2)
+- Enhanced note view modal to allow direct editing with textarea, character count, and Save/Cancel buttons
+- Added Partial Orders navigation card to dashboard (both mobile and desktop) with yellow Clock icon
+- Integrated Partial Orders into top header navigation menu and mobile hamburger menu for easier access
 
 ## Changelog
 - June 30, 2025: Initial setup

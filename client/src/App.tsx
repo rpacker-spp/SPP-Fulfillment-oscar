@@ -100,6 +100,9 @@ function App() {
                     <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                       <i className="fas fa-history mr-2"></i>Order History
                     </a>
+                    <a href="/partial-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                      <i className="fas fa-clock mr-2"></i>Partial Orders
+                    </a>
                     <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                       <i className="fas fa-shopping-cart mr-2"></i>All Orders
                     </a>

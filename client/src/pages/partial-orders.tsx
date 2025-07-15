@@ -33,7 +33,6 @@ export default function PartialOrders() {
   
   // Modal states
   const [noteModalOpen, setNoteModalOpen] = useState(false);
-  const [editNoteModalOpen, setEditNoteModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<FulfillmentLog | null>(null);
   const [editNoteText, setEditNoteText] = useState("");
   
@@ -125,14 +124,11 @@ export default function PartialOrders() {
   // Helper functions for modals and actions
   const openNoteModal = (order: FulfillmentLog) => {
     setSelectedOrder(order);
+    setEditNoteText(order.notes || "");
     setNoteModalOpen(true);
   };
 
-  const openEditNoteModal = (order: FulfillmentLog) => {
-    setSelectedOrder(order);
-    setEditNoteText(order.notes || "");
-    setEditNoteModalOpen(true);
-  };
+
 
   const handleMarkComplete = async (orderId: string) => {
     if (confirm("Are you sure you want to mark this order as complete?")) {
@@ -146,14 +142,7 @@ export default function PartialOrders() {
     }
   };
 
-  const handleSaveNote = () => {
-    if (selectedOrder) {
-      updateNoteMutation.mutate({
-        orderId: selectedOrder.orderId,
-        notes: editNoteText
-      });
-    }
-  };
+
 
   // Function to detect if search query looks like a SKU or barcode
   const isSkuOrBarcode = (query: string) => {
@@ -549,7 +538,7 @@ export default function PartialOrders() {
                               Mark Complete
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              onClick={() => openEditNoteModal(item)}
+                              onClick={() => openNoteModal(item)}
                             >
                               <Edit size={16} className="mr-2" />
                               Edit Note
@@ -883,7 +872,7 @@ export default function PartialOrders() {
                               Mark Complete
                             </DropdownMenuItem>
                             <DropdownMenuItem
-                              onClick={() => openEditNoteModal(item)}
+                              onClick={() => openNoteModal(item)}
                             >
                               <Edit size={16} className="mr-2" />
                               Edit Note
@@ -908,32 +897,13 @@ export default function PartialOrders() {
         </Card>
       )}
       
-      {/* Note View Modal */}
+      {/* Note View/Edit Modal */}
       <Dialog open={noteModalOpen} onOpenChange={setNoteModalOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Order Note</DialogTitle>
             <DialogDescription>
               Order #{selectedOrder?.orderId} - {selectedOrder?.completedBy}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="mt-4">
-            <div className="p-4 bg-gray-50 rounded-lg">
-              <p className="text-sm text-gray-700 whitespace-pre-wrap">
-                {selectedOrder?.notes || "No notes available"}
-              </p>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Edit Note Modal */}
-      <Dialog open={editNoteModalOpen} onOpenChange={setEditNoteModalOpen}>
-        <DialogContent className="sm:max-w-[425px]">
-          <DialogHeader>
-            <DialogTitle>Edit Order Note</DialogTitle>
-            <DialogDescription>
-              Order #{selectedOrder?.orderId} - Edit the note for this order
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4">
@@ -951,13 +921,24 @@ export default function PartialOrders() {
               <div className="flex gap-2">
                 <Button
                   variant="outline"
-                  onClick={() => setEditNoteModalOpen(false)}
+                  onClick={() => {
+                    setEditNoteText(selectedOrder?.notes || "");
+                    setNoteModalOpen(false);
+                  }}
                   disabled={updateNoteMutation.isPending}
                 >
                   Cancel
                 </Button>
                 <Button
-                  onClick={handleSaveNote}
+                  onClick={() => {
+                    if (selectedOrder) {
+                      updateNoteMutation.mutate({
+                        orderId: selectedOrder.orderId,
+                        notes: editNoteText
+                      });
+                      setNoteModalOpen(false);
+                    }
+                  }}
                   disabled={updateNoteMutation.isPending}
                 >
                   {updateNoteMutation.isPending ? "Saving..." : "Save Note"}
@@ -967,6 +948,8 @@ export default function PartialOrders() {
           </div>
         </DialogContent>
       </Dialog>
+
+
     </div>
   );
 }
