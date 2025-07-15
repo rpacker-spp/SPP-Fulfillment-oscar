@@ -7,14 +7,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Eye, Package } from "lucide-react";
+import { Eye, Package, Search } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
-type SortField = 'sku' | 'productName' | 'quantity' | 'binPickingNumber';
+type SortField = 'sku' | 'productName' | 'quantity' | 'binPickingNumber' | 'orderCount';
 type SortDirection = 'asc' | 'desc';
 
 interface SkuSummaryItem {
@@ -33,6 +34,7 @@ export default function PartialSkuSummary() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [selectedSku, setSelectedSku] = useState<string>('');
+  const [searchTerm, setSearchTerm] = useState<string>('');
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -250,8 +252,21 @@ export default function PartialSkuSummary() {
       });
     });
 
-    // Convert to array and sort
-    const summaryArray = Array.from(skuMap.values()).sort((a, b) => {
+    // Convert to array, filter by search term, and sort
+    let summaryArray = Array.from(skuMap.values());
+    
+    // Apply search filter
+    if (searchTerm.trim()) {
+      const searchLower = searchTerm.toLowerCase().trim();
+      summaryArray = summaryArray.filter(item => 
+        item.sku.toLowerCase().includes(searchLower) ||
+        item.productName.toLowerCase().includes(searchLower) ||
+        (item.binPickingNumber && item.binPickingNumber.toLowerCase().includes(searchLower))
+      );
+    }
+    
+    // Sort the filtered results
+    summaryArray = summaryArray.sort((a, b) => {
       let aValue: any, bValue: any;
 
       switch (sortField) {
@@ -271,6 +286,10 @@ export default function PartialSkuSummary() {
           aValue = a.binPickingNumber || 'ZZZ'; // Put empty bin numbers at end
           bValue = b.binPickingNumber || 'ZZZ';
           break;
+        case 'orderCount':
+          aValue = a.orderIds.length;
+          bValue = b.orderIds.length;
+          break;
         default:
           aValue = a.binPickingNumber || 'ZZZ';
           bValue = b.binPickingNumber || 'ZZZ';
@@ -284,7 +303,7 @@ export default function PartialSkuSummary() {
     });
 
     return summaryArray;
-  }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection]);
+  }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection, searchTerm]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -411,6 +430,17 @@ export default function PartialSkuSummary() {
               </SelectContent>
             </Select>
             
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
+              <Input
+                type="text"
+                placeholder="Search by SKU, product name, or bin number..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10"
+              />
+            </div>
+            
             <div className="flex space-x-2">
               <Button onClick={handlePrint} variant="outline" className="flex-1">
                 <i className="fas fa-print mr-2"></i>Print
@@ -422,7 +452,8 @@ export default function PartialSkuSummary() {
             
             <div className="text-sm text-gray-600 text-center">
               <i className="fas fa-info-circle mr-1"></i>
-              {skuSummary.length} unique SKUs, {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
+              {skuSummary.length} unique SKU{skuSummary.length !== 1 ? 's' : ''}, {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
+              {searchTerm && <span className="block mt-1 text-xs">Filtered by: "{searchTerm}"</span>}
             </div>
           </div>
 
@@ -518,15 +549,29 @@ export default function PartialSkuSummary() {
                 </SelectContent>
               </Select>
             </div>
+            <div className="w-full lg:w-96">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
+              <div className="relative">
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
+                <Input
+                  type="text"
+                  placeholder="Search by SKU, product name, or bin number..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
+            </div>
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-list mr-1"></i>
-              {skuSummary.length} unique SKUs requiring {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items
+              {skuSummary.length} unique SKU{skuSummary.length !== 1 ? 's' : ''} requiring {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items
             </div>
             <div>
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+              {searchTerm && <div className="text-xs text-blue-600 mt-1">Filtered by: "{searchTerm}"</div>}
             </div>
           </div>
         </CardContent>
@@ -581,8 +626,11 @@ export default function PartialSkuSummary() {
                   >
                     Bin Picking Number {getSortIcon('binPickingNumber')}
                   </th>
-                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Orders
+                  <th 
+                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
+                    onClick={() => handleSort('orderCount')}
+                  >
+                    Orders {getSortIcon('orderCount')}
                   </th>
                 </tr>
               </thead>

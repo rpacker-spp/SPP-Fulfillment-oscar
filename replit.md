@@ -392,6 +392,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Highlighted selected SKU in blue with "Selected" badge for easy identification in order details
 - Optimized print summary format with reduced text sizes (12px body, 11px table), minimized spacing, and 2-column layout for generation info
 - Created warehouse-friendly compact print layout using CSS Grid for better space utilization
+- Added comprehensive search functionality to Partial SKU Summary page filtering by SKU, product name, or bin picking number with substring matching
+- Implemented search field in both mobile and desktop views with search icon and filtered results indicators
+- Added sorting by order count alongside existing column sorting options (SKU, Product Name, Quantity, Bin Picking Number)
+- Enhanced table headers with clickable sorting for all columns including the new "Orders" column with sort icons
 
 ## Changelog
 - June 30, 2025: Initial setup
