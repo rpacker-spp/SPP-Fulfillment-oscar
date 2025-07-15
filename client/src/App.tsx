@@ -27,6 +27,7 @@ import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
+import { Home as HomeIcon } from "lucide-react";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -85,7 +86,7 @@ function App() {
                 {!isMobile && (
                   <nav className="flex items-center space-x-2">
                     <a href="/" className="px-3 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200" title="Home">
-                      <i className="fas fa-home text-lg"></i>
+                      <HomeIcon size={18} className="text-white" />
                     </a>
                     <div className="h-6 w-px bg-white/30 mx-2"></div>
                     <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
