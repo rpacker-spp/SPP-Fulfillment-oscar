@@ -664,7 +664,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             </div>
             <div className="flex gap-2">
               <Button 
-                onClick={() => setLocation("/search")} 
+                onClick={() => setLocation("/partial-orders")} 
                 variant="outline"
                 size="sm"
                 className="text-secondary border-secondary/20 hover:bg-secondary/5"
