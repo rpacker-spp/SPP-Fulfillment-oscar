@@ -31,6 +31,8 @@ export default function PartialOrders() {
 
   const { data: orders = [] } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
+    staleTime: 0, // Always fetch fresh data
+    cacheTime: 0, // Don't cache data
   });
 
   // Debug logging for orders data
@@ -41,6 +43,7 @@ export default function PartialOrders() {
       console.log(`Found ${ordersWithBigCommerce.length} orders with BigCommerce data out of ${orders.length} total orders`);
       if (ordersWithBigCommerce.length > 0) {
         console.log('Sample order with BigCommerce data:', ordersWithBigCommerce[0]);
+        console.log('BigCommerce statuses found:', ordersWithBigCommerce.slice(0, 5).map(o => o.bigcommerceData?.orderDetails?.status));
       }
     }
   }, [orders]);
