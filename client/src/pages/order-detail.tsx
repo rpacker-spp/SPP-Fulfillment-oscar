@@ -149,6 +149,11 @@ export default function OrderDetail({ params }: OrderDetailProps) {
   // Get the most recent log for order summary
   const mostRecentLog = logs[0];
 
+  // Debug logging
+  console.log('Order logs:', logs);
+  console.log('Most recent log:', mostRecentLog);
+  console.log('Most recent log status:', mostRecentLog?.status);
+
   // Mark order as complete mutation
   const markCompleteMutation = useMutation({
     mutationFn: async () => {
@@ -241,6 +246,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               </Link>
               
               {/* Order Management Buttons */}
+              {console.log('Should show Mark Complete button:', mostRecentLog?.status !== 'fulfilled')}
               {mostRecentLog?.status !== 'fulfilled' && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
@@ -271,6 +277,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                 </AlertDialog>
               )}
 
+              {console.log('Should show Delete button: always')}
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button 
