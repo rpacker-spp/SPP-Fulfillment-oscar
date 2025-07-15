@@ -332,12 +332,14 @@ export default function PartialSkuSummary() {
         <head>
           <title>Partial SKU Summary - ${getDateRangeLabel(dateRange)}</title>
           <style>
-            body { font-family: Arial, sans-serif; margin: 20px; }
-            h1 { color: #2563eb; margin-bottom: 10px; }
-            .summary { margin-bottom: 20px; color: #666; }
-            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
-            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
-            th { background-color: #f8fafc; font-weight: bold; }
+            body { font-family: Arial, sans-serif; margin: 10px; font-size: 12px; }
+            h1 { color: #2563eb; margin: 0 0 8px 0; font-size: 18px; }
+            .summary { margin-bottom: 12px; color: #666; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+            .summary-left, .summary-right { margin: 0; }
+            .summary p { margin: 2px 0; font-size: 11px; }
+            table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 11px; }
+            th, td { border: 1px solid #ddd; padding: 4px; text-align: left; }
+            th { background-color: #f8fafc; font-weight: bold; font-size: 10px; }
             tr:nth-child(even) { background-color: #f9f9f9; }
             .qty { text-align: center; font-weight: bold; }
             .bin { text-align: center; }
@@ -347,10 +349,14 @@ export default function PartialSkuSummary() {
         <body>
           <h1>Partial SKU Summary</h1>
           <div class="summary">
-            <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
-            <p><strong>Total Items:</strong> ${skuSummary.length} unique SKUs</p>
-            <p><strong>Total Quantity:</strong> ${skuSummary.reduce((sum, item) => sum + item.quantity, 0)} items</p>
-            <p><strong>Generated:</strong> ${format(new Date(), "MMM dd, yyyy 'at' h:mm a")}</p>
+            <div class="summary-left">
+              <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
+              <p><strong>Total Items:</strong> ${skuSummary.length} unique SKUs</p>
+            </div>
+            <div class="summary-right">
+              <p><strong>Total Quantity:</strong> ${skuSummary.reduce((sum, item) => sum + item.quantity, 0)} items</p>
+              <p><strong>Generated:</strong> ${format(new Date(), "MMM dd, yyyy 'at' h:mm a")}</p>
+            </div>
           </div>
           <table>
             <thead>
