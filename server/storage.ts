@@ -53,6 +53,7 @@ export interface IStorage {
   deleteFulfillmentLog(id: number): Promise<void>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
   searchOrdersBySku(sku: string): Promise<string[]>;
+  updateFulfillmentLogNotes(id: number, notes: string): Promise<FulfillmentLog>;
   
   // Pick list operations
   getPickList(id: number): Promise<PickList | undefined>;
@@ -215,6 +216,15 @@ export class DatabaseStorage implements IStorage {
     }
     
     return matchingOrderIds;
+  }
+
+  async updateFulfillmentLogNotes(id: number, notes: string): Promise<FulfillmentLog> {
+    const [log] = await db
+      .update(fulfillmentLogs)
+      .set({ notes })
+      .where(eq(fulfillmentLogs.id, id))
+      .returning();
+    return log;
   }
 
   // Pick list operations

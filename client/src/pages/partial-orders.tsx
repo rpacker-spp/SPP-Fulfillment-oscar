@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useState, useMemo, useRef, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -6,9 +6,14 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Textarea } from "@/components/ui/textarea";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
@@ -24,6 +29,15 @@ export default function PartialOrders() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [skuSearchOrderIds, setSkuSearchOrderIds] = useState<string[]>([]);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Modal states
+  const [noteModalOpen, setNoteModalOpen] = useState(false);
+  const [editNoteModalOpen, setEditNoteModalOpen] = useState(false);
+  const [selectedOrder, setSelectedOrder] = useState<FulfillmentLog | null>(null);
+  const [editNoteText, setEditNoteText] = useState("");
+  
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
@@ -33,7 +47,112 @@ export default function PartialOrders() {
     queryKey: ["/api/orders"],
   });
 
+  // Mutation for marking an order as complete
+  const markCompleteMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      return apiRequest("POST", `/api/fulfillment-logs/mark-complete/${orderId}`, {});
+    },
+    onSuccess: () => {
+      // Invalidate all relevant queries to ensure UI updates everywhere
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Order Marked Complete",
+        description: "Order has been marked as complete with all items fulfilled.",
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to mark order as complete",
+        variant: "destructive"
+      });
+    }
+  });
 
+  // Mutation for deleting an order
+  const deleteOrderMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      return apiRequest("DELETE", `/api/fulfillment-logs/order/${orderId}`, {});
+    },
+    onSuccess: () => {
+      // Invalidate all relevant queries to ensure UI updates everywhere
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Order Deleted",
+        description: "All fulfillment records for this order have been deleted.",
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete order",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Mutation for updating order notes
+  const updateNoteMutation = useMutation({
+    mutationFn: async ({ orderId, notes }: { orderId: string; notes: string }) => {
+      return apiRequest("PATCH", `/api/fulfillment-logs/order/${orderId}/notes`, { notes });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      toast({
+        title: "Note Updated",
+        description: "Order note has been updated successfully.",
+        variant: "default"
+      });
+      setEditNoteModalOpen(false);
+      setSelectedOrder(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update note",
+        variant: "destructive"
+      });
+    }
+  });
+
+
+
+  // Helper functions for modals and actions
+  const openNoteModal = (order: FulfillmentLog) => {
+    setSelectedOrder(order);
+    setNoteModalOpen(true);
+  };
+
+  const openEditNoteModal = (order: FulfillmentLog) => {
+    setSelectedOrder(order);
+    setEditNoteText(order.notes || "");
+    setEditNoteModalOpen(true);
+  };
+
+  const handleMarkComplete = async (orderId: string) => {
+    if (confirm("Are you sure you want to mark this order as complete?")) {
+      markCompleteMutation.mutate(orderId);
+    }
+  };
+
+  const handleDeleteOrder = async (orderId: string) => {
+    if (confirm("Are you sure you want to delete all fulfillment records for this order? This action cannot be undone.")) {
+      deleteOrderMutation.mutate(orderId);
+    }
+  };
+
+  const handleSaveNote = () => {
+    if (selectedOrder) {
+      updateNoteMutation.mutate({
+        orderId: selectedOrder.orderId,
+        notes: editNoteText
+      });
+    }
+  };
 
   // Function to detect if search query looks like a SKU or barcode
   const isSkuOrBarcode = (query: string) => {
@@ -623,6 +742,8 @@ export default function PartialOrders() {
                       </button>
                     </th>
                     <th className="text-center py-4 px-2 font-semibold text-gray-700">By</th>
+                    <th className="text-center py-4 px-2 font-semibold text-gray-700">Notes</th>
+                    <th className="text-center py-4 px-2 font-semibold text-gray-700">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -679,6 +800,54 @@ export default function PartialOrders() {
                           {getUserInitials(item.completedBy)}
                         </span>
                       </td>
+                      <td className="py-4 px-2 text-center">
+                        {item.notes && item.notes.trim() ? (
+                          <button
+                            onClick={() => openNoteModal(item)}
+                            className="text-blue-600 hover:text-blue-800 transition-colors"
+                            title="View order notes"
+                          >
+                            <i className="fas fa-sticky-note text-lg"></i>
+                          </button>
+                        ) : (
+                          <span className="text-gray-300">
+                            <i className="fas fa-sticky-note text-lg"></i>
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-4 px-2 text-center">
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                              <span className="sr-only">Open menu</span>
+                              <i className="fas fa-ellipsis-v"></i>
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => handleMarkComplete(item.orderId)}
+                              disabled={markCompleteMutation.isPending}
+                            >
+                              <i className="fas fa-check mr-2"></i>
+                              Mark Complete
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openEditNoteModal(item)}
+                            >
+                              <i className="fas fa-edit mr-2"></i>
+                              Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleDeleteOrder(item.orderId)}
+                              disabled={deleteOrderMutation.isPending}
+                              className="text-red-600"
+                            >
+                              <i className="fas fa-trash mr-2"></i>
+                              Delete Order
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -687,6 +856,66 @@ export default function PartialOrders() {
           </CardContent>
         </Card>
       )}
+      
+      {/* Note View Modal */}
+      <Dialog open={noteModalOpen} onOpenChange={setNoteModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Order Note</DialogTitle>
+            <DialogDescription>
+              Order #{selectedOrder?.orderId} - {selectedOrder?.completedBy}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <div className="p-4 bg-gray-50 rounded-lg">
+              <p className="text-sm text-gray-700 whitespace-pre-wrap">
+                {selectedOrder?.notes || "No notes available"}
+              </p>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit Note Modal */}
+      <Dialog open={editNoteModalOpen} onOpenChange={setEditNoteModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Edit Order Note</DialogTitle>
+            <DialogDescription>
+              Order #{selectedOrder?.orderId} - Edit the note for this order
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Textarea
+              value={editNoteText}
+              onChange={(e) => setEditNoteText(e.target.value)}
+              placeholder="Enter order notes..."
+              className="min-h-[120px]"
+              maxLength={500}
+            />
+            <div className="flex justify-between items-center mt-2">
+              <span className="text-sm text-gray-500">
+                {editNoteText.length}/500 characters
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => setEditNoteModalOpen(false)}
+                  disabled={updateNoteMutation.isPending}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={handleSaveNote}
+                  disabled={updateNoteMutation.isPending}
+                >
+                  {updateNoteMutation.isPending ? "Saving..." : "Save Note"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -1051,6 +1051,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update order notes (updates the most recent fulfillment log notes)
+  app.patch("/api/fulfillment-logs/order/:orderId/notes", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { notes } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      if (typeof notes !== 'string' || notes.length > 500) {
+        return res.status(400).json({ message: "Notes must be a string with maximum 500 characters" });
+      }
+
+      // Get the most recent fulfillment log for this order
+      const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+      
+      if (existingLogs.length === 0) {
+        return res.status(404).json({ message: "No fulfillment logs found for this order" });
+      }
+
+      const mostRecentLog = existingLogs[0];
+
+      // Update the notes of the most recent log
+      const updatedLog = await storage.updateFulfillmentLogNotes(mostRecentLog.id, notes);
+      res.json(updatedLog);
+    } catch (error) {
+      console.error('Error updating order notes:', error);
+      res.status(500).json({ message: "Failed to update order notes" });
+    }
+  });
+
   // Delete all fulfillment logs for an order
   app.delete("/api/fulfillment-logs/order/:orderId", isAuthenticated, async (req, res) => {
     try {
