@@ -26,6 +26,7 @@ import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
+import SupermanLogo from "@/components/superman-logo";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -78,7 +79,7 @@ function App() {
             <div className="container mx-auto px-4 py-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-3">
-                  <i className="fas fa-user-cape text-2xl"></i>
+                  <SupermanLogo className="animate-bounce" />
                   <h1 className="text-xl font-bold">SuperTeam</h1>
                 </div>
                 {!isMobile && (
