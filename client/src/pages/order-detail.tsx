@@ -245,66 +245,24 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                 </Button>
               </Link>
               
-              {/* Order Management Buttons */}
-              {console.log('Should show Mark Complete button:', mostRecentLog?.status !== 'fulfilled')}
-              {mostRecentLog?.status !== 'fulfilled' && (
-                <AlertDialog>
-                  <AlertDialogTrigger asChild>
-                    <Button 
-                      size="sm" 
-                      className="bg-green-600 hover:bg-green-700 text-white"
-                      disabled={markCompleteMutation.isPending}
-                    >
-                      <i className="fas fa-check mr-2"></i>
-                      {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
-                    </Button>
-                  </AlertDialogTrigger>
-                  <AlertDialogContent>
-                    <AlertDialogHeader>
-                      <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
-                      <AlertDialogDescription>
-                        This will create a new fulfillment record marking all items in order #{orderId} as complete. 
-                        This action cannot be undone.
-                      </AlertDialogDescription>
-                    </AlertDialogHeader>
-                    <AlertDialogFooter>
-                      <AlertDialogCancel>Cancel</AlertDialogCancel>
-                      <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
-                        Mark Complete
-                      </AlertDialogAction>
-                    </AlertDialogFooter>
-                  </AlertDialogContent>
-                </AlertDialog>
-              )}
+              {/* Order Management Buttons - Testing */}
+              <Button 
+                size="sm" 
+                className="bg-green-600 hover:bg-green-700 text-white"
+                onClick={() => console.log('Mark Complete clicked')}
+              >
+                <i className="fas fa-check mr-2"></i>
+                Mark Complete
+              </Button>
 
-              {console.log('Should show Delete button: always')}
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button 
-                    variant="destructive" 
-                    size="sm"
-                    disabled={deleteOrderMutation.isPending}
-                  >
-                    <i className="fas fa-trash mr-2"></i>
-                    {deleteOrderMutation.isPending ? 'Deleting...' : 'Delete Order'}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Order</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently delete all fulfillment records for order #{orderId}. 
-                      This action cannot be undone and will remove all scanning history for this order.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
-                      Delete Order
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              <Button 
+                variant="destructive" 
+                size="sm"
+                onClick={() => console.log('Delete clicked')}
+              >
+                <i className="fas fa-trash mr-2"></i>
+                Delete Order
+              </Button>
             </div>
           </div>
 
