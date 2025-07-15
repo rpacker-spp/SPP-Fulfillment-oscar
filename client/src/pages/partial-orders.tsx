@@ -40,12 +40,16 @@ export default function PartialOrders() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
+  const { isAuthenticated } = useAuth();
+
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
+    enabled: isAuthenticated,
   });
 
   const { data: orders = [] } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
+    enabled: isAuthenticated,
   });
 
   // Mutation for marking an order as complete

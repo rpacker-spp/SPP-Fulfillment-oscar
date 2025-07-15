@@ -328,6 +328,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Reorganized roster to use accordion-based department grouping with real Tanda department data
 - Implemented collapsible department sections showing staff count and total shifts per department
 - Enhanced mobile and desktop views with department-specific color coding and summary statistics
+- Fixed critical performance and stability issues preventing app crashes on Chrome
+- Optimized authentication error handling to prevent 401 loops and reduce CPU usage
+- Added conditional data fetching with authentication guards to prevent unnecessary API calls
+- Enhanced React Query configuration with proper staleTime (5 minutes) and intelligent retry logic
+- Implemented authentication-enabled queries on all protected pages (partial orders, order history, pick lists)
+- Reduced memory usage and improved app stability for deployed production environments
 - Implemented comprehensive order fulfillment notes system with textarea input and character limit (500 max)
 - Added notes persistence: saves with order completion/draft and restores when reopening partial/incomplete orders
 - Enhanced fulfillment database schema to include notes field with proper API integration and validation

@@ -16,8 +16,11 @@ export default function OrderHistory() {
   const [dateFilter, setDateFilter] = useState("7");
   const isMobile = useIsMobile();
 
+  const { isAuthenticated } = useAuth();
+
   const { data: logs = [], isLoading, error } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs", searchQuery],
+    enabled: isAuthenticated,
     queryFn: async () => {
       const url = searchQuery 
         ? `/api/fulfillment-logs?search=${encodeURIComponent(searchQuery)}`
