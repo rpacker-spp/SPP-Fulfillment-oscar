@@ -809,6 +809,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update order communication status
+  app.put("/api/orders/:orderId/communication-status", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { status } = req.body;
+
+      // Validate status
+      const validStatuses = ["Not Contacted", "Customer Contacted", "Awaiting Response", "Manual Verification Required"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid communication status" });
+      }
+
+      const updatedOrder = await storage.updateOrderCommunicationStatus(orderId, status);
+      res.json(updatedOrder);
+    } catch (error) {
+      console.error('Error updating communication status:', error);
+      res.status(500).json({ message: "Failed to update communication status" });
+    }
+  });
+
   // Get BigCommerce orders with date filtering (fetches ALL orders in date range)
   app.get("/api/bigcommerce/orders", isAuthenticated, async (req, res) => {
     try {

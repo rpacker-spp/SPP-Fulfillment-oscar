@@ -10,6 +10,7 @@ import { toast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import MobileHeader from "@/components/mobile-header";
+import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
 
 interface BigCommerceOrder {
   id: number;
@@ -383,7 +384,7 @@ export default function BigCommerceOrders() {
                 const customerName = `${order.billing_address.first_name} ${order.billing_address.last_name}`;
                 
                 return (
-                  <div key={order.id} className="bg-white rounded-lg border border-gray-200 p-4">
+                  <div key={order.id} className={`rounded-lg border-2 p-4 ${getCommunicationStatusColor((order as any).communicationStatus || "Not Contacted")}`}>
                     <div className="flex justify-between items-start mb-2">
                       <div>
                         {order.scanStatus === 'Not Scanned' ? (
@@ -611,7 +612,7 @@ export default function BigCommerceOrders() {
                   const customerName = `${order.billing_address.first_name} ${order.billing_address.last_name}`;
                   
                   return (
-                    <tr key={order.id} className="hover:bg-gray-50">
+                    <tr key={order.id} className={`transition-colors ${getCommunicationStatusColor((order as any).communicationStatus || "Not Contacted")}`}>
                       <td className="px-6 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-blue-600 hover:text-blue-800">
                           {order.scanStatus === 'Not Scanned' ? (

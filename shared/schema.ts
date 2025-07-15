@@ -19,6 +19,7 @@ export const orders = pgTable("orders", {
   customerName: text("customer_name").notNull(),
   customerEmail: text("customer_email"),
   items: json("items").$type<OrderItem[]>().notNull(),
+  communicationStatus: text("communication_status").notNull().default("Not Contacted"), // 'Not Contacted', 'Customer Contacted', 'Awaiting Response', 'Manual Verification Required'
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

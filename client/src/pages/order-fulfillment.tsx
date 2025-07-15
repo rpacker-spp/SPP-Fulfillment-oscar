@@ -5,6 +5,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import {
   AlertDialog,
@@ -62,6 +63,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     excess: number; 
   } | null>(null);
   const [notes, setNotes] = useState("");
+  const [communicationStatus, setCommunicationStatus] = useState<string>("Not Contacted");
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<OrderWithBigCommerceData>({
     queryKey: [`/api/orders/${orderId}`],
@@ -164,6 +166,29 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       toast({
         title: "Fulfillment Failed",
         description: error instanceof Error ? error.message : "Failed to log order fulfillment",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Communication status mutation
+  const communicationStatusMutation = useMutation({
+    mutationFn: async (status: string) => {
+      return apiRequest("PUT", `/api/orders/${orderId}/communication-status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Status Updated",
+        description: "Communication status has been updated successfully.",
+        variant: "default"
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Update Failed",
+        description: error instanceof Error ? error.message : "Failed to update communication status",
         variant: "destructive"
       });
     }
@@ -506,6 +531,13 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       }
     }
   }, [existingLogs, order, toast]);
+
+  // Initialize communication status from order data
+  useEffect(() => {
+    if (order && order.communicationStatus) {
+      setCommunicationStatus(order.communicationStatus);
+    }
+  }, [order]);
 
   if (orderLoading) {
     return (
@@ -859,6 +891,42 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <div className="text-sm text-gray-500">
               {notes.length}/500 characters
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Communication Status Section */}
+      <Card className="bg-surface rounded-xl shadow-lg p-4 mt-6">
+        <CardContent className="pt-4">
+          <div className="space-y-3">
+            <Label htmlFor="communication-status" className="text-lg font-semibold text-secondary">
+              <i className="fas fa-comments text-primary mr-2"></i>
+              Communication Status
+            </Label>
+            <Select 
+              value={communicationStatus} 
+              onValueChange={(value) => {
+                setCommunicationStatus(value);
+                communicationStatusMutation.mutate(value);
+              }}
+              disabled={communicationStatusMutation.isPending}
+            >
+              <SelectTrigger className="w-full">
+                <SelectValue placeholder="Select communication status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Not Contacted">Not Contacted</SelectItem>
+                <SelectItem value="Customer Contacted">Customer Contacted</SelectItem>
+                <SelectItem value="Awaiting Response">Awaiting Response</SelectItem>
+                <SelectItem value="Manual Verification Required">Manual Verification Required</SelectItem>
+              </SelectContent>
+            </Select>
+            {communicationStatusMutation.isPending && (
+              <div className="text-sm text-gray-500">
+                <i className="fas fa-spinner fa-spin mr-1"></i>
+                Updating status...
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

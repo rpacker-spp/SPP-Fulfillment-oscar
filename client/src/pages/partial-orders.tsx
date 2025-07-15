@@ -15,6 +15,7 @@ import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest } from "@/lib/queryClient";
+import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
@@ -492,7 +493,7 @@ export default function PartialOrders() {
           ) : (
             <div className="space-y-4">
               {filteredPartialOrders.map((item: any) => (
-                <Card key={item.id} className="bg-surface">
+                <Card key={item.id} className={`${getCommunicationStatusColor(item.communicationStatus || "Not Contacted")} border-2`}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <button 
@@ -788,7 +789,7 @@ export default function PartialOrders() {
                 </thead>
                 <tbody>
                   {filteredPartialOrders.map((item: any) => (
-                    <tr key={item.id} className="border-b border-gray-100 hover:bg-gray-50 transition-colors">
+                    <tr key={item.id} className={`border-b border-gray-100 transition-colors ${getCommunicationStatusColor(item.communicationStatus || "Not Contacted")}`}>
                       <td className="py-4 px-2">
                         <button
                           onClick={() => handleOrderClick(item.orderId)}
