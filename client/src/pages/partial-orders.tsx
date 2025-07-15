@@ -33,6 +33,19 @@ export default function PartialOrders() {
     queryKey: ["/api/orders"],
   });
 
+  // Debug logging for orders data
+  React.useEffect(() => {
+    if (orders.length > 0) {
+      console.log('Orders data sample:', orders.slice(0, 2)); // Log first 2 orders
+      const orderWithBigCommerce = orders.find(order => order.bigcommerceData?.orderDetails?.status);
+      if (orderWithBigCommerce) {
+        console.log('Found order with BigCommerce data:', orderWithBigCommerce);
+      } else {
+        console.log('No orders found with BigCommerce data');
+      }
+    }
+  }, [orders]);
+
   // Function to detect if search query looks like a SKU or barcode
   const isSkuOrBarcode = (query: string) => {
     if (!query.trim()) return false;

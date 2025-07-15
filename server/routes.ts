@@ -738,6 +738,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
+      console.log(`Fetching ${orders.length} orders from local storage`);
       
       // Enhance orders with BigCommerce data
       const enhancedOrders = await Promise.all(orders.map(async (order) => {
@@ -752,6 +753,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             return order;
           }
 
+          console.log(`Enhancing order ${order.bigcommerceOrderId} with BigCommerce data`);
+
           // Fetch fresh BigCommerce data for this order
           const orderResponse = await fetch(`${apiPath}/orders/${order.bigcommerceOrderId}`, {
             headers: {
@@ -763,14 +766,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
 
           if (!orderResponse.ok) {
-            console.log(`Failed to fetch BigCommerce data for order ${order.bigcommerceOrderId}`);
+            console.log(`Failed to fetch BigCommerce data for order ${order.bigcommerceOrderId}, status: ${orderResponse.status}`);
             return order;
           }
 
           const orderData = await orderResponse.json();
+          console.log(`Successfully fetched BigCommerce data for order ${order.bigcommerceOrderId}, status: ${orderData.status}`);
           
           // Return enhanced order with BigCommerce data
-          return {
+          const enhancedOrder = {
             ...order,
             bigcommerceData: {
               orderDetails: {
@@ -788,12 +792,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
               }
             }
           };
+          
+          console.log(`Enhanced order ${order.bigcommerceOrderId} with status: ${enhancedOrder.bigcommerceData.orderDetails.status}`);
+          return enhancedOrder;
         } catch (enhancementError) {
           console.error(`Error enhancing order ${order.bigcommerceOrderId}:`, enhancementError);
           return order;
         }
       }));
       
+      console.log(`Returning ${enhancedOrders.length} enhanced orders`);
       res.json(enhancedOrders);
     } catch (error) {
       console.error('Error fetching orders:', error);
