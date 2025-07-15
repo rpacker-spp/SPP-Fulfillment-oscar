@@ -122,10 +122,22 @@ export default function PartialOrders() {
     console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
     console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
     
-    // Filter for partial orders within date range
-    const filteredLogs = fulfillmentLogs
+    // First, get the most recent log for each order
+    const mostRecentLogs = fulfillmentLogs
+      .reduce((acc, log) => {
+        const existingLog = acc[log.orderId];
+        if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
+          acc[log.orderId] = log;
+        }
+        return acc;
+      }, {} as Record<string, FulfillmentLog>);
+
+    // Then filter for orders where the most recent log is partial/incomplete AND within date range
+    const filteredLogs = Object.values(mostRecentLogs)
       .filter(log => {
-        if (log.status !== 'partial') return false;
+        // Only include orders where the MOST RECENT log is partial or incomplete
+        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
+        
         const logDate = new Date(log.timestamp);
         const inRange = logDate >= start && logDate <= end;
         if (!inRange) {
@@ -136,17 +148,8 @@ export default function PartialOrders() {
     
     console.log(`Partial orders in date range: ${filteredLogs.length}`);
 
-    // Get the latest entry for each order and merge with order data
+    // Merge with order data
     const uniqueOrders = filteredLogs
-      .reduce((acc, log) => {
-        const existingOrderIndex = acc.findIndex(item => item.orderId === log.orderId);
-        if (existingOrderIndex === -1) {
-          acc.push(log);
-        } else if (new Date(log.timestamp) > new Date(acc[existingOrderIndex].timestamp)) {
-          acc[existingOrderIndex] = log;
-        }
-        return acc;
-      }, [] as FulfillmentLog[])
       .map(log => {
         const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
         return {

@@ -375,6 +375,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added manual order management buttons to order fulfillment pages with "Mark Complete" and "Delete Order" functionality
 - Implemented comprehensive API endpoints for manual order operations with proper validation and error handling
 - Fixed React Query cache invalidation issues to ensure order status updates display immediately after manual operations
+- Fixed critical partial orders filtering bug: updated logic to check most recent log status per order instead of any partial log
+- Enhanced partial orders page to properly exclude completed orders from the list when marked as complete
 
 ## Changelog
 - June 30, 2025: Initial setup

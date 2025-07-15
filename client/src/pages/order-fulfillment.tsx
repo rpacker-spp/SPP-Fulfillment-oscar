@@ -80,10 +80,12 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       return apiRequest("POST", `/api/fulfillment-logs/mark-complete/${orderId}`, {});
     },
     onSuccess: () => {
+      // Invalidate all relevant queries to ensure UI updates everywhere
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
       queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       toast({
         title: "Order Marked Complete",
         description: "Order has been marked as complete with all items fulfilled.",
@@ -106,10 +108,12 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       return apiRequest("DELETE", `/api/fulfillment-logs/order/${orderId}`, {});
     },
     onSuccess: () => {
+      // Invalidate all relevant queries to ensure UI updates everywhere
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
       queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       toast({
         title: "Order Deleted",
         description: "All fulfillment records for this order have been deleted.",
