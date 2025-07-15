@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { useState, useMemo, useRef } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,7 +34,7 @@ export default function PartialOrders() {
   });
 
   // Debug logging for orders data
-  React.useEffect(() => {
+  useEffect(() => {
     if (orders.length > 0) {
       console.log('Orders data sample:', orders.slice(0, 2)); // Log first 2 orders
       const orderWithBigCommerce = orders.find(order => order.bigcommerceData?.orderDetails?.status);
