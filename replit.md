@@ -405,6 +405,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented search field in both mobile and desktop views with search icon and filtered results indicators
 - Added sorting by order count alongside existing column sorting options (SKU, Product Name, Quantity, Bin Picking Number)
 - Enhanced table headers with clickable sorting for all columns including the new "Orders" column with sort icons
+- Implemented ability to edit completed orders: removed disabled state for completed/shipped orders while maintaining read-only for cancelled/refunded orders
+- Modified quantity modal behavior: eliminated automatic modal pop-up for multi-quantity items, made scanned quantities clickable to manually set final quantities
+- Updated quantity selection modal to set final quantities instead of adding to existing quantities, providing more precise control over fulfillment
+- Disabled negative manual quantities: enforced minimum value of 0 for all manual quantity inputs with proper validation and UI feedback
 
 ## Changelog
 - June 30, 2025: Initial setup

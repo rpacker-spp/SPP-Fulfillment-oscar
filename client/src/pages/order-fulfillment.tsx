@@ -367,11 +367,10 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     const product = order?.items.find(item => item.sku === sku);
     
     setManualQuantities(prev => {
-      // Allow negative manual quantities to override scanned quantities
-      // This lets users fix overscanning by reducing the manual count
+      // Enforce minimum 0 for manual quantities
       const newManualQuantities = {
         ...prev,
-        [sku]: quantity // Don't enforce minimum 0, allow negative to override scanned
+        [sku]: Math.max(0, quantity)
       };
       
       // Check for overscan after manual quantity change
@@ -399,11 +398,9 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     });
   };
 
-  // Helper function to calculate total quantity with manual override logic
+  // Helper function to calculate total quantity with manual addition logic
   const getTotalQuantityWithManual = (sku: string, scanned: number, manual: number) => {
-    // If manual quantity is negative, it reduces the scanned amount
-    // If manual quantity is positive, it adds to the scanned amount
-    // Manual quantity effectively overrides/adjusts the scanned quantity
+    // Manual quantity adds to the scanned amount
     const total = scanned + manual;
     return Math.max(0, total); // Ensure total never goes below 0
   };
