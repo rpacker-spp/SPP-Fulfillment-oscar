@@ -969,11 +969,14 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       {/* Order Status Message - Only show for non-blocked orders */}
       {!isBlocked && (() => {
         const status = getOrderCompletionStatus();
+        const hasOverscan = order?.items.some(item => getTotalQuantity(item.sku) > item.quantity);
         return (
           <div className={`mt-4 p-4 rounded-lg text-center ${
             status.canComplete 
               ? 'bg-green-50 border border-green-200 text-green-800' 
-              : 'bg-amber-50 border border-amber-200 text-amber-800'
+              : hasOverscan 
+                ? 'bg-red-50 border border-red-200 text-red-800'
+                : 'bg-amber-50 border border-amber-200 text-amber-800'
           }`}>
             <p className="font-medium">{status.message}</p>
           </div>

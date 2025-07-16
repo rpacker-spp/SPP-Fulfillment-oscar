@@ -121,16 +121,21 @@ export default function ProductTable({
   
   const getStatusBadge = (item: OrderItem) => {
     const totalQty = getTotalQuantity(item.sku);
-    const isComplete = totalQty >= item.quantity;
-    const hasProgress = totalQty > 0;
+    const expectedQty = item.quantity;
     
-    if (isComplete) {
+    if (totalQty > expectedQty) {
+      return (
+        <Badge className="bg-red-100 text-red-800">
+          <i className="fas fa-exclamation-triangle mr-1"></i>Error
+        </Badge>
+      );
+    } else if (totalQty === expectedQty) {
       return (
         <Badge className="bg-green-100 text-green-800">
           <i className="fas fa-check-circle mr-1"></i>Complete
         </Badge>
       );
-    } else if (hasProgress) {
+    } else if (totalQty > 0) {
       return (
         <Badge className="bg-yellow-100 text-yellow-800">
           <i className="fas fa-exclamation-circle mr-1"></i>Partial
@@ -146,7 +151,8 @@ export default function ProductTable({
   };
 
   const getQuantityColor = (current: number, expected: number) => {
-    if (current >= expected) return "text-success";
+    if (current > expected) return "text-red-600";
+    if (current === expected) return "text-success";
     if (current > 0) return "text-warning";
     return "text-warning";
   };
