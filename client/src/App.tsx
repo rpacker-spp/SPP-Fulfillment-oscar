@@ -27,10 +27,16 @@ import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { Home as HomeIcon } from "lucide-react";
 
 function Router() {
-  const { isAuthenticated, isLoading } = useAuth();
+  const { isAuthenticated, isLoading, error } = useAuth();
+
+  // If there's an error or loading, show appropriate fallback
+  if (error) {
+    console.error('Authentication error:', error);
+  }
 
   return (
     <Switch>
@@ -39,7 +45,14 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/login-simple" component={Login} />
       
-      {isLoading || !isAuthenticated ? (
+      {isLoading ? (
+        <div className="flex items-center justify-center min-h-64">
+          <div className="text-center">
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
+            <p className="text-lg">Loading...</p>
+          </div>
+        </div>
+      ) : !isAuthenticated ? (
         <>
           <Route path="/" component={Landing} />
           <Route path="/login" component={Login} />
@@ -73,53 +86,57 @@ function App() {
   const isMobile = useIsMobile();
 
   return (
-    <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <div className="min-h-screen bg-gray-50">
-          <header className="bg-primary text-white shadow-lg">
-            <div className="container mx-auto px-4 py-4">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-3">
-                  <SupermanLogo className="animate-bounce" />
-                  <h1 className="text-xl font-bold">SUPERTeam</h1>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <div className="min-h-screen bg-gray-50">
+            <header className="bg-primary text-white shadow-lg">
+              <div className="container mx-auto px-4 py-4">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-3">
+                    <SupermanLogo className="animate-bounce" />
+                    <h1 className="text-xl font-bold">SUPERTeam</h1>
+                  </div>
+                  {!isMobile && (
+                    <nav className="flex items-center space-x-2">
+                      <a href="/" className="px-3 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200" title="Home">
+                        <HomeIcon size={18} className="text-white" />
+                      </a>
+                      <div className="h-6 w-px bg-white/30 mx-2"></div>
+                      <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-search mr-2"></i>Search Orders
+                      </a>
+                      <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-barcode mr-2"></i>Product Lookup
+                      </a>
+                      <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-clipboard-list mr-2"></i>Pick Lists
+                      </a>
+                      <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-history mr-2"></i>Order History
+                      </a>
+                      <a href="/partial-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-clock mr-2"></i>Partial Orders
+                      </a>
+                      <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <i className="fas fa-shopping-cart mr-2"></i>All Orders
+                      </a>
+                    </nav>
+                  )}
                 </div>
-                {!isMobile && (
-                  <nav className="flex items-center space-x-2">
-                    <a href="/" className="px-3 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200" title="Home">
-                      <HomeIcon size={18} className="text-white" />
-                    </a>
-                    <div className="h-6 w-px bg-white/30 mx-2"></div>
-                    <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-search mr-2"></i>Search Orders
-                    </a>
-                    <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-barcode mr-2"></i>Product Lookup
-                    </a>
-                    <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-clipboard-list mr-2"></i>Pick Lists
-                    </a>
-                    <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-history mr-2"></i>Order History
-                    </a>
-                    <a href="/partial-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-clock mr-2"></i>Partial Orders
-                    </a>
-                    <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                      <i className="fas fa-shopping-cart mr-2"></i>All Orders
-                    </a>
-                  </nav>
-                )}
               </div>
-            </div>
-          </header>
-          <main className="container mx-auto px-4 py-6">
-            <Router />
-          </main>
-        </div>
-        <PWAInstallPrompt />
-        <Toaster />
-      </TooltipProvider>
-    </QueryClientProvider>
+            </header>
+            <main className="container mx-auto px-4 py-6">
+              <ErrorBoundary>
+                <Router />
+              </ErrorBoundary>
+            </main>
+          </div>
+          <PWAInstallPrompt />
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
 

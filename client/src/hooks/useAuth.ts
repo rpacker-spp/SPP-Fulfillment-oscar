@@ -5,7 +5,7 @@ import type { User } from "@shared/schema";
 export function useAuth() {
   const { data: user, isLoading, error } = useQuery<User>({
     queryKey: ["/api/auth/user"],
-    queryFn: getQueryFn({ on401: "throw" }), // Auth endpoint should throw on 401
+    queryFn: getQueryFn({ on401: "returnNull" }), // Don't throw on 401, just return null
     retry: false,
     refetchOnWindowFocus: false,
     refetchOnMount: false,
