@@ -12,7 +12,8 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
 
 export default function OrderHistory() {
-  const [searchQuery, setSearchQuery] = useState("");
+  const [searchInput, setSearchInput] = useState(""); // Input field value
+  const [searchQuery, setSearchQuery] = useState(""); // Actual search query for API
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("7");
   const isMobile = useIsMobile();
@@ -89,6 +90,16 @@ export default function OrderHistory() {
     return log.items.length;
   };
 
+  const handleSearch = () => {
+    setSearchQuery(searchInput.trim());
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      handleSearch();
+    }
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-64">
@@ -135,13 +146,22 @@ export default function OrderHistory() {
           {/* Filter and Search */}
           <div className="flex flex-col md:flex-row gap-4 mb-6">
             <div className="flex-1">
-              <Input
-                type="text"
-                placeholder="Search by order number..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full"
-              />
+              <div className="flex gap-2">
+                <Input
+                  type="text"
+                  placeholder="Search by order number..."
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  className="flex-1"
+                />
+                <Button 
+                  onClick={handleSearch}
+                  className="bg-primary hover:bg-primary/90 text-white px-4"
+                >
+                  <i className="fas fa-search mr-2"></i>Search
+                </Button>
+              </div>
             </div>
             <div className="flex space-x-3">
               <Select value={statusFilter} onValueChange={setStatusFilter}>
