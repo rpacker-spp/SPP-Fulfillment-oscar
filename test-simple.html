@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Test</title>
+</head>
+<body>
+    <h1>Simple Test</h1>
+    <p>This is a basic test page to verify server is working.</p>
+    <script>
+        fetch('/api/auth/user')
+            .then(response => response.json())
+            .then(data => console.log('API response:', data))
+            .catch(error => console.error('Error:', error));
+    </script>
+</body>
+</html>
