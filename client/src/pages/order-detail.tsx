@@ -57,6 +57,65 @@ export default function OrderDetail({ params }: OrderDetailProps) {
     retry: false
   });
 
+  // Mark order as complete mutation
+  const markCompleteMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/fulfillment-logs/mark-complete/${encodeURIComponent(orderId)}`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to mark order as complete');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Order Marked as Complete",
+        description: `Order #${orderId} has been successfully marked as complete.`,
+      });
+      // Refresh the data
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete order mutation
+  const deleteOrderMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch(`/api/fulfillment-logs/order/${encodeURIComponent(orderId)}`, {
+        method: 'DELETE',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to delete order');
+      }
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Order Deleted",
+        description: `All fulfillment records for order #${orderId} have been deleted.`,
+      });
+      // Redirect to history page
+      setLocation("/history");
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case 'fulfilled':
@@ -153,65 +212,6 @@ export default function OrderDetail({ params }: OrderDetailProps) {
   console.log('Order logs:', logs);
   console.log('Most recent log:', mostRecentLog);
   console.log('Most recent log status:', mostRecentLog?.status);
-
-  // Mark order as complete mutation
-  const markCompleteMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch(`/api/fulfillment-logs/mark-complete/${encodeURIComponent(orderId)}`, {
-        method: 'POST',
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to mark order as complete');
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: "Order Marked as Complete",
-        description: `Order #${orderId} has been successfully marked as complete.`,
-      });
-      // Refresh the data
-      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
-      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Delete order mutation
-  const deleteOrderMutation = useMutation({
-    mutationFn: async () => {
-      const response = await fetch(`/api/fulfillment-logs/order/${encodeURIComponent(orderId)}`, {
-        method: 'DELETE',
-      });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || 'Failed to delete order');
-      }
-      return response.json();
-    },
-    onSuccess: () => {
-      toast({
-        title: "Order Deleted",
-        description: `All fulfillment records for order #${orderId} have been deleted.`,
-      });
-      // Redirect to history page
-      setLocation("/history");
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "Error",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
 
   const handleMarkComplete = () => {
     setIsMarkingComplete(true);
