@@ -14,6 +14,7 @@ import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfY
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
+import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
 import type { FulfillmentLog, Order } from "@shared/schema";
