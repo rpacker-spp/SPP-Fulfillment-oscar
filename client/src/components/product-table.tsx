@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import ProductImageModal from "./product-image-modal";
 import type { OrderItem } from "@shared/schema";
+import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus } from "lucide-react";
 
 interface ProductTableProps {
   items: OrderItem[];
@@ -106,13 +107,13 @@ export default function ProductTable({
               target.style.display = 'none';
               const parent = target.parentElement;
               if (parent) {
-                parent.innerHTML = '<div class="w-full h-full flex items-center justify-center"><i class="fas fa-image text-gray-400 text-lg"></i></div>';
+                parent.innerHTML = '<div class="w-full h-full flex items-center justify-center"><svg class="w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m2 2 20 20M10.5 10.5l4.5 4.5m-4.5-4.5L15 15M4.5 4.5L19 19m-4.5-4.5L19 19M15 15l-4.5-4.5M15 15l4.5 4.5M4.5 4.5l10.5 10.5m0 0L19 19"></path></svg></div>';
               }
             }}
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <i className="fas fa-image text-gray-400 text-lg"></i>
+            <Image className="w-5 h-5 text-gray-400" />
           </div>
         )}
       </div>
@@ -126,25 +127,25 @@ export default function ProductTable({
     if (totalQty > expectedQty) {
       return (
         <Badge className="bg-red-100 text-red-800">
-          <i className="fas fa-exclamation-triangle mr-1"></i>Error
+          <AlertTriangle className="w-3 h-3 mr-1" />Error
         </Badge>
       );
     } else if (totalQty === expectedQty) {
       return (
         <Badge className="bg-green-100 text-green-800">
-          <i className="fas fa-check-circle mr-1"></i>Complete
+          <CheckCircle className="w-3 h-3 mr-1" />Complete
         </Badge>
       );
     } else if (totalQty > 0) {
       return (
         <Badge className="bg-yellow-100 text-yellow-800">
-          <i className="fas fa-exclamation-circle mr-1"></i>Partial
+          <AlertCircle className="w-3 h-3 mr-1" />Partial
         </Badge>
       );
     } else {
       return (
         <Badge className="bg-gray-100 text-gray-800">
-          <i className="fas fa-clock mr-1"></i>Pending
+          <Clock className="w-3 h-3 mr-1" />Pending
         </Badge>
       );
     }
@@ -162,7 +163,7 @@ export default function ProductTable({
       <Card className="bg-surface rounded-xl shadow-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-gray-200">
           <h3 className="text-lg font-semibold text-secondary">
-            <i className="fas fa-list text-primary mr-2"></i>Order Items
+            <List className="w-5 h-5 text-primary mr-2 inline" />Order Items
           </h3>
         </div>
         
@@ -223,7 +224,7 @@ export default function ProductTable({
                         disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
                         title="Reduce quantity"
                       >
-                        <span className="font-bold text-lg">-</span>
+                        <Minus className="w-4 h-4" />
                       </Button>
                       <Input
                         type="number"
@@ -253,7 +254,7 @@ export default function ProductTable({
                         className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
                         disabled={disabled}
                       >
-                        <span className="font-bold text-lg">+</span>
+                        <Plus className="w-4 h-4" />
                       </Button>
                     </div>
                   </td>
@@ -314,7 +315,7 @@ export default function ProductTable({
                       disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
                       title="Reduce quantity"
                     >
-                      <span className="font-bold text-lg">-</span>
+                      <Minus className="w-4 h-4" />
                     </Button>
                     <Input
                       type="number"
@@ -344,7 +345,7 @@ export default function ProductTable({
                       className="w-10 h-10 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
                       disabled={disabled}
                     >
-                      <span className="font-bold text-lg">+</span>
+                      <Plus className="w-4 h-4" />
                     </Button>
                   </div>
                 </div>
