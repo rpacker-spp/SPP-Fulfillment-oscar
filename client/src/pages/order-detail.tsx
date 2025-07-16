@@ -228,6 +228,10 @@ export default function OrderDetail({ params }: OrderDetailProps) {
     deleteOrderMutation.mutate();
   };
 
+  const handleEditCompleted = () => {
+    setLocation(`/order/${orderId}`);
+  };
+
   return (
     <div className={isMobile ? 'mobile-container mobile-safe-area' : 'p-6'}>
       {/* Header */}
@@ -251,33 +255,65 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               </Link>
               
               {/* Order Management Buttons */}
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button 
-                    size="sm" 
-                    className="bg-green-600 hover:bg-green-700 text-white"
-                    disabled={markCompleteMutation.isPending}
-                  >
-                    <i className="fas fa-check mr-2"></i>
-                    {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will create a new fulfillment record marking all items in order #{orderId} as complete. 
-                      This action cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
-                      Mark Complete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              {/* Edit Completed button - only show for completed orders */}
+              {mostRecentLog?.status === 'fulfilled' && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      size="sm" 
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      <i className="fas fa-edit mr-2"></i>Edit Completed
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Edit Completed Order</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        Are you sure that you wish to edit this order which has already been marked as completed? 
+                        You will be able to modify the fulfillment record and either manually complete or save as draft for partials again.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleEditCompleted} className="bg-blue-600 hover:bg-blue-700">
+                        Confirm
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
+
+              {/* Mark Complete button - only show for non-completed orders */}
+              {mostRecentLog?.status !== 'fulfilled' && (
+                <AlertDialog>
+                  <AlertDialogTrigger asChild>
+                    <Button 
+                      size="sm" 
+                      className="bg-green-600 hover:bg-green-700 text-white"
+                      disabled={markCompleteMutation.isPending}
+                    >
+                      <i className="fas fa-check mr-2"></i>
+                      {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
+                    </Button>
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
+                      <AlertDialogDescription>
+                        This will create a new fulfillment record marking all items in order #{orderId} as complete. 
+                        This action cannot be undone.
+                      </AlertDialogDescription>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel>Cancel</AlertDialogCancel>
+                      <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
+                        Mark Complete
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              )}
 
               <AlertDialog>
                 <AlertDialogTrigger asChild>

@@ -419,6 +419,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed order history page authentication error: added missing useAuth import to resolve authentication issues
 - Enhanced order history search functionality: changed from real-time search to manual search with Enter key or Submit button
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration
+- Added "Edit Completed" button to order history detail page: allows editing of completed orders with confirmation dialog and redirect to fulfillment page
+- Enhanced order management button logic: "Mark Complete" button only shows for non-completed orders, "Edit Completed" only for completed orders
 
 ## Changelog
 - June 30, 2025: Initial setup
