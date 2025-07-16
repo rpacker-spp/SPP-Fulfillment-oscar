@@ -217,6 +217,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
   console.log('Order logs:', logs);
   console.log('Most recent log:', mostRecentLog);
   console.log('Most recent log status:', mostRecentLog?.status);
+  console.log('Should show Edit button:', mostRecentLog?.status === 'fulfilled');
 
   const handleMarkComplete = () => {
     setIsMarkingComplete(true);
@@ -255,23 +256,28 @@ export default function OrderDetail({ params }: OrderDetailProps) {
               </Link>
               
               {/* Order Management Buttons */}
-              {/* Edit Completed button - only show for completed orders */}
-              {mostRecentLog?.status === 'fulfilled' && (
+              {/* Edit button - show for completed and partial orders */}
+              {(mostRecentLog?.status === 'fulfilled' || mostRecentLog?.status === 'partial') && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button 
                       size="sm" 
                       className="bg-blue-600 hover:bg-blue-700 text-white"
                     >
-                      <i className="fas fa-edit mr-2"></i>Edit Completed
+                      <i className="fas fa-edit mr-2"></i>
+                      {mostRecentLog?.status === 'fulfilled' ? 'Edit Completed' : 'Edit Partial'}
                     </Button>
                   </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>Edit Completed Order</AlertDialogTitle>
+                      <AlertDialogTitle>
+                        {mostRecentLog?.status === 'fulfilled' ? 'Edit Completed Order' : 'Edit Partial Order'}
+                      </AlertDialogTitle>
                       <AlertDialogDescription>
-                        Are you sure that you wish to edit this order which has already been marked as completed? 
-                        You will be able to modify the fulfillment record and either manually complete or save as draft for partials again.
+                        {mostRecentLog?.status === 'fulfilled' 
+                          ? 'Are you sure that you wish to edit this order which has already been marked as completed? You will be able to modify the fulfillment record and either manually complete or save as draft for partials again.'
+                          : 'Are you sure that you wish to edit this partial order? You will be able to continue the fulfillment process and either complete it or save as draft again.'
+                        }
                       </AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter>
@@ -284,8 +290,8 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                 </AlertDialog>
               )}
 
-              {/* Mark Complete button - only show for non-completed orders */}
-              {mostRecentLog?.status !== 'fulfilled' && (
+              {/* Mark Complete button - only show for non-completed and non-partial orders */}
+              {(mostRecentLog?.status !== 'fulfilled' && mostRecentLog?.status !== 'partial') && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button 

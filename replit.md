@@ -421,6 +421,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration
 - Added "Edit Completed" button to order history detail page: allows editing of completed orders with confirmation dialog and redirect to fulfillment page
 - Enhanced order management button logic: "Mark Complete" button only shows for non-completed orders, "Edit Completed" only for completed orders
+- Expanded edit functionality to include partial orders: "Edit Partial" button now shows for partial orders, "Edit Completed" for fulfilled orders
+- Updated button display logic: Edit button shows for both fulfilled and partial orders, Mark Complete only shows for incomplete orders
 
 ## Changelog
 - June 30, 2025: Initial setup
