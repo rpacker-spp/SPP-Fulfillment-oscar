@@ -200,10 +200,10 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const checkAutoCompletion = useCallback((currentScannedItems: Record<string, number>, currentManualQuantities: Record<string, number>) => {
     if (!order) return;
     
-    // Check if all items have enough quantity AND no items are overscanned
+    // Check if ALL items have EXACTLY the correct quantity (no more, no less)
     const isComplete = order.items.every(item => {
       const totalQuantity = (currentScannedItems[item.sku] || 0) + (currentManualQuantities[item.sku] || 0);
-      return totalQuantity >= item.quantity;
+      return totalQuantity === item.quantity; // Must be exactly equal, not >=
     });
     
     // Check if any items are overscanned
@@ -212,8 +212,15 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       return totalQuantity > item.quantity;
     });
     
-    // Only auto-complete if order is complete AND no items are overscanned
-    if (isComplete && !hasOverscan) {
+    // Check if any items have zero quantities (incomplete)
+    const hasIncompleteItems = order.items.some(item => {
+      const totalQuantity = (currentScannedItems[item.sku] || 0) + (currentManualQuantities[item.sku] || 0);
+      return totalQuantity === 0;
+    });
+    
+    // Only auto-complete if order is EXACTLY complete AND no items are overscanned AND no items are incomplete
+    if (isComplete && !hasOverscan && !hasIncompleteItems) {
+      console.log('Auto-completing order - all conditions met');
       // Automatically complete the order
       const fulfillmentItems: FulfillmentItem[] = order.items.map(item => ({
         sku: item.sku,
@@ -226,11 +233,24 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         orderId: order.bigcommerceOrderId,
         items: fulfillmentItems,
         status: 'fulfilled',
-        completedBy: 'Warehouse User',
+        completedBy: user?.firstName && user?.lastName 
+          ? `${user.firstName} ${user.lastName}` 
+          : user?.email || 'Warehouse User',
         notes: notes.trim() || undefined
       });
+    } else {
+      // Debug logging to help understand why auto-completion didn't trigger
+      if (hasOverscan) {
+        console.log('Auto-completion blocked: Items are overscanned');
+      }
+      if (hasIncompleteItems) {
+        console.log('Auto-completion blocked: Some items have zero quantities');
+      }
+      if (!isComplete) {
+        console.log('Auto-completion blocked: Not all items have exact quantities');
+      }
     }
-  }, [order, fulfillmentMutation]);
+  }, [order, fulfillmentMutation, user, notes]);
 
   const handleProductScan = async (barcode: string) => {
     if (!order) return;
