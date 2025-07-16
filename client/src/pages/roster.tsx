@@ -199,15 +199,16 @@ export default function Roster() {
 
   // Calculate shift position and height for daily view
   const calculateShiftLayout = (shift: TandaShift) => {
+    // Tanda timestamps are already in Brisbane timezone (from server processing)
+    // Just treat them as local times without additional timezone conversion
     const startTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
     const endTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
     
-    // Convert to Brisbane time for display
-    const brisbaneStart = formatInTimeZone(startTime, BRISBANE_TZ, 'HH:mm');
-    const brisbaneEnd = formatInTimeZone(endTime, BRISBANE_TZ, 'HH:mm');
-    
-    const [startHour, startMin] = brisbaneStart.split(':').map(Number);
-    const [endHour, endMin] = brisbaneEnd.split(':').map(Number);
+    // Extract hours and minutes directly (already in Brisbane time)
+    const startHour = startTime.getHours();
+    const startMin = startTime.getMinutes();
+    const endHour = endTime.getHours();
+    const endMin = endTime.getMinutes();
     
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
@@ -220,8 +221,8 @@ export default function Roster() {
     return {
       top: `${topPercent}%`,
       height: `${heightPercent}%`,
-      startTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
-      endTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a'),
+      startTime: format(startTime, 'h:mm a'),
+      endTime: format(endTime, 'h:mm a'),
       duration: calculateShiftHours(shift)
     };
   };
@@ -233,9 +234,9 @@ export default function Roster() {
     const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
     
     return rosterData.shifts.filter(shift => {
-      const shiftStartDate = formatInTimeZone(
+      // Since Tanda timestamps are already in Brisbane timezone, just compare dates directly
+      const shiftStartDate = format(
         new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start),
-        BRISBANE_TZ,
         'yyyy-MM-dd'
       );
       
@@ -255,6 +256,23 @@ export default function Roster() {
         layout: calculateShiftLayout(shift)
       };
     });
+  };
+
+  // Get daily shifts organized by department
+  const getDailyShiftsByDepartment = () => {
+    if (!rosterData) return [];
+    
+    const dailyShifts = getDailyShifts();
+    
+    return rosterData.departments.map(department => {
+      const deptShifts = dailyShifts.filter(shift => shift.department_id === department.id);
+      
+      return {
+        department,
+        shifts: deptShifts,
+        totalShifts: deptShifts.length
+      };
+    }).filter(dept => dept.totalShifts > 0); // Only show departments with shifts
   };
 
   if (isMobile) {
@@ -494,40 +512,67 @@ export default function Roster() {
                           />
                         ))}
 
-                        {/* All Shifts for selected date */}
-                        <div className="relative h-full p-1">
-                          {getDailyShifts().map((shift, shiftIndex) => (
-                            <div
-                              key={`${shift.user_id}-${shiftIndex}`}
-                              className="absolute left-1 right-1 rounded text-xs bg-white border-l-4 shadow-sm p-1"
-                              style={{ 
-                                top: shift.layout.top,
-                                height: shift.layout.height,
-                                borderLeftColor: shift.department?.colour || '#6b7280',
-                                minHeight: '16px'
-                              }}
-                            >
-                              <div className="font-medium truncate">{shift.employee?.name}</div>
-                              <div className="text-xs text-gray-600 truncate">
-                                {shift.layout.startTime}
+                        {/* Mobile Daily View - Department Sections */}
+                        <div className="relative h-full">
+                          {/* Department headers and shifts */}
+                          {getDailyShiftsByDepartment().map((deptData, deptIndex) => (
+                            <div key={deptData.department.id} className="relative h-full">
+                              {/* Department separator line */}
+                              {deptIndex > 0 && (
+                                <div 
+                                  className="absolute w-0.5 h-full bg-gray-400"
+                                  style={{ left: `${(deptIndex / getDailyShiftsByDepartment().length) * 100}%` }}
+                                />
+                              )}
+                              
+                              {/* Department name badge */}
+                              <div 
+                                className="absolute top-2 text-xs px-2 py-1 rounded text-white font-medium z-20"
+                                style={{ 
+                                  left: `${(deptIndex / getDailyShiftsByDepartment().length) * 100 + 2}%`,
+                                  backgroundColor: deptData.department.colour 
+                                }}
+                              >
+                                {deptData.department.name}
                               </div>
-                              <div className="text-xs text-gray-500">
-                                {shift.layout.duration.toFixed(1)}h
-                              </div>
+
+                              {/* Shifts for this department */}
+                              {deptData.shifts.map((shift, shiftIndex) => (
+                                <div
+                                  key={`${shift.user_id}-${shiftIndex}`}
+                                  className="absolute rounded text-xs bg-white border-l-4 shadow-sm p-1"
+                                  style={{ 
+                                    left: `${(deptIndex / getDailyShiftsByDepartment().length) * 100 + 1}%`,
+                                    right: `${((getDailyShiftsByDepartment().length - deptIndex - 1) / getDailyShiftsByDepartment().length) * 100 + 1}%`,
+                                    top: shift.layout.top,
+                                    height: shift.layout.height,
+                                    borderLeftColor: deptData.department.colour,
+                                    minHeight: '16px'
+                                  }}
+                                >
+                                  <div className="font-medium truncate">{shift.employee?.name}</div>
+                                  <div className="text-xs text-gray-600 truncate">
+                                    {shift.layout.startTime}
+                                  </div>
+                                  <div className="text-xs text-gray-500">
+                                    {shift.layout.duration.toFixed(1)}h
+                                  </div>
+                                </div>
+                              ))}
                             </div>
                           ))}
                         </div>
 
-                        {/* No Shifts Message */}
-                        {getDailyShifts().length === 0 && (
-                          <div className="absolute inset-0 flex items-center justify-center">
-                            <div className="text-center text-gray-400">
-                              <Calendar className="w-8 h-8 mx-auto mb-1 opacity-50" />
-                              <div className="text-sm font-medium">No shifts</div>
-                              <div className="text-xs">scheduled today</div>
+                          {/* No Shifts Message */}
+                          {getDailyShifts().length === 0 && (
+                            <div className="absolute inset-0 flex items-center justify-center">
+                              <div className="text-center text-gray-400">
+                                <Calendar className="w-8 h-8 mx-auto mb-1 opacity-50" />
+                                <div className="text-sm font-medium">No shifts</div>
+                                <div className="text-xs">scheduled today</div>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
                       </div>
                     </div>
                   </div>
@@ -779,60 +824,57 @@ export default function Roster() {
                 ))}
 
                 {/* Department Columns */}
-                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 h-full">
-                  {rosterData?.departments.map((department, deptIndex) => {
-                    const deptShifts = getDailyShifts().filter(shift => shift.department_id === department.id);
-                    
-                    return (
-                      <div key={department.id} className="relative border-r border-gray-300 last:border-r-0">
-                        {/* Department Header */}
-                        <div 
-                          className="absolute top-0 left-0 right-0 p-2 text-white text-xs font-medium text-center z-10"
-                          style={{ backgroundColor: department.colour }}
-                        >
-                          {department.name}
-                        </div>
-
-                        {/* Shifts Container */}
-                        <div className="relative h-full pt-8 px-1">
-                          {deptShifts.map((shift, shiftIndex) => (
-                            <div
-                              key={`${shift.user_id}-${shiftIndex}`}
-                              className="absolute left-1 right-1 rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
-                              style={{ 
-                                top: shift.layout.top,
-                                height: shift.layout.height,
-                                borderLeftColor: department.colour,
-                                minHeight: '20px'
-                              }}
-                            >
-                              <div className="text-xs font-medium truncate">
-                                {shift.employee?.name}
-                              </div>
-                              <div className="text-[10px] text-gray-600 truncate">
-                                {shift.layout.startTime}
-                              </div>
-                              <div className="text-[10px] text-gray-600 truncate">
-                                {shift.layout.endTime}
-                              </div>
-                              <div className="text-[10px] text-gray-500">
-                                {shift.layout.duration.toFixed(1)}h
-                              </div>
-                              {shift.notes && (
-                                <div className="text-[9px] text-gray-400 italic truncate mt-1">
-                                  {shift.notes}
-                                </div>
-                              )}
-                            </div>
-                          ))}
-                        </div>
+                <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 2 ? 'grid-cols-2' : getDailyShiftsByDepartment().length <= 3 ? 'grid-cols-3' : getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
+                  {getDailyShiftsByDepartment().map((deptData) => (
+                    <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
+                      {/* Department Header */}
+                      <div 
+                        className="absolute top-0 left-0 right-0 p-2 text-white text-xs font-medium text-center z-10 rounded-t"
+                        style={{ backgroundColor: deptData.department.colour }}
+                      >
+                        <div>{deptData.department.name}</div>
+                        <div className="text-xs opacity-90">({deptData.totalShifts} shifts)</div>
                       </div>
-                    );
-                  })}
+
+                      {/* Shifts Container */}
+                      <div className="relative h-full pt-12 px-1">
+                        {deptData.shifts.map((shift, shiftIndex) => (
+                          <div
+                            key={`${shift.user_id}-${shiftIndex}`}
+                            className="absolute left-1 right-1 rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
+                            style={{ 
+                              top: shift.layout.top,
+                              height: shift.layout.height,
+                              borderLeftColor: deptData.department.colour,
+                              minHeight: '20px'
+                            }}
+                          >
+                            <div className="text-xs font-medium truncate">
+                              {shift.employee?.name}
+                            </div>
+                            <div className="text-[10px] text-gray-600 truncate">
+                              {shift.layout.startTime}
+                            </div>
+                            <div className="text-[10px] text-gray-600 truncate">
+                              {shift.layout.endTime}
+                            </div>
+                            <div className="text-[10px] text-gray-500">
+                              {shift.layout.duration.toFixed(1)}h
+                            </div>
+                            {shift.notes && (
+                              <div className="text-[9px] text-gray-400 italic truncate mt-1">
+                                {shift.notes}
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
                 </div>
 
                 {/* No Shifts Message */}
-                {getDailyShifts().length === 0 && (
+                {getDailyShiftsByDepartment().length === 0 && (
                   <div className="absolute inset-0 flex items-center justify-center">
                     <div className="text-center text-gray-400">
                       <Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" />
