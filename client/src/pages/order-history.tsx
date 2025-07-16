@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function OrderHistory() {
   const [searchQuery, setSearchQuery] = useState("");

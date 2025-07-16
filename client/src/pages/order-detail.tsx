@@ -19,6 +19,7 @@ import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
+import { apiRequest } from "@/lib/queryClient";
 
 interface OrderDetailProps {
   params: { orderId: string };
@@ -77,6 +78,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
       // Refresh the data
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      setIsMarkingComplete(false);
     },
     onError: (error: Error) => {
       toast({
@@ -84,6 +86,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
         description: error.message,
         variant: "destructive",
       });
+      setIsMarkingComplete(false);
     },
   });
 
@@ -106,6 +109,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
       });
       // Redirect to history page
       setLocation("/history");
+      setIsDeleting(false);
     },
     onError: (error: Error) => {
       toast({
@@ -113,6 +117,7 @@ export default function OrderDetail({ params }: OrderDetailProps) {
         description: error.message,
         variant: "destructive",
       });
+      setIsDeleting(false);
     },
   });
 
@@ -245,24 +250,62 @@ export default function OrderDetail({ params }: OrderDetailProps) {
                 </Button>
               </Link>
               
-              {/* Order Management Buttons - Testing */}
-              <Button 
-                size="sm" 
-                className="bg-green-600 hover:bg-green-700 text-white"
-                onClick={() => console.log('Mark Complete clicked')}
-              >
-                <i className="fas fa-check mr-2"></i>
-                Mark Complete
-              </Button>
+              {/* Order Management Buttons */}
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    size="sm" 
+                    className="bg-green-600 hover:bg-green-700 text-white"
+                    disabled={markCompleteMutation.isPending}
+                  >
+                    <i className="fas fa-check mr-2"></i>
+                    {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will create a new fulfillment record marking all items in order #{orderId} as complete. 
+                      This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
+                      Mark Complete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
 
-              <Button 
-                variant="destructive" 
-                size="sm"
-                onClick={() => console.log('Delete clicked')}
-              >
-                <i className="fas fa-trash mr-2"></i>
-                Delete Order
-              </Button>
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    variant="destructive" 
+                    size="sm"
+                    disabled={deleteOrderMutation.isPending}
+                  >
+                    <i className="fas fa-trash mr-2"></i>
+                    {deleteOrderMutation.isPending ? 'Deleting...' : 'Delete Order'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Delete Order</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will permanently delete all fulfillment records for order #{orderId}. 
+                      This action cannot be undone and will reset the order to not completed status, removing all scanning and manual quantity entries.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
+                      Delete Order
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
             </div>
           </div>
 
