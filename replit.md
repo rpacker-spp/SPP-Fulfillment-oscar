@@ -409,6 +409,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Modified quantity modal behavior: eliminated automatic modal pop-up for multi-quantity items, made scanned quantities clickable to manually set final quantities
 - Updated quantity selection modal to set final quantities instead of adding to existing quantities, providing more precise control over fulfillment
 - Disabled negative manual quantities: enforced minimum value of 0 for all manual quantity inputs with proper validation and UI feedback
+- Fixed duplicate barcode scanning issue: resolved problem where items were being scanned with quantity 2 instead of 1 by implementing scan processing protection
+- Added automatic barcode input clearing: manual barcode input field now automatically clears after every scan (successful or failed) with auto-focus for continuous scanning workflow
+- Enhanced overscan detection: products with scanned quantities exceeding expected amounts now show red "Error" status badges and prevent order completion
+- Migrated from FontAwesome to Lucide React icons throughout product table component for consistency and better performance
 
 ## Changelog
 - June 30, 2025: Initial setup

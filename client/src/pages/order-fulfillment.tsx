@@ -259,10 +259,26 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
       console.log('Adding scanned quantity for:', product.sku);
       addScannedQuantity(product.sku, 1);
       setScanError({ barcode: "", show: false });
+      // Clear manual barcode input after successful scan
+      setManualBarcode("");
+      // Auto-focus back to manual input for continuous scanning
+      setTimeout(() => {
+        if (manualBarcodeRef.current) {
+          manualBarcodeRef.current.focus();
+        }
+      }, 100);
     } else {
       setErrorBarcode(barcode);
       setShowErrorModal(true);
       setLastScanResult(null);
+      // Clear manual barcode input after failed scan
+      setManualBarcode("");
+      // Auto-focus back to manual input for retry
+      setTimeout(() => {
+        if (manualBarcodeRef.current) {
+          manualBarcodeRef.current.focus();
+        }
+      }, 100);
     }
   };
 
