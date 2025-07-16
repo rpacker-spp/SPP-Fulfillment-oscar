@@ -20,6 +20,7 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
   const scannerInputRef = useRef<HTMLInputElement>(null);
   const scannerTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const inputBufferRef = useRef<string>("");
+  const hasProcessedScanRef = useRef<boolean>(false);
 
   useEffect(() => {
     if (scannerType !== "keyboard") return;
@@ -37,7 +38,8 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
         event.preventDefault();
         const scannedValue = inputBufferRef.current.trim();
         
-        if (scannedValue.length > 0) {
+        if (scannedValue.length > 0 && !hasProcessedScanRef.current) {
+          hasProcessedScanRef.current = true;
           onScanSuccess(scannedValue);
           inputBufferRef.current = "";
           
@@ -45,6 +47,11 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
           if (scannerInputRef.current) {
             scannerInputRef.current.value = "";
           }
+          
+          // Reset the processed flag after a brief delay
+          setTimeout(() => {
+            hasProcessedScanRef.current = false;
+          }, 100);
         }
         return;
       }
@@ -60,13 +67,19 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
 
         // Set a timeout to process the scan if no more input comes
         scannerTimeoutRef.current = setTimeout(() => {
-          if (autoSearch && inputBufferRef.current.trim().length > 0) {
+          if (autoSearch && inputBufferRef.current.trim().length > 0 && !hasProcessedScanRef.current) {
+            hasProcessedScanRef.current = true;
             onScanSuccess(inputBufferRef.current.trim());
             inputBufferRef.current = "";
             
             if (scannerInputRef.current) {
               scannerInputRef.current.value = "";
             }
+            
+            // Reset the processed flag after a brief delay
+            setTimeout(() => {
+              hasProcessedScanRef.current = false;
+            }, 100);
           }
         }, 300); // 300ms timeout
       }
@@ -87,10 +100,16 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
 
         // Set a timeout to process the scan
         scannerTimeoutRef.current = setTimeout(() => {
-          if (autoSearch && inputBufferRef.current.trim().length > 0) {
+          if (autoSearch && inputBufferRef.current.trim().length > 0 && !hasProcessedScanRef.current) {
+            hasProcessedScanRef.current = true;
             onScanSuccess(inputBufferRef.current.trim());
             inputBufferRef.current = "";
             target.value = "";
+            
+            // Reset the processed flag after a brief delay
+            setTimeout(() => {
+              hasProcessedScanRef.current = false;
+            }, 100);
           }
         }, 300);
       }
