@@ -21,6 +21,8 @@ export default function Roster() {
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
   const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
+  const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
+  const [selectedDate, setSelectedDate] = useState(new Date());
 
   // Get the start of the current week (Monday) in Brisbane timezone
   const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
@@ -174,39 +176,167 @@ export default function Roster() {
     );
   };
 
+  const navigateDay = (direction: 'prev' | 'next') => {
+    setSelectedDate(prev => {
+      const newDate = new Date(prev);
+      newDate.setDate(prev.getDate() + (direction === 'prev' ? -1 : 1));
+      return newDate;
+    });
+  };
+
+  // Generate hourly time slots from 7am to 8pm
+  const generateTimeSlots = () => {
+    const slots = [];
+    for (let hour = 7; hour <= 20; hour++) {
+      slots.push({
+        hour,
+        time: format(new Date().setHours(hour, 0, 0, 0), 'h:mm a'),
+        position: ((hour - 7) / 13) * 100 // Percentage position
+      });
+    }
+    return slots;
+  };
+
+  // Calculate shift position and height for daily view
+  const calculateShiftLayout = (shift: TandaShift) => {
+    const startTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
+    const endTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
+    
+    // Convert to Brisbane time for display
+    const brisbaneStart = formatInTimeZone(startTime, BRISBANE_TZ, 'HH:mm');
+    const brisbaneEnd = formatInTimeZone(endTime, BRISBANE_TZ, 'HH:mm');
+    
+    const [startHour, startMin] = brisbaneStart.split(':').map(Number);
+    const [endHour, endMin] = brisbaneEnd.split(':').map(Number);
+    
+    const startDecimal = startHour + startMin / 60;
+    const endDecimal = endHour + endMin / 60;
+    
+    // Calculate position (7am = 0%, 8pm = 100%)
+    const topPercent = Math.max(0, ((startDecimal - 7) / 13) * 100);
+    const bottomPercent = Math.min(100, ((endDecimal - 7) / 13) * 100);
+    const heightPercent = Math.max(0, bottomPercent - topPercent);
+    
+    return {
+      top: `${topPercent}%`,
+      height: `${heightPercent}%`,
+      startTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
+      endTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a'),
+      duration: calculateShiftHours(shift)
+    };
+  };
+
+  // Get shifts for selected date in daily view
+  const getDailyShifts = () => {
+    if (!rosterData) return [];
+    
+    const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
+    
+    return rosterData.shifts.filter(shift => {
+      const shiftStartDate = formatInTimeZone(
+        new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start),
+        BRISBANE_TZ,
+        'yyyy-MM-dd'
+      );
+      
+      // Apply filters
+      const departmentMatch = selectedDepartment === "all" || shift.department_id.toString() === selectedDepartment;
+      const employeeMatch = selectedEmployee === "all" || shift.user_id.toString() === selectedEmployee;
+      
+      return shiftStartDate === selectedDateStr && departmentMatch && employeeMatch;
+    }).map(shift => {
+      const employee = rosterData.employees.find(emp => emp.id === shift.user_id);
+      const department = rosterData.departments.find(dept => dept.id === shift.department_id);
+      
+      return {
+        ...shift,
+        employee,
+        department,
+        layout: calculateShiftLayout(shift)
+      };
+    });
+  };
+
   if (isMobile) {
     return (
       <div className="min-h-screen bg-gray-50">
         <MobileHeader title="Roster" showBackButton />
         
         <div className="p-4 space-y-4">
-          {/* Week Navigation */}
+          {/* View Mode Toggle */}
           <Card>
             <CardContent className="p-4">
-              <div className="flex items-center justify-between mb-4">
-                <Button 
-                  variant="outline" 
+              <div className="flex gap-2 mb-4">
+                <Button
+                  variant={viewMode === 'weekly' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => navigateWeek('prev')}
+                  onClick={() => setViewMode('weekly')}
+                  className="flex-1"
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  Weekly
                 </Button>
-                
-                <div className="text-center">
-                  <div className="font-semibold">Week of</div>
-                  <div className="text-sm text-gray-600">
-                    {format(weekStart, 'MMM d')} - {format(addWeeks(weekStart, 1), 'MMM d, yyyy')}
-                  </div>
-                </div>
-                
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant={viewMode === 'daily' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => navigateWeek('next')}
+                  onClick={() => setViewMode('daily')}
+                  className="flex-1"
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  Daily
                 </Button>
               </div>
+
+              {/* Navigation */}
+              {viewMode === 'weekly' ? (
+                <div className="flex items-center justify-between mb-4">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateWeek('prev')}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  
+                  <div className="text-center">
+                    <div className="font-semibold">Week of</div>
+                    <div className="text-sm text-gray-600">
+                      {format(weekStart, 'MMM d')} - {format(addWeeks(weekStart, 1), 'MMM d, yyyy')}
+                    </div>
+                  </div>
+                  
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateWeek('next')}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center justify-between mb-4">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateDay('prev')}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  
+                  <div className="text-center">
+                    <div className="font-semibold">{format(selectedDate, 'EEEE')}</div>
+                    <div className="text-sm text-gray-600">
+                      {format(selectedDate, 'MMM d, yyyy')}
+                    </div>
+                  </div>
+                  
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateDay('next')}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
 
               {/* Filters */}
               <div className="space-y-3">
@@ -253,7 +383,7 @@ export default function Roster() {
             </CardContent>
           </Card>
 
-          {/* Mobile Department Accordion Display */}
+          {/* Mobile Display */}
           {isLoading ? (
             <div className="space-y-4">
               {[1, 2, 3, 4, 5, 6].map(i => (
@@ -264,7 +394,7 @@ export default function Roster() {
                 </Card>
               ))}
             </div>
-          ) : (
+          ) : viewMode === 'weekly' ? (
             <Accordion type="multiple" className="space-y-4">
               {departmentRosters.map(deptRoster => (
                 <AccordionItem key={deptRoster.department.id} value={`dept-${deptRoster.department.id}`}>
@@ -331,6 +461,79 @@ export default function Roster() {
                 </AccordionItem>
               ))}
             </Accordion>
+          ) : (
+            // Mobile Daily View
+            <div className="space-y-4">
+              <Card>
+                <CardContent className="p-4">
+                  <div className="grid grid-cols-12 gap-2 h-[400px]">
+                    {/* Time Column - Mobile */}
+                    <div className="col-span-2">
+                      <div className="relative h-full">
+                        {generateTimeSlots().map((slot) => (
+                          <div 
+                            key={slot.hour}
+                            className="absolute text-xs text-gray-500 font-medium -translate-y-1"
+                            style={{ top: `${slot.position}%` }}
+                          >
+                            {slot.hour}:00
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Shifts Grid - Mobile */}
+                    <div className="col-span-10">
+                      <div className="relative h-full bg-gray-50 rounded border">
+                        {/* Hour Grid Lines */}
+                        {generateTimeSlots().map((slot) => (
+                          <div 
+                            key={`line-${slot.hour}`}
+                            className="absolute w-full border-t border-gray-200"
+                            style={{ top: `${slot.position}%` }}
+                          />
+                        ))}
+
+                        {/* All Shifts for selected date */}
+                        <div className="relative h-full p-1">
+                          {getDailyShifts().map((shift, shiftIndex) => (
+                            <div
+                              key={`${shift.user_id}-${shiftIndex}`}
+                              className="absolute left-1 right-1 rounded text-xs bg-white border-l-4 shadow-sm p-1"
+                              style={{ 
+                                top: shift.layout.top,
+                                height: shift.layout.height,
+                                borderLeftColor: shift.department?.colour || '#6b7280',
+                                minHeight: '16px'
+                              }}
+                            >
+                              <div className="font-medium truncate">{shift.employee?.name}</div>
+                              <div className="text-xs text-gray-600 truncate">
+                                {shift.layout.startTime}
+                              </div>
+                              <div className="text-xs text-gray-500">
+                                {shift.layout.duration.toFixed(1)}h
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* No Shifts Message */}
+                        {getDailyShifts().length === 0 && (
+                          <div className="absolute inset-0 flex items-center justify-center">
+                            <div className="text-center text-gray-400">
+                              <Calendar className="w-8 h-8 mx-auto mb-1 opacity-50" />
+                              <div className="text-sm font-medium">No shifts</div>
+                              <div className="text-xs">scheduled today</div>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            </div>
           )}
         </div>
       </div>
@@ -345,34 +548,80 @@ export default function Roster() {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center space-x-4">
               <Calendar className="w-6 h-6 text-blue-600" />
-              <h1 className="text-xl font-semibold text-gray-900">Weekly Roster</h1>
+              <h1 className="text-xl font-semibold text-gray-900">
+                {viewMode === 'weekly' ? 'Weekly Roster' : 'Daily Roster'}
+              </h1>
             </div>
             
             <div className="flex items-center space-x-4">
-              {/* Week Navigation */}
-              <div className="flex items-center space-x-2">
-                <Button 
-                  variant="outline" 
+              {/* View Mode Toggle */}
+              <div className="flex gap-2">
+                <Button
+                  variant={viewMode === 'weekly' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => navigateWeek('prev')}
+                  onClick={() => setViewMode('weekly')}
                 >
-                  <ChevronLeft className="w-4 h-4" />
+                  Weekly
                 </Button>
-                
-                <div className="text-center min-w-[180px]">
-                  <div className="font-semibold">
-                    {format(weekStart, 'MMM d')} - {format(addWeeks(weekStart, 1), 'MMM d, yyyy')}
-                  </div>
-                </div>
-                
-                <Button 
-                  variant="outline" 
+                <Button
+                  variant={viewMode === 'daily' ? 'default' : 'outline'}
                   size="sm"
-                  onClick={() => navigateWeek('next')}
+                  onClick={() => setViewMode('daily')}
                 >
-                  <ChevronRight className="w-4 h-4" />
+                  Daily
                 </Button>
               </div>
+
+              {/* Navigation */}
+              {viewMode === 'weekly' ? (
+                <div className="flex items-center space-x-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateWeek('prev')}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  
+                  <div className="text-center min-w-[180px]">
+                    <div className="font-semibold">
+                      {format(weekStart, 'MMM d')} - {format(addWeeks(weekStart, 1), 'MMM d, yyyy')}
+                    </div>
+                  </div>
+                  
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateWeek('next')}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center space-x-2">
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateDay('prev')}
+                  >
+                    <ChevronLeft className="w-4 h-4" />
+                  </Button>
+                  
+                  <div className="text-center min-w-[180px]">
+                    <div className="font-semibold">
+                      {format(selectedDate, 'EEEE, MMM d, yyyy')}
+                    </div>
+                  </div>
+                  
+                  <Button 
+                    variant="outline" 
+                    size="sm"
+                    onClick={() => navigateDay('next')}
+                  >
+                    <ChevronRight className="w-4 h-4" />
+                  </Button>
+                </div>
+              )}
 
               {/* Filters */}
               <div className="flex items-center space-x-3">
@@ -420,7 +669,7 @@ export default function Roster() {
               </Card>
             ))}
           </div>
-        ) : (
+        ) : viewMode === 'weekly' ? (
           <Accordion type="multiple" className="space-y-6">
             {departmentRosters.map(deptRoster => (
               <AccordionItem key={deptRoster.department.id} value={`desktop-dept-${deptRoster.department.id}`}>
@@ -497,6 +746,104 @@ export default function Roster() {
               </AccordionItem>
             ))}
           </Accordion>
+        ) : (
+          // Daily View Layout
+          <div className="grid grid-cols-12 gap-6 h-[800px]">
+            {/* Time Column */}
+            <div className="col-span-1">
+              <div className="sticky top-6">
+                <div className="relative h-[700px]">
+                  {generateTimeSlots().map((slot) => (
+                    <div 
+                      key={slot.hour}
+                      className="absolute text-xs text-gray-500 font-medium -translate-y-2"
+                      style={{ top: `${slot.position}%` }}
+                    >
+                      {slot.time}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+
+            {/* Shifts Grid */}
+            <div className="col-span-11">
+              <div className="relative h-[700px] bg-gray-50 rounded-lg border">
+                {/* Hour Grid Lines */}
+                {generateTimeSlots().map((slot) => (
+                  <div 
+                    key={`line-${slot.hour}`}
+                    className="absolute w-full border-t border-gray-200"
+                    style={{ top: `${slot.position}%` }}
+                  />
+                ))}
+
+                {/* Department Columns */}
+                <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 h-full">
+                  {rosterData?.departments.map((department, deptIndex) => {
+                    const deptShifts = getDailyShifts().filter(shift => shift.department_id === department.id);
+                    
+                    return (
+                      <div key={department.id} className="relative border-r border-gray-300 last:border-r-0">
+                        {/* Department Header */}
+                        <div 
+                          className="absolute top-0 left-0 right-0 p-2 text-white text-xs font-medium text-center z-10"
+                          style={{ backgroundColor: department.colour }}
+                        >
+                          {department.name}
+                        </div>
+
+                        {/* Shifts Container */}
+                        <div className="relative h-full pt-8 px-1">
+                          {deptShifts.map((shift, shiftIndex) => (
+                            <div
+                              key={`${shift.user_id}-${shiftIndex}`}
+                              className="absolute left-1 right-1 rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
+                              style={{ 
+                                top: shift.layout.top,
+                                height: shift.layout.height,
+                                borderLeftColor: department.colour,
+                                minHeight: '20px'
+                              }}
+                            >
+                              <div className="text-xs font-medium truncate">
+                                {shift.employee?.name}
+                              </div>
+                              <div className="text-[10px] text-gray-600 truncate">
+                                {shift.layout.startTime}
+                              </div>
+                              <div className="text-[10px] text-gray-600 truncate">
+                                {shift.layout.endTime}
+                              </div>
+                              <div className="text-[10px] text-gray-500">
+                                {shift.layout.duration.toFixed(1)}h
+                              </div>
+                              {shift.notes && (
+                                <div className="text-[9px] text-gray-400 italic truncate mt-1">
+                                  {shift.notes}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* No Shifts Message */}
+                {getDailyShifts().length === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="text-center text-gray-400">
+                      <Calendar className="w-12 h-12 mx-auto mb-2 opacity-50" />
+                      <div className="text-lg font-medium">No shifts scheduled</div>
+                      <div className="text-sm">for {format(selectedDate, 'EEEE, MMM d, yyyy')}</div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
