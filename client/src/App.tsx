@@ -28,7 +28,7 @@ import ResetPassword from "@/pages/reset-password";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Home as HomeIcon } from "lucide-react";
+import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart } from "lucide-react";
 
 function Router() {
   const { isAuthenticated, isLoading, error } = useAuth();
@@ -104,22 +104,22 @@ function App() {
                       </a>
                       <div className="h-6 w-px bg-white/30 mx-2"></div>
                       <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-search mr-2"></i>Search Orders
+                        <Search className="h-4 w-4 mr-2 inline" />Search Orders
                       </a>
                       <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-barcode mr-2"></i>Product Lookup
+                        <Package className="h-4 w-4 mr-2 inline" />Product Lookup
                       </a>
                       <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-clipboard-list mr-2"></i>Pick Lists
+                        <ClipboardList className="h-4 w-4 mr-2 inline" />Pick Lists
                       </a>
                       <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-history mr-2"></i>Order History
+                        <History className="h-4 w-4 mr-2 inline" />Order History
                       </a>
                       <a href="/partial-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-clock mr-2"></i>Partial Orders
+                        <Clock className="h-4 w-4 mr-2 inline" />Partial Orders
                       </a>
                       <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <i className="fas fa-shopping-cart mr-2"></i>All Orders
+                        <ShoppingCart className="h-4 w-4 mr-2 inline" />All Orders
                       </a>
                     </nav>
                   )}
