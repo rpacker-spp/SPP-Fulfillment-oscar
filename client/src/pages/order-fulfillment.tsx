@@ -253,19 +253,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     }
     
     if (product) {
-      // If quantity is greater than 1, show quantity modal
-      if (product.quantity > 1) {
-        setSelectedProduct({
-          name: product.name,
-          sku: product.sku,
-          requiredQuantity: product.quantity
-        });
-        setShowQuantityModal(true);
-      } else {
-        // For quantity = 1, add directly
-        addScannedQuantity(product.sku, 1);
-      }
-      
+      // Always add 1 to scanned quantity, no automatic quantity modal
+      addScannedQuantity(product.sku, 1);
       setScanError({ barcode: "", show: false });
     } else {
       setErrorBarcode(barcode);
@@ -310,11 +299,57 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     setTimeout(() => setLastScanResult(null), 3000);
   };
 
-  const handleQuantitySubmit = (quantity: number) => {
+  const handleQuantitySubmit = (finalQuantity: number) => {
     if (selectedProduct) {
-      addScannedQuantity(selectedProduct.sku, quantity);
+      // Set the final scanned quantity instead of adding to it
+      setScannedQuantity(selectedProduct.sku, finalQuantity);
       setSelectedProduct(null);
     }
+  };
+
+  const handleScannedQuantityClick = (sku: string, name: string, requiredQuantity: number) => {
+    setSelectedProduct({
+      name: name,
+      sku: sku,
+      requiredQuantity: requiredQuantity
+    });
+    setShowQuantityModal(true);
+  };
+
+  const setScannedQuantity = (sku: string, quantity: number) => {
+    const product = order?.items.find(item => item.sku === sku);
+    if (!product) return;
+
+    setScannedItems(prev => {
+      const newScannedItems = {
+        ...prev,
+        [sku]: quantity
+      };
+      
+      // Check for overscan after setting this quantity
+      const totalQuantity = newScannedItems[sku] + (manualQuantities[sku] || 0);
+      if (totalQuantity > product.quantity) {
+        const excess = totalQuantity - product.quantity;
+        setOverscanProduct({
+          name: product.name,
+          sku: product.sku,
+          expected: product.quantity,
+          current: totalQuantity,
+          excess: excess
+        });
+        setShowOverscanWarning(true);
+      }
+      
+      // Check if order is complete after this scan
+      setTimeout(() => {
+        checkAutoCompletion(newScannedItems, manualQuantities);
+      }, 100);
+      
+      return newScannedItems;
+    });
+    
+    setLastScanResult({ product: product.name, success: true });
+    setTimeout(() => setLastScanResult(null), 3000);
   };
 
   const handleManualConfirm = (selectedSku: string) => {
@@ -613,7 +648,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                 <i className="fas fa-check-circle text-2xl mr-3"></i>
                 <div>
                   <h3 className="text-lg font-bold">Order {orderStatus}</h3>
-                  <p className="text-sm">This order has been processed and is no longer editable</p>
+                  <p className="text-sm">This order has been processed but can still be edited if needed</p>
                 </div>
               </div>
             </div>
@@ -801,8 +836,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         </CardContent>
       </Card>
 
-      {/* Scanner Zone - Only show for fulfillable orders */}
-      {!isCompleted && !isBlocked && (
+      {/* Scanner Zone - Only show for non-blocked orders */}
+      {!isBlocked && (
         <Card className="bg-surface rounded-xl shadow-lg p-4 mb-6">
           <CardContent className="pt-4">
             {/* Scanner Type Toggle */}
@@ -868,9 +903,10 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         items={order.items}
         scannedItems={scannedItems}
         manualQuantities={manualQuantities}
-        onQuantityChange={(isCompleted || isBlocked) ? () => {} : handleQuantityChange}
+        onQuantityChange={isBlocked ? () => {} : handleQuantityChange}
         getTotalQuantity={getTotalQuantity}
-        disabled={isCompleted || isBlocked}
+        disabled={isBlocked}
+        onScannedQuantityClick={isBlocked ? undefined : handleScannedQuantityClick}
       />
 
       {/* Notes Section */}
@@ -884,11 +920,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
             <textarea
               id="notes"
               value={notes}
-              onChange={(isCompleted || isBlocked) ? () => {} : (e) => setNotes(e.target.value)}
-              placeholder={(isCompleted || isBlocked) ? "Order notes (read-only)" : "Add any notes about this order fulfillment..."}
-              className={`w-full h-24 p-3 border-2 ${(isCompleted || isBlocked) ? 'border-gray-200 bg-gray-50' : 'border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20'} rounded-lg resize-none`}
+              onChange={isBlocked ? () => {} : (e) => setNotes(e.target.value)}
+              placeholder={isBlocked ? "Order notes (read-only)" : "Add any notes about this order fulfillment..."}
+              className={`w-full h-24 p-3 border-2 ${isBlocked ? 'border-gray-200 bg-gray-50' : 'border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20'} rounded-lg resize-none`}
               maxLength={500}
-              disabled={isCompleted || isBlocked}
+              disabled={isBlocked}
             />
             <div className="text-sm text-gray-500">
               {notes.length}/500 characters
@@ -933,8 +969,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
         </CardContent>
       </Card>
 
-      {/* Order Status Message - Only show for fulfillable orders */}
-      {!isCompleted && !isBlocked && (() => {
+      {/* Order Status Message - Only show for non-blocked orders */}
+      {!isBlocked && (() => {
         const status = getOrderCompletionStatus();
         return (
           <div className={`mt-4 p-4 rounded-lg text-center ${
@@ -1057,6 +1093,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
           productSku={selectedProduct.sku}
           requiredQuantity={selectedProduct.requiredQuantity}
           currentScannedQuantity={scannedItems[selectedProduct.sku] || 0}
+          modalType="set"
         />
       )}
 

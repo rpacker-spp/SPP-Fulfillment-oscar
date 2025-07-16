@@ -15,6 +15,7 @@ interface ProductTableProps {
   onQuantityChange: (sku: string, quantity: number) => void;
   getTotalQuantity: (sku: string) => number;
   disabled?: boolean;
+  onScannedQuantityClick?: (sku: string, name: string, requiredQuantity: number) => void;
 }
 
 // Component to fetch and display product variants
@@ -57,7 +58,8 @@ export default function ProductTable({
   manualQuantities, 
   onQuantityChange, 
   getTotalQuantity,
-  disabled = false
+  disabled = false,
+  onScannedQuantityClick
 }: ProductTableProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
@@ -197,7 +199,11 @@ export default function ProductTable({
                     <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-center">
-                    <span className={`text-lg font-semibold ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}>
+                    <span 
+                      className={`text-lg font-semibold cursor-pointer hover:underline ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}
+                      onClick={() => onScannedQuantityClick && onScannedQuantityClick(item.sku, item.name, item.quantity)}
+                      title="Click to set scanned quantity"
+                    >
                       {scannedItems[item.sku] || 0}
                     </span>
                   </td>
@@ -279,7 +285,11 @@ export default function ProductTable({
                   </div>
                   <div>
                     <div className="text-xs text-gray-500 uppercase tracking-wider mb-1">Scanned</div>
-                    <span className={`text-lg font-semibold ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}>
+                    <span 
+                      className={`text-lg font-semibold cursor-pointer hover:underline ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}
+                      onClick={() => onScannedQuantityClick && onScannedQuantityClick(item.sku, item.name, item.quantity)}
+                      title="Click to set scanned quantity"
+                    >
                       {scannedItems[item.sku] || 0}
                     </span>
                   </div>

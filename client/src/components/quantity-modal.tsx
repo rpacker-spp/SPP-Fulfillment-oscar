@@ -12,6 +12,7 @@ interface QuantityModalProps {
   productSku: string;
   requiredQuantity: number;
   currentScannedQuantity?: number;
+  modalType?: 'set' | 'add'; // 'set' for setting final quantity, 'add' for adding
 }
 
 export default function QuantityModal({ 
@@ -21,20 +22,26 @@ export default function QuantityModal({
   productName, 
   productSku, 
   requiredQuantity,
-  currentScannedQuantity = 0
+  currentScannedQuantity = 0,
+  modalType = 'add'
 }: QuantityModalProps) {
   const [packedQuantity, setPackedQuantity] = useState(1);
 
   useEffect(() => {
     if (isOpen) {
-      // Default to 1 or remaining quantity needed
-      const remaining = requiredQuantity - currentScannedQuantity;
-      setPackedQuantity(Math.min(1, remaining > 0 ? remaining : 1));
+      if (modalType === 'set') {
+        // When setting final quantity, start with current scanned quantity
+        setPackedQuantity(currentScannedQuantity > 0 ? currentScannedQuantity : 1);
+      } else {
+        // When adding, default to 1 or remaining quantity needed
+        const remaining = requiredQuantity - currentScannedQuantity;
+        setPackedQuantity(Math.min(1, remaining > 0 ? remaining : 1));
+      }
     }
-  }, [isOpen, requiredQuantity, currentScannedQuantity]);
+  }, [isOpen, requiredQuantity, currentScannedQuantity, modalType]);
 
   const handleDecrease = () => {
-    setPackedQuantity(prev => Math.max(1, prev - 1));
+    setPackedQuantity(prev => Math.max(0, prev - 1));
   };
 
   const handleIncrease = () => {
@@ -42,8 +49,8 @@ export default function QuantityModal({
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = parseInt(e.target.value) || 1;
-    setPackedQuantity(Math.max(1, value));
+    const value = parseInt(e.target.value) || 0;
+    setPackedQuantity(Math.max(0, value));
   };
 
   const handleSubmit = () => {
@@ -63,7 +70,7 @@ export default function QuantityModal({
         <DialogHeader>
           <DialogTitle className="text-xl font-bold text-center text-secondary">
             <i className="fas fa-boxes text-primary mr-2"></i>
-            Specify Quantity
+            {modalType === 'set' ? 'Set Scanned Quantity' : 'Specify Quantity'}
           </DialogTitle>
         </DialogHeader>
         
@@ -92,7 +99,7 @@ export default function QuantityModal({
           {/* Packed Quantity Input */}
           <div>
             <Label className="block text-sm font-medium text-secondary mb-3 text-center">
-              Packed Quantity
+              {modalType === 'set' ? 'Set Final Quantity' : 'Packed Quantity'}
             </Label>
             <div className="flex items-center justify-center space-x-4">
               <Button
@@ -100,7 +107,7 @@ export default function QuantityModal({
                 variant="outline"
                 size="lg"
                 className="w-20 h-12 border-2 hover:bg-red-50 hover:border-red-300 transition-colors flex items-center justify-center"
-                disabled={packedQuantity <= 1}
+                disabled={packedQuantity <= 0}
               >
                 <span className="text-2xl text-black font-bold">-</span>
               </Button>
@@ -111,7 +118,7 @@ export default function QuantityModal({
                 onChange={handleInputChange}
                 onKeyPress={handleKeyPress}
                 className="w-24 h-12 text-center text-xl font-semibold border-2 focus:border-primary focus:ring-2 focus:ring-primary/20"
-                min="1"
+                min="0"
                 autoFocus
               />
               
@@ -133,7 +140,7 @@ export default function QuantityModal({
               className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-lg shadow-md hover:shadow-lg transition-all duration-200"
             >
               <i className="fas fa-check mr-2"></i>
-              Submit Quantity
+              {modalType === 'set' ? 'Set Quantity' : 'Submit Quantity'}
             </Button>
           </div>
 
