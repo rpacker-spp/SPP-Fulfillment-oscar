@@ -2445,20 +2445,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { date, department_id, user_id } = req.query;
       
-      // Default to current week if no date provided
-      const startDate = date ? new Date(date as string) : new Date();
-      const weekStart = new Date(startDate);
+      // Brisbane timezone offset (+10 hours)
+      const BRISBANE_OFFSET = 10 * 60; // 10 hours in minutes
+      
+      // Get current Brisbane time
+      const now = new Date();
+      const utc = now.getTime() + (now.getTimezoneOffset() * 60000);
+      const brisbaneTime = new Date(utc + (BRISBANE_OFFSET * 60000));
+      
+      // Default to current week in Brisbane time if no date provided
+      const startDate = date ? new Date(date as string) : brisbaneTime;
+      
+      // Ensure we're working with Brisbane timezone
+      const brisbaneStartDate = new Date(startDate.getTime() + ((BRISBANE_OFFSET - startDate.getTimezoneOffset()) * 60000));
+      
+      const weekStart = new Date(brisbaneStartDate);
       // Calculate Monday as week start (getDay() returns 0=Sunday, 1=Monday, etc.)
-      const dayOfWeek = startDate.getDay();
+      const dayOfWeek = brisbaneStartDate.getDay();
       const daysToSubtract = dayOfWeek === 0 ? 6 : dayOfWeek - 1; // If Sunday, go back 6 days to Monday
-      weekStart.setDate(startDate.getDate() - daysToSubtract);
+      weekStart.setDate(brisbaneStartDate.getDate() - daysToSubtract);
       
       const weekEnd = new Date(weekStart);
       weekEnd.setDate(weekStart.getDate() + 6); // Sunday
       
-      // Format dates for Tanda API
+      // Format dates for Tanda API (ensure UTC format for consistency)
       const fromDate = weekStart.toISOString().split('T')[0];
       const toDate = weekEnd.toISOString().split('T')[0];
+      
+      console.log(`Brisbane time: ${brisbaneTime.toISOString()}`);
+      console.log(`Week range (Brisbane): ${fromDate} to ${toDate}`);
       
       // Build query parameters for schedules endpoint
       let queryParams = `from=${fromDate}&to=${toDate}&include_names=true`;

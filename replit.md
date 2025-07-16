@@ -427,6 +427,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated completion validation: now requires EXACT quantities (=== not >=) and prevents completion when items are overscanned or missing
 - Enhanced auto-completion checks: added validation for incomplete items with zero quantities and comprehensive debug logging
 - Fixed user attribution in fulfillment records: now uses actual authenticated user names instead of hardcoded "Warehouse User"
+- Fixed roster timezone issues for Brisbane (+10): implemented proper timezone handling using date-fns-tz library
+- Updated server-side roster API to calculate week dates in Brisbane timezone preventing shift misalignment
+- Enhanced client-side roster page to process all Tanda timestamps in Brisbane timezone for accurate shift display
+- Fixed Sunday shift visibility issues by ensuring all date calculations use Australia/Brisbane timezone
 
 ## Changelog
 - June 30, 2025: Initial setup

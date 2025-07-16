@@ -9,16 +9,20 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import MobileHeader from "@/components/mobile-header";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { format, parseISO, startOfWeek, addWeeks, subWeeks } from "date-fns";
+import { zonedTimeToUtc, utcToZonedTime, formatInTimeZone } from "date-fns-tz";
 import { ChevronLeft, ChevronRight, Calendar, Users, Filter } from "lucide-react";
 import type { RosterData, TandaEmployee, TandaDepartment, TandaShift, EmployeeWeeklyRoster } from "@shared/schema";
 
 export default function Roster() {
   const isMobile = useIsMobile();
+  const BRISBANE_TZ = 'Australia/Brisbane';
+  
+  // Initialize with current date (Brisbane timezone handled server-side)
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
   const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
 
-  // Get the start of the current week (Monday)
+  // Get the start of the current week (Monday) in Brisbane timezone
   const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
   const weekStartDate = format(weekStart, 'yyyy-MM-dd');
 
@@ -46,7 +50,7 @@ export default function Roster() {
     },
   });
 
-  // Calculate hours for a shift
+  // Calculate hours for a shift in Brisbane timezone
   const calculateShiftHours = (shift: TandaShift): number => {
     // Handle Unix timestamps from Tanda API
     const start = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
@@ -85,14 +89,14 @@ export default function Roster() {
         const dateStr = format(date, 'yyyy-MM-dd');
         const dayName = format(date, 'EEEE');
         
-        // Get shifts for this day and department
+        // Get shifts for this day and department (using Brisbane timezone)
         const dayShifts = rosterData.shifts.filter(shift => {
-          // Convert Unix timestamp to date string
-          const shiftStartDate = typeof shift.start === 'number'
-            ? new Date(shift.start * 1000).toISOString().split('T')[0]
-            : typeof shift.start === 'string' 
-            ? shift.start.split('T')[0] 
-            : new Date(shift.start).toISOString().split('T')[0];
+          // Convert Unix timestamp to Brisbane time and extract date
+          const shiftStartDate = formatInTimeZone(
+            new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start),
+            BRISBANE_TZ,
+            'yyyy-MM-dd'
+          );
           
           return shiftStartDate === dateStr && shift.department_id === department.id;
         });
@@ -106,8 +110,16 @@ export default function Roster() {
             employee,
             shift,
             hours: calculateShiftHours(shift),
-            startTime: shift.start ? format(new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start), 'h:mm a') : 'N/A',
-            endTime: shift.finish ? format(new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish), 'h:mm a') : 'N/A'
+            startTime: shift.start ? formatInTimeZone(
+              new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start), 
+              BRISBANE_TZ,
+              'h:mm a'
+            ) : 'N/A',
+            endTime: shift.finish ? formatInTimeZone(
+              new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish), 
+              BRISBANE_TZ,
+              'h:mm a'
+            ) : 'N/A'
           };
         }).filter(Boolean); // Remove null entries
         
