@@ -235,6 +235,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   const handleProductScan = async (barcode: string) => {
     if (!order) return;
 
+    console.log('Processing barcode scan:', barcode);
+
     // First check if the barcode directly matches any SKU in the order
     let product = order.items.find(item => item.sku === barcode);
     
@@ -254,6 +256,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
     
     if (product) {
       // Always add 1 to scanned quantity, no automatic quantity modal
+      console.log('Adding scanned quantity for:', product.sku);
       addScannedQuantity(product.sku, 1);
       setScanError({ barcode: "", show: false });
     } else {
@@ -454,8 +457,11 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   };
 
   const handleManualBarcodeKeyPress = async (e: React.KeyboardEvent) => {
+    // Disable Enter key auto-processing to prevent duplicate scanning
+    // The ScannerInput component handles automatic scans, manual input requires clicking Search button
     if (e.key === 'Enter') {
-      await handleManualBarcodeSearch();
+      e.preventDefault();
+      // Don't auto-process - user must click Search button for manual entry
     }
   };
 
@@ -844,7 +850,7 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
               className="mb-4"
             />
 
-            {/* Barcode Input */}
+            {/* Manual Barcode Input - Only for manual entry */}
             <div className="mb-3">
               <Input
                 id="manual-barcode"
@@ -853,9 +859,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
                 value={manualBarcode}
                 onChange={(e) => setManualBarcode(e.target.value)}
                 onKeyPress={handleManualBarcodeKeyPress}
-                placeholder="Enter or scan barcode here"
+                placeholder="Manual barcode entry - use Search button (Enter disabled)"
                 className="w-full text-lg py-3 px-4 border-2 border-gray-300 focus:border-primary focus:ring-2 focus:ring-primary/20 rounded-lg"
-                autoFocus
               />
             </div>
 
