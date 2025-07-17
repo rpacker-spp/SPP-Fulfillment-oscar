@@ -54,10 +54,18 @@ export default function Roster() {
 
   // Calculate hours for a shift in Brisbane timezone
   const calculateShiftHours = (shift: TandaShift): number => {
-    // Handle Unix timestamps from Tanda API
+    // Handle Unix timestamps from Tanda API and convert to Brisbane time
     const start = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
     const finish = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
-    const hours = (finish.getTime() - start.getTime()) / (1000 * 60 * 60);
+    
+    // Get Brisbane timezone times
+    const brisbaneStart = formatInTimeZone(start, BRISBANE_TZ, 'yyyy-MM-dd HH:mm:ss');
+    const brisbaneFinish = formatInTimeZone(finish, BRISBANE_TZ, 'yyyy-MM-dd HH:mm:ss');
+    
+    const brisbaneStartDate = new Date(brisbaneStart);
+    const brisbaneFinishDate = new Date(brisbaneFinish);
+    
+    const hours = (brisbaneFinishDate.getTime() - brisbaneStartDate.getTime()) / (1000 * 60 * 60);
     
     // Subtract break time if present
     if (shift.break_start && shift.break_finish) {
@@ -67,7 +75,7 @@ export default function Roster() {
       return Math.max(0, hours - breakHours);
     }
     
-    return hours;
+    return Math.max(0, hours);
   };
 
   // Organize data by department and calendar days
@@ -212,6 +220,22 @@ export default function Roster() {
     
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
+    
+    // Debug logging for timezone issues
+    if (shift.user_id === 1079 || shift.user_id === 1080) { // Jake and Grayson's user IDs
+      console.log(`DEBUG ${shift.user_id}:`, {
+        originalStart: shift.start,
+        originalEnd: shift.finish,
+        startTime: startTime.toISOString(),
+        endTime: endTime.toISOString(),
+        brisbaneStartStr,
+        brisbaneEndStr,
+        startDecimal,
+        endDecimal,
+        displayStartTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
+        displayEndTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a')
+      });
+    }
     
     // Calculate position (5am = 0%, 8pm = 100%)
     const topPercent = Math.max(0, ((startDecimal - 5) / 15) * 100);
@@ -567,7 +591,7 @@ export default function Roster() {
                         {generateTimeSlots().map((slot) => (
                           <div 
                             key={slot.hour}
-                            className="absolute text-[10px] text-gray-500 font-medium -translate-y-1"
+                            className="absolute text-[10px] text-gray-500 font-medium -translate-y-1 bg-white px-1 rounded border"
                             style={{ top: `${slot.position}%` }}
                           >
                             {slot.hour}:00
@@ -883,7 +907,7 @@ export default function Roster() {
                   {generateTimeSlots().map((slot) => (
                     <div 
                       key={slot.hour}
-                      className="absolute text-xs text-gray-500 font-medium -translate-y-2"
+                      className="absolute text-xs text-gray-500 font-medium -translate-y-2 bg-white px-1 rounded border"
                       style={{ top: `${slot.position}%` }}
                     >
                       {slot.time}
@@ -895,7 +919,7 @@ export default function Roster() {
 
             {/* Shifts Grid */}
             <div className="col-span-11">
-              <div className="relative h-[700px] bg-gray-50 rounded-lg border">
+              <div className="relative h-[700px] bg-gray-50 rounded-lg border overflow-hidden">
                 {/* Hour Grid Lines */}
                 {generateTimeSlots().map((slot) => (
                   <div 
