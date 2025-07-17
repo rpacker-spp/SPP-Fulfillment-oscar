@@ -407,7 +407,7 @@ export default function B2BQuotes() {
   const { data: companyAddresses, isLoading: addressesLoading } = useQuery<B2BAddress[]>({
     queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
     queryOptions: {
-      enabled: !!selectedCompanyId,
+      enabled: !!selectedCompanyId && selectedCompanyId !== "no-company",
     },
   });
 
@@ -791,10 +791,19 @@ export default function B2BQuotes() {
                           >
                             <SelectTrigger id="company-name">
                               <SelectValue placeholder="Select a company">
-                                {selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
+                                {selectedCompanyId === "no-company" 
+                                  ? "No Company (Manual Quote)" 
+                                  : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
                               </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
+                              <SelectItem value="no-company">
+                                <div className="flex items-center">
+                                  <Package className="mr-2 h-4 w-4" />
+                                  No Company (Manual Quote)
+                                </div>
+                              </SelectItem>
+                              <Separator className="my-1" />
                               {companiesLoading ? (
                                 <SelectItem value="loading" disabled>
                                   <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
@@ -853,7 +862,7 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Billing Address</h3>
-                    {isManualMode && selectedCompanyId && (
+                    {isManualMode && selectedCompanyId && selectedCompanyId !== "no-company" && (
                       <Select
                         value={selectedBillingAddressId}
                         onValueChange={(value) => handleAddressSelect('billing', value)}
@@ -966,7 +975,7 @@ export default function B2BQuotes() {
                           Same as billing address
                         </Label>
                       </div>
-                      {isManualMode && selectedCompanyId && !sameAsBilling && (
+                      {isManualMode && selectedCompanyId && selectedCompanyId !== "no-company" && !sameAsBilling && (
                         <Select
                           value={selectedShippingAddressId}
                           onValueChange={(value) => handleAddressSelect('shipping', value)}
@@ -1115,7 +1124,7 @@ export default function B2BQuotes() {
                     <h3 className="text-lg font-medium">Products</h3>
                     <div className="flex gap-2">
                       <ProductSearchDialog 
-                        companyId={selectedCompanyId}
+                        companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
                         onSelectProduct={(product) => {
                           setExtractedData(prev => ({
                             ...prev,

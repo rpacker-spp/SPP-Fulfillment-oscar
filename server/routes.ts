@@ -3306,7 +3306,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/companies`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/company`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -3334,15 +3334,26 @@ Date Calculation Details:
       }
 
       const data = await response.json();
+      console.log("B2B Companies API Response:", JSON.stringify(data, null, 2));
+      
+      // Handle empty or invalid response
+      if (!data || (!data.data && !Array.isArray(data))) {
+        return res.json([]);
+      }
+      
       // Transform the BigCommerce B2B companies response to match frontend expectations
-      const companies = (data.data || data || []).map((company: any) => ({
-        id: String(company.company_id || company.id),
+      const companiesData = data.data || data || [];
+      const companies = Array.isArray(companiesData) ? companiesData : [companiesData];
+      
+      const transformedCompanies = companies.map((company: any) => ({
+        id: String(company.company_id || company.id || ''),
         name: company.company_name || company.name || '',
         email: company.company_email || company.email || '',
         defaultBillingAddressId: company.default_billing_address_id,
         defaultShippingAddressId: company.default_shipping_address_id
-      }));
-      res.json(companies);
+      })).filter(c => c.id && c.id !== 'undefined'); // Filter out invalid companies
+      
+      res.json(transformedCompanies);
     } catch (error) {
       console.error("Error fetching B2B companies:", error);
       res.status(500).json({ message: "Failed to fetch B2B companies" });
@@ -3360,7 +3371,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/company/${companyId}/address`,
         {
           headers: {
             'authToken': b2bApiToken,
