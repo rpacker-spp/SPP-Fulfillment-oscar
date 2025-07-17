@@ -262,10 +262,11 @@ export default function B2BQuotes() {
   });
 
   // Fetch B2B companies
-  const { data: companies, isLoading: companiesLoading } = useQuery<B2BCompany[]>({
+  const { data: companies, isLoading: companiesLoading, error: companiesError } = useQuery<B2BCompany[]>({
     queryKey: ["/api/b2b-companies"],
     queryOptions: {
       enabled: isAuthenticated && isManualMode,
+      retry: 1,
     },
   });
 
@@ -455,11 +456,39 @@ export default function B2BQuotes() {
     setActiveTab("review");
   };
 
+  // Check if B2B API is working
+  const b2bApiError = companiesError && isManualMode;
+
   return (
     <div className="min-h-screen bg-background">
       <MobileHeader title="B2B Quote Management" showBackButton />
       
       <div className="container mx-auto p-4 space-y-6">
+        {b2bApiError && (
+          <div className="border border-amber-300 bg-amber-50 rounded-md p-4">
+            <div className="flex">
+              <div className="flex-shrink-0">
+                <AlertCircle className="h-5 w-5 text-amber-400" />
+              </div>
+              <div className="ml-3">
+                <h3 className="text-sm font-medium text-amber-800">B2B Edition Not Available</h3>
+                <div className="mt-2 text-sm text-amber-700">
+                  <p>
+                    The B2B Edition API is not responding. This usually means:
+                  </p>
+                  <ul className="list-disc list-inside mt-1">
+                    <li>B2B Edition is not enabled on your BigCommerce store</li>
+                    <li>The B2B API token needs to be generated from the B2B Edition control panel</li>
+                  </ul>
+                  <p className="mt-2">
+                    Contact BigCommerce support to enable B2B Edition on your store.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+        
         <div className="flex flex-col md:flex-row md:items-center gap-4">
           <div className="flex-1">
             <h1 className="text-2xl font-bold hidden md:block">B2B Quote Management</h1>
@@ -616,37 +645,45 @@ export default function B2BQuotes() {
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
                       {isManualMode ? (
-                        <Select
-                          value={selectedCompanyId}
-                          onValueChange={handleCompanyChange}
-                        >
-                          <SelectTrigger id="company-name">
-                            <SelectValue placeholder="Select a company">
-                              {selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {companiesLoading ? (
-                              <SelectItem value="loading" disabled>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                                Loading companies...
-                              </SelectItem>
-                            ) : companies && companies.length > 0 ? (
-                              companies.map((company) => (
-                                <SelectItem key={company.id} value={company.id}>
-                                  <div className="flex items-center">
-                                    <Building2 className="mr-2 h-4 w-4" />
-                                    {company.name}
-                                  </div>
+                        companiesError ? (
+                          <div className="border border-red-300 bg-red-50 rounded-md p-3">
+                            <p className="text-sm text-red-800">
+                              Unable to load B2B companies. Please ensure B2B Edition is enabled on your BigCommerce store.
+                            </p>
+                          </div>
+                        ) : (
+                          <Select
+                            value={selectedCompanyId}
+                            onValueChange={handleCompanyChange}
+                          >
+                            <SelectTrigger id="company-name">
+                              <SelectValue placeholder="Select a company">
+                                {selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {companiesLoading ? (
+                                <SelectItem value="loading" disabled>
+                                  <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
+                                  Loading companies...
                                 </SelectItem>
-                              ))
-                            ) : (
-                              <SelectItem value="no-companies" disabled>
-                                No companies found
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
+                              ) : companies && companies.length > 0 ? (
+                                companies.map((company) => (
+                                  <SelectItem key={company.id} value={company.id}>
+                                    <div className="flex items-center">
+                                      <Building2 className="mr-2 h-4 w-4" />
+                                      {company.name}
+                                    </div>
+                                  </SelectItem>
+                                ))
+                              ) : (
+                                <SelectItem value="no-companies" disabled>
+                                  No companies found
+                                </SelectItem>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        )
                       ) : (
                         <Input
                           id="company-name"
