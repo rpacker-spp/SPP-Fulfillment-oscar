@@ -902,18 +902,16 @@ export default function Roster() {
           <div className="grid grid-cols-12 gap-6 h-[800px]">
             {/* Time Column */}
             <div className="col-span-1">
-              <div className="sticky top-6">
-                <div className="relative h-[700px]">
-                  {generateTimeSlots().map((slot) => (
-                    <div 
-                      key={slot.hour}
-                      className="absolute text-xs text-gray-500 font-medium -translate-y-2 bg-white px-1 rounded border"
-                      style={{ top: `${slot.position}%` }}
-                    >
-                      {slot.time}
-                    </div>
-                  ))}
-                </div>
+              <div className="relative h-[700px] pt-8"> {/* Match the pt-8 from shifts container */}
+                {generateTimeSlots().map((slot) => (
+                  <div 
+                    key={slot.hour}
+                    className="absolute text-xs text-gray-500 font-medium -translate-y-2 bg-white px-1 rounded border z-20"
+                    style={{ top: `${slot.position}%` }}
+                  >
+                    {slot.time}
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -921,13 +919,15 @@ export default function Roster() {
             <div className="col-span-11">
               <div className="relative h-[700px] bg-gray-50 rounded-lg border overflow-hidden">
                 {/* Hour Grid Lines */}
-                {generateTimeSlots().map((slot) => (
-                  <div 
-                    key={`line-${slot.hour}`}
-                    className="absolute w-full border-t border-gray-200"
-                    style={{ top: `${slot.position}%` }}
-                  />
-                ))}
+                <div className="relative h-full pt-8"> {/* Match padding */}
+                  {generateTimeSlots().map((slot) => (
+                    <div 
+                      key={`line-${slot.hour}`}
+                      className="absolute w-full border-t border-gray-200"
+                      style={{ top: `${slot.position}%` }}
+                    />
+                  ))}
+                </div>
 
                 {/* Department Columns */}
                 <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 2 ? 'grid-cols-2' : getDailyShiftsByDepartment().length <= 3 ? 'grid-cols-3' : getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
