@@ -199,7 +199,7 @@ export default function Roster() {
       slots.push({
         hour,
         time: format(new Date().setHours(hour, 0, 0, 0), 'h:mm a'),
-        position: ((hour - 5) / 15) * 100 // Percentage position (5am-8pm = 15 hours)
+        position: Math.max(0, ((hour - 5) / 15) * 100) // Match calculateShiftLayout exactly
       });
     }
     return slots;
@@ -226,14 +226,10 @@ export default function Roster() {
     const bottomPercent = Math.min(100, ((endDecimal - 5) / 15) * 100);
     const heightPercent = Math.max(0, bottomPercent - topPercent);
     
-    // Debug logging for ALL shifts to see the pattern
-    console.log(`Shift ${shift.user_id}:`, {
-      rawTimestamp: shift.start,
-      utcTime: utcStartTime.toISOString(),
-      brisbaneTime: brisbaneStartStr,
-      decimal: startDecimal.toFixed(2),
-      position: `${topPercent.toFixed(1)}%`
-    });
+    // Reduced debug logging - only show key alignment check
+    if (shift.user_id === 1079 || shift.user_id === 1080) {
+      console.log(`DEBUG ${shift.user_id}: ${brisbaneStartStr} → ${startDecimal.toFixed(2)} → ${topPercent.toFixed(1)}%`);
+    }
     
     return {
       top: `${topPercent}%`,
@@ -911,12 +907,12 @@ export default function Roster() {
             {/* Shifts Grid */}
             <div className="col-span-11">
               <div className="relative h-[700px] bg-gray-50 rounded-lg border overflow-hidden">
-                {/* Hour Grid Lines - offset by pt-8 (2rem) to match shift containers */}
+                {/* Hour Grid Lines - remove offset since both containers now have pt-8 */}
                 {generateTimeSlots().map((slot) => (
                   <div 
                     key={`line-${slot.hour}`}
                     className="absolute w-full border-t border-gray-200"
-                    style={{ top: `calc(${slot.position}% + 2rem)` }}
+                    style={{ top: `${slot.position}%` }}
                   />
                 ))}
 
