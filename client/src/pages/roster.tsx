@@ -222,26 +222,24 @@ export default function Roster() {
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
     
-    // Debug logging for timezone issues
-    console.log(`DEBUG Shift ${shift.user_id}:`, {
-      originalStart: shift.start,
-      originalEnd: shift.finish,
-      startTime: startTime.toISOString(),
-      endTime: endTime.toISOString(),
-      localStartHour: startHour,
-      localStartMin: startMin,
-      localEndHour: endHour,
-      localEndMin: endMin,
-      startDecimal,
-      endDecimal,
-      calculatedStartTime: `${startHour}:${startMin.toString().padStart(2, '0')}`,
-      calculatedEndTime: `${endHour}:${endMin.toString().padStart(2, '0')}`
-    });
-    
     // Calculate position (5am = 0%, 8pm = 100%)
     const topPercent = Math.max(0, ((startDecimal - 5) / 15) * 100);
     const bottomPercent = Math.min(100, ((endDecimal - 5) / 15) * 100);
     const heightPercent = Math.max(0, bottomPercent - topPercent);
+    
+    // Debug logging for specific problematic shifts only
+    if (shift.user_id === 1079 || shift.user_id === 1080) { // Jake and Grayson
+      console.log(`DEBUG User ${shift.user_id}:`, {
+        rawTimestamp: shift.start,
+        jsDate: startTime.toISOString(),
+        localHours: startHour,
+        localMinutes: startMin,
+        decimal: startDecimal,
+        position: `${topPercent.toFixed(1)}%`,
+        expected2pmPosition: '60%',
+        isCorrect: Math.abs(topPercent - 60) < 1 ? 'YES' : `NO - off by ${(topPercent - 60).toFixed(1)}%`
+      });
+    }
     
     return {
       top: `${topPercent}%`,
