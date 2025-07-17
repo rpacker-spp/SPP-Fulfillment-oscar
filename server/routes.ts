@@ -1895,7 +1895,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { days = "30" } = req.query;
-      const daysCount = parseInt(days as string);
+      let daysCount: number;
+      
+      if (days === "ytd") {
+        // Calculate days since January 1st in Brisbane timezone
+        const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+        const startOfYear = new Date(nowBrisbane.getFullYear(), 0, 1);
+        const startOfYearBrisbane = toZonedTime(startOfYear, BRISBANE_TZ);
+        daysCount = Math.ceil((nowBrisbane.getTime() - startOfYearBrisbane.getTime()) / (1000 * 60 * 60 * 24));
+      } else {
+        daysCount = parseInt(days as string);
+      }
       
       // Brisbane timezone constant
       const BRISBANE_TZ = 'Australia/Brisbane';
@@ -1966,10 +1976,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { days = "7" } = req.query;
-      const daysCount = parseInt(days as string);
+      let daysCount: number;
       
       // Brisbane timezone constant
       const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      if (days === "ytd") {
+        // Calculate days since January 1st in Brisbane timezone
+        const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+        const startOfYear = new Date(nowBrisbane.getFullYear(), 0, 1);
+        const startOfYearBrisbane = toZonedTime(startOfYear, BRISBANE_TZ);
+        daysCount = Math.ceil((nowBrisbane.getTime() - startOfYearBrisbane.getTime()) / (1000 * 60 * 60 * 24));
+      } else {
+        daysCount = parseInt(days as string);
+      }
       
       // Get current date in Brisbane timezone
       const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
@@ -2158,10 +2178,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { days = "7" } = req.query;
-      const daysCount = parseInt(days as string);
+      let daysCount: number;
       
       // Brisbane timezone constant
       const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      if (days === "ytd") {
+        // Calculate days since January 1st in Brisbane timezone
+        const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+        const startOfYear = new Date(nowBrisbane.getFullYear(), 0, 1);
+        const startOfYearBrisbane = toZonedTime(startOfYear, BRISBANE_TZ);
+        daysCount = Math.ceil((nowBrisbane.getTime() - startOfYearBrisbane.getTime()) / (1000 * 60 * 60 * 24));
+      } else {
+        daysCount = parseInt(days as string);
+      }
       
       // Get current date in Brisbane timezone
       const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);

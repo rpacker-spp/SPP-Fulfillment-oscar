@@ -446,6 +446,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Made "Today" the default for performance trends instead of 30-day view for better user experience
 - Enhanced BigCommerce API integration to fetch ALL orders in timeframe using pagination (removed 250-order limit)
 - Fixed all analytics calculation errors and timezone consistency issues for accurate Brisbane business metrics
+- Added comprehensive page filter options: 2 days, 3 days, year-to-date (YTD), and 12 months across all dashboard sections
+- Changed performance trends default back to 7 days as requested by user
+- Implemented proper year-to-date calculation using Brisbane timezone for accurate business metrics
 
 ## Changelog
 - June 30, 2025: Initial setup

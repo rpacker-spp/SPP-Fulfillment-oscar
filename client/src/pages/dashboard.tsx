@@ -74,7 +74,7 @@ export default function Dashboard() {
   const [timeRange, setTimeRange] = useState("7"); // days
   const [comparisonMode, setComparisonMode] = useState<"week" | "month">("week");
   const [analyticsRange, setAnalyticsRange] = useState("24"); // hours
-  const [trendRange, setTrendRange] = useState("1"); // days - default to TODAY
+  const [trendRange, setTrendRange] = useState("7"); // days - default to 7 days
   const [autoRefresh, setAutoRefresh] = useState(true);
 
   // Fetch performance metrics
@@ -225,9 +225,13 @@ export default function Dashboard() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="1">Today</SelectItem>
-                <SelectItem value="7">Last 7 days</SelectItem>
-                <SelectItem value="30">Last 30 days</SelectItem>
-                <SelectItem value="90">Last 90 days</SelectItem>
+                <SelectItem value="2">2d</SelectItem>
+                <SelectItem value="3">3d</SelectItem>
+                <SelectItem value="7">7d</SelectItem>
+                <SelectItem value="14">14d</SelectItem>
+                <SelectItem value="30">30d</SelectItem>
+                <SelectItem value="ytd">YTD</SelectItem>
+                <SelectItem value="365">12mo</SelectItem>
               </SelectContent>
             </Select>
             
@@ -364,9 +368,12 @@ export default function Dashboard() {
                 <SelectContent>
                   <SelectItem value="1">Today</SelectItem>
                   <SelectItem value="2">2d</SelectItem>
+                  <SelectItem value="3">3d</SelectItem>
                   <SelectItem value="7">7d</SelectItem>
                   <SelectItem value="14">14d</SelectItem>
                   <SelectItem value="30">30d</SelectItem>
+                  <SelectItem value="ytd">YTD</SelectItem>
+                  <SelectItem value="365">12mo</SelectItem>
                 </SelectContent>
               </Select>
             </CardHeader>
