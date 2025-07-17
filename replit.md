@@ -482,6 +482,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated all B2B endpoints in server/routes.ts to make HTTP requests to BigCommerce B2B API instead of local database
 - Preserved existing frontend UI and user experience while replacing backend with official BigCommerce B2B integration
 - Quote Processing Rules remain stored locally for custom business logic
+- Fixed B2B API authentication: discovered B2B Edition API uses 'authToken' header (not 'Authorization: Bearer' format)
+- Updated B2B endpoints to use correct paths: /companies (plural) and /rfq (Request for Quote, not /quotes)
+- Successfully integrated with BigCommerce B2B Edition - confirmed 548 companies loading from live API
 
 ## Changelog
 - June 30, 2025: Initial setup

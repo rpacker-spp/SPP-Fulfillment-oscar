@@ -3306,7 +3306,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/company`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -3346,11 +3346,11 @@ Date Calculation Details:
       const companies = Array.isArray(companiesData) ? companiesData : [companiesData];
       
       const transformedCompanies = companies.map((company: any) => ({
-        id: String(company.company_id || company.id || ''),
-        name: company.company_name || company.name || '',
-        email: company.company_email || company.email || '',
-        defaultBillingAddressId: company.default_billing_address_id,
-        defaultShippingAddressId: company.default_shipping_address_id
+        id: String(company.companyId || company.id || ''),
+        name: company.companyName || company.name || '',
+        email: company.companyEmail || company.email || '',
+        defaultBillingAddressId: company.defaultBillingAddressId,
+        defaultShippingAddressId: company.defaultShippingAddressId
       })).filter(c => c.id && c.id !== 'undefined'); // Filter out invalid companies
       
       res.json(transformedCompanies);
@@ -3371,7 +3371,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/company/${companyId}/address`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -3423,7 +3423,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -3469,7 +3469,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -3531,7 +3531,7 @@ Date Calculation Details:
       };
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {
           method: 'POST',
           headers: {
@@ -3587,7 +3587,7 @@ Date Calculation Details:
       };
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           method: 'PATCH',
           headers: {
@@ -3627,7 +3627,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           method: 'DELETE',
           headers: {
@@ -3677,7 +3677,7 @@ Date Calculation Details:
       };
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/items?store_hash=${storeHash}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/items?store_hash=${storeHash}`,
         {
           method: 'POST',
           headers: {
@@ -3719,7 +3719,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
         {
           method: 'PATCH',
           headers: {
@@ -3760,7 +3760,7 @@ Date Calculation Details:
       }
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
         {
           method: 'DELETE',
           headers: {
