@@ -891,7 +891,7 @@ export default function Roster() {
           <div className="grid grid-cols-12 gap-6 h-[800px]">
             {/* Time Column */}
             <div className="col-span-1">
-              <div className="relative h-[700px] pt-8"> {/* Match the pt-8 from shifts container */}
+              <div className="relative h-[700px]" style={{ paddingTop: '2rem' }}> {/* Explicit 2rem to match shifts */}
                 {generateTimeSlots().map((slot) => (
                   <div 
                     key={slot.hour}
@@ -929,8 +929,8 @@ export default function Roster() {
                         <div className="text-[10px] opacity-90">({deptData.totalShifts})</div>
                       </div>
 
-                      {/* Shifts Container */}
-                      <div className="relative h-full pt-8 px-1">
+                      {/* Shifts Container - match time column padding exactly */}
+                      <div className="relative h-full px-1" style={{ paddingTop: '2rem' }}>
                         {deptData.shifts.map((shift, shiftIndex) => (
                           <div
                             key={`${shift.user_id}-${shiftIndex}`}
