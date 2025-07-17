@@ -27,6 +27,7 @@ import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
 import B2BQuotes from "@/pages/b2b-quotes";
+import B2BQuoteRules from "@/pages/b2b-quote-rules";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -79,6 +80,7 @@ function Router() {
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
           <Route path="/b2b-quotes" component={B2BQuotes} />
+          <Route path="/b2b-quote-rules" component={B2BQuoteRules} />
         </>
       )}
       <Route component={NotFound} />

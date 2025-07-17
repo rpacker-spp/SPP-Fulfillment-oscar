@@ -469,7 +469,14 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added B2B Quotes navigation to home page dashboard (desktop and mobile) and header navigation menus
 - Enhanced storage layer with comprehensive B2B quotes methods for database operations
 - Backend status filtering logic properly handles all status options with appropriate order filtering based on selection
-- Backend status filtering logic properly handles all status options with appropriate order filtering based on selection
+- Created dedicated Quote Processing Rules page (/b2b-quote-rules) for persistent rule management with full CRUD operations
+- Enhanced B2B quotes page with comprehensive BigCommerce B2B fields including shipping and billing addresses
+- Added manual quote creation mode allowing users to create quotes without email parsing
+- Integrated BigCommerce shipping API for live shipping rate quotes based on address and product information
+- Added "Copy from Billing" functionality for quick shipping address population
+- Implemented additional B2B fields: buyer phone, reference number, special instructions, preferred delivery date
+- Added navigation link from B2B quotes page to Quote Processing Rules management page
+- Updated API endpoints from /api/b2b/* to /api/b2b-quote-rules for consistency
 
 ## Changelog
 - June 30, 2025: Initial setup

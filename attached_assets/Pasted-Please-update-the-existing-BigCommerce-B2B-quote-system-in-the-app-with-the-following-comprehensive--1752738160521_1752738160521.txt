@@ -1,0 +1,70 @@
+Please update the existing BigCommerce B2B quote system in the app with the following comprehensive features and structural improvements:
+
+Quote Request Page Enhancements:
+
+Add a dedicated Shipping Address section in the quote review form, including editable fields for street address, city, state/province, postal code, country, and phone number. This address must be used for shipping rate calculations.
+
+Ensure that all standard and custom data fields supported by BigCommerce B2B quote APIs are displayed, collected, and editable on the quote form, including but not limited to:
+
+Company name
+
+Contact name
+
+Contact email and phone
+
+Billing address
+
+Shipping address (as above)
+
+Product list: SKU, quantity, and any custom product-level data
+
+Purchase Order (PO) or Reference number
+
+Shipping method (including custom shipping methods)
+
+Any additional custom fields defined in the store’s BigCommerce B2B configuration
+
+Implement a user-selectable Manual Quote Creation mode on the quote page that allows users to enter all these data fields from scratch without requiring email input parsing.
+
+Rule Management as Persistent Application Setting:
+
+Create a new dedicated page accessible from /b2b-quotes called “Quote Processing Rules.”
+
+This page must provide a UI for admins to create, edit, delete, and reorder data mapping rules that automatically apply to all incoming quote data, regardless of whether the data came from OpenAI email parsing or manual entry.
+
+Example rules include:
+
+If the sender’s email domain contains “example.com,” automatically set company name to “Example Inc.”
+
+If a PO number pattern is detected in any input text, extract and assign it to the Reference/PO field.
+
+Custom keyword matching and field overrides.
+
+Rules must be applied automatically and transparently in every quote processing flow — do not make rules a separate step during quote creation.
+
+Shipping Quote Integration:
+
+Use the shipping address entered in the quote form to dynamically call BigCommerce B2B’s shipping API to fetch live shipping rates.
+
+Display available shipping options on the quote page, including any custom shipping methods configured in BigCommerce B2B.
+
+Allow the user to select or override the shipping method for the quote prior to submission.
+
+Quote Submission & Communication:
+
+On quote submission, send all collected and processed data fields to BigCommerce B2B’s APIs to create or update the quote accordingly.
+
+Provide a button to send the quote email directly via BigCommerce B2B email APIs, supporting custom messaging and PDF attachments where available.
+
+Error Handling, Security, and Usability:
+
+Present clear, user-friendly validation and API error messages.
+
+Log errors and provide debugging information for administrators.
+
+Secure all BigCommerce API calls with proper OAuth 2.0 authentication and safely store tokens.
+
+Ensure the UI is responsive, user-friendly, and accessible.
+
+Summary:
+Update the /b2b-quotes page to include a shipping address section and manual quote creation mode with full BigCommerce B2B quote data fields. Build a new persistent “Quote Processing Rules” settings page linked from /b2b-quotes that manages auto-applied mapping rules outside the quote workflow. Integrate BigCommerce B2B shipping APIs for live rate fetching and custom shipping method selection. On submission, save the complete quote and optionally send a quote email via BigCommerce. Include robust error handling, OAuth security, and comprehensive data field support to cover all BigCommerce B2B quote functionality.

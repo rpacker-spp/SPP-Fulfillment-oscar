@@ -36,23 +36,52 @@ import {
 } from "lucide-react";
 
 interface ExtractedData {
+  // Customer Information
   buyerName?: string;
   buyerEmail?: string;
+  buyerPhone?: string;
   companyName?: string;
   poNumber?: string;
-  address?: {
+  referenceNumber?: string;
+  
+  // Billing Address
+  billingAddress?: {
     street?: string;
+    street2?: string;
     city?: string;
     state?: string;
     zipCode?: string;
     country?: string;
   };
+  
+  // Shipping Address
+  shippingAddress?: {
+    firstName?: string;
+    lastName?: string;
+    company?: string;
+    street?: string;
+    street2?: string;
+    city?: string;
+    state?: string;
+    zipCode?: string;
+    country?: string;
+    phone?: string;
+  };
+  
+  // Products
   products?: Array<{
     sku?: string;
     name?: string;
     quantity?: number;
     price?: number;
+    customFields?: Record<string, any>;
   }>;
+  
+  // Additional Fields
+  specialInstructions?: string;
+  customFields?: Record<string, any>;
+  shippingMethod?: string;
+  preferredDeliveryDate?: string;
 }
 
 interface ProcessingRule {
@@ -101,43 +130,29 @@ export default function B2BQuotes() {
   const [extractedData, setExtractedData] = useState<ExtractedData>({});
   const [selectedShipping, setSelectedShipping] = useState<string>("");
   const [activeTab, setActiveTab] = useState("extract");
-  const [rules, setRules] = useState<ProcessingRule[]>([
-    {
-      id: "1",
-      name: "Acme Domain Rule",
-      condition: "email contains 'acme.com'",
-      action: "set company = 'Acme Ltd.'",
-      priority: 1,
-      enabled: true
-    },
-    {
-      id: "2",
-      name: "PO Number Extraction",
-      condition: "text contains 'PO:' followed by alphanumeric",
-      action: "extract and set PO number",
-      priority: 2,
-      enabled: true
-    }
-  ]);
+  const [isManualMode, setIsManualMode] = useState(false);
+  const [sameAsBilling, setSameAsBilling] = useState(false);
 
   // Extract data from email using OpenAI
   const extractMutation = useMutation({
     mutationFn: async (emailText: string) => {
-      const response = await fetch("/api/b2b/extract-quote-data", {
+      const response = await fetch("/api/b2b-quotes/extract", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ emailText }),
+        body: JSON.stringify({ emailContent: emailText }),
       });
       if (!response.ok) throw new Error("Failed to extract data");
       return response.json();
     },
     onSuccess: (data) => {
-      setExtractedData(data);
-      toast({
-        title: "Data Extracted",
-        description: "Successfully extracted quote information from email",
-      });
-      setActiveTab("review");
+      if (data.extractedData) {
+        setExtractedData(data.extractedData);
+        toast({
+          title: "Data Extracted",
+          description: "Successfully extracted quote information from email",
+        });
+        setActiveTab("review");
+      }
     },
     onError: (error) => {
       toast({
@@ -149,17 +164,17 @@ export default function B2BQuotes() {
   });
 
   // Fetch shipping quotes
-  const { data: shippingMethods, isLoading: shippingLoading } = useQuery<ShippingMethod[]>({
-    queryKey: ["/api/b2b/shipping-quotes", extractedData],
+  const { data: shippingMethods, isLoading: shippingLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
+    queryKey: ["/api/b2b/shipping-quotes", extractedData.shippingAddress],
     queryOptions: {
-      enabled: !!extractedData.address && !!extractedData.products?.length,
+      enabled: !!extractedData.shippingAddress && !!extractedData.products?.length,
     },
   });
 
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
     mutationFn: async (quoteData: ExtractedData & { shipping?: ShippingMethod }) => {
-      const response = await fetch("/api/b2b/quotes", {
+      const response = await fetch("/api/b2b-quotes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(quoteData),
@@ -172,7 +187,8 @@ export default function B2BQuotes() {
         title: "Quote Created",
         description: `Quote #${data.id} has been saved to BigCommerce`,
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/b2b/quotes"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+      setActiveTab("quotes");
     },
     onError: (error) => {
       toast({
@@ -186,7 +202,7 @@ export default function B2BQuotes() {
   // Send quote email
   const sendEmailMutation = useMutation({
     mutationFn: async (quoteId: string) => {
-      const response = await fetch(`/api/b2b/quotes/${quoteId}/send`, {
+      const response = await fetch(`/api/b2b-quotes/${quoteId}/send`, {
         method: "POST",
       });
       if (!response.ok) throw new Error("Failed to send email");
@@ -209,7 +225,7 @@ export default function B2BQuotes() {
 
   // Fetch existing quotes
   const { data: quotes, isLoading: quotesLoading } = useQuery<Quote[]>({
-    queryKey: ["/api/b2b/quotes"],
+    queryKey: ["/api/b2b-quotes"],
     queryOptions: {
       enabled: isAuthenticated,
     },
@@ -242,6 +258,38 @@ export default function B2BQuotes() {
     }));
   };
 
+  const handleUpdateAddressField = (addressType: 'billingAddress' | 'shippingAddress', field: string, value: string) => {
+    setExtractedData(prev => ({
+      ...prev,
+      [addressType]: {
+        ...prev[addressType],
+        [field]: value
+      }
+    }));
+    
+    // Refetch shipping quotes when shipping address changes
+    if (addressType === 'shippingAddress') {
+      refetchShipping();
+    }
+  };
+
+  const handleCopyBillingToShipping = () => {
+    if (extractedData.billingAddress) {
+      setExtractedData(prev => ({
+        ...prev,
+        shippingAddress: {
+          ...prev.billingAddress,
+          firstName: prev.buyerName?.split(' ')[0] || '',
+          lastName: prev.buyerName?.split(' ')[1] || '',
+          company: prev.companyName || '',
+          phone: prev.buyerPhone || ''
+        }
+      }));
+      setSameAsBilling(true);
+      refetchShipping();
+    }
+  };
+
   const handleUpdateProduct = (index: number, field: string, value: any) => {
     setExtractedData(prev => ({
       ...prev,
@@ -264,6 +312,16 @@ export default function B2BQuotes() {
       products: prev.products?.filter((_, i) => i !== index)
     }));
   };
+  
+  const handleStartManualQuote = () => {
+    setIsManualMode(true);
+    setExtractedData({
+      products: [{ sku: "", name: "", quantity: 1, price: 0 }],
+      billingAddress: {},
+      shippingAddress: {}
+    });
+    setActiveTab("review");
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -277,102 +335,109 @@ export default function B2BQuotes() {
               Extract quote requests from emails and create BigCommerce B2B quotes
             </p>
           </div>
+          <Button 
+            variant="outline" 
+            onClick={() => window.location.href = '/b2b-quote-rules'}
+          >
+            <Settings className="mr-2 h-4 w-4" />
+            Quote Processing Rules
+          </Button>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="extract">Extract</TabsTrigger>
-            <TabsTrigger value="rules">Rules</TabsTrigger>
+          <TabsList className="grid w-full grid-cols-3">
+            <TabsTrigger value="extract">Extract/Create</TabsTrigger>
             <TabsTrigger value="review">Review</TabsTrigger>
             <TabsTrigger value="quotes">Quotes</TabsTrigger>
           </TabsList>
 
           <TabsContent value="extract" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Email Quote Extraction</CardTitle>
-                <CardDescription>
-                  Paste an email containing a quote request to extract structured data
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  <Label htmlFor="email-text">Email Content</Label>
-                  <Textarea
-                    id="email-text"
-                    placeholder="Paste the email text here..."
-                    value={emailText}
-                    onChange={(e) => setEmailText(e.target.value)}
-                    className="min-h-[300px] font-mono text-sm"
-                  />
-                </div>
-                
-                <Button 
-                  onClick={handleExtractData}
-                  disabled={extractMutation.isPending || !emailText.trim()}
-                  className="w-full md:w-auto"
-                >
-                  {extractMutation.isPending ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Extracting...
-                    </>
-                  ) : (
-                    <>
-                      <Brain className="mr-2 h-4 w-4" />
-                      Extract & Map Data
-                    </>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <Card>
+                <CardHeader>
+                  <CardTitle>Email Quote Extraction</CardTitle>
+                  <CardDescription>
+                    Paste an email containing a quote request to extract structured data
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="email-text">Email Content</Label>
+                    <Textarea
+                      id="email-text"
+                      placeholder="Paste the email text here..."
+                      value={emailText}
+                      onChange={(e) => setEmailText(e.target.value)}
+                      className="min-h-[250px] font-mono text-sm"
+                    />
+                  </div>
+                  
+                  <Button 
+                    onClick={handleExtractData}
+                    disabled={extractMutation.isPending || !emailText.trim()}
+                    className="w-full"
+                  >
+                    {extractMutation.isPending ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Extracting...
+                      </>
+                    ) : (
+                      <>
+                        <Brain className="mr-2 h-4 w-4" />
+                        Extract & Process
+                      </>
+                    )}
+                  </Button>
+
+                  {extractedData.buyerEmail && !isManualMode && (
+                    <Alert>
+                      <CheckCircle className="h-4 w-4" />
+                      <AlertTitle>Data Extracted</AlertTitle>
+                      <AlertDescription>
+                        Successfully extracted data. Review in the "Review" tab.
+                      </AlertDescription>
+                    </Alert>
                   )}
-                </Button>
+                </CardContent>
+              </Card>
 
-                {extractedData.buyerEmail && (
-                  <Alert>
-                    <CheckCircle className="h-4 w-4" />
-                    <AlertTitle>Data Extracted</AlertTitle>
-                    <AlertDescription>
-                      Successfully extracted data from email. Review in the "Review" tab.
-                    </AlertDescription>
-                  </Alert>
-                )}
-              </CardContent>
-            </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Manual Quote Creation</CardTitle>
+                  <CardDescription>
+                    Create a new quote by manually entering all required information
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    Start with a blank quote form and enter all customer, product, and shipping information manually.
+                  </p>
+                  
+                  <Button 
+                    onClick={handleStartManualQuote}
+                    className="w-full"
+                    variant="outline"
+                  >
+                    <FileText className="mr-2 h-4 w-4" />
+                    Create Manual Quote
+                  </Button>
+
+                  {isManualMode && (
+                    <Alert>
+                      <AlertCircle className="h-4 w-4" />
+                      <AlertTitle>Manual Mode Active</AlertTitle>
+                      <AlertDescription>
+                        Fill in all fields in the "Review" tab to create your quote.
+                      </AlertDescription>
+                    </Alert>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
           </TabsContent>
 
-          <TabsContent value="rules" className="space-y-4">
-            <Card>
-              <CardHeader>
-                <CardTitle>Processing Rules</CardTitle>
-                <CardDescription>
-                  Define custom rules for extracting and mapping data
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="space-y-2">
-                  {rules.map((rule) => (
-                    <div key={rule.id} className="flex items-center gap-2 p-3 border rounded-lg">
-                      <div className="flex-1">
-                        <div className="font-medium">{rule.name}</div>
-                        <div className="text-sm text-muted-foreground">
-                          If {rule.condition} → {rule.action}
-                        </div>
-                      </div>
-                      <Badge variant={rule.enabled ? "default" : "secondary"}>
-                        {rule.enabled ? "Active" : "Disabled"}
-                      </Badge>
-                      <Button size="icon" variant="ghost">
-                        <Edit className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-                
-                <Button variant="outline" className="w-full">
-                  <Plus className="mr-2 h-4 w-4" />
-                  Add Rule
-                </Button>
-              </CardContent>
-            </Card>
-          </TabsContent>
+
 
           <TabsContent value="review" className="space-y-4">
             <Card>
@@ -388,11 +453,12 @@ export default function B2BQuotes() {
                   <h3 className="text-lg font-medium">Customer Information</h3>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="buyer-name">Name</Label>
+                      <Label htmlFor="buyer-name">Contact Name</Label>
                       <Input
                         id="buyer-name"
                         value={extractedData.buyerName || ""}
                         onChange={(e) => handleUpdateField("buyerName", e.target.value)}
+                        placeholder="John Smith"
                       />
                     </div>
                     <div className="space-y-2">
@@ -402,6 +468,17 @@ export default function B2BQuotes() {
                         type="email"
                         value={extractedData.buyerEmail || ""}
                         onChange={(e) => handleUpdateField("buyerEmail", e.target.value)}
+                        placeholder="john.smith@example.com"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="buyer-phone">Phone</Label>
+                      <Input
+                        id="buyer-phone"
+                        type="tel"
+                        value={extractedData.buyerPhone || ""}
+                        onChange={(e) => handleUpdateField("buyerPhone", e.target.value)}
+                        placeholder="+61 2 1234 5678"
                       />
                     </div>
                     <div className="space-y-2">
@@ -410,6 +487,7 @@ export default function B2BQuotes() {
                         id="company-name"
                         value={extractedData.companyName || ""}
                         onChange={(e) => handleUpdateField("companyName", e.target.value)}
+                        placeholder="Acme Corporation"
                       />
                     </div>
                     <div className="space-y-2">
@@ -418,6 +496,190 @@ export default function B2BQuotes() {
                         id="po-number"
                         value={extractedData.poNumber || ""}
                         onChange={(e) => handleUpdateField("poNumber", e.target.value)}
+                        placeholder="PO-2025-001"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="reference-number">Reference Number</Label>
+                      <Input
+                        id="reference-number"
+                        value={extractedData.referenceNumber || ""}
+                        onChange={(e) => handleUpdateField("referenceNumber", e.target.value)}
+                        placeholder="REF-12345"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <Separator />
+
+                {/* Billing Address */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Billing Address</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="billing-street">Street Address</Label>
+                      <Input
+                        id="billing-street"
+                        value={extractedData.billingAddress?.street || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "street", e.target.value)}
+                        placeholder="123 Main Street"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="billing-street2">Street Address 2 (Optional)</Label>
+                      <Input
+                        id="billing-street2"
+                        value={extractedData.billingAddress?.street2 || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "street2", e.target.value)}
+                        placeholder="Suite 100"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-city">City</Label>
+                      <Input
+                        id="billing-city"
+                        value={extractedData.billingAddress?.city || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "city", e.target.value)}
+                        placeholder="Sydney"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-state">State/Province</Label>
+                      <Input
+                        id="billing-state"
+                        value={extractedData.billingAddress?.state || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "state", e.target.value)}
+                        placeholder="NSW"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-zip">Postal Code</Label>
+                      <Input
+                        id="billing-zip"
+                        value={extractedData.billingAddress?.zipCode || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "zipCode", e.target.value)}
+                        placeholder="2000"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-country">Country</Label>
+                      <Input
+                        id="billing-country"
+                        value={extractedData.billingAddress?.country || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "country", e.target.value)}
+                        placeholder="Australia"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <Separator />
+
+                {/* Shipping Address */}
+                <div className="space-y-4">
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-medium">Shipping Address</h3>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleCopyBillingToShipping}
+                      disabled={!extractedData.billingAddress?.street}
+                    >
+                      <Copy className="mr-2 h-4 w-4" />
+                      Copy from Billing
+                    </Button>
+                  </div>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-first-name">First Name</Label>
+                      <Input
+                        id="shipping-first-name"
+                        value={extractedData.shippingAddress?.firstName || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "firstName", e.target.value)}
+                        placeholder="John"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-last-name">Last Name</Label>
+                      <Input
+                        id="shipping-last-name"
+                        value={extractedData.shippingAddress?.lastName || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "lastName", e.target.value)}
+                        placeholder="Smith"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="shipping-company">Company (Optional)</Label>
+                      <Input
+                        id="shipping-company"
+                        value={extractedData.shippingAddress?.company || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "company", e.target.value)}
+                        placeholder="Acme Corporation"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="shipping-street">Street Address</Label>
+                      <Input
+                        id="shipping-street"
+                        value={extractedData.shippingAddress?.street || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "street", e.target.value)}
+                        placeholder="123 Main Street"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="shipping-street2">Street Address 2 (Optional)</Label>
+                      <Input
+                        id="shipping-street2"
+                        value={extractedData.shippingAddress?.street2 || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "street2", e.target.value)}
+                        placeholder="Suite 100"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-city">City</Label>
+                      <Input
+                        id="shipping-city"
+                        value={extractedData.shippingAddress?.city || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "city", e.target.value)}
+                        placeholder="Sydney"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-state">State/Province</Label>
+                      <Input
+                        id="shipping-state"
+                        value={extractedData.shippingAddress?.state || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "state", e.target.value)}
+                        placeholder="NSW"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-zip">Postal Code</Label>
+                      <Input
+                        id="shipping-zip"
+                        value={extractedData.shippingAddress?.zipCode || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "zipCode", e.target.value)}
+                        placeholder="2000"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-country">Country</Label>
+                      <Input
+                        id="shipping-country"
+                        value={extractedData.shippingAddress?.country || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "country", e.target.value)}
+                        placeholder="Australia"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="shipping-phone">Phone</Label>
+                      <Input
+                        id="shipping-phone"
+                        type="tel"
+                        value={extractedData.shippingAddress?.phone || ""}
+                        onChange={(e) => handleUpdateAddressField("shippingAddress", "phone", e.target.value)}
+                        placeholder="+61 2 1234 5678"
                       />
                     </div>
                   </div>
@@ -481,33 +743,80 @@ export default function B2BQuotes() {
 
                 <Separator />
 
-                {/* Shipping */}
+                {/* Additional Details */}
                 <div className="space-y-4">
-                  <h3 className="text-lg font-medium">Shipping</h3>
+                  <h3 className="text-lg font-medium">Additional Details</h3>
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="special-instructions">Special Instructions</Label>
+                      <Textarea
+                        id="special-instructions"
+                        value={extractedData.specialInstructions || ""}
+                        onChange={(e) => handleUpdateField("specialInstructions", e.target.value)}
+                        placeholder="Any special delivery or order instructions..."
+                        className="min-h-[100px]"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="preferred-delivery">Preferred Delivery Date</Label>
+                      <Input
+                        id="preferred-delivery"
+                        type="date"
+                        value={extractedData.preferredDeliveryDate || ""}
+                        onChange={(e) => handleUpdateField("preferredDeliveryDate", e.target.value)}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="shipping-method">Preferred Shipping Method</Label>
+                      <Input
+                        id="shipping-method"
+                        value={extractedData.shippingMethod || ""}
+                        onChange={(e) => handleUpdateField("shippingMethod", e.target.value)}
+                        placeholder="Express, Standard, etc."
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <Separator />
+
+                {/* Shipping Quotes */}
+                <div className="space-y-4">
+                  <h3 className="text-lg font-medium">Shipping Options</h3>
                   {shippingLoading ? (
                     <div className="flex items-center justify-center p-8">
                       <Loader2 className="h-6 w-6 animate-spin" />
                     </div>
                   ) : shippingMethods && shippingMethods.length > 0 ? (
-                    <Select value={selectedShipping} onValueChange={setSelectedShipping}>
-                      <SelectTrigger>
-                        <SelectValue placeholder="Select shipping method" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {shippingMethods.map((method) => (
-                          <SelectItem key={method.id} value={method.id}>
-                            {method.name} - ${method.cost.toFixed(2)}
-                            {method.estimatedDays && ` (${method.estimatedDays} days)`}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <div className="space-y-2">
+                      <Label>Select Shipping Method</Label>
+                      <Select value={selectedShipping} onValueChange={setSelectedShipping}>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Select shipping method" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {shippingMethods.map((method) => (
+                            <SelectItem key={method.id} value={method.id}>
+                              <div className="flex justify-between items-center w-full">
+                                <span>{method.name}</span>
+                                <span className="ml-4 font-medium">${method.cost.toFixed(2)} AUD</span>
+                              </div>
+                              {method.estimatedDays && (
+                                <span className="text-sm text-muted-foreground ml-4">
+                                  (Est. {method.estimatedDays} days)
+                                </span>
+                              )}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                    </div>
                   ) : (
                     <Alert>
                       <AlertCircle className="h-4 w-4" />
-                      <AlertTitle>No Shipping Methods</AlertTitle>
+                      <AlertTitle>No Shipping Methods Available</AlertTitle>
                       <AlertDescription>
-                        Add address details to fetch shipping quotes
+                        Complete the shipping address details above to fetch available shipping quotes from BigCommerce.
                       </AlertDescription>
                     </Alert>
                   )}
