@@ -3276,6 +3276,14 @@ Date Calculation Details:
       if (!response.ok) {
         const errorText = await response.text();
         console.error("BigCommerce B2B API error:", errorText);
+        
+        if (response.status === 404) {
+          return res.status(404).json({ 
+            message: "BigCommerce B2B API endpoint not found. Please ensure: 1) B2B Edition is enabled on your BigCommerce store, 2) The API token has B2B permissions, 3) The store hash is correct.",
+            error: errorText 
+          });
+        }
+        
         return res.status(response.status).json({ 
           message: "Failed to fetch quotes from BigCommerce B2B",
           error: errorText 
