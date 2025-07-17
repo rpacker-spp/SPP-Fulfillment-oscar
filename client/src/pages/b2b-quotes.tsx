@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
@@ -35,8 +36,140 @@ import {
   Save,
   Loader2,
   Building2,
-  MapPin
+  MapPin,
+  Search
 } from "lucide-react";
+import { debounce } from "lodash";
+
+// Product Search Dialog Component
+function ProductSearchDialog({ 
+  companyId, 
+  onSelectProduct 
+}: { 
+  companyId?: string;
+  onSelectProduct: (product: any) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [products, setProducts] = useState<any[]>([]);
+
+  const searchProducts = debounce(async (search: string) => {
+    if (!search.trim()) {
+      setProducts([]);
+      return;
+    }
+
+    setSearching(true);
+    try {
+      const params = new URLSearchParams({ search, limit: "20" });
+      if (companyId) params.append("companyId", companyId);
+      
+      const response = await fetch(`/api/b2b/products/search?${params}`);
+      if (response.ok) {
+        const data = await response.json();
+        setProducts(data);
+      }
+    } catch (error) {
+      console.error("Error searching products:", error);
+    } finally {
+      setSearching(false);
+    }
+  }, 300);
+
+  const handleSearch = (value: string) => {
+    setSearchTerm(value);
+    searchProducts(value);
+  };
+
+  const selectProduct = (product: any) => {
+    onSelectProduct({
+      sku: product.sku,
+      name: product.name,
+      price: product.calculated_price || product.price || 0
+    });
+    setOpen(false);
+    setSearchTerm("");
+    setProducts([]);
+  };
+
+  return (
+    <>
+      <Button 
+        size="sm" 
+        variant="outline" 
+        onClick={() => setOpen(true)}
+      >
+        <Search className="mr-2 h-4 w-4" />
+        Search Products
+      </Button>
+      
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Search Products</DialogTitle>
+            <DialogDescription>
+              Search for products from your BigCommerce catalog with B2B pricing
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="p-4">
+            <Input
+              placeholder="Search by SKU, name, or barcode..."
+              value={searchTerm}
+              onChange={(e) => handleSearch(e.target.value)}
+              className="mb-4"
+              autoFocus
+            />
+            
+            {searching && (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+              </div>
+            )}
+            
+            {!searching && products.length > 0 && (
+              <div className="space-y-2 max-h-[400px] overflow-y-auto">
+                {products.map((product) => (
+                  <div
+                    key={product.id}
+                    className="p-3 border rounded-lg hover:bg-accent cursor-pointer"
+                    onClick={() => selectProduct(product)}
+                  >
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1">
+                        <p className="font-medium">{product.name}</p>
+                        <p className="text-sm text-muted-foreground">
+                          SKU: {product.sku}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <p className="font-medium">
+                          ${(product.calculated_price || product.price || 0).toFixed(2)}
+                        </p>
+                        {product.calculated_price && product.calculated_price !== product.price && (
+                          <p className="text-sm text-muted-foreground line-through">
+                            ${(product.price || 0).toFixed(2)}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            
+            {!searching && searchTerm && products.length === 0 && (
+              <p className="text-center py-8 text-muted-foreground">
+                No products found for "{searchTerm}"
+              </p>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
 
 interface ExtractedData {
   // Customer Information
@@ -980,10 +1113,26 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Products</h3>
-                    <Button size="sm" variant="outline" onClick={handleAddProduct}>
-                      <Plus className="mr-2 h-4 w-4" />
-                      Add Product
-                    </Button>
+                    <div className="flex gap-2">
+                      <ProductSearchDialog 
+                        companyId={selectedCompanyId}
+                        onSelectProduct={(product) => {
+                          setExtractedData(prev => ({
+                            ...prev,
+                            products: [...(prev.products || []), {
+                              sku: product.sku,
+                              name: product.name,
+                              quantity: 1,
+                              price: product.price
+                            }]
+                          }));
+                        }}
+                      />
+                      <Button size="sm" variant="outline" onClick={handleAddProduct}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Manually
+                      </Button>
+                    </div>
                   </div>
                   
                   <div className="space-y-2">

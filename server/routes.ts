@@ -3334,7 +3334,15 @@ Date Calculation Details:
       }
 
       const data = await response.json();
-      res.json(data.data || []);
+      // Transform the BigCommerce B2B companies response to match frontend expectations
+      const companies = (data.data || data || []).map((company: any) => ({
+        id: String(company.company_id || company.id),
+        name: company.company_name || company.name || '',
+        email: company.company_email || company.email || '',
+        defaultBillingAddressId: company.default_billing_address_id,
+        defaultShippingAddressId: company.default_shipping_address_id
+      }));
+      res.json(companies);
     } catch (error) {
       console.error("Error fetching B2B companies:", error);
       res.status(500).json({ message: "Failed to fetch B2B companies" });
@@ -3371,7 +3379,23 @@ Date Calculation Details:
       }
 
       const data = await response.json();
-      res.json(data.data || []);
+      // Transform the BigCommerce B2B addresses response to match frontend expectations
+      const addresses = (data.data || data || []).map((address: any) => ({
+        id: String(address.id || address.address_id),
+        type: address.address_type || 'both',
+        isDefault: address.is_default || false,
+        firstName: address.first_name || '',
+        lastName: address.last_name || '',
+        company: address.company || '',
+        street: address.street_1 || address.street || '',
+        street2: address.street_2 || address.street2 || '',
+        city: address.city || '',
+        state: address.state || address.state_province || '',
+        zipCode: address.zip || address.zip_code || '',
+        country: address.country || '',
+        phone: address.phone || ''
+      }));
+      res.json(addresses);
     } catch (error) {
       console.error("Error fetching company addresses:", error);
       res.status(500).json({ message: "Failed to fetch company addresses" });
@@ -3749,6 +3773,97 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error deleting quote item:", error);
       res.status(500).json({ message: "Failed to delete quote item" });
+    }
+  });
+
+  // Search B2B products with customer-specific pricing
+  app.get("/api/b2b/products/search", isAuthenticated, async (req, res) => {
+    try {
+      const { search, companyId, limit = "10" } = req.query;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      if (!search) {
+        return res.status(400).json({ message: "Search query is required" });
+      }
+
+      // Build the search URL with query parameters
+      const searchParams = new URLSearchParams({
+        search_term: search as string,
+        limit: limit as string
+      });
+
+      if (companyId) {
+        searchParams.append('company_id', companyId as string);
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/products?${searchParams}`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B product search error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to search products",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
+    } catch (error) {
+      console.error("Error searching B2B products:", error);
+      res.status(500).json({ message: "Failed to search products" });
+    }
+  });
+
+  // Get B2B product details with variant pricing
+  app.get("/api/b2b/products/:productId/variants", isAuthenticated, async (req, res) => {
+    try {
+      const { productId } = req.params;
+      const { companyId } = req.query;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const searchParams = companyId ? `?company_id=${companyId}` : '';
+      
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/products/${productId}/variants${searchParams}`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B product variants error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch product variants",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
+    } catch (error) {
+      console.error("Error fetching B2B product variants:", error);
+      res.status(500).json({ message: "Failed to fetch product variants" });
     }
   });
 
