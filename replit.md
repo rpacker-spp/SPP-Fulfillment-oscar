@@ -431,6 +431,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated server-side roster API to calculate week dates in Brisbane timezone preventing shift misalignment
 - Enhanced client-side roster page to process all Tanda timestamps in Brisbane timezone for accurate shift display
 - Fixed Sunday shift visibility issues by ensuring all date calculations use Australia/Brisbane timezone
+- Added comprehensive "Shift Starts at" time filter to roster page with inline layout and proper alignment
+- Made roster filters more compact: changed app name from "SUPERTeam" to "OSCAR" and optimized filter sizing
+- Fixed time filter positioning and height alignment with department and staff filters
 
 ## Changelog
 - June 30, 2025: Initial setup
