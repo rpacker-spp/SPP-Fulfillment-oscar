@@ -806,19 +806,25 @@ export default function Roster() {
 
               {/* Filters */}
               <div className="flex items-center space-x-3">
-                <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue placeholder="All Departments" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Departments</SelectItem>
-                    {rosterData?.departments.map(dept => (
-                      <SelectItem key={dept.id} value={dept.id.toString()}>
-                        {dept.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="space-y-2 max-h-32 overflow-y-auto border rounded-lg p-2">
+                  {rosterData?.departments.map(dept => (
+                    <label key={dept.id} className="flex items-center space-x-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={selectedDepartments.includes(dept.id.toString())}
+                        onChange={(e) => {
+                          if (e.target.checked) {
+                            setSelectedDepartments(prev => [...prev, dept.id.toString()]);
+                          } else {
+                            setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
+                          }
+                        }}
+                        className="rounded"
+                      />
+                      <span className="text-sm">{dept.name}</span>
+                    </label>
+                  ))}
+                </div>
 
                 <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
                   <SelectTrigger className="w-48">
