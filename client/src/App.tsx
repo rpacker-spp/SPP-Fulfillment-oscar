@@ -20,6 +20,7 @@ import PickList from "@/pages/pick-list";
 import PickListDetail from "@/pages/pick-list-detail";
 import PartialOrders from "@/pages/partial-orders";
 import PartialSkuSummary from "@/pages/partial-sku-summary";
+import BigCommercePerformance from "@/pages/bigcommerce-performance";
 import Roster from "@/pages/roster";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
@@ -28,7 +29,7 @@ import ResetPassword from "@/pages/reset-password";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart } from "lucide-react";
+import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp } from "lucide-react";
 
 function Router() {
   const { isAuthenticated, isLoading, error } = useAuth();
@@ -73,6 +74,7 @@ function Router() {
           <Route path="/partial-orders" component={PartialOrders} />
           <Route path="/partial-sku-summary" component={PartialSkuSummary} />
           <Route path="/roster" component={Roster} />
+          <Route path="/bigcommerce-performance" component={BigCommercePerformance} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
         </>
@@ -120,6 +122,9 @@ function App() {
                       </a>
                       <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                         <ShoppingCart className="h-4 w-4 mr-2 inline" />All Orders
+                      </a>
+                      <a href="/bigcommerce-performance" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <TrendingUp className="h-4 w-4 mr-2 inline" />Performance
                       </a>
                     </nav>
                   )}

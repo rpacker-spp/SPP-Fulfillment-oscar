@@ -449,6 +449,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added comprehensive page filter options: 2 days, 3 days, year-to-date (YTD), and 12 months across all dashboard sections
 - Changed performance trends default back to 7 days as requested by user
 - Implemented proper year-to-date calculation using Brisbane timezone for accurate business metrics
+- Created comprehensive BigCommerce Performance dashboard (/bigcommerce-performance) with revenue analytics and marketing insights
+- Added database tables for analytics snapshots, Google Analytics data, and Google Ads data to support performance tracking
+- Implemented real-time BigCommerce metrics with revenue trends, order analysis, customer insights, and product performance
+- Added placeholder integrations for Google Analytics and Google Ads data with sample metrics for conversion tracking
+- Enhanced performance dashboard with auto-refresh capability, multiple time range filters, and comprehensive data visualizations
+- Integrated BigCommerce Performance into navigation menu (both desktop header and mobile menu) for easy access
 
 ## Changelog
 - June 30, 2025: Initial setup

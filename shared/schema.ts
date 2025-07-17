@@ -8,7 +8,8 @@ import {
   varchar,
   jsonb,
   index,
-  boolean
+  boolean,
+  numeric
 } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
@@ -44,6 +45,53 @@ export interface PickListItem {
   isPicked?: boolean;
   addedAt?: string;
 }
+
+// Analytics tables for BigCommerce performance tracking
+export const analyticsSnapshots = pgTable('analytics_snapshots', {
+  id: serial('id').primaryKey(),
+  snapshotDate: timestamp('snapshot_date').notNull(),
+  totalRevenue: numeric('total_revenue').notNull(),
+  orderCount: integer('order_count').notNull(),
+  averageOrderValue: numeric('average_order_value').notNull(),
+  productsSold: integer('products_sold').notNull(),
+  uniqueCustomers: integer('unique_customers').notNull(),
+  topProducts: json('top_products').$type<Array<{ id: number; name: string; quantity: number; revenue: number }>>(),
+  ordersByStatus: json('orders_by_status').$type<Record<string, number>>(),
+  ordersBySource: json('orders_by_source').$type<{ server: number; frontend: number }>(),
+  hourlyDistribution: json('hourly_distribution').$type<Array<{ hour: number; orders: number; revenue: number }>>(),
+  createdAt: timestamp('created_at').defaultNow()
+});
+
+export const googleAnalyticsData = pgTable('google_analytics_data', {
+  id: serial('id').primaryKey(),
+  date: timestamp('date').notNull(),
+  sessions: integer('sessions').notNull(),
+  users: integer('users').notNull(),
+  pageviews: integer('pageviews').notNull(),
+  bounceRate: numeric('bounce_rate').notNull(),
+  avgSessionDuration: numeric('avg_session_duration').notNull(),
+  conversionRate: numeric('conversion_rate').notNull(),
+  transactions: integer('transactions'),
+  revenue: numeric('revenue'),
+  topPages: json('top_pages').$type<Array<{ page: string; views: number }>>(),
+  topSources: json('top_sources').$type<Array<{ source: string; sessions: number }>>(),
+  createdAt: timestamp('created_at').defaultNow()
+});
+
+export const googleAdsData = pgTable('google_ads_data', {
+  id: serial('id').primaryKey(),
+  date: timestamp('date').notNull(),
+  impressions: integer('impressions').notNull(),
+  clicks: integer('clicks').notNull(),
+  cost: numeric('cost').notNull(),
+  conversions: integer('conversions').notNull(),
+  conversionValue: numeric('conversion_value').notNull(),
+  ctr: numeric('ctr').notNull(), // Click-through rate
+  cpc: numeric('cpc').notNull(), // Cost per click
+  roas: numeric('roas').notNull(), // Return on ad spend
+  topCampaigns: json('top_campaigns').$type<Array<{ name: string; impressions: number; clicks: number; cost: number }>>(),
+  createdAt: timestamp('created_at').defaultNow()
+});
 
 export const pickLists = pgTable("pick_lists", {
   id: serial("id").primaryKey(),

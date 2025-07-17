@@ -330,6 +330,23 @@ export default function Home() {
             </Link>
           )}
         </div>
+        
+        {/* BigCommerce Performance Card */}
+        <Link href="/bigcommerce-performance">
+          <Card className="hover:shadow-lg transition-shadow cursor-pointer">
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+              <CardTitle className="text-base font-medium">BigCommerce Performance</CardTitle>
+              <div className="w-10 h-10 rounded-lg bg-purple-100 flex items-center justify-center">
+                <TrendingUp className="h-5 w-5 text-purple-600" />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                Revenue analytics and marketing insights
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
     </div>
   );
