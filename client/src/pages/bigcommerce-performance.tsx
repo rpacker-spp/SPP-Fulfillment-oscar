@@ -57,6 +57,13 @@ interface PerformanceMetrics {
     change: number;
     trend: 'up' | 'down' | 'neutral';
     periodComparison: { current: number; previous: number };
+    byChannel?: {
+      storefront: number;
+      api: number;
+      manual: number;
+      other: number;
+    };
+    currency?: string;
   };
   orders: {
     total: number;
@@ -64,6 +71,12 @@ interface PerformanceMetrics {
     trend: 'up' | 'down' | 'neutral';
     averageValue: number;
     conversionRate: number;
+    byChannel?: {
+      storefront: number;
+      api: number;
+      manual: number;
+      other: number;
+    };
   };
   customers: {
     unique: number;
@@ -133,6 +146,7 @@ export default function BigCommercePerformance() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState("30");
+  const [channelFilter, setChannelFilter] = useState("all");
   const [refreshKey, setRefreshKey] = useState(0);
   const [autoRefresh, setAutoRefresh] = useState(false);
 
@@ -161,7 +175,7 @@ export default function BigCommercePerformance() {
 
   // Fetch BigCommerce performance metrics
   const { data: metrics, isLoading: metricsLoading } = useQuery<PerformanceMetrics>({
-    queryKey: ['/api/bigcommerce/performance-metrics', dateRange, refreshKey],
+    queryKey: [`/api/bigcommerce/performance-metrics?days=${dateRange}&channel=${channelFilter}`, refreshKey],
     queryOptions: {
       enabled: isAuthenticated,
       staleTime: 60000, // 1 minute
@@ -271,6 +285,18 @@ export default function BigCommercePerformance() {
               </SelectContent>
             </Select>
             
+            <Select value={channelFilter} onValueChange={setChannelFilter}>
+              <SelectTrigger className="w-40">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Channels</SelectItem>
+                <SelectItem value="storefront">Storefront</SelectItem>
+                <SelectItem value="api">API/External</SelectItem>
+                <SelectItem value="manual">Manual</SelectItem>
+              </SelectContent>
+            </Select>
+            
             <Button
               variant={autoRefresh ? "default" : "outline"}
               size="icon"
@@ -309,7 +335,7 @@ export default function BigCommercePerformance() {
             </CardHeader>
             <CardContent>
               <div className="text-2xl font-bold">
-                {metrics ? formatCurrency(metrics.revenue.total) : '--'}
+                {metrics ? `$${formatCurrency(metrics.revenue.total)} AUD` : '--'}
               </div>
               {metrics && (
                 <div className={`flex items-center gap-1 text-xs ${getTrendColor(metrics.revenue.trend)}`}>
@@ -450,33 +476,57 @@ export default function BigCommercePerformance() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Order Source Split</CardTitle>
-                  <CardDescription>Server vs Frontend orders</CardDescription>
+                  <CardTitle>Revenue by Channel</CardTitle>
+                  <CardDescription>Revenue breakdown by order source</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="h-[300px]">
                     <ResponsiveContainer width="100%" height="100%">
                       <RechartsPieChart>
                         <Pie
-                          data={metrics ? [
-                            { name: 'Frontend Orders', value: metrics.ordersBySource.frontend },
-                            { name: 'Server Orders', value: metrics.ordersBySource.server }
-                          ] : []}
+                          data={metrics?.revenue.byChannel ? [
+                            { name: 'Storefront', value: metrics.revenue.byChannel.storefront },
+                            { name: 'API/External', value: metrics.revenue.byChannel.api },
+                            { name: 'Manual', value: metrics.revenue.byChannel.manual },
+                            { name: 'Other', value: metrics.revenue.byChannel.other }
+                          ].filter(item => item.value > 0) : []}
                           cx="50%"
                           cy="50%"
                           outerRadius={80}
                           fill="#8884d8"
                           dataKey="value"
-                          label
+                          label={(entry) => `$${formatCurrency(entry.value)}`}
                         >
                           <Cell fill="#3b82f6" />
                           <Cell fill="#10b981" />
+                          <Cell fill="#f59e0b" />
+                          <Cell fill="#ef4444" />
                         </Pie>
-                        <Tooltip />
+                        <Tooltip formatter={(value: number) => `$${formatCurrency(value)} AUD`} />
                         <Legend />
                       </RechartsPieChart>
                     </ResponsiveContainer>
                   </div>
+                  {metrics?.revenue.byChannel && (
+                    <div className="mt-4 space-y-2">
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Storefront:</span>
+                        <span className="font-medium">${formatCurrency(metrics.revenue.byChannel.storefront)} AUD</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">API/External:</span>
+                        <span className="font-medium">${formatCurrency(metrics.revenue.byChannel.api)} AUD</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Manual:</span>
+                        <span className="font-medium">${formatCurrency(metrics.revenue.byChannel.manual)} AUD</span>
+                      </div>
+                      <div className="flex justify-between text-sm">
+                        <span className="text-muted-foreground">Other:</span>
+                        <span className="font-medium">${formatCurrency(metrics.revenue.byChannel.other)} AUD</span>
+                      </div>
+                    </div>
+                  )}
                 </CardContent>
               </Card>
             </div>

@@ -2838,7 +2838,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // BigCommerce Performance Dashboard endpoints
   app.get("/api/bigcommerce/performance-metrics", isAuthenticated, async (req, res) => {
     try {
-      const { days = "30" } = req.query;
+      const { days = "30", channel = "all" } = req.query;
       const daysCount = days === "ytd" ? 
         Math.ceil((new Date().getTime() - new Date(new Date().getFullYear(), 0, 1).getTime()) / (1000 * 60 * 60 * 24)) :
         parseInt(days as string);
@@ -2864,7 +2864,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let allOrders: any[] = [];
       let page = 1;
       let hasMorePages = true;
-      const maxPages = 5; // Limit pages to prevent timeout
+      const maxPages = 20; // Increased to get more orders
+
+      console.log(`Fetching orders from ${fromDateUTC.toISOString()} to ${toDateUTC.toISOString()}, channel: ${channel}`);
 
       while (hasMorePages && page <= maxPages) {
         const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${fromDateUTC.toISOString()}&max_date_created=${toDateUTC.toISOString()}&limit=250&page=${page}&sort=date_created:desc`;
@@ -2876,7 +2878,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               'Accept': 'application/json',
               'Content-Type': 'application/json'
             },
-            signal: AbortSignal.timeout(10000) // 10 second timeout
+            signal: AbortSignal.timeout(15000) // 15 second timeout
           });
 
           if (!response.ok) {
@@ -2896,7 +2898,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (!Array.isArray(orders) || orders.length === 0) {
             hasMorePages = false;
           } else {
-            allOrders = allOrders.concat(orders);
+            // Filter by channel if specified
+            const filteredOrders = channel === "all" ? orders : orders.filter(order => {
+              if (channel === "storefront") return order.order_source === "www" || order.order_source === "checkout";
+              if (channel === "api") return order.order_source === "external" || order.order_source === "api" || order.order_source === "ebay";
+              if (channel === "manual") return order.order_source === "manual";
+              return true;
+            });
+            allOrders = allOrders.concat(filteredOrders);
+            console.log(`Page ${page}: fetched ${orders.length} orders, filtered to ${filteredOrders.length}, total: ${allOrders.length}`);
             page++;
           }
         } catch (error) {
@@ -2905,13 +2915,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Calculate metrics
-      const totalRevenue = allOrders.reduce((sum, order) => sum + parseFloat(order.total_inc_tax), 0);
+      // Calculate metrics - ensure we're using the correct total including tax in AUD
+      const totalRevenue = allOrders.reduce((sum, order) => {
+        // Use total_inc_tax which should be in AUD
+        const orderTotal = parseFloat(order.total_inc_tax || order.total_ex_tax || '0');
+        return sum + orderTotal;
+      }, 0);
       const orderCount = allOrders.length;
       const averageOrderValue = orderCount > 0 ? totalRevenue / orderCount : 0;
 
+      console.log(`Total orders fetched: ${orderCount}, Total revenue: $${totalRevenue.toFixed(2)} AUD`);
+
       // Get unique customers
       const uniqueCustomers = new Set(allOrders.map(order => order.customer_id || order.billing_address?.email)).size;
+      
+      // Group orders by channel for breakdown
+      const channelBreakdown = {
+        storefront: allOrders.filter(o => o.order_source === "www" || o.order_source === "checkout"),
+        api: allOrders.filter(o => o.order_source === "external" || o.order_source === "api" || o.order_source === "ebay"),
+        manual: allOrders.filter(o => o.order_source === "manual"),
+        other: allOrders.filter(o => !["www", "checkout", "external", "api", "ebay", "manual"].includes(o.order_source))
+      };
+      
+      const channelRevenue = {
+        storefront: channelBreakdown.storefront.reduce((sum, order) => sum + parseFloat(order.total_inc_tax || '0'), 0),
+        api: channelBreakdown.api.reduce((sum, order) => sum + parseFloat(order.total_inc_tax || '0'), 0),
+        manual: channelBreakdown.manual.reduce((sum, order) => sum + parseFloat(order.total_inc_tax || '0'), 0),
+        other: channelBreakdown.other.reduce((sum, order) => sum + parseFloat(order.total_inc_tax || '0'), 0)
+      };
 
       // Calculate period comparison (previous period) - simplified for now
       const prevRevenue = totalRevenue * 0.9; // Estimate 10% growth
@@ -3017,14 +3048,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
           total: totalRevenue,
           change: revenueChange,
           trend: revenueChange > 0 ? 'up' : revenueChange < 0 ? 'down' : 'neutral',
-          periodComparison: { current: totalRevenue, previous: prevRevenue }
+          periodComparison: { current: totalRevenue, previous: prevRevenue },
+          byChannel: channelRevenue,
+          currency: 'AUD'
         },
         orders: {
           total: orderCount,
           change: orderChange,
           trend: orderChange > 0 ? 'up' : orderChange < 0 ? 'down' : 'neutral',
           averageValue: averageOrderValue,
-          conversionRate: 0 // Will be calculated with GA data
+          conversionRate: 0, // Will be calculated with GA data
+          byChannel: {
+            storefront: channelBreakdown.storefront.length,
+            api: channelBreakdown.api.length,
+            manual: channelBreakdown.manual.length,
+            other: channelBreakdown.other.length
+          }
         },
         customers: {
           unique: uniqueCustomers,
@@ -3038,7 +3077,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         },
         hourlyDistribution,
         ordersBySource,
-        ordersByStatus
+        ordersByStatus,
+        debug: {
+          totalOrdersFetched: allOrders.length,
+          pagesProcessed: page - 1,
+          dateRange: `${fromDateUTC.toISOString()} to ${toDateUTC.toISOString()}`
+        }
       });
     } catch (error) {
       console.error('Error fetching performance metrics:', error);
