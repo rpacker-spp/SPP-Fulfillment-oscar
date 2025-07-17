@@ -1795,6 +1795,144 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Performance Dashboard API endpoints
 
   // Get team performance metrics
+  // Enhanced real-time analytics endpoint
+  app.get("/api/performance/analytics", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.id;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      const { hours = "24" } = req.query;
+      const hoursCount = parseInt(hours as string);
+      const startTime = new Date();
+      startTime.setHours(startTime.getHours() - hoursCount);
+
+      // Get fulfillment logs for hourly analysis
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const recentLogs = fulfillmentLogs.filter(log => 
+        new Date(log.timestamp) >= startTime
+      );
+
+      // Calculate hourly order fulfillment rates
+      const hourlyData = [];
+      for (let i = hoursCount - 1; i >= 0; i--) {
+        const hourStart = new Date();
+        hourStart.setHours(hourStart.getHours() - i, 0, 0, 0);
+        const hourEnd = new Date(hourStart);
+        hourEnd.setHours(hourEnd.getHours() + 1);
+
+        const hourLogs = recentLogs.filter(log => {
+          const logTime = new Date(log.timestamp);
+          return logTime >= hourStart && logTime < hourEnd;
+        });
+
+        const fulfilledOrders = hourLogs.filter(log => log.status === 'fulfilled').length;
+        const totalItems = hourLogs.reduce((sum, log) => 
+          sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
+        );
+
+        hourlyData.push({
+          hour: hourStart.getHours(),
+          time: hourStart.toISOString(),
+          ordersCompleted: fulfilledOrders,
+          itemsProcessed: totalItems,
+          averageItemsPerOrder: fulfilledOrders > 0 ? Math.round(totalItems / fulfilledOrders) : 0
+        });
+      }
+
+      // Calculate current hour vs previous hour trends
+      const currentHour = hourlyData[hourlyData.length - 1] || { ordersCompleted: 0, itemsProcessed: 0 };
+      const previousHour = hourlyData[hourlyData.length - 2] || { ordersCompleted: 0, itemsProcessed: 0 };
+      
+      const ordersTrend = previousHour.ordersCompleted > 0 ? 
+        ((currentHour.ordersCompleted - previousHour.ordersCompleted) / previousHour.ordersCompleted) * 100 : 0;
+      const itemsTrend = previousHour.itemsProcessed > 0 ? 
+        ((currentHour.itemsProcessed - previousHour.itemsProcessed) / previousHour.itemsProcessed) * 100 : 0;
+
+      res.json({
+        hourlyData,
+        currentHour: {
+          ordersPerHour: currentHour.ordersCompleted,
+          itemsPerHour: currentHour.itemsProcessed,
+          ordersTrend,
+          itemsTrend
+        },
+        totalPeriod: {
+          totalOrders: recentLogs.filter(log => log.status === 'fulfilled').length,
+          totalItems: recentLogs.reduce((sum, log) => 
+            sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
+          ),
+          activeHours: hourlyData.filter(h => h.ordersCompleted > 0).length
+        }
+      });
+    } catch (error) {
+      console.error('Error fetching analytics:', error);
+      res.status(500).json({ message: "Failed to fetch analytics data" });
+    }
+  });
+
+  app.get("/api/performance/trends", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.id;
+      if (!userId) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      const { days = "30" } = req.query;
+      const daysCount = parseInt(days as string);
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - daysCount);
+
+      // Get fulfillment logs for trend analysis
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const periodLogs = fulfillmentLogs.filter(log => 
+        new Date(log.timestamp) >= startDate
+      );
+
+      // Calculate daily performance data
+      const dailyData = [];
+      for (let i = daysCount - 1; i >= 0; i--) {
+        const dayStart = new Date();
+        dayStart.setDate(dayStart.getDate() - i);
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(dayStart);
+        dayEnd.setHours(23, 59, 59, 999);
+
+        const dayLogs = periodLogs.filter(log => {
+          const logTime = new Date(log.timestamp);
+          return logTime >= dayStart && logTime <= dayEnd;
+        });
+
+        const fulfilledOrders = dayLogs.filter(log => log.status === 'fulfilled').length;
+        const totalItems = dayLogs.reduce((sum, log) => 
+          sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
+        );
+        const activeUsers = new Set(dayLogs.filter(log => log.completedBy).map(log => log.completedBy)).size;
+
+        // Calculate accuracy rate (assuming scanned items are more accurate than manual)
+        const scannedItems = dayLogs.reduce((sum, log) => 
+          sum + log.items.reduce((itemSum, item) => itemSum + item.scanned, 0), 0
+        );
+        const accuracyRate = totalItems > 0 ? (scannedItems / totalItems) * 100 : 100;
+
+        dailyData.push({
+          date: dayStart.toISOString().split('T')[0],
+          ordersCompleted: fulfilledOrders,
+          itemsProcessed: totalItems,
+          activeUsers,
+          accuracyRate: Math.round(accuracyRate),
+          productivity: activeUsers > 0 ? Math.round(fulfilledOrders / activeUsers) : 0
+        });
+      }
+
+      res.json({ dailyData });
+    } catch (error) {
+      console.error('Error fetching trends:', error);
+      res.status(500).json({ message: "Failed to fetch trend data" });
+    }
+  });
+
   app.get("/api/performance/metrics", isAuthenticated, async (req, res) => {
     try {
       const userId = (req.user as any)?.id;

@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Calendar, TrendingUp, Package, Clock, Target, Award, BarChart3, Users } from "lucide-react";
+import { Calendar, TrendingUp, Package, Clock, Target, Award, BarChart3, Users, Activity, Zap, RefreshCw } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, PickList } from "@shared/schema";
+import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
 
 interface PerformanceMetrics {
   teamOrdersScanned: number;
@@ -33,6 +34,38 @@ interface TimelineActivity {
   status: 'completed' | 'partial';
 }
 
+interface HourlyAnalytics {
+  hourlyData: Array<{
+    hour: number;
+    time: string;
+    ordersCompleted: number;
+    itemsProcessed: number;
+    averageItemsPerOrder: number;
+  }>;
+  currentHour: {
+    ordersPerHour: number;
+    itemsPerHour: number;
+    ordersTrend: number;
+    itemsTrend: number;
+  };
+  totalPeriod: {
+    totalOrders: number;
+    totalItems: number;
+    activeHours: number;
+  };
+}
+
+interface TrendData {
+  dailyData: Array<{
+    date: string;
+    ordersCompleted: number;
+    itemsProcessed: number;
+    activeUsers: number;
+    accuracyRate: number;
+    productivity: number;
+  }>;
+}
+
 export default function Dashboard() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const { toast } = useToast();
@@ -40,6 +73,9 @@ export default function Dashboard() {
   
   const [timeRange, setTimeRange] = useState("7"); // days
   const [comparisonMode, setComparisonMode] = useState<"week" | "month">("week");
+  const [analyticsRange, setAnalyticsRange] = useState("24"); // hours
+  const [trendRange, setTrendRange] = useState("30"); // days
+  const [autoRefresh, setAutoRefresh] = useState(true);
 
   // Fetch performance metrics
   const { data: metrics, isLoading: metricsLoading } = useQuery<PerformanceMetrics>({
@@ -56,6 +92,19 @@ export default function Dashboard() {
   // Fetch team leaderboard
   const { data: leaderboard = [], isLoading: leaderboardLoading } = useQuery<any[]>({
     queryKey: [`/api/performance/leaderboard`, timeRange],
+    enabled: !!isAuthenticated,
+  });
+
+  // Fetch real-time analytics data
+  const { data: analytics, isLoading: analyticsLoading, refetch: refetchAnalytics } = useQuery<HourlyAnalytics>({
+    queryKey: [`/api/performance/analytics`, analyticsRange],
+    enabled: !!isAuthenticated,
+    refetchInterval: autoRefresh ? 30000 : false, // Refresh every 30 seconds when auto-refresh is on
+  });
+
+  // Fetch trend data
+  const { data: trends, isLoading: trendsLoading } = useQuery<TrendData>({
+    queryKey: [`/api/performance/trends`, trendRange],
     enabled: !!isAuthenticated,
   });
 
@@ -106,6 +155,20 @@ export default function Dashboard() {
     return `${hours}h ${mins}m`;
   };
 
+  const formatTrendValue = (value: number, showSign = true) => {
+    if (value === 0) return "0%";
+    const sign = showSign && value > 0 ? "+" : "";
+    return `${sign}${value.toFixed(1)}%`;
+  };
+
+  const getTrendColor = (value: number) => {
+    if (value > 0) return "text-green-600";
+    if (value < 0) return "text-red-600";
+    return "text-gray-600";
+  };
+
+  const CHART_COLORS = ['#3b82f6', '#10b981', '#f59e0b', '#ef4444', '#8b5cf6'];
+
   return (
     <div className="min-h-screen bg-background">
       <MobileHeader title="Team Performance Dashboard" showBackButton />
@@ -142,7 +205,184 @@ export default function Dashboard() {
                 <SelectItem value="month">vs Month</SelectItem>
               </SelectContent>
             </Select>
+            
+            <Button
+              variant={autoRefresh ? "default" : "outline"}
+              size="sm"
+              onClick={() => setAutoRefresh(!autoRefresh)}
+              className="flex items-center gap-2"
+            >
+              <RefreshCw className={`h-4 w-4 ${autoRefresh ? 'animate-spin' : ''}`} />
+              Live
+            </Button>
           </div>
+        </div>
+
+        {/* Real-time Analytics Section */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          {/* Live Order Metrics */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+              <CardTitle className="flex items-center gap-2">
+                <Activity className="h-5 w-5" />
+                Live Order Fulfillment
+              </CardTitle>
+              <div className="flex items-center gap-2">
+                <Select value={analyticsRange} onValueChange={setAnalyticsRange}>
+                  <SelectTrigger className="w-24">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="12">12h</SelectItem>
+                    <SelectItem value="24">24h</SelectItem>
+                    <SelectItem value="48">48h</SelectItem>
+                  </SelectContent>
+                </Select>
+                <Button variant="ghost" size="sm" onClick={() => refetchAnalytics()}>
+                  <RefreshCw className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {analyticsLoading ? (
+                <div className="h-64 flex items-center justify-center">
+                  <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : analytics?.currentHour ? (
+                <div className="space-y-4">
+                  <div className="grid grid-cols-2 gap-4">
+                    <div className="text-center p-3 bg-blue-50 rounded-lg">
+                      <p className="text-2xl font-bold text-blue-600">{analytics.currentHour.ordersPerHour}</p>
+                      <p className="text-sm text-blue-600">Orders/Hour</p>
+                      <p className={`text-xs ${getTrendColor(analytics.currentHour.ordersTrend)}`}>
+                        {formatTrendValue(analytics.currentHour.ordersTrend)} vs last hour
+                      </p>
+                    </div>
+                    <div className="text-center p-3 bg-green-50 rounded-lg">
+                      <p className="text-2xl font-bold text-green-600">{analytics.currentHour.itemsPerHour}</p>
+                      <p className="text-sm text-green-600">Items/Hour</p>
+                      <p className={`text-xs ${getTrendColor(analytics.currentHour.itemsTrend)}`}>
+                        {formatTrendValue(analytics.currentHour.itemsTrend)} vs last hour
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="h-48">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={analytics.hourlyData}>
+                        <CartesianGrid strokeDasharray="3 3" />
+                        <XAxis 
+                          dataKey="hour" 
+                          tickFormatter={(hour) => `${hour}:00`}
+                        />
+                        <YAxis />
+                        <Tooltip 
+                          labelFormatter={(hour) => `${hour}:00`}
+                          formatter={(value, name) => [value, name === 'ordersCompleted' ? 'Orders' : 'Items']}
+                        />
+                        <Area 
+                          type="monotone" 
+                          dataKey="ordersCompleted" 
+                          stackId="1"
+                          stroke="#3b82f6" 
+                          fill="#3b82f6" 
+                          fillOpacity={0.6}
+                        />
+                        <Area 
+                          type="monotone" 
+                          dataKey="itemsProcessed" 
+                          stackId="2"
+                          stroke="#10b981" 
+                          fill="#10b981" 
+                          fillOpacity={0.4}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                </div>
+              ) : (
+                <div className="h-64 flex items-center justify-center text-gray-500">
+                  No recent activity data available
+                </div>
+              )}
+            </CardContent>
+          </Card>
+
+          {/* Performance Trends */}
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
+              <CardTitle className="flex items-center gap-2">
+                <TrendingUp className="h-5 w-5" />
+                Performance Trends
+              </CardTitle>
+              <Select value={trendRange} onValueChange={setTrendRange}>
+                <SelectTrigger className="w-24">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="7">7d</SelectItem>
+                  <SelectItem value="14">14d</SelectItem>
+                  <SelectItem value="30">30d</SelectItem>
+                </SelectContent>
+              </Select>
+            </CardHeader>
+            <CardContent>
+              {trendsLoading ? (
+                <div className="h-64 flex items-center justify-center">
+                  <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+                </div>
+              ) : trends?.dailyData ? (
+                <div className="h-64">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={trends.dailyData}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis 
+                        dataKey="date" 
+                        tickFormatter={(date) => new Date(date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                      />
+                      <YAxis />
+                      <Tooltip 
+                        labelFormatter={(date) => new Date(date).toLocaleDateString()}
+                        formatter={(value, name) => {
+                          const nameMap: Record<string, string> = {
+                            ordersCompleted: 'Orders',
+                            accuracyRate: 'Accuracy %',
+                            productivity: 'Orders/Person'
+                          };
+                          return [value, nameMap[name] || name];
+                        }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="ordersCompleted" 
+                        stroke="#3b82f6" 
+                        strokeWidth={2}
+                        dot={{ fill: '#3b82f6', strokeWidth: 2 }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="accuracyRate" 
+                        stroke="#10b981" 
+                        strokeWidth={2}
+                        dot={{ fill: '#10b981', strokeWidth: 2 }}
+                      />
+                      <Line 
+                        type="monotone" 
+                        dataKey="productivity" 
+                        stroke="#f59e0b" 
+                        strokeWidth={2}
+                        dot={{ fill: '#f59e0b', strokeWidth: 2 }}
+                      />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              ) : (
+                <div className="h-64 flex items-center justify-center text-gray-500">
+                  No trend data available
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
 
         {/* Key Metrics Cards */}
