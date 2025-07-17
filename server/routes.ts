@@ -2512,18 +2512,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Fetched ${schedules.length} schedules and ${employees.length} employees from Tanda`);
       
-      // Debug: Log sample timestamps to understand Tanda's timezone format
+      // Debug: Log multiple timestamp samples to understand Tanda's timezone format
       if (schedules.length > 0) {
-        const sampleSchedule = schedules.find(s => s.user_id === 1079 || s.user_id === 1080);
-        if (sampleSchedule) {
-          console.log('DEBUG Tanda Timestamp Sample:', {
-            user_id: sampleSchedule.user_id,
-            start: sampleSchedule.start,
-            finish: sampleSchedule.finish,
-            startAsDate: new Date(sampleSchedule.start * 1000).toISOString(),
-            finishAsDate: new Date(sampleSchedule.finish * 1000).toISOString()
-          });
-        }
+        console.log('DEBUG Tanda Timestamp Samples:');
+        const sampleSchedules = schedules.slice(0, 3); // First 3 schedules
+        sampleSchedules.forEach(schedule => {
+          console.log(`  User ${schedule.user_id}: ${schedule.start} -> ${new Date(schedule.start * 1000).toISOString()}`);
+        });
       }
       
       // Extract unique departments from the actual schedule data

@@ -207,17 +207,16 @@ export default function Roster() {
 
   // Calculate shift position and height for daily view
   const calculateShiftLayout = (shift: TandaShift) => {
-    // Handle Unix timestamps from Tanda API - they appear to already be in Brisbane timezone
-    // Treat the timestamps as Brisbane local time directly without timezone conversion
-    const startTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
-    const endTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
+    // Convert Unix timestamp to UTC Date, then properly convert to Brisbane timezone
+    const utcStartTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
+    const utcEndTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
     
-    // Extract hours and minutes directly from the Date objects
-    // Since Tanda timestamps appear to be in Brisbane time already
-    const startHour = startTime.getHours();
-    const startMin = startTime.getMinutes();
-    const endHour = endTime.getHours();
-    const endMin = endTime.getMinutes();
+    // Use date-fns-tz to get Brisbane time components consistently
+    const brisbaneStartStr = formatInTimeZone(utcStartTime, BRISBANE_TZ, 'HH:mm');
+    const brisbaneEndStr = formatInTimeZone(utcEndTime, BRISBANE_TZ, 'HH:mm');
+    
+    const [startHour, startMin] = brisbaneStartStr.split(':').map(Number);
+    const [endHour, endMin] = brisbaneEndStr.split(':').map(Number);
     
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
@@ -227,25 +226,20 @@ export default function Roster() {
     const bottomPercent = Math.min(100, ((endDecimal - 5) / 15) * 100);
     const heightPercent = Math.max(0, bottomPercent - topPercent);
     
-    // Debug logging for specific problematic shifts only
-    if (shift.user_id === 1079 || shift.user_id === 1080) { // Jake and Grayson
-      console.log(`DEBUG User ${shift.user_id}:`, {
-        rawTimestamp: shift.start,
-        jsDate: startTime.toISOString(),
-        localHours: startHour,
-        localMinutes: startMin,
-        decimal: startDecimal,
-        position: `${topPercent.toFixed(1)}%`,
-        expected2pmPosition: '60%',
-        isCorrect: Math.abs(topPercent - 60) < 1 ? 'YES' : `NO - off by ${(topPercent - 60).toFixed(1)}%`
-      });
-    }
+    // Debug logging for ALL shifts to see the pattern
+    console.log(`Shift ${shift.user_id}:`, {
+      rawTimestamp: shift.start,
+      utcTime: utcStartTime.toISOString(),
+      brisbaneTime: brisbaneStartStr,
+      decimal: startDecimal.toFixed(2),
+      position: `${topPercent.toFixed(1)}%`
+    });
     
     return {
       top: `${topPercent}%`,
       height: `${heightPercent}%`,
-      startTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
-      endTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a'),
+      startTime: formatInTimeZone(utcStartTime, BRISBANE_TZ, 'h:mm a'),
+      endTime: formatInTimeZone(utcEndTime, BRISBANE_TZ, 'h:mm a'),
       duration: calculateShiftHours(shift),
       startDecimal,
       endDecimal
