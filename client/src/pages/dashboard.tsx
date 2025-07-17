@@ -80,24 +80,52 @@ export default function Dashboard() {
   // Fetch performance metrics
   const { data: metrics, isLoading: metricsLoading } = useQuery<PerformanceMetrics>({
     queryKey: [`/api/performance/metrics`, timeRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/performance/metrics?days=${timeRange}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch metrics');
+      }
+      return response.json();
+    },
     enabled: !!isAuthenticated,
   });
 
   // Fetch recent activity timeline
   const { data: timeline = [], isLoading: timelineLoading } = useQuery<TimelineActivity[]>({
     queryKey: [`/api/performance/timeline`, timeRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/performance/timeline?days=${timeRange}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch timeline');
+      }
+      return response.json();
+    },
     enabled: !!isAuthenticated,
   });
 
   // Fetch team leaderboard
   const { data: leaderboard = [], isLoading: leaderboardLoading } = useQuery<any[]>({
     queryKey: [`/api/performance/leaderboard`, timeRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/performance/leaderboard?days=${timeRange}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch leaderboard');
+      }
+      return response.json();
+    },
     enabled: !!isAuthenticated,
   });
 
   // Fetch real-time analytics data
   const { data: analytics, isLoading: analyticsLoading, refetch: refetchAnalytics } = useQuery<HourlyAnalytics>({
     queryKey: [`/api/performance/analytics`, analyticsRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/performance/analytics?hours=${analyticsRange}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch analytics');
+      }
+      return response.json();
+    },
     enabled: !!isAuthenticated,
     refetchInterval: autoRefresh ? 30000 : false, // Refresh every 30 seconds when auto-refresh is on
   });
@@ -105,6 +133,13 @@ export default function Dashboard() {
   // Fetch trend data
   const { data: trends, isLoading: trendsLoading } = useQuery<TrendData>({
     queryKey: [`/api/performance/trends`, trendRange],
+    queryFn: async () => {
+      const response = await fetch(`/api/performance/trends?days=${trendRange}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch trends');
+      }
+      return response.json();
+    },
     enabled: !!isAuthenticated,
   });
 
