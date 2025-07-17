@@ -226,9 +226,16 @@ export default function Roster() {
     const bottomPercent = Math.min(100, ((endDecimal - 5) / 15) * 100);
     const heightPercent = Math.max(0, bottomPercent - topPercent);
     
-    // Reduced debug logging - only show key alignment check
+    // Debug alignment for specific users and compare with time slots
     if (shift.user_id === 1079 || shift.user_id === 1080) {
-      console.log(`DEBUG ${shift.user_id}: ${brisbaneStartStr} → ${startDecimal.toFixed(2)} → ${topPercent.toFixed(1)}%`);
+      const timeSlotFor2pm = generateTimeSlots().find(slot => slot.hour === 14);
+      console.log(`DEBUG ${shift.user_id}:`, {
+        time: brisbaneStartStr,
+        decimal: startDecimal.toFixed(2),
+        shiftPosition: `${topPercent.toFixed(1)}%`,
+        timeSlot2pm: timeSlotFor2pm ? `${timeSlotFor2pm.position.toFixed(1)}%` : 'N/A',
+        shouldMatch: startDecimal === 14 ? 'YES' : 'NO'
+      });
     }
     
     return {
@@ -920,13 +927,17 @@ export default function Roster() {
                 <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 2 ? 'grid-cols-2' : getDailyShiftsByDepartment().length <= 3 ? 'grid-cols-3' : getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
                   {getDailyShiftsByDepartment().map((deptData) => (
                     <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
-                      {/* Department Header - Compact */}
+                      {/* Department Header - Fixed height to ensure consistent spacing */}
                       <div 
-                        className="absolute top-0 left-0 right-0 p-1 text-white text-xs font-medium text-center z-10 rounded-t"
-                        style={{ backgroundColor: deptData.department.colour }}
+                        className="absolute top-0 left-0 right-0 text-white text-xs font-medium text-center z-10 rounded-t"
+                        style={{ 
+                          backgroundColor: deptData.department.colour,
+                          height: '2rem', // Match paddingTop of shifts container
+                          padding: '0.25rem'
+                        }}
                       >
-                        <div className="text-xs">{deptData.department.name}</div>
-                        <div className="text-[10px] opacity-90">({deptData.totalShifts})</div>
+                        <div className="text-xs leading-tight">{deptData.department.name}</div>
+                        <div className="text-[10px] opacity-90 leading-tight">({deptData.totalShifts})</div>
                       </div>
 
                       {/* Shifts Container - match time column padding exactly */}
