@@ -3250,74 +3250,239 @@ Date Calculation Details:
     }
   });
 
-  // B2B Quotes API endpoints
+  // B2B Quotes API endpoints - BigCommerce B2B API Integration
   
-  // Get all quotes
+  // Get all quotes from BigCommerce B2B
   app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
-      const quotes = await storage.getB2bQuotes();
-      res.json(quotes);
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes?store_hash=${storeHash}`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch quotes from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
     } catch (error) {
       console.error("Error fetching B2B quotes:", error);
       res.status(500).json({ message: "Failed to fetch B2B quotes" });
     }
   });
 
-  // Get single quote with items
+  // Get single quote from BigCommerce B2B
   app.get("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const quote = await storage.getB2bQuote(parseInt(id));
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
       
-      if (!quote) {
-        return res.status(404).json({ message: "Quote not found" });
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
       }
 
-      const items = await storage.getB2bQuoteItems(parseInt(id));
-      res.json({ ...quote, items });
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}?store_hash=${storeHash}`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        if (response.status === 404) {
+          return res.status(404).json({ message: "Quote not found" });
+        }
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch quote from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || {});
     } catch (error) {
       console.error("Error fetching B2B quote:", error);
       res.status(500).json({ message: "Failed to fetch B2B quote" });
     }
   });
 
-  // Create new quote
+  // Create new quote in BigCommerce B2B
   app.post("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.id;
-      const validatedData = insertB2bQuoteSchema.parse(req.body);
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
       
-      const quote = await storage.createB2bQuote({
-        ...validatedData,
-        processedBy: userId
-      });
-      
-      res.json(quote);
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      // Transform our data to BigCommerce B2B quote format
+      const quoteData = {
+        customer: {
+          email: req.body.buyerEmail,
+          name: req.body.buyerName,
+          phone: req.body.buyerPhone,
+          company: req.body.companyName
+        },
+        billing_address: req.body.billingAddress,
+        shipping_address: req.body.shippingAddress,
+        line_items: req.body.products?.map((product: any) => ({
+          sku: product.sku,
+          product_name: product.name,
+          quantity: product.quantity,
+          price: product.price
+        })) || [],
+        reference_number: req.body.referenceNumber,
+        po_number: req.body.poNumber,
+        notes: req.body.specialInstructions,
+        custom_fields: req.body.customFields || {}
+      };
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes?store_hash=${storeHash}`,
+        {
+          method: 'POST',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(quoteData)
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to create quote in BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || {});
     } catch (error) {
       console.error("Error creating B2B quote:", error);
       res.status(500).json({ message: "Failed to create B2B quote" });
     }
   });
 
-  // Update quote
+  // Update quote in BigCommerce B2B
   app.patch("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const updates = req.body;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
       
-      const quote = await storage.updateB2bQuote(parseInt(id), updates);
-      res.json(quote);
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      // Transform update data to BigCommerce B2B format
+      const updateData = {
+        customer: req.body.buyerEmail ? {
+          email: req.body.buyerEmail,
+          name: req.body.buyerName,
+          phone: req.body.buyerPhone,
+          company: req.body.companyName
+        } : undefined,
+        billing_address: req.body.billingAddress,
+        shipping_address: req.body.shippingAddress,
+        reference_number: req.body.referenceNumber,
+        po_number: req.body.poNumber,
+        notes: req.body.specialInstructions,
+        custom_fields: req.body.customFields
+      };
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}?store_hash=${storeHash}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(updateData)
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to update quote in BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || {});
     } catch (error) {
       console.error("Error updating B2B quote:", error);
       res.status(500).json({ message: "Failed to update B2B quote" });
     }
   });
 
-  // Delete quote
+  // Delete quote from BigCommerce B2B
   app.delete("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      await storage.deleteB2bQuote(parseInt(id));
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}?store_hash=${storeHash}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to delete quote from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting B2B quote:", error);
@@ -3325,39 +3490,132 @@ Date Calculation Details:
     }
   });
 
-  // Add items to quote
+  // Add items to quote in BigCommerce B2B
   app.post("/api/b2b-quotes/:id/items", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const items = req.body.items;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
       
-      const addedItems = await storage.addB2bQuoteItems(parseInt(id), items);
-      res.json(addedItems);
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      // Transform items to BigCommerce B2B format
+      const itemData = {
+        line_items: items.map((item: any) => ({
+          sku: item.sku,
+          product_name: item.name,
+          quantity: item.quantity,
+          price: item.price
+        }))
+      };
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/items?store_hash=${storeHash}`,
+        {
+          method: 'POST',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(itemData)
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to add items to quote in BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
     } catch (error) {
       console.error("Error adding quote items:", error);
       res.status(500).json({ message: "Failed to add quote items" });
     }
   });
 
-  // Update quote item
+  // Update quote item in BigCommerce B2B
   app.patch("/api/b2b-quotes/:quoteId/items/:itemId", isAuthenticated, async (req, res) => {
     try {
-      const { itemId } = req.params;
+      const { quoteId, itemId } = req.params;
       const updates = req.body;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
       
-      const item = await storage.updateB2bQuoteItem(parseInt(itemId), updates);
-      res.json(item);
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
+        {
+          method: 'PATCH',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(updates)
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to update quote item in BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || {});
     } catch (error) {
       console.error("Error updating quote item:", error);
       res.status(500).json({ message: "Failed to update quote item" });
     }
   });
 
-  // Delete quote item
+  // Delete quote item from BigCommerce B2B
   app.delete("/api/b2b-quotes/:quoteId/items/:itemId", isAuthenticated, async (req, res) => {
     try {
-      const { itemId } = req.params;
-      await storage.deleteB2bQuoteItem(parseInt(itemId));
+      const { quoteId, itemId } = req.params;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/items/${itemId}?store_hash=${storeHash}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to delete quote item from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
       res.json({ success: true });
     } catch (error) {
       console.error("Error deleting quote item:", error);

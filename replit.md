@@ -477,9 +477,15 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented additional B2B fields: buyer phone, reference number, special instructions, preferred delivery date
 - Added navigation link from B2B quotes page to Quote Processing Rules management page
 - Updated API endpoints from /api/b2b/* to /api/b2b-quote-rules for consistency
+- **Major architectural change (January 17, 2025)**: Replaced custom B2B database storage with BigCommerce B2B API integration (https://api-b2b.bigcommerce.com/api/v3/io/)
+- Migrated all B2B quotes operations to use BigCommerce B2B API while preserving existing UI components
+- Updated all B2B endpoints in server/routes.ts to make HTTP requests to BigCommerce B2B API instead of local database
+- Preserved existing frontend UI and user experience while replacing backend with official BigCommerce B2B integration
+- Quote Processing Rules remain stored locally for custom business logic
 
 ## Changelog
 - June 30, 2025: Initial setup
 - June 30, 2025: Added camera scanning, product lookup, and manual quantity entry features
 - January 02, 2025: Implemented password-based authentication with Google OAuth integration
 - July 07, 2025: Fixed Google OAuth error 400 by resolving route conflicts and updating redirect URI configuration
+- January 17, 2025: Replaced custom B2B quotes database storage with BigCommerce B2B API integration (https://api-b2b.bigcommerce.com/api/v3/io/)
