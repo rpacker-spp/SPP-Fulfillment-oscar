@@ -268,6 +268,9 @@ export default function BigCommercePerformance() {
             <p className="text-muted-foreground">
               Comprehensive analytics and insights for your e-commerce business
             </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              Note: Excludes Incomplete, Refunded, Cancelled and Manual Verification Required orders
+            </p>
           </div>
           
           <div className="flex gap-2">

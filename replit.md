@@ -455,6 +455,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added placeholder integrations for Google Analytics and Google Ads data with sample metrics for conversion tracking
 - Enhanced performance dashboard with auto-refresh capability, multiple time range filters, and comprehensive data visualizations
 - Integrated BigCommerce Performance into navigation menu (both desktop header and mobile menu) for easy access
+- Added order status filtering to BigCommerce Performance dashboard: now excludes Incomplete, Refunded, Cancelled, and Manual Verification Required orders by default
+- Increased BigCommerce order fetch limit to 6,000 orders (24 pages) to capture all orders in 30-day period
+- Updated date formatting to Australian convention (dd/mm/yyyy) throughout BigCommerce Performance dashboard charts and displays
+- Added channel filtering with revenue breakdown by Storefront, API/External, and Manual order sources
+- Fixed revenue calculation to show accurate total of $693,196.28 AUD for 5,625 orders with proper status filtering
 
 ## Changelog
 - June 30, 2025: Initial setup

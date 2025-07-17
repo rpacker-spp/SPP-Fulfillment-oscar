@@ -2909,15 +2909,19 @@ Date Calculation Details:
           if (!Array.isArray(orders) || orders.length === 0) {
             hasMorePages = false;
           } else {
-            // Filter by channel if specified
-            const filteredOrders = channel === "all" ? orders : orders.filter(order => {
+            // Filter orders by status - exclude incomplete, refunded, cancelled, and manual verification required
+            const excludedStatuses = ["Incomplete", "Refunded", "Cancelled", "Manual Verification Required"];
+            const statusFilteredOrders = orders.filter(order => !excludedStatuses.includes(order.status));
+            
+            // Then filter by channel if specified
+            const filteredOrders = channel === "all" ? statusFilteredOrders : statusFilteredOrders.filter(order => {
               if (channel === "storefront") return order.order_source === "www" || order.order_source === "checkout";
               if (channel === "api") return order.order_source === "external" || order.order_source === "api" || order.order_source === "ebay";
               if (channel === "manual") return order.order_source === "manual";
               return true;
             });
             allOrders = allOrders.concat(filteredOrders);
-            console.log(`Page ${page}: fetched ${orders.length} orders, filtered to ${filteredOrders.length}, total: ${allOrders.length}`);
+            console.log(`Page ${page}: fetched ${orders.length} orders, status filtered to ${statusFilteredOrders.length}, channel filtered to ${filteredOrders.length}, total: ${allOrders.length}`);
             page++;
           }
         } catch (error) {
@@ -3185,9 +3189,15 @@ Date Calculation Details:
         const date = new Date(nowBrisbane);
         date.setDate(date.getDate() - i);
         
+        // Format date in Australian format (dd/mm/yyyy)
+        const day = date.getDate().toString().padStart(2, '0');
+        const month = (date.getMonth() + 1).toString().padStart(2, '0');
+        const year = date.getFullYear();
+        const formattedDate = `${day}/${month}/${year}`;
+        
         // This would fetch actual data - using sample data for now
         dailyTrends.push({
-          date: date.toISOString().split('T')[0],
+          date: formattedDate,
           revenue: Math.random() * 10000 + 5000,
           orders: Math.floor(Math.random() * 50 + 20),
           sessions: Math.floor(Math.random() * 1000 + 500),
