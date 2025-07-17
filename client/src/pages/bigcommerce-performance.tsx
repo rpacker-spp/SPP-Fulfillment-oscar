@@ -147,6 +147,7 @@ export default function BigCommercePerformance() {
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState("30");
   const [channelFilter, setChannelFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("exclude-default");
   const [refreshKey, setRefreshKey] = useState(0);
   const [autoRefresh, setAutoRefresh] = useState(false);
 
@@ -175,7 +176,7 @@ export default function BigCommercePerformance() {
 
   // Fetch BigCommerce performance metrics
   const { data: metrics, isLoading: metricsLoading } = useQuery<PerformanceMetrics>({
-    queryKey: [`/api/bigcommerce/performance-metrics?days=${dateRange}&channel=${channelFilter}`, refreshKey],
+    queryKey: [`/api/bigcommerce/performance-metrics?days=${dateRange}&channel=${channelFilter}&status=${statusFilter}`, refreshKey],
     queryOptions: {
       enabled: isAuthenticated,
       staleTime: 60000, // 1 minute
@@ -268,12 +269,14 @@ export default function BigCommercePerformance() {
             <p className="text-muted-foreground">
               Comprehensive analytics and insights for your e-commerce business
             </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Note: Excludes Incomplete, Refunded, Cancelled and Manual Verification Required orders
-            </p>
+            {statusFilter === "exclude-default" && (
+              <p className="text-xs text-muted-foreground mt-1">
+                Note: Excludes Incomplete, Refunded, Cancelled and Manual Verification Required orders
+              </p>
+            )}
           </div>
           
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Select value={dateRange} onValueChange={setDateRange}>
               <SelectTrigger className="w-32">
                 <SelectValue />
@@ -297,6 +300,26 @@ export default function BigCommercePerformance() {
                 <SelectItem value="storefront">Storefront</SelectItem>
                 <SelectItem value="api">API/External</SelectItem>
                 <SelectItem value="manual">Manual</SelectItem>
+              </SelectContent>
+            </Select>
+            
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-48">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="exclude-default">Exclude Default</SelectItem>
+                <SelectItem value="all">All Statuses</SelectItem>
+                <SelectItem value="awaiting-fulfillment">Awaiting Fulfillment</SelectItem>
+                <SelectItem value="awaiting-shipment">Awaiting Shipment</SelectItem>
+                <SelectItem value="partially-shipped">Partially Shipped</SelectItem>
+                <SelectItem value="shipped">Shipped</SelectItem>
+                <SelectItem value="completed">Completed</SelectItem>
+                <SelectItem value="awaiting-pickup">Awaiting Pickup</SelectItem>
+                <SelectItem value="incomplete">Incomplete</SelectItem>
+                <SelectItem value="refunded">Refunded</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
+                <SelectItem value="manual-verification">Manual Verification</SelectItem>
               </SelectContent>
             </Select>
             

@@ -2838,7 +2838,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // BigCommerce Performance Dashboard endpoints
   app.get("/api/bigcommerce/performance-metrics", isAuthenticated, async (req, res) => {
     try {
-      const { days = "30", channel = "all" } = req.query;
+      const { days = "30", channel = "all", status = "exclude-default" } = req.query;
       const daysCount = days === "ytd" ? 
         Math.ceil((new Date().getTime() - new Date(new Date().getFullYear(), 0, 1).getTime()) / (1000 * 60 * 60 * 24)) :
         parseInt(days as string);
@@ -2909,9 +2909,34 @@ Date Calculation Details:
           if (!Array.isArray(orders) || orders.length === 0) {
             hasMorePages = false;
           } else {
-            // Filter orders by status - exclude incomplete, refunded, cancelled, and manual verification required
-            const excludedStatuses = ["Incomplete", "Refunded", "Cancelled", "Manual Verification Required"];
-            const statusFilteredOrders = orders.filter(order => !excludedStatuses.includes(order.status));
+            // Filter orders by status based on the status parameter
+            let statusFilteredOrders = orders;
+            
+            if (status === "exclude-default") {
+              // Default exclusions
+              const excludedStatuses = ["Incomplete", "Refunded", "Cancelled", "Manual Verification Required"];
+              statusFilteredOrders = orders.filter(order => !excludedStatuses.includes(order.status));
+            } else if (status !== "all") {
+              // Filter by specific status
+              const statusMap: Record<string, string[]> = {
+                "awaiting-fulfillment": ["Awaiting Fulfillment"],
+                "awaiting-shipment": ["Awaiting Shipment"],
+                "partially-shipped": ["Partially Shipped"],
+                "shipped": ["Shipped"],
+                "completed": ["Completed"],
+                "awaiting-pickup": ["Awaiting Pickup"],
+                "incomplete": ["Incomplete"],
+                "refunded": ["Refunded"],
+                "cancelled": ["Cancelled"],
+                "manual-verification": ["Manual Verification Required"]
+              };
+              
+              const allowedStatuses = statusMap[status as string] || [];
+              if (allowedStatuses.length > 0) {
+                statusFilteredOrders = orders.filter(order => allowedStatuses.includes(order.status));
+              }
+            }
+            // If status === "all", keep all orders (no filtering)
             
             // Then filter by channel if specified
             const filteredOrders = channel === "all" ? statusFilteredOrders : statusFilteredOrders.filter(order => {
