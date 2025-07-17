@@ -1856,20 +1856,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      // Calculate current interval vs previous interval trends
-      const currentInterval = timeData[timeData.length - 1] || { ordersCompleted: 0, itemsProcessed: 0 };
-      const previousInterval = timeData[timeData.length - 2] || { ordersCompleted: 0, itemsProcessed: 0 };
+      // Calculate total orders and items across entire time range
+      const totalOrders = recentLogs.filter(log => log.status === 'fulfilled').length;
+      const totalItems = recentLogs.reduce((sum, log) => 
+        sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
+      );
       
-      const ordersTrend = previousInterval.ordersCompleted > 0 ? 
-        ((currentInterval.ordersCompleted - previousInterval.ordersCompleted) / previousInterval.ordersCompleted) * 100 : 0;
-      const itemsTrend = previousInterval.itemsProcessed > 0 ? 
-        ((currentInterval.itemsProcessed - previousInterval.itemsProcessed) / previousInterval.itemsProcessed) * 100 : 0;
+      // Calculate proper per-hour rates based on the selected time range
+      const ordersPerHour = hoursCount > 0 ? Math.round((totalOrders / hoursCount) * 10) / 10 : 0;
+      const itemsPerHour = hoursCount > 0 ? Math.round((totalItems / hoursCount) * 10) / 10 : 0;
+      
+      // Calculate trends by comparing first half vs second half of the period
+      const midPoint = Math.floor(timeData.length / 2);
+      const firstHalfData = timeData.slice(0, midPoint);
+      const secondHalfData = timeData.slice(midPoint);
+      
+      const firstHalfOrders = firstHalfData.reduce((sum, interval) => sum + interval.ordersCompleted, 0);
+      const secondHalfOrders = secondHalfData.reduce((sum, interval) => sum + interval.ordersCompleted, 0);
+      const firstHalfItems = firstHalfData.reduce((sum, interval) => sum + interval.itemsProcessed, 0);
+      const secondHalfItems = secondHalfData.reduce((sum, interval) => sum + interval.itemsProcessed, 0);
+      
+      const ordersTrend = firstHalfOrders > 0 ? 
+        ((secondHalfOrders - firstHalfOrders) / firstHalfOrders) * 100 : 0;
+      const itemsTrend = firstHalfItems > 0 ? 
+        ((secondHalfItems - firstHalfItems) / firstHalfItems) * 100 : 0;
 
       res.json({
         hourlyData: timeData,
         currentHour: {
-          ordersPerHour: currentInterval.ordersCompleted,
-          itemsPerHour: currentInterval.itemsProcessed,
+          ordersPerHour: ordersPerHour,
+          itemsPerHour: itemsPerHour,
           ordersTrend,
           itemsTrend
         },
