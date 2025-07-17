@@ -892,8 +892,8 @@ export default function B2BQuotes() {
                                           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                                           Loading companies...
                                         </CommandItem>
-                                      ) : filteredCompanies && filteredCompanies.length > 0 ? (
-                                        filteredCompanies.map((company) => (
+                                      ) : companies && companies.length > 0 ? (
+                                        companies.map((company) => (
                                           <CommandItem
                                             key={company.id}
                                             value={company.name}
