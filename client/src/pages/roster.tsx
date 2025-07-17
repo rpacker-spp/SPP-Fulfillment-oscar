@@ -9,7 +9,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import MobileHeader from "@/components/mobile-header";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { format, parseISO, startOfWeek, addWeeks, subWeeks } from "date-fns";
-import { zonedTimeToUtc, utcToZonedTime, formatInTimeZone } from "date-fns-tz";
+import { formatInTimeZone } from "date-fns-tz";
 import { ChevronLeft, ChevronRight, Calendar, Users, Filter } from "lucide-react";
 import type { RosterData, TandaEmployee, TandaDepartment, TandaShift, EmployeeWeeklyRoster } from "@shared/schema";
 
@@ -199,16 +199,16 @@ export default function Roster() {
 
   // Calculate shift position and height for daily view
   const calculateShiftLayout = (shift: TandaShift) => {
-    // Tanda timestamps are already in Brisbane timezone (from server processing)
-    // Just treat them as local times without additional timezone conversion
+    // Convert Unix timestamps to Date objects
     const startTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
     const endTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
     
-    // Extract hours and minutes directly (already in Brisbane time)
-    const startHour = startTime.getHours();
-    const startMin = startTime.getMinutes();
-    const endHour = endTime.getHours();
-    const endMin = endTime.getMinutes();
+    // Get Brisbane time strings and parse them to get decimal hours
+    const brisbaneStartStr = formatInTimeZone(startTime, BRISBANE_TZ, 'HH:mm');
+    const brisbaneEndStr = formatInTimeZone(endTime, BRISBANE_TZ, 'HH:mm');
+    
+    const [startHour, startMin] = brisbaneStartStr.split(':').map(Number);
+    const [endHour, endMin] = brisbaneEndStr.split(':').map(Number);
     
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
@@ -221,9 +221,11 @@ export default function Roster() {
     return {
       top: `${topPercent}%`,
       height: `${heightPercent}%`,
-      startTime: format(startTime, 'h:mm a'),
-      endTime: format(endTime, 'h:mm a'),
-      duration: calculateShiftHours(shift)
+      startTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
+      endTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a'),
+      duration: calculateShiftHours(shift),
+      startDecimal,
+      endDecimal
     };
   };
 
@@ -234,9 +236,10 @@ export default function Roster() {
     const selectedDateStr = format(selectedDate, 'yyyy-MM-dd');
     
     return rosterData.shifts.filter(shift => {
-      // Since Tanda timestamps are already in Brisbane timezone, just compare dates directly
-      const shiftStartDate = format(
+      // Convert to Brisbane timezone before comparing dates
+      const shiftStartDate = formatInTimeZone(
         new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start),
+        BRISBANE_TZ,
         'yyyy-MM-dd'
       );
       
@@ -258,7 +261,59 @@ export default function Roster() {
     });
   };
 
-  // Get daily shifts organized by department
+  // Detect overlapping shifts and calculate horizontal positions
+  const calculateHorizontalPositions = (shifts: any[]) => {
+    if (shifts.length === 0) return [];
+
+    // Sort shifts by start time
+    const sortedShifts = [...shifts].sort((a, b) => a.layout.startDecimal - b.layout.startDecimal);
+    
+    // Track active shifts (overlapping groups)
+    const result = [];
+    const activeGroups: any[][] = [];
+
+    for (const shift of sortedShifts) {
+      // Remove ended groups
+      activeGroups.forEach((group, index) => {
+        if (group.length > 0 && group[group.length - 1].layout.endDecimal <= shift.layout.startDecimal) {
+          activeGroups.splice(index, 1);
+        }
+      });
+
+      // Find a group this shift can join (no overlap) or create new group
+      let placedInGroup = false;
+      for (const group of activeGroups) {
+        const lastInGroup = group[group.length - 1];
+        if (lastInGroup.layout.endDecimal <= shift.layout.startDecimal) {
+          group.push(shift);
+          placedInGroup = true;
+          break;
+        }
+      }
+
+      if (!placedInGroup) {
+        activeGroups.push([shift]);
+      }
+
+      // Calculate horizontal position based on group index
+      const groupIndex = activeGroups.findIndex(group => group.includes(shift));
+      const totalGroups = activeGroups.length;
+      
+      result.push({
+        ...shift,
+        horizontalPosition: {
+          left: `${(groupIndex / Math.max(totalGroups, 1)) * 100}%`,
+          width: `${(1 / Math.max(totalGroups, 1)) * 98}%`, // 98% to leave small gaps
+          groupIndex,
+          totalGroups
+        }
+      });
+    }
+
+    return result;
+  };
+
+  // Get daily shifts organized by department with horizontal positioning
   const getDailyShiftsByDepartment = () => {
     if (!rosterData) return [];
     
@@ -266,10 +321,11 @@ export default function Roster() {
     
     return rosterData.departments.map(department => {
       const deptShifts = dailyShifts.filter(shift => shift.department_id === department.id);
+      const positionedShifts = calculateHorizontalPositions(deptShifts);
       
       return {
         department,
-        shifts: deptShifts,
+        shifts: positionedShifts,
         totalShifts: deptShifts.length
       };
     }).filter(dept => dept.totalShifts > 0); // Only show departments with shifts
@@ -537,28 +593,33 @@ export default function Roster() {
                               </div>
 
                               {/* Shifts for this department */}
-                              {deptData.shifts.map((shift, shiftIndex) => (
-                                <div
-                                  key={`${shift.user_id}-${shiftIndex}`}
-                                  className="absolute rounded text-xs bg-white border-l-4 shadow-sm p-1"
-                                  style={{ 
-                                    left: `${(deptIndex / getDailyShiftsByDepartment().length) * 100 + 1}%`,
-                                    right: `${((getDailyShiftsByDepartment().length - deptIndex - 1) / getDailyShiftsByDepartment().length) * 100 + 1}%`,
-                                    top: shift.layout.top,
-                                    height: shift.layout.height,
-                                    borderLeftColor: deptData.department.colour,
-                                    minHeight: '16px'
-                                  }}
-                                >
-                                  <div className="font-medium truncate">{shift.employee?.name}</div>
-                                  <div className="text-xs text-gray-600 truncate">
-                                    {shift.layout.startTime}
+                              {deptData.shifts.map((shift, shiftIndex) => {
+                                const deptWidth = 100 / getDailyShiftsByDepartment().length;
+                                const deptLeft = (deptIndex / getDailyShiftsByDepartment().length) * 100;
+                                
+                                return (
+                                  <div
+                                    key={`${shift.user_id}-${shiftIndex}`}
+                                    className="absolute rounded text-xs bg-white border-l-4 shadow-sm p-1"
+                                    style={{ 
+                                      left: `${deptLeft + (parseFloat(shift.horizontalPosition?.left || '0%') / 100) * deptWidth + 1}%`,
+                                      width: `${(parseFloat(shift.horizontalPosition?.width || '98%') / 100) * deptWidth - 1}%`,
+                                      top: shift.layout.top,
+                                      height: shift.layout.height,
+                                      borderLeftColor: deptData.department.colour,
+                                      minHeight: '16px'
+                                    }}
+                                  >
+                                    <div className="font-medium truncate">{shift.employee?.name}</div>
+                                    <div className="text-xs text-gray-600 truncate">
+                                      {shift.layout.startTime}
+                                    </div>
+                                    <div className="text-xs text-gray-500">
+                                      {shift.layout.duration.toFixed(1)}h
+                                    </div>
                                   </div>
-                                  <div className="text-xs text-gray-500">
-                                    {shift.layout.duration.toFixed(1)}h
-                                  </div>
-                                </div>
-                              ))}
+                                );
+                              })}
                             </div>
                           ))}
                         </div>
@@ -841,10 +902,12 @@ export default function Roster() {
                         {deptData.shifts.map((shift, shiftIndex) => (
                           <div
                             key={`${shift.user_id}-${shiftIndex}`}
-                            className="absolute left-1 right-1 rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
+                            className="absolute rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
                             style={{ 
                               top: shift.layout.top,
                               height: shift.layout.height,
+                              left: shift.horizontalPosition?.left || '1px',
+                              width: shift.horizontalPosition?.width || 'calc(100% - 2px)',
                               borderLeftColor: deptData.department.colour,
                               minHeight: '20px'
                             }}
