@@ -368,7 +368,7 @@ export default function Roster() {
         shifts: positionedShifts,
         totalShifts: deptShifts.length
       };
-    }).filter(dept => dept.totalShifts > 0); // Only show departments with shifts
+    }); // Show all departments, even if no shifts
   };
 
   if (isMobile) {
@@ -923,8 +923,9 @@ export default function Roster() {
                   />
                 ))}
 
-                {/* Department Columns */}
-                <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 2 ? 'grid-cols-2' : getDailyShiftsByDepartment().length <= 3 ? 'grid-cols-3' : getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
+                {/* Department Columns - Force 5 columns for all departments */}
+                <div className="grid h-full grid-cols-5">
+                  {console.log('DEBUG: Departments being shown:', getDailyShiftsByDepartment().length, getDailyShiftsByDepartment().map(d => d.department.name))}
                   {getDailyShiftsByDepartment().map((deptData) => (
                     <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
                       {/* Department Header - Fixed height to ensure consistent spacing */}
