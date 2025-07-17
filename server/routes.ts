@@ -2869,7 +2869,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let allOrders: any[] = [];
       let page = 1;
       let hasMorePages = true;
-      const maxPages = 30; // Increased to get all orders for accurate revenue
+      const maxPages = 24; // 24 pages × 250 orders = 6,000 orders max
 
       console.log(`
 Date Calculation Details:
