@@ -12,9 +12,11 @@ import { format, parseISO, startOfWeek, addWeeks, subWeeks } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
 import { ChevronLeft, ChevronRight, Calendar, Users, Filter } from "lucide-react";
 import type { RosterData, TandaEmployee, TandaDepartment, TandaShift, EmployeeWeeklyRoster } from "@shared/schema";
+import { useAuth } from "@/hooks/useAuth";
 
 export default function Roster() {
   const isMobile = useIsMobile();
+  const { isAuthenticated } = useAuth();
   const BRISBANE_TZ = 'Australia/Brisbane';
   
   // Initialize with current date (Brisbane timezone handled server-side)
@@ -46,10 +48,11 @@ export default function Roster() {
       }
       return response.json();
     },
+    enabled: !!isAuthenticated
   });
 
   // Set default departments when data loads
-  React.useEffect(() => {
+  useEffect(() => {
     if (rosterData?.departments && selectedDepartments.length === 0) {
       const defaultDepartmentNames = [
         'online team', 
