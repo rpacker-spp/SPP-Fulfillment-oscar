@@ -1805,7 +1805,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const { hours = "24" } = req.query;
-      const hoursCount = parseInt(hours as string);
+      const hoursCount = parseFloat(hours as string);
       
       // Brisbane timezone constant
       const BRISBANE_TZ = 'Australia/Brisbane';
@@ -1823,49 +1823,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return logTimeBrisbane >= startTimeBrisbane;
       });
 
-      // Calculate hourly order fulfillment rates
-      const hourlyData = [];
-      for (let i = hoursCount - 1; i >= 0; i--) {
-        // Create hour boundaries in Brisbane timezone
-        const hourStartBrisbane = new Date(nowBrisbane);
-        hourStartBrisbane.setHours(hourStartBrisbane.getHours() - i, 0, 0, 0);
-        const hourEndBrisbane = new Date(hourStartBrisbane);
-        hourEndBrisbane.setHours(hourEndBrisbane.getHours() + 1);
+      // Calculate time interval data (adaptive intervals based on time range)
+      const timeData = [];
+      const intervalMinutes = hoursCount <= 2 ? 15 : hoursCount <= 8 ? 30 : 60; // 15min for ≤2h, 30min for ≤8h, 60min for >8h
+      const totalMinutes = hoursCount * 60;
+      const intervalCount = Math.ceil(totalMinutes / intervalMinutes);
+      
+      for (let i = intervalCount - 1; i >= 0; i--) {
+        // Create interval boundaries in Brisbane timezone
+        const intervalStartBrisbane = new Date(nowBrisbane);
+        intervalStartBrisbane.setMinutes(intervalStartBrisbane.getMinutes() - (i * intervalMinutes), 0, 0);
+        const intervalEndBrisbane = new Date(intervalStartBrisbane);
+        intervalEndBrisbane.setMinutes(intervalEndBrisbane.getMinutes() + intervalMinutes);
 
-        const hourLogs = recentLogs.filter(log => {
+        const intervalLogs = recentLogs.filter(log => {
           // Convert log timestamp to Brisbane timezone for filtering
           const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
-          return logTimeBrisbane >= hourStartBrisbane && logTimeBrisbane < hourEndBrisbane;
+          return logTimeBrisbane >= intervalStartBrisbane && logTimeBrisbane < intervalEndBrisbane;
         });
 
-        const fulfilledOrders = hourLogs.filter(log => log.status === 'fulfilled').length;
-        const totalItems = hourLogs.reduce((sum, log) => 
+        const fulfilledOrders = intervalLogs.filter(log => log.status === 'fulfilled').length;
+        const totalItems = intervalLogs.reduce((sum, log) => 
           sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
         );
 
-        hourlyData.push({
-          hour: hourStartBrisbane.getHours(),
-          time: hourStartBrisbane.toISOString(),
+        timeData.push({
+          hour: intervalStartBrisbane.getHours(),
+          time: intervalStartBrisbane.toISOString(),
           ordersCompleted: fulfilledOrders,
           itemsProcessed: totalItems,
           averageItemsPerOrder: fulfilledOrders > 0 ? Math.round(totalItems / fulfilledOrders) : 0
         });
       }
 
-      // Calculate current hour vs previous hour trends
-      const currentHour = hourlyData[hourlyData.length - 1] || { ordersCompleted: 0, itemsProcessed: 0 };
-      const previousHour = hourlyData[hourlyData.length - 2] || { ordersCompleted: 0, itemsProcessed: 0 };
+      // Calculate current interval vs previous interval trends
+      const currentInterval = timeData[timeData.length - 1] || { ordersCompleted: 0, itemsProcessed: 0 };
+      const previousInterval = timeData[timeData.length - 2] || { ordersCompleted: 0, itemsProcessed: 0 };
       
-      const ordersTrend = previousHour.ordersCompleted > 0 ? 
-        ((currentHour.ordersCompleted - previousHour.ordersCompleted) / previousHour.ordersCompleted) * 100 : 0;
-      const itemsTrend = previousHour.itemsProcessed > 0 ? 
-        ((currentHour.itemsProcessed - previousHour.itemsProcessed) / previousHour.itemsProcessed) * 100 : 0;
+      const ordersTrend = previousInterval.ordersCompleted > 0 ? 
+        ((currentInterval.ordersCompleted - previousInterval.ordersCompleted) / previousInterval.ordersCompleted) * 100 : 0;
+      const itemsTrend = previousInterval.itemsProcessed > 0 ? 
+        ((currentInterval.itemsProcessed - previousInterval.itemsProcessed) / previousInterval.itemsProcessed) * 100 : 0;
 
       res.json({
-        hourlyData,
+        hourlyData: timeData,
         currentHour: {
-          ordersPerHour: currentHour.ordersCompleted,
-          itemsPerHour: currentHour.itemsProcessed,
+          ordersPerHour: currentInterval.ordersCompleted,
+          itemsPerHour: currentInterval.itemsProcessed,
           ordersTrend,
           itemsTrend
         },
@@ -1874,7 +1878,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           totalItems: recentLogs.reduce((sum, log) => 
             sum + log.items.reduce((itemSum, item) => itemSum + item.scanned + item.manual, 0), 0
           ),
-          activeHours: hourlyData.filter(h => h.ordersCompleted > 0).length
+          activeHours: timeData.filter(h => h.ordersCompleted > 0).length
         }
       });
     } catch (error) {
@@ -2005,28 +2009,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const fromDate = fromDateUTC.toISOString();
           const toDate = toDateUTC.toISOString();
           
-          // Use BigCommerce v2 API with proper date filtering (min_date_created and max_date_created)
-          const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${encodeURIComponent(fromDate)}&max_date_created=${encodeURIComponent(toDate)}&limit=250`;
-          console.log('Fetching BigCommerce orders from:', url);
+          // Use BigCommerce v2 API with proper date filtering - fetch ALL orders in batches
+          let allOrders = [];
+          let page = 1;
+          let hasMoreOrders = true;
+          const limit = 250; // Max per page
           
-          const response = await fetch(url, {
-            headers: {
-              'X-Auth-Client': clientId,
-              'X-Auth-Token': accessToken,
-              'Accept': 'application/json',
-              'Content-Type': 'application/json'
-            }
-          });
+          while (hasMoreOrders) {
+            const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${encodeURIComponent(fromDate)}&max_date_created=${encodeURIComponent(toDate)}&limit=${limit}&page=${page}`;
+            console.log(`Fetching BigCommerce orders page ${page} from:`, url);
+          
+            const response = await fetch(url, {
+              method: 'GET',
+              headers: {
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            });
 
-          if (response.ok) {
-            const orders = await response.json();
-            bigCommerceOrdersCreated = Array.isArray(orders) ? orders.length : 0;
-            console.log(`Found ${bigCommerceOrdersCreated} BigCommerce orders created between ${fromDate} and ${toDate}`);
-          } else {
-            console.error('BigCommerce API error:', response.status, response.statusText);
-            const errorText = await response.text();
-            console.error('Error response:', errorText);
+            if (response.ok) {
+              const orders = await response.json();
+              if (Array.isArray(orders)) {
+                allOrders.push(...orders);
+                // If we got fewer than the limit, we've reached the end
+                if (orders.length < limit) {
+                  hasMoreOrders = false;
+                } else {
+                  page++;
+                }
+              } else {
+                hasMoreOrders = false;
+              }
+            } else {
+              console.error('BigCommerce API error:', response.status, response.statusText);
+              const errorText = await response.text();
+              console.error('Error response:', errorText);
+              hasMoreOrders = false;
+            }
           }
+          
+          bigCommerceOrdersCreated = allOrders.length;
+          console.log(`Found ${bigCommerceOrdersCreated} total BigCommerce orders created between ${fromDate} and ${toDate} (${page - 1} pages fetched)`);
         } else {
           console.log('Missing BigCommerce credentials:', { 
             hasClientId: !!clientId, 

@@ -74,7 +74,7 @@ export default function Dashboard() {
   const [timeRange, setTimeRange] = useState("7"); // days
   const [comparisonMode, setComparisonMode] = useState<"week" | "month">("week");
   const [analyticsRange, setAnalyticsRange] = useState("24"); // hours
-  const [trendRange, setTrendRange] = useState("30"); // days
+  const [trendRange, setTrendRange] = useState("1"); // days - default to TODAY
   const [autoRefresh, setAutoRefresh] = useState(true);
 
   // Fetch performance metrics
@@ -233,6 +233,13 @@ export default function Dashboard() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
+                    <SelectItem value="0.5">30min</SelectItem>
+                    <SelectItem value="1">1h</SelectItem>
+                    <SelectItem value="2">2h</SelectItem>
+                    <SelectItem value="4">4h</SelectItem>
+                    <SelectItem value="6">6h</SelectItem>
+                    <SelectItem value="8">8h</SelectItem>
+                    <SelectItem value="10">10h</SelectItem>
                     <SelectItem value="12">12h</SelectItem>
                     <SelectItem value="24">24h</SelectItem>
                     <SelectItem value="48">48h</SelectItem>
@@ -320,6 +327,8 @@ export default function Dashboard() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="1">Today</SelectItem>
+                  <SelectItem value="2">2d</SelectItem>
                   <SelectItem value="7">7d</SelectItem>
                   <SelectItem value="14">14d</SelectItem>
                   <SelectItem value="30">30d</SelectItem>
