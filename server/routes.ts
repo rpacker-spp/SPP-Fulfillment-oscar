@@ -8,6 +8,7 @@ import { hashPassword, generateResetToken, generateTemporaryPassword } from "./a
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
 import { z } from "zod";
 import passport from "passport";
+import { toZonedTime, fromZonedTime } from 'date-fns-tz';
 
 // Extend Request interface to include user property
 declare global {
@@ -1805,26 +1806,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { hours = "24" } = req.query;
       const hoursCount = parseInt(hours as string);
-      const startTime = new Date();
-      startTime.setHours(startTime.getHours() - hoursCount);
+      
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      // Get current time in Brisbane timezone
+      const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      const startTimeBrisbane = new Date(nowBrisbane);
+      startTimeBrisbane.setHours(startTimeBrisbane.getHours() - hoursCount);
 
       // Get fulfillment logs for hourly analysis
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const recentLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= startTime
-      );
+      const recentLogs = fulfillmentLogs.filter(log => {
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= startTimeBrisbane;
+      });
 
       // Calculate hourly order fulfillment rates
       const hourlyData = [];
       for (let i = hoursCount - 1; i >= 0; i--) {
-        const hourStart = new Date();
-        hourStart.setHours(hourStart.getHours() - i, 0, 0, 0);
-        const hourEnd = new Date(hourStart);
-        hourEnd.setHours(hourEnd.getHours() + 1);
+        // Create hour boundaries in Brisbane timezone
+        const hourStartBrisbane = new Date(nowBrisbane);
+        hourStartBrisbane.setHours(hourStartBrisbane.getHours() - i, 0, 0, 0);
+        const hourEndBrisbane = new Date(hourStartBrisbane);
+        hourEndBrisbane.setHours(hourEndBrisbane.getHours() + 1);
 
         const hourLogs = recentLogs.filter(log => {
-          const logTime = new Date(log.timestamp);
-          return logTime >= hourStart && logTime < hourEnd;
+          // Convert log timestamp to Brisbane timezone for filtering
+          const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+          return logTimeBrisbane >= hourStartBrisbane && logTimeBrisbane < hourEndBrisbane;
         });
 
         const fulfilledOrders = hourLogs.filter(log => log.status === 'fulfilled').length;
@@ -1833,8 +1844,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         );
 
         hourlyData.push({
-          hour: hourStart.getHours(),
-          time: hourStart.toISOString(),
+          hour: hourStartBrisbane.getHours(),
+          time: hourStartBrisbane.toISOString(),
           ordersCompleted: fulfilledOrders,
           itemsProcessed: totalItems,
           averageItemsPerOrder: fulfilledOrders > 0 ? Math.round(totalItems / fulfilledOrders) : 0
@@ -1881,27 +1892,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { days = "30" } = req.query;
       const daysCount = parseInt(days as string);
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - daysCount);
+      
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      // Get current date in Brisbane timezone
+      const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      const startDateBrisbane = new Date(nowBrisbane);
+      startDateBrisbane.setDate(startDateBrisbane.getDate() - daysCount);
 
       // Get fulfillment logs for trend analysis
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const periodLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= startDate
-      );
+      const periodLogs = fulfillmentLogs.filter(log => {
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= startDateBrisbane;
+      });
 
       // Calculate daily performance data
       const dailyData = [];
       for (let i = daysCount - 1; i >= 0; i--) {
-        const dayStart = new Date();
-        dayStart.setDate(dayStart.getDate() - i);
-        dayStart.setHours(0, 0, 0, 0);
-        const dayEnd = new Date(dayStart);
-        dayEnd.setHours(23, 59, 59, 999);
+        // Create day boundaries in Brisbane timezone
+        const dayStartBrisbane = new Date(nowBrisbane);
+        dayStartBrisbane.setDate(dayStartBrisbane.getDate() - i);
+        dayStartBrisbane.setHours(0, 0, 0, 0);
+        const dayEndBrisbane = new Date(dayStartBrisbane);
+        dayEndBrisbane.setHours(23, 59, 59, 999);
 
         const dayLogs = periodLogs.filter(log => {
-          const logTime = new Date(log.timestamp);
-          return logTime >= dayStart && logTime <= dayEnd;
+          // Convert log timestamp to Brisbane timezone for filtering
+          const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+          return logTimeBrisbane >= dayStartBrisbane && logTimeBrisbane <= dayEndBrisbane;
         });
 
         const fulfilledOrders = dayLogs.filter(log => log.status === 'fulfilled').length;
@@ -1917,7 +1938,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const accuracyRate = totalItems > 0 ? (scannedItems / totalItems) * 100 : 100;
 
         dailyData.push({
-          date: dayStart.toISOString().split('T')[0],
+          date: dayStartBrisbane.toISOString().split('T')[0],
           ordersCompleted: fulfilledOrders,
           itemsProcessed: totalItems,
           activeUsers,
@@ -1942,14 +1963,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { days = "7" } = req.query;
       const daysCount = parseInt(days as string);
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - daysCount);
+      
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      // Get current date in Brisbane timezone
+      const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      const startDateBrisbane = new Date(nowBrisbane);
+      startDateBrisbane.setDate(startDateBrisbane.getDate() - daysCount);
 
       // Get all fulfillment logs in the time range (team data)
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const teamLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= startDate
-      );
+      const teamLogs = fulfillmentLogs.filter(log => {
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= startDateBrisbane;
+      });
 
       // Calculate team metrics
       const teamOrdersScanned = teamLogs.filter(log => log.status === 'fulfilled').length;
@@ -1968,9 +1997,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
 
         if (clientId && accessToken && storeHash) {
+          // Convert Brisbane timezone dates to UTC for BigCommerce API
+          const fromDateUTC = fromZonedTime(startDateBrisbane, BRISBANE_TZ);
+          const toDateUTC = fromZonedTime(nowBrisbane, BRISBANE_TZ);
+          
           // Format dates for BigCommerce API - v2 API uses different parameter format
-          const fromDate = startDate.toISOString();
-          const toDate = new Date().toISOString();
+          const fromDate = fromDateUTC.toISOString();
+          const toDate = toDateUTC.toISOString();
           
           // Use BigCommerce v2 API with proper date filtering (min_date_created and max_date_created)
           const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${encodeURIComponent(fromDate)}&max_date_created=${encodeURIComponent(toDate)}&limit=250`;
@@ -2101,14 +2134,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { days = "7" } = req.query;
       const daysCount = parseInt(days as string);
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - daysCount);
+      
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      // Get current date in Brisbane timezone
+      const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      const startDateBrisbane = new Date(nowBrisbane);
+      startDateBrisbane.setDate(startDateBrisbane.getDate() - daysCount);
 
       // Get team fulfillment logs (all users)
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const teamLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= startDate
-      );
+      const teamLogs = fulfillmentLogs.filter(log => {
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= startDateBrisbane;
+      });
 
       // Create timeline activities (orders only)
       const activities: Array<{
@@ -2164,14 +2205,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const { days = "7" } = req.query;
       const daysCount = parseInt(days as string);
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - daysCount);
+      
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
+      
+      // Get current date in Brisbane timezone
+      const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      const startDateBrisbane = new Date(nowBrisbane);
+      startDateBrisbane.setDate(startDateBrisbane.getDate() - daysCount);
 
       // Get all fulfillment logs in the time range
       const fulfillmentLogs = await storage.getFulfillmentLogs();
-      const recentLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= startDate && log.completedBy
-      );
+      const recentLogs = fulfillmentLogs.filter(log => {
+        if (!log.completedBy) return false;
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= startDateBrisbane;
+      });
 
       // Get all users who have activity
       const userStats = new Map();

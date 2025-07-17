@@ -438,6 +438,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added performance trend charts with weekly/monthly data visualization using Recharts library
 - Implemented auto-refresh functionality for live dashboard updates every 30 seconds
 - Created new API endpoints for hourly analytics and daily trend data analysis
+- Fixed critical timezone consistency issue: all analytics now use Brisbane timezone (+10) for accurate business hour tracking
+- Enhanced timezone handling with date-fns-tz library to properly convert between BigCommerce UTC and Brisbane local time
+- Implemented proper timezone conversion for all performance metrics, trends, and real-time analytics data
 
 ## Changelog
 - June 30, 2025: Initial setup
