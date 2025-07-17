@@ -145,11 +145,11 @@ function ProductSearchDialog({
                       </div>
                       <div className="text-right">
                         <p className="font-medium">
-                          ${(product.calculated_price || product.price || 0).toFixed(2)}
+                          ${Number(product.calculated_price || product.price || 0).toFixed(2)}
                         </p>
                         {product.calculated_price && product.calculated_price !== product.price && (
                           <p className="text-sm text-muted-foreground line-through">
-                            ${(product.price || 0).toFixed(2)}
+                            ${Number(product.price || 0).toFixed(2)}
                           </p>
                         )}
                       </div>
@@ -1246,7 +1246,7 @@ export default function B2BQuotes() {
                             <SelectItem key={method.id} value={method.id}>
                               <div className="flex justify-between items-center w-full">
                                 <span>{method.name}</span>
-                                <span className="ml-4 font-medium">${method.cost.toFixed(2)} AUD</span>
+                                <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
                               </div>
                               {method.estimatedDays && (
                                 <span className="text-sm text-muted-foreground ml-4">
@@ -1333,7 +1333,7 @@ export default function B2BQuotes() {
                             {quote.buyerName} - {quote.companyName || "No Company"}
                           </div>
                           <div className="text-sm text-muted-foreground">
-                            {quote.buyerEmail} • ${quote.total.toFixed(2)}
+                            {quote.buyerEmail} • ${Number(quote.total || 0).toFixed(2)}
                           </div>
                           <div className="text-xs text-muted-foreground">
                             Created: {new Date(quote.createdAt).toLocaleDateString()}
