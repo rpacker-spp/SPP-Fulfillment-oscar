@@ -3300,21 +3300,25 @@ Date Calculation Details:
   app.get("/api/b2b-companies", isAuthenticated, async (req, res) => {
     try {
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const { search } = req.query;
       
       if (!b2bApiToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/companies`,
-        {
-          headers: {
-            'authToken': b2bApiToken,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
+      // Build API URL with search parameter if provided
+      let apiUrl = `https://api-b2b.bigcommerce.com/api/v3/io/companies`;
+      if (search) {
+        apiUrl += `?q=${encodeURIComponent(String(search))}`;
+      }
+
+      const response = await fetch(apiUrl, {
+        headers: {
+          'authToken': b2bApiToken,
+          'Accept': 'application/json',
+          'Content-Type': 'application/json'
         }
-      );
+      });
 
       if (!response.ok) {
         const errorText = await response.text();
@@ -3345,13 +3349,30 @@ Date Calculation Details:
       const companiesData = data.data || data || [];
       const companies = Array.isArray(companiesData) ? companiesData : [companiesData];
       
-      const transformedCompanies = companies.map((company: any) => ({
+      let transformedCompanies = companies.map((company: any) => ({
         id: String(company.companyId || company.id || ''),
         name: company.companyName || company.name || '',
         email: company.companyEmail || company.email || '',
+        phone: company.companyPhone || company.phone || '',
+        addressLine1: company.addressLine1 || '',
+        addressLine2: company.addressLine2 || '',
+        city: company.city || '',
+        state: company.state || '',
+        zipCode: company.zipCode || '',
+        country: company.country || '',
         defaultBillingAddressId: company.defaultBillingAddressId,
         defaultShippingAddressId: company.defaultShippingAddressId
       })).filter(c => c.id && c.id !== 'undefined'); // Filter out invalid companies
+      
+      // If search parameter is provided, filter results on server side as well
+      if (search && typeof search === 'string') {
+        const searchTerm = search.toLowerCase();
+        transformedCompanies = transformedCompanies.filter(company => 
+          company.name.toLowerCase().includes(searchTerm) ||
+          company.email.toLowerCase().includes(searchTerm) ||
+          company.phone.toLowerCase().includes(searchTerm)
+        );
+      }
       
       res.json(transformedCompanies);
     } catch (error) {

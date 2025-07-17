@@ -224,6 +224,13 @@ interface B2BCompany {
   id: string;
   name: string;
   email?: string;
+  phone?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
   defaultBillingAddressId?: string;
   defaultShippingAddressId?: string;
 }
@@ -295,6 +302,7 @@ export default function B2BQuotes() {
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
+  const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
 
   // Extract data from email using OpenAI
   const extractMutation = useMutation({
@@ -396,11 +404,19 @@ export default function B2BQuotes() {
 
   // Fetch B2B companies
   const { data: companies, isLoading: companiesLoading, error: companiesError } = useQuery<B2BCompany[]>({
-    queryKey: ["/api/b2b-companies"],
-    queryOptions: {
-      enabled: isAuthenticated && isManualMode,
-      retry: 1,
+    queryKey: ["/api/b2b-companies", companySearchTerm],
+    queryFn: async () => {
+      const url = companySearchTerm 
+        ? `/api/b2b-companies?search=${encodeURIComponent(companySearchTerm)}`
+        : "/api/b2b-companies";
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+      return response.json();
     },
+    enabled: isAuthenticated && isManualMode,
+    retry: 1,
   });
 
   // Fetch addresses for selected company
@@ -457,11 +473,35 @@ export default function B2BQuotes() {
   const handleCompanyChange = (companyId: string) => {
     setSelectedCompanyId(companyId);
     const company = companies?.find(c => c.id === companyId);
-    if (company) {
+    if (company && companyId !== "no-company") {
       setExtractedData(prev => ({
         ...prev,
         companyName: company.name,
-        buyerEmail: company.email || prev.buyerEmail
+        buyerEmail: company.email || prev.buyerEmail,
+        buyerPhone: company.phone || prev.buyerPhone,
+        billingAddress: {
+          ...prev.billingAddress,
+          street: company.addressLine1 || prev.billingAddress?.street || '',
+          street2: company.addressLine2 || prev.billingAddress?.street2 || '',
+          city: company.city || prev.billingAddress?.city || '',
+          state: company.state || prev.billingAddress?.state || '',
+          zipCode: company.zipCode || prev.billingAddress?.zipCode || '',
+          country: company.country || prev.billingAddress?.country || ''
+        },
+        shippingAddress: {
+          ...prev.shippingAddress,
+          street: company.addressLine1 || prev.shippingAddress?.street || '',
+          street2: company.addressLine2 || prev.shippingAddress?.street2 || '',
+          city: company.city || prev.shippingAddress?.city || '',
+          state: company.state || prev.shippingAddress?.state || '',
+          zipCode: company.zipCode || prev.shippingAddress?.zipCode || '',
+          country: company.country || prev.shippingAddress?.country || ''
+        }
+      }));
+    } else if (companyId === "no-company") {
+      setExtractedData(prev => ({
+        ...prev,
+        companyName: ""
       }));
     }
   };
@@ -785,46 +825,54 @@ export default function B2BQuotes() {
                             </p>
                           </div>
                         ) : (
-                          <Select
-                            value={selectedCompanyId}
-                            onValueChange={handleCompanyChange}
-                          >
-                            <SelectTrigger id="company-name">
-                              <SelectValue placeholder="Select a company">
-                                {selectedCompanyId === "no-company" 
-                                  ? "No Company (Manual Quote)" 
-                                  : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
-                              </SelectValue>
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="no-company">
-                                <div className="flex items-center">
-                                  <Package className="mr-2 h-4 w-4" />
-                                  No Company (Manual Quote)
-                                </div>
-                              </SelectItem>
-                              <Separator className="my-1" />
-                              {companiesLoading ? (
-                                <SelectItem value="loading" disabled>
-                                  <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                                  Loading companies...
+                          <div className="space-y-2">
+                            <Input
+                              placeholder="Search companies..."
+                              value={companySearchTerm}
+                              onChange={(e) => setCompanySearchTerm(e.target.value)}
+                              className="mb-2"
+                            />
+                            <Select
+                              value={selectedCompanyId}
+                              onValueChange={handleCompanyChange}
+                            >
+                              <SelectTrigger id="company-name">
+                                <SelectValue placeholder="Select a company">
+                                  {selectedCompanyId === "no-company" 
+                                    ? "No Company (Manual Quote)" 
+                                    : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
+                                </SelectValue>
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="no-company">
+                                  <div className="flex items-center">
+                                    <Package className="mr-2 h-4 w-4" />
+                                    No Company (Manual Quote)
+                                  </div>
                                 </SelectItem>
-                              ) : companies && companies.length > 0 ? (
-                                companies.map((company) => (
-                                  <SelectItem key={company.id} value={company.id}>
-                                    <div className="flex items-center">
-                                      <Building2 className="mr-2 h-4 w-4" />
-                                      {company.name}
-                                    </div>
+                                <Separator className="my-1" />
+                                {companiesLoading ? (
+                                  <SelectItem value="loading" disabled>
+                                    <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
+                                    Loading companies...
                                   </SelectItem>
-                                ))
-                              ) : (
-                                <SelectItem value="no-companies" disabled>
-                                  No companies found
-                                </SelectItem>
-                              )}
-                            </SelectContent>
-                          </Select>
+                                ) : companies && companies.length > 0 ? (
+                                  companies.map((company) => (
+                                    <SelectItem key={company.id} value={company.id}>
+                                      <div className="flex items-center">
+                                        <Building2 className="mr-2 h-4 w-4" />
+                                        {company.name}
+                                      </div>
+                                    </SelectItem>
+                                  ))
+                                ) : (
+                                  <SelectItem value="no-companies" disabled>
+                                    {companySearchTerm ? `No companies found for "${companySearchTerm}"` : "No companies found"}
+                                  </SelectItem>
+                                )}
+                              </SelectContent>
+                            </Select>
+                          </div>
                         )
                       ) : (
                         <Input
