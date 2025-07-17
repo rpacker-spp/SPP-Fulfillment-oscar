@@ -989,7 +989,7 @@ export default function B2BQuotes() {
                               ))
                           ) : (
                             <SelectItem value="no-addresses" disabled>
-                              No billing addresses found
+                              No saved addresses found - enter manually below
                             </SelectItem>
                           )}
                         </SelectContent>
@@ -1102,7 +1102,7 @@ export default function B2BQuotes() {
                                 ))
                             ) : (
                               <SelectItem value="no-addresses" disabled>
-                                No shipping addresses found
+                                No saved addresses found - enter manually below
                               </SelectItem>
                             )}
                           </SelectContent>

@@ -3416,6 +3416,10 @@ Date Calculation Details:
       );
 
       if (!response.ok) {
+        if (response.status === 404) {
+          // Company has no addresses configured - this is normal, return empty array
+          return res.json([]);
+        }
         const errorText = await response.text();
         console.error("BigCommerce B2B API error:", errorText);
         return res.status(response.status).json({ 
