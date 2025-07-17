@@ -207,35 +207,36 @@ export default function Roster() {
 
   // Calculate shift position and height for daily view
   const calculateShiftLayout = (shift: TandaShift) => {
-    // Convert Unix timestamps to Date objects
+    // Handle Unix timestamps from Tanda API - they appear to already be in Brisbane timezone
+    // Treat the timestamps as Brisbane local time directly without timezone conversion
     const startTime = new Date(typeof shift.start === 'number' ? shift.start * 1000 : shift.start);
     const endTime = new Date(typeof shift.finish === 'number' ? shift.finish * 1000 : shift.finish);
     
-    // Get Brisbane time strings and parse them to get decimal hours
-    const brisbaneStartStr = formatInTimeZone(startTime, BRISBANE_TZ, 'HH:mm');
-    const brisbaneEndStr = formatInTimeZone(endTime, BRISBANE_TZ, 'HH:mm');
-    
-    const [startHour, startMin] = brisbaneStartStr.split(':').map(Number);
-    const [endHour, endMin] = brisbaneEndStr.split(':').map(Number);
+    // Extract hours and minutes directly from the Date objects
+    // Since Tanda timestamps appear to be in Brisbane time already
+    const startHour = startTime.getHours();
+    const startMin = startTime.getMinutes();
+    const endHour = endTime.getHours();
+    const endMin = endTime.getMinutes();
     
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
     
     // Debug logging for timezone issues
-    if (shift.user_id === 1079 || shift.user_id === 1080) { // Jake and Grayson's user IDs
-      console.log(`DEBUG ${shift.user_id}:`, {
-        originalStart: shift.start,
-        originalEnd: shift.finish,
-        startTime: startTime.toISOString(),
-        endTime: endTime.toISOString(),
-        brisbaneStartStr,
-        brisbaneEndStr,
-        startDecimal,
-        endDecimal,
-        displayStartTime: formatInTimeZone(startTime, BRISBANE_TZ, 'h:mm a'),
-        displayEndTime: formatInTimeZone(endTime, BRISBANE_TZ, 'h:mm a')
-      });
-    }
+    console.log(`DEBUG Shift ${shift.user_id}:`, {
+      originalStart: shift.start,
+      originalEnd: shift.finish,
+      startTime: startTime.toISOString(),
+      endTime: endTime.toISOString(),
+      localStartHour: startHour,
+      localStartMin: startMin,
+      localEndHour: endHour,
+      localEndMin: endMin,
+      startDecimal,
+      endDecimal,
+      calculatedStartTime: `${startHour}:${startMin.toString().padStart(2, '0')}`,
+      calculatedEndTime: `${endHour}:${endMin.toString().padStart(2, '0')}`
+    });
     
     // Calculate position (5am = 0%, 8pm = 100%)
     const topPercent = Math.max(0, ((startDecimal - 5) / 15) * 100);
