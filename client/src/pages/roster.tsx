@@ -22,10 +22,11 @@ export default function Roster() {
   // Initialize with current date (Brisbane timezone handled server-side)
   const [currentWeek, setCurrentWeek] = useState(new Date());
   const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
-  const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
+  const [selectedEmployees, setSelectedEmployees] = useState<string[]>([]);
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showDepartmentDropdown, setShowDepartmentDropdown] = useState(false);
+  const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false);
 
   // Get the start of the current week (Monday) in Brisbane timezone
   const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
@@ -33,15 +34,13 @@ export default function Roster() {
 
   // Fetch roster data
   const { data: rosterData, isLoading } = useQuery<RosterData>({
-    queryKey: ['/api/roster/week', weekStartDate, selectedDepartments, selectedEmployee],
+    queryKey: ['/api/roster/week', weekStartDate, selectedDepartments, selectedEmployees],
     queryFn: async () => {
       const params = new URLSearchParams({
         date: weekStartDate,
       });
       
-      if (selectedEmployee !== "all") {
-        params.append('user_id', selectedEmployee);
-      }
+
 
       const response = await fetch(`/api/roster/week?${params}`);
       if (!response.ok) {
@@ -158,9 +157,9 @@ export default function Roster() {
         }).filter(Boolean); // Remove null entries
         
         // Apply employee filter if selected
-        const finalEmployees = selectedEmployee === "all"
+        const finalEmployees = selectedEmployees.length === 0
           ? workingEmployees
-          : workingEmployees.filter(item => item.employee.id.toString() === selectedEmployee);
+          : workingEmployees.filter(item => selectedEmployees.includes(item.employee.id.toString()));
         
         calendarDays.push({
           date: dateStr,
@@ -289,7 +288,7 @@ export default function Roster() {
       
       // Apply filters
       const departmentMatch = selectedDepartments.length === 0 || selectedDepartments.includes(shift.department_id.toString());
-      const employeeMatch = selectedEmployee === "all" || shift.user_id.toString() === selectedEmployee;
+      const employeeMatch = selectedEmployees.length === 0 || selectedEmployees.includes(shift.user_id.toString());
       
       return shiftStartDate === selectedDateStr && departmentMatch && employeeMatch;
     }).map(shift => {
@@ -482,7 +481,7 @@ export default function Roster() {
               )}
 
               {/* Filters */}
-              <div className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="text-sm font-medium text-gray-700 mb-1 block">
                     <Filter className="w-4 h-4 inline mr-1" />
@@ -532,21 +531,47 @@ export default function Roster() {
                 <div>
                   <label className="text-sm font-medium text-gray-700 mb-1 block">
                     <Users className="w-4 h-4 inline mr-1" />
-                    Employee
+                    Staff
                   </label>
-                  <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="All Staff" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Staff</SelectItem>
-                      {rosterData?.employees.map(emp => (
-                        <SelectItem key={emp.id} value={emp.id.toString()}>
-                          {emp.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                    >
+                      <span className="text-sm">
+                        {selectedEmployees.length === 0 
+                          ? 'All Staff' 
+                          : `${selectedEmployees.length} selected`}
+                      </span>
+                      <ChevronRight className={`w-4 h-4 transition-transform ${showEmployeeDropdown ? 'rotate-90' : ''}`} />
+                    </Button>
+                    
+                    {showEmployeeDropdown && (
+                      <div className="absolute top-full left-0 w-full mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
+                        <div className="p-2 space-y-1">
+                          {rosterData?.employees.map(emp => (
+                            <label key={emp.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                              <input
+                                type="checkbox"
+                                checked={selectedEmployees.includes(emp.id.toString())}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedEmployees(prev => [...prev, emp.id.toString()]);
+                                  } else {
+                                    setSelectedEmployees(prev => prev.filter(id => id !== emp.id.toString()));
+                                  }
+                                }}
+                                className="rounded"
+                              />
+                              <span className="text-sm" title={emp.name}>{emp.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             </CardContent>
@@ -609,7 +634,7 @@ export default function Roster() {
                                       style={{ borderLeftColor: deptRoster.department.colour }}
                                     >
                                       <div className="flex items-center justify-between mb-1">
-                                        <div className="font-medium text-sm">{employee.employee.name}</div>
+                                        <div className="font-medium text-sm" title={employee.employee.name}>{employee.employee.name}</div>
                                         <Badge variant="outline" className="text-xs">
                                           {employee.hours.toFixed(1)}h
                                         </Badge>
@@ -706,7 +731,7 @@ export default function Roster() {
                                       minHeight: '18px'
                                     }}
                                   >
-                                    <div className="font-medium truncate">{shift.employee?.name}</div>
+                                    <div className="font-medium truncate" title={shift.employee?.name}>{shift.employee?.name}</div>
                                     <div className="text-xs text-gray-600 truncate">
                                       {shift.layout.startTime}
                                     </div>
@@ -826,11 +851,12 @@ export default function Roster() {
               )}
 
               {/* Filters */}
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center space-x-2">
                 <div className="relative">
                   <Button
                     variant="outline"
-                    className="w-64 justify-between"
+                    size="sm"
+                    className="w-52 justify-between"
                     onClick={() => setShowDepartmentDropdown(!showDepartmentDropdown)}
                   >
                     <span className="text-sm">
@@ -842,7 +868,7 @@ export default function Roster() {
                   </Button>
                   
                   {showDepartmentDropdown && (
-                    <div className="absolute top-full left-0 w-64 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto">
+                    <div className="absolute top-full left-0 w-52 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
                       <div className="p-2 space-y-1">
                         {rosterData?.departments.map(dept => (
                           <label key={dept.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
@@ -866,19 +892,45 @@ export default function Roster() {
                   )}
                 </div>
 
-                <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
-                  <SelectTrigger className="w-48">
-                    <SelectValue placeholder="All Staff" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Staff</SelectItem>
-                    {rosterData?.employees.map(emp => (
-                      <SelectItem key={emp.id} value={emp.id.toString()}>
-                        {emp.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="relative">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="w-44 justify-between"
+                    onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
+                  >
+                    <span className="text-sm">
+                      {selectedEmployees.length === 0 
+                        ? 'All Staff' 
+                        : `${selectedEmployees.length} staff selected`}
+                    </span>
+                    <ChevronRight className={`w-4 h-4 transition-transform ${showEmployeeDropdown ? 'rotate-90' : ''}`} />
+                  </Button>
+                  
+                  {showEmployeeDropdown && (
+                    <div className="absolute top-full left-0 w-44 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
+                      <div className="p-2 space-y-1">
+                        {rosterData?.employees.map(emp => (
+                          <label key={emp.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                            <input
+                              type="checkbox"
+                              checked={selectedEmployees.includes(emp.id.toString())}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedEmployees(prev => [...prev, emp.id.toString()]);
+                                } else {
+                                  setSelectedEmployees(prev => prev.filter(id => id !== emp.id.toString()));
+                                }
+                              }}
+                              className="rounded"
+                            />
+                            <span className="text-sm" title={emp.name}>{emp.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
           </div>
@@ -947,7 +999,7 @@ export default function Roster() {
                                       className="p-3 rounded-lg border-l-4 bg-gray-50 hover:bg-gray-100 transition-colors"
                                       style={{ borderLeftColor: deptRoster.department.colour }}
                                     >
-                                      <div className="font-medium text-sm mb-1">{employee.employee.name}</div>
+                                      <div className="font-medium text-sm mb-1" title={employee.employee.name}>{employee.employee.name}</div>
                                       <div className="text-xs text-gray-600 mb-1">
                                         {employee.startTime} - {employee.endTime}
                                       </div>
@@ -1003,11 +1055,11 @@ export default function Roster() {
                   />
                 ))}
 
-                {/* Department Columns - Dynamic columns based on selection */}
-                <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
+                {/* Department Columns - Flexible layout based on selection */}
+                <div className="flex h-full">
                   {console.log('DEBUG: Departments being shown:', getDailyShiftsByDepartment().length, getDailyShiftsByDepartment().map(d => d.department.name))}
                   {getDailyShiftsByDepartment().map((deptData) => (
-                    <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
+                    <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0 flex-1">
                       {/* Department Header - Fixed height to ensure consistent spacing */}
                       <div 
                         className="absolute top-0 left-0 right-0 text-white text-xs font-medium text-center z-10 rounded-t"
@@ -1037,7 +1089,7 @@ export default function Roster() {
                               minHeight: '24px'
                             }}
                           >
-                            <div className="text-xs font-medium truncate">
+                            <div className="text-xs font-medium truncate" title={shift.employee?.name}>
                               {shift.employee?.name}
                             </div>
                             <div className="text-[10px] text-gray-600 truncate">
