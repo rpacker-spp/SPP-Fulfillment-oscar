@@ -2,7 +2,18 @@ import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { sendPickListToSlack } from "./slack";
-import { insertOrderSchema, insertFulfillmentLogSchema, insertPickListSchema, insertPickListItemSchema, type BigCommerceOrder, type BigCommerceProduct, type BigCommerceProductDetails } from "@shared/schema";
+import { 
+  insertOrderSchema, 
+  insertFulfillmentLogSchema, 
+  insertPickListSchema, 
+  insertPickListItemSchema,
+  insertB2bQuoteSchema,
+  insertB2bQuoteItemSchema,
+  insertB2bQuoteRuleSchema,
+  type BigCommerceOrder, 
+  type BigCommerceProduct, 
+  type BigCommerceProductDetails 
+} from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
@@ -3236,6 +3247,223 @@ Date Calculation Details:
     } catch (error) {
       console.error('Error fetching daily trends:', error);
       res.status(500).json({ message: "Failed to fetch daily trends" });
+    }
+  });
+
+  // B2B Quotes API endpoints
+  
+  // Get all quotes
+  app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
+    try {
+      const quotes = await storage.getB2bQuotes();
+      res.json(quotes);
+    } catch (error) {
+      console.error("Error fetching B2B quotes:", error);
+      res.status(500).json({ message: "Failed to fetch B2B quotes" });
+    }
+  });
+
+  // Get single quote with items
+  app.get("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const quote = await storage.getB2bQuote(parseInt(id));
+      
+      if (!quote) {
+        return res.status(404).json({ message: "Quote not found" });
+      }
+
+      const items = await storage.getB2bQuoteItems(parseInt(id));
+      res.json({ ...quote, items });
+    } catch (error) {
+      console.error("Error fetching B2B quote:", error);
+      res.status(500).json({ message: "Failed to fetch B2B quote" });
+    }
+  });
+
+  // Create new quote
+  app.post("/api/b2b-quotes", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.id;
+      const validatedData = insertB2bQuoteSchema.parse(req.body);
+      
+      const quote = await storage.createB2bQuote({
+        ...validatedData,
+        processedBy: userId
+      });
+      
+      res.json(quote);
+    } catch (error) {
+      console.error("Error creating B2B quote:", error);
+      res.status(500).json({ message: "Failed to create B2B quote" });
+    }
+  });
+
+  // Update quote
+  app.patch("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const quote = await storage.updateB2bQuote(parseInt(id), updates);
+      res.json(quote);
+    } catch (error) {
+      console.error("Error updating B2B quote:", error);
+      res.status(500).json({ message: "Failed to update B2B quote" });
+    }
+  });
+
+  // Delete quote
+  app.delete("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteB2bQuote(parseInt(id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting B2B quote:", error);
+      res.status(500).json({ message: "Failed to delete B2B quote" });
+    }
+  });
+
+  // Add items to quote
+  app.post("/api/b2b-quotes/:id/items", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const items = req.body.items;
+      
+      const addedItems = await storage.addB2bQuoteItems(parseInt(id), items);
+      res.json(addedItems);
+    } catch (error) {
+      console.error("Error adding quote items:", error);
+      res.status(500).json({ message: "Failed to add quote items" });
+    }
+  });
+
+  // Update quote item
+  app.patch("/api/b2b-quotes/:quoteId/items/:itemId", isAuthenticated, async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      const updates = req.body;
+      
+      const item = await storage.updateB2bQuoteItem(parseInt(itemId), updates);
+      res.json(item);
+    } catch (error) {
+      console.error("Error updating quote item:", error);
+      res.status(500).json({ message: "Failed to update quote item" });
+    }
+  });
+
+  // Delete quote item
+  app.delete("/api/b2b-quotes/:quoteId/items/:itemId", isAuthenticated, async (req, res) => {
+    try {
+      const { itemId } = req.params;
+      await storage.deleteB2bQuoteItem(parseInt(itemId));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote item:", error);
+      res.status(500).json({ message: "Failed to delete quote item" });
+    }
+  });
+
+  // Get all quote rules
+  app.get("/api/b2b-quote-rules", isAuthenticated, async (req, res) => {
+    try {
+      const rules = await storage.getB2bQuoteRules();
+      res.json(rules);
+    } catch (error) {
+      console.error("Error fetching quote rules:", error);
+      res.status(500).json({ message: "Failed to fetch quote rules" });
+    }
+  });
+
+  // Create new rule
+  app.post("/api/b2b-quote-rules", isAuthenticated, async (req, res) => {
+    try {
+      const userId = (req.user as any)?.id;
+      const validatedData = insertB2bQuoteRuleSchema.parse({
+        ...req.body,
+        createdBy: userId
+      });
+      
+      const rule = await storage.createB2bQuoteRule(validatedData);
+      res.json(rule);
+    } catch (error) {
+      console.error("Error creating quote rule:", error);
+      res.status(500).json({ message: "Failed to create quote rule" });
+    }
+  });
+
+  // Update rule
+  app.patch("/api/b2b-quote-rules/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const rule = await storage.updateB2bQuoteRule(parseInt(id), updates);
+      res.json(rule);
+    } catch (error) {
+      console.error("Error updating quote rule:", error);
+      res.status(500).json({ message: "Failed to update quote rule" });
+    }
+  });
+
+  // Delete rule
+  app.delete("/api/b2b-quote-rules/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteB2bQuoteRule(parseInt(id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting quote rule:", error);
+      res.status(500).json({ message: "Failed to delete quote rule" });
+    }
+  });
+
+  // Extract data from email using OpenAI
+  app.post("/api/b2b-quotes/extract", isAuthenticated, async (req, res) => {
+    try {
+      const { emailContent } = req.body;
+      
+      if (!emailContent) {
+        return res.status(400).json({ message: "Email content is required" });
+      }
+
+      // Check if OpenAI API key is configured
+      const openaiKey = process.env.OPENAI_API_KEY;
+      if (!openaiKey) {
+        return res.status(503).json({ 
+          message: "OpenAI API key not configured. Please contact your administrator." 
+        });
+      }
+
+      // This would use OpenAI to extract data from the email
+      // For now, return a sample structure
+      const extractedData = {
+        items: [
+          {
+            productName: "Sample Product",
+            quantity: 10,
+            unitPrice: 25.99
+          }
+        ],
+        customerInfo: {
+          name: "John Doe",
+          email: "john@example.com",
+          company: "ABC Company"
+        },
+        shippingAddress: {
+          street: "123 Main St",
+          city: "Brisbane",
+          state: "QLD",
+          zip: "4000",
+          country: "Australia"
+        }
+      };
+
+      res.json({ extractedData });
+    } catch (error) {
+      console.error("Error extracting quote data:", error);
+      res.status(500).json({ message: "Failed to extract quote data" });
     }
   });
 

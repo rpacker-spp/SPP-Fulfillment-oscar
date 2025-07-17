@@ -4,6 +4,9 @@ import {
   users,
   pickLists,
   pickListItems,
+  b2bQuotes,
+  b2bQuoteItems,
+  b2bQuoteRules,
   type Order, 
   type InsertOrder, 
   type FulfillmentLog, 
@@ -16,6 +19,12 @@ import {
   type InsertPickListItem,
   type AuthorizedUser,
   type InsertAuthorizedUser,
+  type B2bQuote,
+  type InsertB2bQuote,
+  type B2bQuoteItem,
+  type InsertB2bQuoteItem,
+  type B2bQuoteRule,
+  type InsertB2bQuoteRule,
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
@@ -69,6 +78,25 @@ export interface IStorage {
   addPickListItem(item: InsertPickListItem): Promise<PickListItemDB>;
   updatePickListItem(id: number, updates: Partial<InsertPickListItem>): Promise<PickListItemDB>;
   deletePickListItem(id: number): Promise<void>;
+  
+  // B2B Quote operations
+  getB2bQuotes(): Promise<B2bQuote[]>;
+  getB2bQuote(id: number): Promise<B2bQuote | undefined>;
+  createB2bQuote(quote: InsertB2bQuote): Promise<B2bQuote>;
+  updateB2bQuote(id: number, updates: Partial<InsertB2bQuote>): Promise<B2bQuote>;
+  deleteB2bQuote(id: number): Promise<void>;
+  
+  // B2B Quote item operations
+  getB2bQuoteItems(quoteId: number): Promise<B2bQuoteItem[]>;
+  addB2bQuoteItems(quoteId: number, items: InsertB2bQuoteItem[]): Promise<B2bQuoteItem[]>;
+  updateB2bQuoteItem(id: number, updates: Partial<InsertB2bQuoteItem>): Promise<B2bQuoteItem>;
+  deleteB2bQuoteItem(id: number): Promise<void>;
+  
+  // B2B Quote rule operations
+  getB2bQuoteRules(): Promise<B2bQuoteRule[]>;
+  createB2bQuoteRule(rule: InsertB2bQuoteRule): Promise<B2bQuoteRule>;
+  updateB2bQuoteRule(id: number, updates: Partial<InsertB2bQuoteRule>): Promise<B2bQuoteRule>;
+  deleteB2bQuoteRule(id: number): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -407,6 +435,80 @@ export class DatabaseStorage implements IStorage {
         passwordResetExpires: null,
       })
       .where(eq(authorizedUsers.email, email));
+  }
+
+  // B2B Quote operations
+  async getB2bQuotes(): Promise<B2bQuote[]> {
+    return await db.select().from(b2bQuotes).orderBy(desc(b2bQuotes.createdAt));
+  }
+
+  async getB2bQuote(id: number): Promise<B2bQuote | undefined> {
+    const [quote] = await db.select().from(b2bQuotes).where(eq(b2bQuotes.id, id));
+    return quote;
+  }
+
+  async createB2bQuote(quote: InsertB2bQuote): Promise<B2bQuote> {
+    const [newQuote] = await db.insert(b2bQuotes).values(quote).returning();
+    return newQuote;
+  }
+
+  async updateB2bQuote(id: number, updates: Partial<InsertB2bQuote>): Promise<B2bQuote> {
+    const [updatedQuote] = await db
+      .update(b2bQuotes)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(b2bQuotes.id, id))
+      .returning();
+    return updatedQuote;
+  }
+
+  async deleteB2bQuote(id: number): Promise<void> {
+    await db.delete(b2bQuotes).where(eq(b2bQuotes.id, id));
+  }
+
+  // B2B Quote item operations
+  async getB2bQuoteItems(quoteId: number): Promise<B2bQuoteItem[]> {
+    return await db.select().from(b2bQuoteItems).where(eq(b2bQuoteItems.quoteId, quoteId));
+  }
+
+  async addB2bQuoteItems(quoteId: number, items: InsertB2bQuoteItem[]): Promise<B2bQuoteItem[]> {
+    const itemsWithQuoteId = items.map(item => ({ ...item, quoteId }));
+    return await db.insert(b2bQuoteItems).values(itemsWithQuoteId).returning();
+  }
+
+  async updateB2bQuoteItem(id: number, updates: Partial<InsertB2bQuoteItem>): Promise<B2bQuoteItem> {
+    const [updatedItem] = await db
+      .update(b2bQuoteItems)
+      .set(updates)
+      .where(eq(b2bQuoteItems.id, id))
+      .returning();
+    return updatedItem;
+  }
+
+  async deleteB2bQuoteItem(id: number): Promise<void> {
+    await db.delete(b2bQuoteItems).where(eq(b2bQuoteItems.id, id));
+  }
+
+  // B2B Quote rule operations
+  async getB2bQuoteRules(): Promise<B2bQuoteRule[]> {
+    return await db.select().from(b2bQuoteRules).orderBy(desc(b2bQuoteRules.priority));
+  }
+
+  async createB2bQuoteRule(rule: InsertB2bQuoteRule): Promise<B2bQuoteRule> {
+    const [newRule] = await db.insert(b2bQuoteRules).values(rule).returning();
+    return newRule;
+  }
+
+  async updateB2bQuoteRule(id: number, updates: Partial<InsertB2bQuoteRule>): Promise<B2bQuoteRule> {
+    const [updatedRule] = await db
+      .update(b2bQuoteRules)
+      .set(updates)
+      .where(eq(b2bQuoteRules.id, id))
+      .returning();
+    return updatedRule;
+  }
+
+  async deleteB2bQuoteRule(id: number): Promise<void> {
+    await db.delete(b2bQuoteRules).where(eq(b2bQuoteRules.id, id));
   }
 }
 

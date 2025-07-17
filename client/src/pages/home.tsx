@@ -139,6 +139,20 @@ export default function Home() {
               </Card>
             </Link>
 
+            <Link href="/b2b-quotes">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <FileText className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    B2B Quotes
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    Extract and process quote requests from emails with AI assistance
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
             {/* Admin-only Team Management Button */}
             {isAdmin && (
               <Link href="/admin/users">
@@ -308,6 +322,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   View team performance metrics, streaks, and warehouse collaboration analytics
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/b2b-quotes">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <FileText className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  B2B Quotes
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  Extract and process quote requests from emails with AI assistance
                 </p>
               </CardContent>
             </Card>

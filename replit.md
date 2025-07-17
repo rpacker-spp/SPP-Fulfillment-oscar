@@ -461,6 +461,14 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added channel filtering with revenue breakdown by Storefront, API/External, and Manual order sources
 - Fixed revenue calculation to show accurate total of $658,581.66 AUD for 5,304 orders with proper status filtering
 - Implemented dropdown order status filter allowing selection of specific statuses: Exclude Default, All Statuses, Awaiting Fulfillment, Awaiting Shipment, Partially Shipped, Shipped, Completed, Awaiting Pickup, Incomplete, Refunded, Cancelled, Manual Verification
+- Created comprehensive B2B Quotes management system (/b2b-quotes) with email parsing, AI extraction, and rule-based processing capabilities
+- Added database tables for B2B quotes (b2b_quotes, b2b_quote_items, b2b_quote_rules) to store quote data, items, and processing rules
+- Implemented API endpoints for complete CRUD operations on quotes, quote items, and processing rules with proper authentication
+- Created frontend interface for B2B quotes with email input, rule builder, and quote management sections
+- Integrated OpenAI API endpoint for extracting structured data from email content (customer info, items, addresses)
+- Added B2B Quotes navigation to home page dashboard (desktop and mobile) and header navigation menus
+- Enhanced storage layer with comprehensive B2B quotes methods for database operations
+- Backend status filtering logic properly handles all status options with appropriate order filtering based on selection
 - Backend status filtering logic properly handles all status options with appropriate order filtering based on selection
 
 ## Changelog

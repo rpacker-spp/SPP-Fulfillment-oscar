@@ -1,0 +1,102 @@
+Design and implement a new page in your Replit app to fully integrate with the BigCommerce B2B APIs for seamless quote creation, processing, and communication. The page should feature:
+
+1. Email Input & OpenAI Data Extraction
+Large Multi-line Input Field
+
+User pastes the text of an email containing the request for a quote.
+
+Button: “Extract & Map Data”
+
+On click, send the text to OpenAI's API to extract structured data such as:
+
+Buyer name, email address, company name (if present)
+
+List of requested products/SKUs, quantities
+
+Address and contact details
+
+PO/reference number if detected
+
+API response maps extracted values into form fields ready for quote creation.
+
+2. Rule-Based Processing Section
+Rule-Builder UI Component
+
+Allow admin users to define custom extraction/logic rules, such as:
+
+If from email domain contains “acme.com”, set Company = “Acme Ltd.”
+
+If email contains “PO: [alphanumeric]”, set Reference = Detected PO number.
+
+Map specific keywords in the email to custom fields.
+
+Enable editing, ordering, and prioritizing rules.
+
+Apply these rules (before OpenAI mapping, or after initial mapping, as relevant).
+
+3. Shipping Quote Automation
+Fetch Shipping Quote Functionality
+
+After the quote details are extracted/mapped, trigger a call to BigCommerce B2B’s shipping endpoints to receive live shipping rates.
+
+Use the extracted address and cart contents for the rates.
+
+List available shipping methods and show custom methods (if enabled for your store).
+
+Allow user to select or override shipping method.
+
+Specify custom shipping instructions or rates as needed for the quote.
+
+4. Quote Review & Submission
+Editable Form Review Panel
+
+Show all extracted and mapped fields (company, contact, products, shipping, reference, etc.) for user review and editing.
+
+Button: “Save Quote to BigCommerce B2B”
+
+On submit, use B2B Edition’s APIs to:
+
+Create the sales quote
+
+Attach all products, quantities, buyer/company details, and custom reference fields (e.g., PO number) as mapped.
+
+Set selected/customized shipping method for this quote.
+
+Store or update quote in BigCommerce B2B.
+
+5. Send Quote via Email
+Button: “Email Quote to Customer”
+
+After quote creation, provide option to send a quote email to the recipient.
+
+Trigger B2B’s API to email the quote using the system’s quote email templates (or allow for template adjustment).
+
+Support PDF attachment and personalized messaging.
+
+6. Additional Features & Considerations
+Quote Workflow
+
+Display current quote status, with easy access to “Edit,” “Resend,” “Convert to Order,” and “Copy” functions as per B2B workflow.
+
+Logging and Error Handling
+
+Capture and display any errors from OpenAI or BigCommerce APIs for user troubleshooting.
+
+Retain logs for admin reference.
+
+Authentication/Security
+
+Ensure secure OAuth 2.0 flow with BigCommerce’s API requirements for all relevant endpoints.
+
+Store credentials and tokens securely.
+
+Technical References
+Use [BigCommerce B2B Edition’s REST/GraphQL APIs].
+
+Shipping API for rates and custom methods.
+
+B2B Quote email API for automated communication.
+
+OpenAI API for parsing/freeform data extraction.
+
+Follow OAuth authentication and BigCommerce best practices.

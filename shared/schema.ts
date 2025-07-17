@@ -348,6 +348,126 @@ export interface PickListWithItems extends PickList {
   items: PickListItemDB[];
 }
 
+// B2B Quotes tables and types
+export const b2bQuotes = pgTable("b2b_quotes", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  emailContent: text("email_content").notNull(),
+  extractedData: json("extracted_data").$type<ExtractedQuoteData>(),
+  status: text("status").notNull().default("pending"), // pending, processed, approved, rejected
+  customerEmail: text("customer_email"),
+  customerName: text("customer_name"),
+  customerCompany: text("customer_company"),
+  shippingAddress: json("shipping_address").$type<{
+    street: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+  }>(),
+  billingAddress: json("billing_address").$type<{
+    street: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+  }>(),
+  totalAmount: numeric("total_amount"),
+  notes: text("notes"),
+  processedBy: integer("processed_by").references(() => authorizedUsers.id),
+});
+
+export const b2bQuoteItems = pgTable("b2b_quote_items", {
+  id: serial("id").primaryKey(),
+  quoteId: integer("quote_id").notNull().references(() => b2bQuotes.id, { onDelete: "cascade" }),
+  sku: text("sku"),
+  productName: text("product_name"),
+  quantity: integer("quantity").notNull(),
+  unitPrice: numeric("unit_price"),
+  totalPrice: numeric("total_price"),
+  notes: text("notes"),
+});
+
+export const b2bQuoteRules = pgTable("b2b_quote_rules", {
+  id: serial("id").primaryKey(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  ruleName: text("rule_name").notNull(),
+  ruleType: text("rule_type").notNull(), // 'shipping', 'discount', 'markup', 'minimum_order'
+  conditions: json("conditions").$type<RuleCondition[]>().notNull(),
+  actions: json("actions").$type<RuleAction[]>().notNull(),
+  priority: integer("priority").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  createdBy: integer("created_by").references(() => authorizedUsers.id),
+});
+
+// Types for B2B quotes
+export interface ExtractedQuoteData {
+  items: Array<{
+    sku?: string;
+    productName?: string;
+    quantity: number;
+    unitPrice?: number;
+  }>;
+  customerInfo?: {
+    name?: string;
+    email?: string;
+    company?: string;
+    phone?: string;
+  };
+  shippingAddress?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    zip?: string;
+    country?: string;
+  };
+  billingAddress?: {
+    street?: string;
+    city?: string;
+    state?: string;
+    zip?: string;
+    country?: string;
+  };
+  specialInstructions?: string;
+}
+
+export interface RuleCondition {
+  field: string; // 'customer_type', 'order_total', 'quantity', 'product_category'
+  operator: string; // 'equals', 'greater_than', 'less_than', 'contains'
+  value: any;
+}
+
+export interface RuleAction {
+  type: string; // 'add_shipping', 'apply_discount', 'apply_markup', 'add_fee'
+  value: number;
+  valueType: string; // 'percentage', 'fixed'
+  description?: string;
+}
+
+// Schema definitions for B2B quotes
+export const insertB2bQuoteSchema = createInsertSchema(b2bQuotes).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertB2bQuoteItemSchema = createInsertSchema(b2bQuoteItems).omit({
+  id: true,
+});
+
+export const insertB2bQuoteRuleSchema = createInsertSchema(b2bQuoteRules).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type B2bQuote = typeof b2bQuotes.$inferSelect;
+export type InsertB2bQuote = z.infer<typeof insertB2bQuoteSchema>;
+export type B2bQuoteItem = typeof b2bQuoteItems.$inferSelect;
+export type InsertB2bQuoteItem = z.infer<typeof insertB2bQuoteItemSchema>;
+export type B2bQuoteRule = typeof b2bQuoteRules.$inferSelect;
+export type InsertB2bQuoteRule = z.infer<typeof insertB2bQuoteRuleSchema>;
+
 // Tanda API types for roster management
 export interface TandaEmployee {
   id: number;

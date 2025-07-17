@@ -26,10 +26,11 @@ import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
+import B2BQuotes from "@/pages/b2b-quotes";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp } from "lucide-react";
+import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp, FileText } from "lucide-react";
 
 function Router() {
   const { isAuthenticated, isLoading, error } = useAuth();
@@ -77,6 +78,7 @@ function Router() {
           <Route path="/bigcommerce-performance" component={BigCommercePerformance} />
           <Route path="/admin/users" component={AdminUsers} />
           <Route path="/api-test" component={ApiTest} />
+          <Route path="/b2b-quotes" component={B2BQuotes} />
         </>
       )}
       <Route component={NotFound} />
@@ -125,6 +127,9 @@ function App() {
                       </a>
                       <a href="/bigcommerce-performance" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                         <TrendingUp className="h-4 w-4 mr-2 inline" />Performance
+                      </a>
+                      <a href="/b2b-quotes" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <FileText className="h-4 w-4 mr-2 inline" />B2B Quotes
                       </a>
                     </nav>
                   )}
