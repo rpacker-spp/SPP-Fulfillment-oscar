@@ -19,7 +19,7 @@ export default function Roster() {
   
   // Initialize with current date (Brisbane timezone handled server-side)
   const [currentWeek, setCurrentWeek] = useState(new Date());
-  const [selectedDepartment, setSelectedDepartment] = useState<string>("all");
+  const [selectedDepartments, setSelectedDepartments] = useState<string[]>([]);
   const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
   const [selectedDate, setSelectedDate] = useState(new Date());
@@ -30,15 +30,11 @@ export default function Roster() {
 
   // Fetch roster data
   const { data: rosterData, isLoading } = useQuery<RosterData>({
-    queryKey: ['/api/roster/week', weekStartDate, selectedDepartment, selectedEmployee],
+    queryKey: ['/api/roster/week', weekStartDate, selectedDepartments, selectedEmployee],
     queryFn: async () => {
       const params = new URLSearchParams({
         date: weekStartDate,
       });
-      
-      if (selectedDepartment !== "all") {
-        params.append('department_id', selectedDepartment);
-      }
       
       if (selectedEmployee !== "all") {
         params.append('user_id', selectedEmployee);
@@ -51,6 +47,30 @@ export default function Roster() {
       return response.json();
     },
   });
+
+  // Set default departments when data loads
+  React.useEffect(() => {
+    if (rosterData?.departments && selectedDepartments.length === 0) {
+      const defaultDepartmentNames = [
+        'online team', 
+        'mobility admin', 
+        'pharmacists', 
+        'mobility customer service', 
+        'pharmacy fos'
+      ];
+      
+      const defaultDeptIds = rosterData.departments
+        .filter(dept => defaultDepartmentNames.some(name => 
+          dept.name.toLowerCase().includes(name.toLowerCase())
+        ))
+        .map(dept => dept.id.toString());
+      
+      console.log('Setting default departments:', defaultDeptIds);
+      if (defaultDeptIds.length > 0) {
+        setSelectedDepartments(defaultDeptIds);
+      }
+    }
+  }, [rosterData, selectedDepartments.length]);
 
   // Calculate hours for a shift in Brisbane timezone
   const calculateShiftHours = (shift: TandaShift): number => {
@@ -84,10 +104,10 @@ export default function Roster() {
 
     const weekStart = new Date(rosterData.week_start);
     
-    // Filter departments based on selected department
-    const departmentsToShow = selectedDepartment === "all" 
+    // Filter departments based on selected departments
+    const departmentsToShow = selectedDepartments.length === 0
       ? rosterData.departments 
-      : rosterData.departments.filter(dept => dept.id.toString() === selectedDepartment);
+      : rosterData.departments.filter(dept => selectedDepartments.includes(dept.id.toString()));
     
     return departmentsToShow.map(department => {
       const calendarDays = [];
@@ -264,7 +284,7 @@ export default function Roster() {
       );
       
       // Apply filters
-      const departmentMatch = selectedDepartment === "all" || shift.department_id.toString() === selectedDepartment;
+      const departmentMatch = selectedDepartments.length === 0 || selectedDepartments.includes(shift.department_id.toString());
       const employeeMatch = selectedEmployee === "all" || shift.user_id.toString() === selectedEmployee;
       
       return shiftStartDate === selectedDateStr && departmentMatch && employeeMatch;
@@ -359,7 +379,12 @@ export default function Roster() {
     
     const dailyShifts = getDailyShifts();
     
-    return rosterData.departments.map(department => {
+    // Filter departments based on selected departments or show only those with shifts
+    const relevantDepartments = selectedDepartments.length > 0 
+      ? rosterData.departments.filter(dept => selectedDepartments.includes(dept.id.toString()))
+      : rosterData.departments;
+    
+    return relevantDepartments.map(department => {
       const deptShifts = dailyShifts.filter(shift => shift.department_id === department.id);
       const positionedShifts = calculateHorizontalPositions(deptShifts);
       
@@ -368,7 +393,7 @@ export default function Roster() {
         shifts: positionedShifts,
         totalShifts: deptShifts.length
       };
-    }); // Show all departments, even if no shifts
+    });
   };
 
   if (isMobile) {
@@ -457,21 +482,27 @@ export default function Roster() {
                 <div>
                   <label className="text-sm font-medium text-gray-700 mb-1 block">
                     <Filter className="w-4 h-4 inline mr-1" />
-                    Department
+                    Departments
                   </label>
-                  <Select value={selectedDepartment} onValueChange={setSelectedDepartment}>
-                    <SelectTrigger>
-                      <SelectValue placeholder="All Departments" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">All Departments</SelectItem>
-                      {rosterData?.departments.map(dept => (
-                        <SelectItem key={dept.id} value={dept.id.toString()}>
-                          {dept.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <div className="space-y-2 max-h-32 overflow-y-auto border rounded-lg p-2">
+                    {rosterData?.departments.map(dept => (
+                      <label key={dept.id} className="flex items-center space-x-2 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={selectedDepartments.includes(dept.id.toString())}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setSelectedDepartments(prev => [...prev, dept.id.toString()]);
+                            } else {
+                              setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
+                            }
+                          }}
+                          className="rounded"
+                        />
+                        <span className="text-sm">{dept.name}</span>
+                      </label>
+                    ))}
+                  </div>
                 </div>
 
                 <div>
@@ -923,8 +954,8 @@ export default function Roster() {
                   />
                 ))}
 
-                {/* Department Columns - Force 5 columns for all departments */}
-                <div className="grid h-full grid-cols-5">
+                {/* Department Columns - Dynamic columns based on selection */}
+                <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
                   {console.log('DEBUG: Departments being shown:', getDailyShiftsByDepartment().length, getDailyShiftsByDepartment().map(d => d.department.name))}
                   {getDailyShiftsByDepartment().map((deptData) => (
                     <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
