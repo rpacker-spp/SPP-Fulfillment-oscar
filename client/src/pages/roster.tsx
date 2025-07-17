@@ -507,7 +507,7 @@ export default function Roster() {
                     >
                       <span className="text-sm">
                         {selectedDepartments.length === 0 
-                          ? 'Select Departments' 
+                          ? 'Department' 
                           : `${selectedDepartments.length} selected`}
                       </span>
                       <ChevronRight className={`w-4 h-4 transition-transform ${showDepartmentDropdown ? 'rotate-90' : ''}`} />
@@ -553,7 +553,7 @@ export default function Roster() {
                     >
                       <span className="text-sm">
                         {selectedEmployees.length === 0 
-                          ? 'All Staff' 
+                          ? 'Staff' 
                           : `${selectedEmployees.length} selected`}
                       </span>
                       <ChevronRight className={`w-4 h-4 transition-transform ${showEmployeeDropdown ? 'rotate-90' : ''}`} />
@@ -898,19 +898,19 @@ export default function Roster() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="w-52 justify-between"
+                    className="w-40 justify-between"
                     onClick={() => setShowDepartmentDropdown(!showDepartmentDropdown)}
                   >
                     <span className="text-sm">
                       {selectedDepartments.length === 0 
-                        ? 'Select Departments' 
-                        : `${selectedDepartments.length} departments selected`}
+                        ? 'Department' 
+                        : `${selectedDepartments.length} selected`}
                     </span>
                     <ChevronRight className={`w-4 h-4 transition-transform ${showDepartmentDropdown ? 'rotate-90' : ''}`} />
                   </Button>
                   
                   {showDepartmentDropdown && (
-                    <div className="absolute top-full left-0 w-52 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
+                    <div className="absolute top-full left-0 w-40 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
                       <div className="p-2 space-y-1">
                         {rosterData?.departments.map(dept => (
                           <label key={dept.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
@@ -938,19 +938,19 @@ export default function Roster() {
                   <Button
                     variant="outline"
                     size="sm"
-                    className="w-44 justify-between"
+                    className="w-32 justify-between"
                     onClick={() => setShowEmployeeDropdown(!showEmployeeDropdown)}
                   >
                     <span className="text-sm">
                       {selectedEmployees.length === 0 
-                        ? 'All Staff' 
-                        : `${selectedEmployees.length} staff selected`}
+                        ? 'Staff' 
+                        : `${selectedEmployees.length} selected`}
                     </span>
                     <ChevronRight className={`w-4 h-4 transition-transform ${showEmployeeDropdown ? 'rotate-90' : ''}`} />
                   </Button>
                   
                   {showEmployeeDropdown && (
-                    <div className="absolute top-full left-0 w-44 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
+                    <div className="absolute top-full left-0 w-32 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
                       <div className="p-2 space-y-1">
                         {rosterData?.employees.map(emp => (
                           <label key={emp.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
@@ -978,7 +978,7 @@ export default function Roster() {
               {/* Time Filter */}
               <div className="mt-2">
                 <Select value={shiftStartFilter} onValueChange={setShiftStartFilter}>
-                  <SelectTrigger className="w-36">
+                  <SelectTrigger className="w-28">
                     <SelectValue placeholder="Shift Starts at" />
                   </SelectTrigger>
                   <SelectContent>
