@@ -3405,46 +3405,114 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
-        {
-          headers: {
-            'authToken': b2bApiToken,
-            'Accept': 'application/json'
+      // Try both v2 and v3 endpoints to find the correct one
+      let response;
+      let data;
+      
+      // First try v2 API with Bearer authentication
+      try {
+        response = await fetch(
+          `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
+          {
+            headers: {
+              'Authorization': `Bearer ${b2bApiToken}`,
+              'Accept': 'application/json'
+            }
           }
+        );
+        
+        if (response.ok) {
+          data = await response.json();
+          console.log('V2 API Success:', JSON.stringify(data, null, 2));
+        } else {
+          console.log('V2 API failed:', response.status, await response.text());
         }
-      );
+      } catch (error) {
+        console.log('V2 API error:', error);
+      }
+      
+      // If v2 failed, try v3 API with authToken
+      if (!response || !response.ok) {
+        try {
+          response = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
+            {
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (response.ok) {
+            data = await response.json();
+            console.log('V3 API Success:', JSON.stringify(data, null, 2));
+          } else {
+            console.log('V3 API failed:', response.status, await response.text());
+          }
+        } catch (error) {
+          console.log('V3 API error:', error);
+        }
+      }
 
-      if (!response.ok) {
-        if (response.status === 404) {
+      if (!response || !response.ok) {
+        if (response?.status === 404) {
           // Company has no addresses configured - this is normal, return empty array
           return res.json([]);
         }
-        const errorText = await response.text();
-        console.error("BigCommerce B2B API error:", errorText);
-        return res.status(response.status).json({ 
-          message: "Failed to fetch company addresses",
-          error: errorText 
+        console.error("Both B2B API endpoints failed for company", companyId);
+        return res.status(500).json({ 
+          message: "Failed to fetch company addresses from both v2 and v3 APIs",
+          error: "API authentication or endpoint issues" 
         });
       }
 
-      const data = await response.json();
+      if (!data) {
+        data = await response.json();
+      }
+      
       // Transform the BigCommerce B2B addresses response to match frontend expectations
-      const addresses = (data.data || data || []).map((address: any) => ({
-        id: String(address.id || address.address_id),
-        type: address.address_type || 'both',
-        isDefault: address.is_default || false,
-        firstName: address.first_name || '',
-        lastName: address.last_name || '',
-        company: address.company || '',
-        street: address.street_1 || address.street || '',
-        street2: address.street_2 || address.street2 || '',
-        city: address.city || '',
-        state: address.state || address.state_province || '',
-        zipCode: address.zip || address.zip_code || '',
-        country: address.country || '',
-        phone: address.phone || ''
-      }));
+      let addresses = [];
+      
+      // Handle v2 API response format
+      if (data.data?.addresses) {
+        const addressesData = data.data.addresses;
+        addresses = Object.values(addressesData).map((address: any) => ({
+          id: String(address.addressId || address.id),
+          type: (address.isBilling === 1 && address.isShipping === 1) ? 'both' : 
+                (address.isBilling === 1) ? 'billing' : 'shipping',
+          isDefault: address.isDefaultBilling === 1 || address.isDefaultShipping === 1,
+          firstName: address.firstName || '',
+          lastName: address.lastName || '',
+          company: address.company || '',
+          street: address.addressLine1 || '',
+          street2: address.addressLine2 || '',
+          city: address.city || '',
+          state: address.state?.stateName || address.state || '',
+          zipCode: address.zipCode || '',
+          country: address.country?.countryName || address.country || '',
+          phone: address.phoneNumber || ''
+        }));
+      } 
+      // Handle v3 API response format (if it exists)
+      else if (data.data && Array.isArray(data.data)) {
+        addresses = data.data.map((address: any) => ({
+          id: String(address.id || address.address_id),
+          type: address.address_type || 'both',
+          isDefault: address.is_default || false,
+          firstName: address.first_name || '',
+          lastName: address.last_name || '',
+          company: address.company || '',
+          street: address.street_1 || address.street || '',
+          street2: address.street_2 || address.street2 || '',
+          city: address.city || '',
+          state: address.state || address.state_province || '',
+          zipCode: address.zip || address.zip_code || '',
+          country: address.country || '',
+          phone: address.phone || ''
+        }));
+      }
+      
       res.json(addresses);
     } catch (error) {
       console.error("Error fetching company addresses:", error);
