@@ -459,7 +459,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Increased BigCommerce order fetch limit to 6,000 orders (24 pages) to capture all orders in 30-day period
 - Updated date formatting to Australian convention (dd/mm/yyyy) throughout BigCommerce Performance dashboard charts and displays
 - Added channel filtering with revenue breakdown by Storefront, API/External, and Manual order sources
-- Fixed revenue calculation to show accurate total of $693,196.28 AUD for 5,625 orders with proper status filtering
+- Fixed revenue calculation to show accurate total of $658,581.66 AUD for 5,304 orders with proper status filtering
+- Implemented dropdown order status filter allowing selection of specific statuses: Exclude Default, All Statuses, Awaiting Fulfillment, Awaiting Shipment, Partially Shipped, Shipped, Completed, Awaiting Pickup, Incomplete, Refunded, Cancelled, Manual Verification
+- Backend status filtering logic properly handles all status options with appropriate order filtering based on selection
 
 ## Changelog
 - June 30, 2025: Initial setup
