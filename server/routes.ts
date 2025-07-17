@@ -3300,56 +3300,80 @@ Date Calculation Details:
   app.get("/api/b2b-companies", isAuthenticated, async (req, res) => {
     try {
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
-      const { search } = req.query;
       
       if (!b2bApiToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Build API URL with search parameter if provided
-      let apiUrl = `https://api-b2b.bigcommerce.com/api/v3/io/companies`;
-      if (search) {
-        apiUrl += `?q=${encodeURIComponent(String(search))}`;
-      }
-
-      const response = await fetch(apiUrl, {
-        headers: {
-          'authToken': b2bApiToken,
-          'Accept': 'application/json',
-          'Content-Type': 'application/json'
-        }
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error("BigCommerce B2B API error:", errorText);
+      // Fetch all companies without search filter - get all pages
+      let allCompanies: any[] = [];
+      let offset = 0;
+      const pageSize = 100; // Try larger page size
+      
+      while (true) {
+        const apiUrl = `https://api-b2b.bigcommerce.com/api/v3/io/companies?limit=${pageSize}&offset=${offset}`;
         
-        if (response.status === 404) {
-          return res.status(404).json({ 
-            message: "B2B companies endpoint not found. Please ensure B2B Edition is enabled.",
+        const response = await fetch(apiUrl, {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("BigCommerce B2B API error:", errorText);
+          
+          if (response.status === 404) {
+            return res.status(404).json({ 
+              message: "B2B companies endpoint not found. Please ensure B2B Edition is enabled.",
+              error: errorText 
+            });
+          }
+          
+          return res.status(response.status).json({ 
+            message: "Failed to fetch B2B companies",
             error: errorText 
           });
         }
-        
-        return res.status(response.status).json({ 
-          message: "Failed to fetch B2B companies",
-          error: errorText 
-        });
-      }
 
-      const data = await response.json();
-      console.log("B2B Companies API Response:", JSON.stringify(data, null, 2));
-      
-      // Handle empty or invalid response
-      if (!data || (!data.data && !Array.isArray(data))) {
-        return res.json([]);
+        const data = await response.json();
+        
+        if (!data || (!data.data && !Array.isArray(data))) {
+          break;
+        }
+        
+        const companiesData = data.data || data || [];
+        const companies = Array.isArray(companiesData) ? companiesData : [companiesData];
+        
+        if (companies.length === 0) {
+          break;
+        }
+        
+        allCompanies = allCompanies.concat(companies);
+        
+        // Use the meta information to determine if there are more pages
+        const meta = data.meta;
+        const totalCount = meta?.pagination?.totalCount || 0;
+        
+        // Check if we've reached the end based on total count
+        if (allCompanies.length >= totalCount || companies.length < pageSize) {
+          break;
+        }
+        
+        offset += pageSize;
+        
+        // Safety check to prevent infinite loop
+        if (offset > 10000) {
+          break;
+        }
       }
       
-      // Transform the BigCommerce B2B companies response to match frontend expectations
-      const companiesData = data.data || data || [];
-      const companies = Array.isArray(companiesData) ? companiesData : [companiesData];
+      console.log(`Fetched ${allCompanies.length} companies from BigCommerce B2B API`);
       
-      let transformedCompanies = companies.map((company: any) => ({
+      // Transform all companies
+      const transformedCompanies = allCompanies.map((company: any) => ({
         id: String(company.companyId || company.id || ''),
         name: company.companyName || company.name || '',
         email: company.companyEmail || company.email || '',
@@ -3363,16 +3387,6 @@ Date Calculation Details:
         defaultBillingAddressId: company.defaultBillingAddressId,
         defaultShippingAddressId: company.defaultShippingAddressId
       })).filter(c => c.id && c.id !== 'undefined'); // Filter out invalid companies
-      
-      // If search parameter is provided, filter results on server side as well
-      if (search && typeof search === 'string') {
-        const searchTerm = search.toLowerCase();
-        transformedCompanies = transformedCompanies.filter(company => 
-          company.name.toLowerCase().includes(searchTerm) ||
-          company.email.toLowerCase().includes(searchTerm) ||
-          company.phone.toLowerCase().includes(searchTerm)
-        );
-      }
       
       res.json(transformedCompanies);
     } catch (error) {

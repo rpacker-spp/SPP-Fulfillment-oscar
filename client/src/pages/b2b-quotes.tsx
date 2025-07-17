@@ -402,14 +402,11 @@ export default function B2BQuotes() {
     },
   });
 
-  // Fetch B2B companies
-  const { data: companies, isLoading: companiesLoading, error: companiesError } = useQuery<B2BCompany[]>({
-    queryKey: ["/api/b2b-companies", companySearchTerm],
+  // Fetch B2B companies (all companies, no search query)
+  const { data: allCompanies, isLoading: companiesLoading, error: companiesError } = useQuery<B2BCompany[]>({
+    queryKey: ["/api/b2b-companies"],
     queryFn: async () => {
-      const url = companySearchTerm 
-        ? `/api/b2b-companies?search=${encodeURIComponent(companySearchTerm)}`
-        : "/api/b2b-companies";
-      const response = await fetch(url);
+      const response = await fetch("/api/b2b-companies");
       if (!response.ok) {
         throw new Error(`HTTP error! status: ${response.status}`);
       }
@@ -418,6 +415,17 @@ export default function B2BQuotes() {
     enabled: isAuthenticated && isManualMode,
     retry: 1,
   });
+
+  // Filter companies based on search term (client-side filtering)
+  const companies = allCompanies?.filter(company => {
+    if (!companySearchTerm) return true;
+    const searchLower = companySearchTerm.toLowerCase();
+    return (
+      company.name.toLowerCase().includes(searchLower) ||
+      company.email.toLowerCase().includes(searchLower) ||
+      company.phone.toLowerCase().includes(searchLower)
+    );
+  }) || [];
 
   // Fetch addresses for selected company
   const { data: companyAddresses, isLoading: addressesLoading } = useQuery<B2BAddress[]>({
