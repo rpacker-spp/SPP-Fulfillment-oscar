@@ -1823,16 +1823,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return logTimeBrisbane >= startTimeBrisbane;
       });
 
+
+
       // Calculate time interval data (adaptive intervals based on time range)
       const timeData = [];
       const intervalMinutes = hoursCount <= 2 ? 15 : hoursCount <= 8 ? 30 : 60; // 15min for ≤2h, 30min for ≤8h, 60min for >8h
       const totalMinutes = hoursCount * 60;
       const intervalCount = Math.ceil(totalMinutes / intervalMinutes);
       
-      for (let i = intervalCount - 1; i >= 0; i--) {
-        // Create interval boundaries in Brisbane timezone
-        const intervalStartBrisbane = new Date(nowBrisbane);
-        intervalStartBrisbane.setMinutes(intervalStartBrisbane.getMinutes() - (i * intervalMinutes), 0, 0);
+      for (let i = 0; i < intervalCount; i++) {
+        // Create interval boundaries properly - start from startTime and go forward
+        const intervalStartBrisbane = new Date(startTimeBrisbane);
+        intervalStartBrisbane.setMinutes(intervalStartBrisbane.getMinutes() + (i * intervalMinutes));
         const intervalEndBrisbane = new Date(intervalStartBrisbane);
         intervalEndBrisbane.setMinutes(intervalEndBrisbane.getMinutes() + intervalMinutes);
 
