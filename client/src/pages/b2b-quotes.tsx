@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
@@ -32,7 +33,9 @@ import {
   Brain,
   ArrowRight,
   Save,
-  Loader2
+  Loader2,
+  Building2,
+  MapPin
 } from "lucide-react";
 
 interface ExtractedData {
@@ -84,6 +87,30 @@ interface ExtractedData {
   preferredDeliveryDate?: string;
 }
 
+interface B2BCompany {
+  id: string;
+  name: string;
+  email?: string;
+  defaultBillingAddressId?: string;
+  defaultShippingAddressId?: string;
+}
+
+interface B2BAddress {
+  id: string;
+  type: 'billing' | 'shipping' | 'both';
+  isDefault?: boolean;
+  firstName?: string;
+  lastName?: string;
+  company?: string;
+  street?: string;
+  street2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+  phone?: string;
+}
+
 interface ProcessingRule {
   id: string;
   name: string;
@@ -132,6 +159,9 @@ export default function B2BQuotes() {
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
   const [sameAsBilling, setSameAsBilling] = useState(false);
+  const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
+  const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
+  const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
 
   // Extract data from email using OpenAI
   const extractMutation = useMutation({
@@ -231,6 +261,22 @@ export default function B2BQuotes() {
     },
   });
 
+  // Fetch B2B companies
+  const { data: companies, isLoading: companiesLoading } = useQuery<B2BCompany[]>({
+    queryKey: ["/api/b2b-companies"],
+    queryOptions: {
+      enabled: isAuthenticated && isManualMode,
+    },
+  });
+
+  // Fetch addresses for selected company
+  const { data: companyAddresses, isLoading: addressesLoading } = useQuery<B2BAddress[]>({
+    queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
+    queryOptions: {
+      enabled: !!selectedCompanyId,
+    },
+  });
+
   const handleExtractData = () => {
     if (!emailText.trim()) {
       toast({
@@ -272,6 +318,92 @@ export default function B2BQuotes() {
       refetchShipping();
     }
   };
+
+  // Handle company selection
+  const handleCompanyChange = (companyId: string) => {
+    setSelectedCompanyId(companyId);
+    const company = companies?.find(c => c.id === companyId);
+    if (company) {
+      setExtractedData(prev => ({
+        ...prev,
+        companyName: company.name,
+        buyerEmail: company.email || prev.buyerEmail
+      }));
+    }
+  };
+
+  // Handle address selection
+  const handleAddressSelect = (addressType: 'billing' | 'shipping', addressId: string) => {
+    const address = companyAddresses?.find(a => a.id === addressId);
+    if (!address) return;
+
+    if (addressType === 'billing') {
+      setSelectedBillingAddressId(addressId);
+      setExtractedData(prev => ({
+        ...prev,
+        billingAddress: {
+          street: address.street,
+          street2: address.street2,
+          city: address.city,
+          state: address.state,
+          zipCode: address.zipCode,
+          country: address.country
+        }
+      }));
+    } else {
+      setSelectedShippingAddressId(addressId);
+      setExtractedData(prev => ({
+        ...prev,
+        shippingAddress: {
+          firstName: address.firstName,
+          lastName: address.lastName,
+          company: address.company,
+          street: address.street,
+          street2: address.street2,
+          city: address.city,
+          state: address.state,
+          zipCode: address.zipCode,
+          country: address.country,
+          phone: address.phone
+        }
+      }));
+    }
+  };
+
+  // Effect to copy billing to shipping when checkbox is checked
+  useEffect(() => {
+    if (sameAsBilling && extractedData.billingAddress) {
+      setExtractedData(prev => ({
+        ...prev,
+        shippingAddress: {
+          ...prev.shippingAddress,
+          street: prev.billingAddress?.street,
+          street2: prev.billingAddress?.street2,
+          city: prev.billingAddress?.city,
+          state: prev.billingAddress?.state,
+          zipCode: prev.billingAddress?.zipCode,
+          country: prev.billingAddress?.country
+        }
+      }));
+    }
+  }, [sameAsBilling, extractedData.billingAddress]);
+
+  // Auto-select default addresses when company is selected
+  useEffect(() => {
+    if (companyAddresses && selectedCompanyId) {
+      const company = companies?.find(c => c.id === selectedCompanyId);
+      if (company) {
+        // Set default billing address
+        if (company.defaultBillingAddressId) {
+          handleAddressSelect('billing', company.defaultBillingAddressId);
+        }
+        // Set default shipping address
+        if (company.defaultShippingAddressId) {
+          handleAddressSelect('shipping', company.defaultShippingAddressId);
+        }
+      }
+    }
+  }, [companyAddresses, selectedCompanyId, companies]);
 
   const handleCopyBillingToShipping = () => {
     if (extractedData.billingAddress) {
@@ -483,12 +615,46 @@ export default function B2BQuotes() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
-                      <Input
-                        id="company-name"
-                        value={extractedData.companyName || ""}
-                        onChange={(e) => handleUpdateField("companyName", e.target.value)}
-                        placeholder="Acme Corporation"
-                      />
+                      {isManualMode ? (
+                        <Select
+                          value={selectedCompanyId}
+                          onValueChange={handleCompanyChange}
+                        >
+                          <SelectTrigger id="company-name">
+                            <SelectValue placeholder="Select a company">
+                              {selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {companiesLoading ? (
+                              <SelectItem value="loading" disabled>
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
+                                Loading companies...
+                              </SelectItem>
+                            ) : companies && companies.length > 0 ? (
+                              companies.map((company) => (
+                                <SelectItem key={company.id} value={company.id}>
+                                  <div className="flex items-center">
+                                    <Building2 className="mr-2 h-4 w-4" />
+                                    {company.name}
+                                  </div>
+                                </SelectItem>
+                              ))
+                            ) : (
+                              <SelectItem value="no-companies" disabled>
+                                No companies found
+                              </SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          id="company-name"
+                          value={extractedData.companyName || ""}
+                          onChange={(e) => handleUpdateField("companyName", e.target.value)}
+                          placeholder="Acme Corporation"
+                        />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="po-number">PO Number</Label>
@@ -515,7 +681,43 @@ export default function B2BQuotes() {
 
                 {/* Billing Address */}
                 <div className="space-y-4">
-                  <h3 className="text-lg font-medium">Billing Address</h3>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-lg font-medium">Billing Address</h3>
+                    {isManualMode && selectedCompanyId && (
+                      <Select
+                        value={selectedBillingAddressId}
+                        onValueChange={(value) => handleAddressSelect('billing', value)}
+                      >
+                        <SelectTrigger className="w-[200px]">
+                          <SelectValue placeholder="Select saved address">
+                            <MapPin className="mr-2 h-4 w-4 inline" />
+                            Saved Addresses
+                          </SelectValue>
+                        </SelectTrigger>
+                        <SelectContent>
+                          {addressesLoading ? (
+                            <SelectItem value="loading" disabled>
+                              <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
+                              Loading addresses...
+                            </SelectItem>
+                          ) : companyAddresses && companyAddresses.filter(a => a.type === 'billing' || a.type === 'both').length > 0 ? (
+                            companyAddresses
+                              .filter(a => a.type === 'billing' || a.type === 'both')
+                              .map((address) => (
+                                <SelectItem key={address.id} value={address.id}>
+                                  {address.isDefault && <Badge className="mr-2" variant="secondary">Default</Badge>}
+                                  {address.street}, {address.city}
+                                </SelectItem>
+                              ))
+                          ) : (
+                            <SelectItem value="no-addresses" disabled>
+                              No billing addresses found
+                            </SelectItem>
+                          )}
+                        </SelectContent>
+                      </Select>
+                    )}
+                  </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="billing-street">Street Address</Label>
@@ -580,15 +782,55 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Shipping Address</h3>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleCopyBillingToShipping}
-                      disabled={!extractedData.billingAddress?.street}
-                    >
-                      <Copy className="mr-2 h-4 w-4" />
-                      Copy from Billing
-                    </Button>
+                    <div className="flex items-center gap-4">
+                      <div className="flex items-center space-x-2">
+                        <Checkbox
+                          id="same-as-billing"
+                          checked={sameAsBilling}
+                          onCheckedChange={(checked) => setSameAsBilling(checked as boolean)}
+                        />
+                        <Label 
+                          htmlFor="same-as-billing" 
+                          className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
+                        >
+                          Same as billing address
+                        </Label>
+                      </div>
+                      {isManualMode && selectedCompanyId && !sameAsBilling && (
+                        <Select
+                          value={selectedShippingAddressId}
+                          onValueChange={(value) => handleAddressSelect('shipping', value)}
+                        >
+                          <SelectTrigger className="w-[200px]">
+                            <SelectValue placeholder="Select saved address">
+                              <MapPin className="mr-2 h-4 w-4 inline" />
+                              Saved Addresses
+                            </SelectValue>
+                          </SelectTrigger>
+                          <SelectContent>
+                            {addressesLoading ? (
+                              <SelectItem value="loading" disabled>
+                                <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
+                                Loading addresses...
+                              </SelectItem>
+                            ) : companyAddresses && companyAddresses.filter(a => a.type === 'shipping' || a.type === 'both').length > 0 ? (
+                              companyAddresses
+                                .filter(a => a.type === 'shipping' || a.type === 'both')
+                                .map((address) => (
+                                  <SelectItem key={address.id} value={address.id}>
+                                    {address.isDefault && <Badge className="mr-2" variant="secondary">Default</Badge>}
+                                    {address.street}, {address.city}
+                                  </SelectItem>
+                                ))
+                            ) : (
+                              <SelectItem value="no-addresses" disabled>
+                                No shipping addresses found
+                              </SelectItem>
+                            )}
+                          </SelectContent>
+                        </Select>
+                      )}
+                    </div>
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
@@ -598,6 +840,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.firstName || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "firstName", e.target.value)}
                         placeholder="John"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2">
@@ -607,6 +850,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.lastName || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "lastName", e.target.value)}
                         placeholder="Smith"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -616,6 +860,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.company || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "company", e.target.value)}
                         placeholder="Acme Corporation"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -625,6 +870,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.street || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "street", e.target.value)}
                         placeholder="123 Main Street"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -634,6 +880,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.street2 || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "street2", e.target.value)}
                         placeholder="Suite 100"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2">
@@ -643,6 +890,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.city || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "city", e.target.value)}
                         placeholder="Sydney"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2">
@@ -652,6 +900,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.state || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "state", e.target.value)}
                         placeholder="NSW"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2">
@@ -661,6 +910,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.zipCode || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "zipCode", e.target.value)}
                         placeholder="2000"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2">
@@ -670,6 +920,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.country || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "country", e.target.value)}
                         placeholder="Australia"
+                        disabled={sameAsBilling}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -680,6 +931,7 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.phone || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "phone", e.target.value)}
                         placeholder="+61 2 1234 5678"
+                        disabled={sameAsBilling}
                       />
                     </div>
                   </div>

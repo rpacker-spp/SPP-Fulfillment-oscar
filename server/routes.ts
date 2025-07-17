@@ -3252,6 +3252,89 @@ Date Calculation Details:
 
   // B2B Quotes API endpoints - BigCommerce B2B API Integration
   
+  // Get B2B companies/customers from BigCommerce
+  app.get("/api/b2b-companies", isAuthenticated, async (req, res) => {
+    try {
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies?store_hash=${storeHash}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${b2bApiToken}`,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        
+        if (response.status === 404) {
+          return res.status(404).json({ 
+            message: "B2B companies endpoint not found. Please ensure B2B Edition is enabled.",
+            error: errorText 
+          });
+        }
+        
+        return res.status(response.status).json({ 
+          message: "Failed to fetch B2B companies",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
+    } catch (error) {
+      console.error("Error fetching B2B companies:", error);
+      res.status(500).json({ message: "Failed to fetch B2B companies" });
+    }
+  });
+
+  // Get customer addresses from BigCommerce B2B
+  app.get("/api/b2b-companies/:companyId/addresses", isAuthenticated, async (req, res) => {
+    try {
+      const { companyId } = req.params;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses?store_hash=${storeHash}`,
+        {
+          headers: {
+            'Authorization': `Bearer ${b2bApiToken}`,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch company addresses",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || []);
+    } catch (error) {
+      console.error("Error fetching company addresses:", error);
+      res.status(500).json({ message: "Failed to fetch company addresses" });
+    }
+  });
+  
   // Get all quotes from BigCommerce B2B
   app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
