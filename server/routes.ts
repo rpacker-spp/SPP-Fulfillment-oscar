@@ -8,7 +8,7 @@ import { hashPassword, generateResetToken, generateTemporaryPassword } from "./a
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
 import { z } from "zod";
 import passport from "passport";
-import { toZonedTime, fromZonedTime } from 'date-fns-tz';
+import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 
 // Extend Request interface to include user property
 declare global {
@@ -2846,8 +2846,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Brisbane timezone
       const BRISBANE_TZ = 'Australia/Brisbane';
       const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
+      
+      // Calculate start date - exactly 30 days ago from current time
       const startDateBrisbane = new Date(nowBrisbane);
       startDateBrisbane.setDate(startDateBrisbane.getDate() - daysCount);
+      
+      console.log(`Brisbane current time: ${nowBrisbane.toISOString()}`);
+      console.log(`Brisbane start time (${daysCount} days ago): ${startDateBrisbane.toISOString()}`);
 
       // Fetch BigCommerce orders
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
@@ -2857,16 +2862,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(500).json({ message: "BigCommerce configuration missing" });
       }
 
-      // Convert dates to UTC for API
+      // Convert dates to UTC for API - BigCommerce API expects UTC
       const fromDateUTC = fromZonedTime(startDateBrisbane, BRISBANE_TZ);
       const toDateUTC = fromZonedTime(nowBrisbane, BRISBANE_TZ);
       
       let allOrders: any[] = [];
       let page = 1;
       let hasMorePages = true;
-      const maxPages = 20; // Increased to get more orders
+      const maxPages = 30; // Increased to get all orders for accurate revenue
 
-      console.log(`Fetching orders from ${fromDateUTC.toISOString()} to ${toDateUTC.toISOString()}, channel: ${channel}`);
+      console.log(`
+Date Calculation Details:
+- Current time (Brisbane): ${nowBrisbane.toLocaleString('en-AU', { timeZone: BRISBANE_TZ })}
+- Start time (Brisbane): ${startDateBrisbane.toLocaleString('en-AU', { timeZone: BRISBANE_TZ })}
+- API request range (UTC): ${fromDateUTC.toISOString()} to ${toDateUTC.toISOString()}
+- Days: ${daysCount}, Channel: ${channel}
+`);
 
       while (hasMorePages && page <= maxPages) {
         const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${fromDateUTC.toISOString()}&max_date_created=${toDateUTC.toISOString()}&limit=250&page=${page}&sort=date_created:desc`;
