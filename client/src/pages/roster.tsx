@@ -184,14 +184,14 @@ export default function Roster() {
     });
   };
 
-  // Generate hourly time slots from 7am to 8pm
+  // Generate hourly time slots from 5am to 8pm
   const generateTimeSlots = () => {
     const slots = [];
-    for (let hour = 7; hour <= 20; hour++) {
+    for (let hour = 5; hour <= 20; hour++) {
       slots.push({
         hour,
         time: format(new Date().setHours(hour, 0, 0, 0), 'h:mm a'),
-        position: ((hour - 7) / 13) * 100 // Percentage position
+        position: ((hour - 5) / 15) * 100 // Percentage position (5am-8pm = 15 hours)
       });
     }
     return slots;
@@ -213,9 +213,9 @@ export default function Roster() {
     const startDecimal = startHour + startMin / 60;
     const endDecimal = endHour + endMin / 60;
     
-    // Calculate position (7am = 0%, 8pm = 100%)
-    const topPercent = Math.max(0, ((startDecimal - 7) / 13) * 100);
-    const bottomPercent = Math.min(100, ((endDecimal - 7) / 13) * 100);
+    // Calculate position (5am = 0%, 8pm = 100%)
+    const topPercent = Math.max(0, ((startDecimal - 5) / 15) * 100);
+    const bottomPercent = Math.min(100, ((endDecimal - 5) / 15) * 100);
     const heightPercent = Math.max(0, bottomPercent - topPercent);
     
     return {
@@ -261,56 +261,76 @@ export default function Roster() {
     });
   };
 
-  // Detect overlapping shifts and calculate horizontal positions
+  // Detect overlapping shifts and calculate horizontal positions (Google Calendar style)
   const calculateHorizontalPositions = (shifts: any[]) => {
     if (shifts.length === 0) return [];
 
-    // Sort shifts by start time
-    const sortedShifts = [...shifts].sort((a, b) => a.layout.startDecimal - b.layout.startDecimal);
+    // Sort shifts by start time, then by duration (longer shifts first)
+    const sortedShifts = [...shifts].sort((a, b) => {
+      if (a.layout.startDecimal !== b.layout.startDecimal) {
+        return a.layout.startDecimal - b.layout.startDecimal;
+      }
+      return (b.layout.endDecimal - b.layout.startDecimal) - (a.layout.endDecimal - a.layout.startDecimal);
+    });
     
-    // Track active shifts (overlapping groups)
+    // Track columns for overlapping shifts
+    const columns: any[][] = [];
     const result = [];
-    const activeGroups: any[][] = [];
 
     for (const shift of sortedShifts) {
-      // Remove ended groups
-      activeGroups.forEach((group, index) => {
-        if (group.length > 0 && group[group.length - 1].layout.endDecimal <= shift.layout.startDecimal) {
-          activeGroups.splice(index, 1);
-        }
-      });
+      // Find the first column where this shift can fit
+      let columnIndex = 0;
+      let placed = false;
 
-      // Find a group this shift can join (no overlap) or create new group
-      let placedInGroup = false;
-      for (const group of activeGroups) {
-        const lastInGroup = group[group.length - 1];
-        if (lastInGroup.layout.endDecimal <= shift.layout.startDecimal) {
-          group.push(shift);
-          placedInGroup = true;
+      for (let i = 0; i < columns.length; i++) {
+        const column = columns[i];
+        // Check if this shift overlaps with any shift in this column
+        const hasOverlap = column.some(existingShift => 
+          !(shift.layout.endDecimal <= existingShift.layout.startDecimal || 
+            shift.layout.startDecimal >= existingShift.layout.endDecimal)
+        );
+        
+        if (!hasOverlap) {
+          column.push(shift);
+          columnIndex = i;
+          placed = true;
           break;
         }
       }
 
-      if (!placedInGroup) {
-        activeGroups.push([shift]);
+      // If no suitable column found, create a new one
+      if (!placed) {
+        columns.push([shift]);
+        columnIndex = columns.length - 1;
       }
 
-      // Calculate horizontal position based on group index
-      const groupIndex = activeGroups.findIndex(group => group.includes(shift));
-      const totalGroups = activeGroups.length;
-      
+      // Calculate how many columns this shift spans (find max columns needed for overlapping time)
+      const overlappingShifts = sortedShifts.filter(otherShift => 
+        !(shift.layout.endDecimal <= otherShift.layout.startDecimal || 
+          shift.layout.startDecimal >= otherShift.layout.endDecimal)
+      );
+      const maxColumns = Math.max(columns.length, overlappingShifts.length);
+
       result.push({
         ...shift,
         horizontalPosition: {
-          left: `${(groupIndex / Math.max(totalGroups, 1)) * 100}%`,
-          width: `${(1 / Math.max(totalGroups, 1)) * 98}%`, // 98% to leave small gaps
-          groupIndex,
-          totalGroups
+          left: `${(columnIndex / maxColumns) * 100}%`,
+          width: `${(1 / maxColumns) * 96}%`, // 96% to leave gaps between shifts
+          columnIndex,
+          maxColumns
         }
       });
     }
 
-    return result;
+    // Update all shifts with final column count
+    return result.map(shift => ({
+      ...shift,
+      horizontalPosition: {
+        ...shift.horizontalPosition,
+        left: `${(shift.horizontalPosition.columnIndex / columns.length) * 100}%`,
+        width: `${(1 / columns.length) * 96}%`
+      }
+    }));
   };
 
   // Get daily shifts organized by department with horizontal positioning
@@ -547,7 +567,7 @@ export default function Roster() {
                         {generateTimeSlots().map((slot) => (
                           <div 
                             key={slot.hour}
-                            className="absolute text-xs text-gray-500 font-medium -translate-y-1"
+                            className="absolute text-[10px] text-gray-500 font-medium -translate-y-1"
                             style={{ top: `${slot.position}%` }}
                           >
                             {slot.hour}:00
@@ -600,14 +620,15 @@ export default function Roster() {
                                 return (
                                   <div
                                     key={`${shift.user_id}-${shiftIndex}`}
-                                    className="absolute rounded text-xs bg-white border-l-4 shadow-sm p-1"
+                                    className="absolute rounded text-xs border-2 shadow-md p-1 overflow-hidden"
                                     style={{ 
                                       left: `${deptLeft + (parseFloat(shift.horizontalPosition?.left || '0%') / 100) * deptWidth + 1}%`,
-                                      width: `${(parseFloat(shift.horizontalPosition?.width || '98%') / 100) * deptWidth - 1}%`,
+                                      width: `${(parseFloat(shift.horizontalPosition?.width || '96%') / 100) * deptWidth - 1}%`,
                                       top: shift.layout.top,
                                       height: shift.layout.height,
-                                      borderLeftColor: deptData.department.colour,
-                                      minHeight: '16px'
+                                      borderColor: deptData.department.colour,
+                                      backgroundColor: `${deptData.department.colour}15`,
+                                      minHeight: '18px'
                                     }}
                                   >
                                     <div className="font-medium truncate">{shift.employee?.name}</div>
@@ -888,28 +909,29 @@ export default function Roster() {
                 <div className={`grid h-full ${getDailyShiftsByDepartment().length <= 2 ? 'grid-cols-2' : getDailyShiftsByDepartment().length <= 3 ? 'grid-cols-3' : getDailyShiftsByDepartment().length <= 4 ? 'grid-cols-4' : 'grid-cols-5'}`}>
                   {getDailyShiftsByDepartment().map((deptData) => (
                     <div key={deptData.department.id} className="relative border-r border-gray-300 last:border-r-0">
-                      {/* Department Header */}
+                      {/* Department Header - Compact */}
                       <div 
-                        className="absolute top-0 left-0 right-0 p-2 text-white text-xs font-medium text-center z-10 rounded-t"
+                        className="absolute top-0 left-0 right-0 p-1 text-white text-xs font-medium text-center z-10 rounded-t"
                         style={{ backgroundColor: deptData.department.colour }}
                       >
-                        <div>{deptData.department.name}</div>
-                        <div className="text-xs opacity-90">({deptData.totalShifts} shifts)</div>
+                        <div className="text-xs">{deptData.department.name}</div>
+                        <div className="text-[10px] opacity-90">({deptData.totalShifts})</div>
                       </div>
 
                       {/* Shifts Container */}
-                      <div className="relative h-full pt-12 px-1">
+                      <div className="relative h-full pt-8 px-1">
                         {deptData.shifts.map((shift, shiftIndex) => (
                           <div
                             key={`${shift.user_id}-${shiftIndex}`}
-                            className="absolute rounded-md shadow-sm border-l-4 bg-white hover:shadow-md transition-shadow cursor-pointer p-1"
+                            className="absolute rounded-md shadow-md border-2 bg-white hover:shadow-lg transition-shadow cursor-pointer p-1 overflow-hidden"
                             style={{ 
                               top: shift.layout.top,
                               height: shift.layout.height,
                               left: shift.horizontalPosition?.left || '1px',
                               width: shift.horizontalPosition?.width || 'calc(100% - 2px)',
-                              borderLeftColor: deptData.department.colour,
-                              minHeight: '20px'
+                              borderColor: deptData.department.colour,
+                              backgroundColor: `${deptData.department.colour}15`, // Light tint
+                              minHeight: '24px'
                             }}
                           >
                             <div className="text-xs font-medium truncate">
