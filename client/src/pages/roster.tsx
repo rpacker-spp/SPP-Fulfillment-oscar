@@ -10,7 +10,7 @@ import MobileHeader from "@/components/mobile-header";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { format, parseISO, startOfWeek, addWeeks, subWeeks } from "date-fns";
 import { formatInTimeZone } from "date-fns-tz";
-import { ChevronLeft, ChevronRight, Calendar, Users, Filter } from "lucide-react";
+import { ChevronLeft, ChevronRight, Calendar, Users, Filter, ChevronDown } from "lucide-react";
 import type { RosterData, TandaEmployee, TandaDepartment, TandaShift, EmployeeWeeklyRoster } from "@shared/schema";
 import { useAuth } from "@/hooks/useAuth";
 
@@ -25,6 +25,7 @@ export default function Roster() {
   const [selectedEmployee, setSelectedEmployee] = useState<string>("all");
   const [viewMode, setViewMode] = useState<'weekly' | 'daily'>('weekly');
   const [selectedDate, setSelectedDate] = useState(new Date());
+  const [showDepartmentDropdown, setShowDepartmentDropdown] = useState(false);
 
   // Get the start of the current week (Monday) in Brisbane timezone
   const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
@@ -487,24 +488,44 @@ export default function Roster() {
                     <Filter className="w-4 h-4 inline mr-1" />
                     Departments
                   </label>
-                  <div className="space-y-2 max-h-32 overflow-y-auto border rounded-lg p-2">
-                    {rosterData?.departments.map(dept => (
-                      <label key={dept.id} className="flex items-center space-x-2 cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={selectedDepartments.includes(dept.id.toString())}
-                          onChange={(e) => {
-                            if (e.target.checked) {
-                              setSelectedDepartments(prev => [...prev, dept.id.toString()]);
-                            } else {
-                              setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
-                            }
-                          }}
-                          className="rounded"
-                        />
-                        <span className="text-sm">{dept.name}</span>
-                      </label>
-                    ))}
+                  <div className="relative">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="w-full justify-between"
+                      onClick={() => setShowDepartmentDropdown(!showDepartmentDropdown)}
+                    >
+                      <span className="text-sm">
+                        {selectedDepartments.length === 0 
+                          ? 'Select Departments' 
+                          : `${selectedDepartments.length} selected`}
+                      </span>
+                      <ChevronRight className={`w-4 h-4 transition-transform ${showDepartmentDropdown ? 'rotate-90' : ''}`} />
+                    </Button>
+                    
+                    {showDepartmentDropdown && (
+                      <div className="absolute top-full left-0 w-full mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-48 overflow-y-auto">
+                        <div className="p-2 space-y-1">
+                          {rosterData?.departments.map(dept => (
+                            <label key={dept.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                              <input
+                                type="checkbox"
+                                checked={selectedDepartments.includes(dept.id.toString())}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedDepartments(prev => [...prev, dept.id.toString()]);
+                                  } else {
+                                    setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
+                                  }
+                                }}
+                                className="rounded"
+                              />
+                              <span className="text-sm">{dept.name}</span>
+                            </label>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 </div>
 
@@ -806,24 +827,43 @@ export default function Roster() {
 
               {/* Filters */}
               <div className="flex items-center space-x-3">
-                <div className="space-y-2 max-h-32 overflow-y-auto border rounded-lg p-2">
-                  {rosterData?.departments.map(dept => (
-                    <label key={dept.id} className="flex items-center space-x-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={selectedDepartments.includes(dept.id.toString())}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setSelectedDepartments(prev => [...prev, dept.id.toString()]);
-                          } else {
-                            setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
-                          }
-                        }}
-                        className="rounded"
-                      />
-                      <span className="text-sm">{dept.name}</span>
-                    </label>
-                  ))}
+                <div className="relative">
+                  <Button
+                    variant="outline"
+                    className="w-64 justify-between"
+                    onClick={() => setShowDepartmentDropdown(!showDepartmentDropdown)}
+                  >
+                    <span className="text-sm">
+                      {selectedDepartments.length === 0 
+                        ? 'Select Departments' 
+                        : `${selectedDepartments.length} departments selected`}
+                    </span>
+                    <ChevronRight className={`w-4 h-4 transition-transform ${showDepartmentDropdown ? 'rotate-90' : ''}`} />
+                  </Button>
+                  
+                  {showDepartmentDropdown && (
+                    <div className="absolute top-full left-0 w-64 mt-1 bg-white border rounded-lg shadow-lg z-50 max-h-64 overflow-y-auto">
+                      <div className="p-2 space-y-1">
+                        {rosterData?.departments.map(dept => (
+                          <label key={dept.id} className="flex items-center space-x-2 cursor-pointer p-2 rounded hover:bg-gray-50">
+                            <input
+                              type="checkbox"
+                              checked={selectedDepartments.includes(dept.id.toString())}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedDepartments(prev => [...prev, dept.id.toString()]);
+                                } else {
+                                  setSelectedDepartments(prev => prev.filter(id => id !== dept.id.toString()));
+                                }
+                              }}
+                              className="rounded"
+                            />
+                            <span className="text-sm">{dept.name}</span>
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <Select value={selectedEmployee} onValueChange={setSelectedEmployee}>
