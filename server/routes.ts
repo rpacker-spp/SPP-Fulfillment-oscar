@@ -2093,12 +2093,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const lastActivityDate = lastActivityLog ? lastActivityLog.timestamp : null;
 
       // Calculate trends (simplified - compare with previous period)
-      const prevStartDate = new Date(startDate);
+      const prevStartDate = new Date(startDateBrisbane);
       prevStartDate.setDate(prevStartDate.getDate() - daysCount);
-      const prevTeamLogs = fulfillmentLogs.filter(log => 
-        new Date(log.timestamp) >= prevStartDate &&
-        new Date(log.timestamp) < startDate
-      );
+      const prevTeamLogs = fulfillmentLogs.filter(log => {
+        // Convert log timestamp to Brisbane timezone for comparison
+        const logTimeBrisbane = toZonedTime(new Date(log.timestamp), BRISBANE_TZ);
+        return logTimeBrisbane >= prevStartDate && logTimeBrisbane < startDateBrisbane;
+      });
       const prevOrdersCompleted = prevTeamLogs.filter(log => log.status === 'fulfilled').length;
       const weeklyTrend = prevOrdersCompleted > 0 ? 
         ((teamOrdersScanned - prevOrdersCompleted) / prevOrdersCompleted) * 100 : 0;
