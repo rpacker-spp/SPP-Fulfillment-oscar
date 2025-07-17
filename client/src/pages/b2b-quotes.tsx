@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
@@ -37,7 +39,9 @@ import {
   Loader2,
   Building2,
   MapPin,
-  Search
+  Search,
+  Check,
+  ChevronsUpDown
 } from "lucide-react";
 import { debounce } from "lodash";
 
@@ -303,6 +307,7 @@ export default function B2BQuotes() {
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
+  const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
 
   // Extract data from email using OpenAI
   const extractMutation = useMutation({
@@ -337,9 +342,11 @@ export default function B2BQuotes() {
   // Fetch shipping quotes
   const { data: shippingMethods, isLoading: shippingLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
     queryKey: ["/api/b2b/shipping-quotes", extractedData.shippingAddress],
-    queryOptions: {
-      enabled: !!extractedData.shippingAddress && !!extractedData.products?.length,
-    },
+    enabled: !!extractedData.shippingAddress && !!extractedData.products?.length,
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchInterval: false,
   });
 
   // Create quote in BigCommerce
@@ -430,9 +437,17 @@ export default function B2BQuotes() {
   // Fetch addresses for selected company
   const { data: companyAddresses, isLoading: addressesLoading } = useQuery<B2BAddress[]>({
     queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
-    queryOptions: {
-      enabled: !!selectedCompanyId && selectedCompanyId !== "no-company",
+    queryFn: async () => {
+      if (!selectedCompanyId || selectedCompanyId === "no-company") {
+        return [];
+      }
+      const response = await fetch(`/api/b2b-companies/${selectedCompanyId}/addresses`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch addresses');
+      }
+      return response.json();
     },
+    enabled: !!selectedCompanyId && selectedCompanyId !== "no-company",
   });
 
   const handleExtractData = () => {
@@ -480,6 +495,7 @@ export default function B2BQuotes() {
   // Handle company selection
   const handleCompanyChange = (companyId: string) => {
     setSelectedCompanyId(companyId);
+    setCompanyDropdownOpen(false);
     const company = companies?.find(c => c.id === companyId);
     if (company && companyId !== "no-company") {
       setExtractedData(prev => ({
@@ -834,52 +850,79 @@ export default function B2BQuotes() {
                           </div>
                         ) : (
                           <div className="space-y-2">
-                            <Input
-                              placeholder="Search companies..."
-                              value={companySearchTerm}
-                              onChange={(e) => setCompanySearchTerm(e.target.value)}
-                              className="mb-2"
-                            />
-                            <Select
-                              value={selectedCompanyId}
-                              onValueChange={handleCompanyChange}
-                            >
-                              <SelectTrigger id="company-name">
-                                <SelectValue placeholder="Select a company">
+                            <Popover open={companyDropdownOpen} onOpenChange={setCompanyDropdownOpen}>
+                              <PopoverTrigger asChild>
+                                <Button
+                                  variant="outline"
+                                  role="combobox"
+                                  aria-expanded={companyDropdownOpen}
+                                  className="w-full justify-between"
+                                >
                                   {selectedCompanyId === "no-company" 
                                     ? "No Company (Manual Quote)" 
-                                    : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name}
-                                </SelectValue>
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="no-company">
-                                  <div className="flex items-center">
-                                    <Package className="mr-2 h-4 w-4" />
-                                    No Company (Manual Quote)
-                                  </div>
-                                </SelectItem>
-                                <Separator className="my-1" />
-                                {companiesLoading ? (
-                                  <SelectItem value="loading" disabled>
-                                    <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                                    Loading companies...
-                                  </SelectItem>
-                                ) : companies && companies.length > 0 ? (
-                                  companies.map((company) => (
-                                    <SelectItem key={company.id} value={company.id}>
-                                      <div className="flex items-center">
-                                        <Building2 className="mr-2 h-4 w-4" />
-                                        {company.name}
-                                      </div>
-                                    </SelectItem>
-                                  ))
-                                ) : (
-                                  <SelectItem value="no-companies" disabled>
-                                    {companySearchTerm ? `No companies found for "${companySearchTerm}"` : "No companies found"}
-                                  </SelectItem>
-                                )}
-                              </SelectContent>
-                            </Select>
+                                    : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name || "Select a company..."
+                                  }
+                                  <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                </Button>
+                              </PopoverTrigger>
+                              <PopoverContent className="w-full p-0">
+                                <Command>
+                                  <CommandInput 
+                                    placeholder="Search companies..." 
+                                    value={companySearchTerm}
+                                    onValueChange={setCompanySearchTerm}
+                                  />
+                                  <CommandList>
+                                    <CommandEmpty>No companies found.</CommandEmpty>
+                                    <CommandGroup>
+                                      <CommandItem
+                                        value="no-company"
+                                        onSelect={() => handleCompanyChange("no-company")}
+                                      >
+                                        <Package className="mr-2 h-4 w-4" />
+                                        No Company (Manual Quote)
+                                        <Check
+                                          className={`ml-auto h-4 w-4 ${
+                                            selectedCompanyId === "no-company" ? "opacity-100" : "opacity-0"
+                                          }`}
+                                        />
+                                      </CommandItem>
+                                      {companiesLoading ? (
+                                        <CommandItem disabled>
+                                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                          Loading companies...
+                                        </CommandItem>
+                                      ) : filteredCompanies && filteredCompanies.length > 0 ? (
+                                        filteredCompanies.map((company) => (
+                                          <CommandItem
+                                            key={company.id}
+                                            value={company.name}
+                                            onSelect={() => handleCompanyChange(company.id)}
+                                          >
+                                            <Building2 className="mr-2 h-4 w-4" />
+                                            <div className="flex flex-col">
+                                              <span className="font-medium">{company.name}</span>
+                                              {company.email && (
+                                                <span className="text-sm text-muted-foreground">{company.email}</span>
+                                              )}
+                                            </div>
+                                            <Check
+                                              className={`ml-auto h-4 w-4 ${
+                                                selectedCompanyId === company.id ? "opacity-100" : "opacity-0"
+                                              }`}
+                                            />
+                                          </CommandItem>
+                                        ))
+                                      ) : (
+                                        <CommandItem disabled>
+                                          No companies found
+                                        </CommandItem>
+                                      )}
+                                    </CommandGroup>
+                                  </CommandList>
+                                </Command>
+                              </PopoverContent>
+                            </Popover>
                           </div>
                         )
                       ) : (
