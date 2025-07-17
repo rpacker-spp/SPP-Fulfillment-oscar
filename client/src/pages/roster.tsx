@@ -27,6 +27,7 @@ export default function Roster() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [showDepartmentDropdown, setShowDepartmentDropdown] = useState(false);
   const [showEmployeeDropdown, setShowEmployeeDropdown] = useState(false);
+  const [shiftStartFilter, setShiftStartFilter] = useState<string>('00:00');
 
   // Get the start of the current week (Monday) in Brisbane timezone
   const weekStart = startOfWeek(currentWeek, { weekStartsOn: 1 });
@@ -34,7 +35,7 @@ export default function Roster() {
 
   // Fetch roster data
   const { data: rosterData, isLoading } = useQuery<RosterData>({
-    queryKey: ['/api/roster/week', weekStartDate, selectedDepartments, selectedEmployees],
+    queryKey: ['/api/roster/week', weekStartDate, selectedDepartments, selectedEmployees, shiftStartFilter],
     queryFn: async () => {
       const params = new URLSearchParams({
         date: weekStartDate,
@@ -157,9 +158,15 @@ export default function Roster() {
         }).filter(Boolean); // Remove null entries
         
         // Apply employee filter if selected
-        const finalEmployees = selectedEmployees.length === 0
+        const employeeFilteredEmployees = selectedEmployees.length === 0
           ? workingEmployees
           : workingEmployees.filter(item => selectedEmployees.includes(item.employee.id.toString()));
+        
+        // Apply time filter - show shifts that start at or after the selected time
+        const finalEmployees = shiftStartFilter === '00:00' ? employeeFilteredEmployees : employeeFilteredEmployees.filter(item => {
+          const shiftStartTime = formatInTimeZone(item.shift.start * 1000, BRISBANE_TZ, 'HH:mm');
+          return shiftStartTime >= shiftStartFilter;
+        });
         
         calendarDays.push({
           date: dateStr,
@@ -290,7 +297,11 @@ export default function Roster() {
       const departmentMatch = selectedDepartments.length === 0 || selectedDepartments.includes(shift.department_id.toString());
       const employeeMatch = selectedEmployees.length === 0 || selectedEmployees.includes(shift.user_id.toString());
       
-      return shiftStartDate === selectedDateStr && departmentMatch && employeeMatch;
+      // Apply time filter - check if shift starts at or after the selected time
+      const shiftStartTime = formatInTimeZone(shift.start * 1000, BRISBANE_TZ, 'HH:mm');
+      const timeMatch = shiftStartFilter === '00:00' || shiftStartTime >= shiftStartFilter;
+      
+      return shiftStartDate === selectedDateStr && departmentMatch && employeeMatch && timeMatch;
     }).map(shift => {
       const employee = rosterData.employees.find(emp => emp.id === shift.user_id);
       const department = rosterData.departments.find(dept => dept.id === shift.department_id);
@@ -573,6 +584,37 @@ export default function Roster() {
                     )}
                   </div>
                 </div>
+              </div>
+              
+              {/* Time Filter */}
+              <div className="mt-3">
+                <label className="text-sm font-medium text-gray-700 mb-1 block">
+                  <Calendar className="w-4 h-4 inline mr-1" />
+                  Shift Starts at
+                </label>
+                <Select value={shiftStartFilter} onValueChange={setShiftStartFilter}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Any time" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="00:00">Any time</SelectItem>
+                    <SelectItem value="06:00">6:00 AM</SelectItem>
+                    <SelectItem value="07:00">7:00 AM</SelectItem>
+                    <SelectItem value="08:00">8:00 AM</SelectItem>
+                    <SelectItem value="09:00">9:00 AM</SelectItem>
+                    <SelectItem value="10:00">10:00 AM</SelectItem>
+                    <SelectItem value="11:00">11:00 AM</SelectItem>
+                    <SelectItem value="12:00">12:00 PM</SelectItem>
+                    <SelectItem value="13:00">1:00 PM</SelectItem>
+                    <SelectItem value="14:00">2:00 PM</SelectItem>
+                    <SelectItem value="15:00">3:00 PM</SelectItem>
+                    <SelectItem value="16:00">4:00 PM</SelectItem>
+                    <SelectItem value="17:00">5:00 PM</SelectItem>
+                    <SelectItem value="18:00">6:00 PM</SelectItem>
+                    <SelectItem value="19:00">7:00 PM</SelectItem>
+                    <SelectItem value="20:00">8:00 PM</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </CardContent>
           </Card>
@@ -931,6 +973,33 @@ export default function Roster() {
                     </div>
                   )}
                 </div>
+              </div>
+              
+              {/* Time Filter */}
+              <div className="mt-2">
+                <Select value={shiftStartFilter} onValueChange={setShiftStartFilter}>
+                  <SelectTrigger className="w-36">
+                    <SelectValue placeholder="Shift Starts at" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="00:00">Any time</SelectItem>
+                    <SelectItem value="06:00">6:00 AM</SelectItem>
+                    <SelectItem value="07:00">7:00 AM</SelectItem>
+                    <SelectItem value="08:00">8:00 AM</SelectItem>
+                    <SelectItem value="09:00">9:00 AM</SelectItem>
+                    <SelectItem value="10:00">10:00 AM</SelectItem>
+                    <SelectItem value="11:00">11:00 AM</SelectItem>
+                    <SelectItem value="12:00">12:00 PM</SelectItem>
+                    <SelectItem value="13:00">1:00 PM</SelectItem>
+                    <SelectItem value="14:00">2:00 PM</SelectItem>
+                    <SelectItem value="15:00">3:00 PM</SelectItem>
+                    <SelectItem value="16:00">4:00 PM</SelectItem>
+                    <SelectItem value="17:00">5:00 PM</SelectItem>
+                    <SelectItem value="18:00">6:00 PM</SelectItem>
+                    <SelectItem value="19:00">7:00 PM</SelectItem>
+                    <SelectItem value="20:00">8:00 PM</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
             </div>
           </div>
