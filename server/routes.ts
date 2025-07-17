@@ -3256,17 +3256,17 @@ Date Calculation Details:
   app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/quotes?store_hash=${storeHash}`,
         {
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3295,17 +3295,17 @@ Date Calculation Details:
     try {
       const { id } = req.params;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}?store_hash=${storeHash}`,
         {
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3336,10 +3336,10 @@ Date Calculation Details:
   app.post("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       // Transform our data to BigCommerce B2B quote format
@@ -3369,7 +3369,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3399,10 +3399,10 @@ Date Calculation Details:
     try {
       const { id } = req.params;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       // Transform update data to BigCommerce B2B format
@@ -3426,7 +3426,7 @@ Date Calculation Details:
         {
           method: 'PATCH',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3456,10 +3456,10 @@ Date Calculation Details:
     try {
       const { id } = req.params;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       const response = await fetch(
@@ -3467,7 +3467,7 @@ Date Calculation Details:
         {
           method: 'DELETE',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3496,10 +3496,10 @@ Date Calculation Details:
       const { id } = req.params;
       const items = req.body.items;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       // Transform items to BigCommerce B2B format
@@ -3517,7 +3517,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3548,10 +3548,10 @@ Date Calculation Details:
       const { quoteId, itemId } = req.params;
       const updates = req.body;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       const response = await fetch(
@@ -3559,7 +3559,7 @@ Date Calculation Details:
         {
           method: 'PATCH',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3589,10 +3589,10 @@ Date Calculation Details:
     try {
       const { quoteId, itemId } = req.params;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
       const response = await fetch(
@@ -3600,7 +3600,7 @@ Date Calculation Details:
         {
           method: 'DELETE',
           headers: {
-            'X-Auth-Token': accessToken,
+            'Authorization': `Bearer ${b2bApiToken}`,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
