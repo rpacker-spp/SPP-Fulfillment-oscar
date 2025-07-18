@@ -189,9 +189,9 @@ function ProductSearchDialog({
                             <p className="text-sm text-muted-foreground">
                               SKU: {product.sku}
                             </p>
-                            {formatVariantOptions(product.option_values) && (
+                            {product.option_values && product.option_values.length > 0 && (
                               <p className="text-sm text-blue-600 font-medium">
-                                {formatVariantOptions(product.option_values)}
+                                {product.option_values.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ')}
                               </p>
                             )}
                             <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
