@@ -3395,8 +3395,8 @@ Date Calculation Details:
     }
   });
 
-  // Get customer addresses from BigCommerce B2B
-  app.get("/api/b2b-companies/:companyId/addresses", isAuthenticated, async (req, res) => {
+  // Get default addresses from BigCommerce B2B
+  app.get("/api/b2b-companies/:companyId/default-addresses", isAuthenticated, async (req, res) => {
     try {
       const { companyId } = req.params;
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
@@ -3405,66 +3405,103 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Try multiple endpoint formats to find company addresses
-      let response;
-      let data;
+      console.log(`Fetching default addresses for company ID: ${companyId}`);
       
-      console.log(`Fetching addresses for company ID: ${companyId}`);
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/default-addresses`,
+        {
+          headers: { 
+            'authToken': b2bApiToken, 
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
+        }
+      );
       
-      // For debugging: Log which company we're looking for
-      if (companyId === "2568587") {
-        console.log("*** This is Anglicare Southern Queensland - should have 13 addresses ***");
-        console.log("Using correct B2B Edition API v2 format with Bearer token");
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.log(`Default addresses fetch failed:`, response.status, errorText);
+        
+        // Return empty defaults if not found
+        return res.json({
+          defaultBillingAddress: null,
+          defaultShippingAddress: null
+        });
       }
       
-      // Use the correct B2B Edition API v2 endpoint for company addresses
-      const primaryEndpoint = {
-        url: `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
+      const data = await response.json();
+      console.log(`Default addresses found:`, JSON.stringify(data, null, 2));
+      
+      res.json(data);
+    } catch (error) {
+      console.error("Error fetching default addresses:", error);
+      res.status(500).json({ message: "Failed to fetch default addresses" });
+    }
+  });
+
+  // Get customer addresses from BigCommerce B2B
+  app.get("/api/b2b-companies/:companyId/addresses", isAuthenticated, async (req, res) => {
+    try {
+      const { companyId } = req.params;
+      const { type } = req.query; // billing, shipping, or all
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
+      
+      // Use search endpoint with filters if specific type requested
+      let url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`;
+      let body = null;
+      let method = 'GET';
+      
+      if (type === 'billing' || type === 'shipping') {
+        // Use search endpoint with filters
+        url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses/search`;
+        method = 'POST';
+        body = JSON.stringify({
+          filters: {
+            addressType: type === 'billing' 
+              ? { isBilling: "1", isShipping: "0" }
+              : { isBilling: "0", isShipping: "1" }
+          },
+          offset: 0,
+          limit: 100
+        });
+      }
+      
+      const response = await fetch(url, {
+        method,
         headers: { 
-          'Authorization': `Bearer ${b2bApiToken}`, 
+          'authToken': b2bApiToken, 
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
-        name: 'B2B Edition V2 company addresses'
-      };
+        body
+      });
       
-      try {
-        console.log(`Fetching addresses using correct B2B Edition API: ${primaryEndpoint.url}`);
-        response = await fetch(primaryEndpoint.url, { headers: primaryEndpoint.headers });
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.log(`Address fetch failed:`, response.status, errorText);
         
-        if (response.ok) {
-          data = await response.json();
-          console.log(`${primaryEndpoint.name} Success:`, JSON.stringify(data, null, 2));
-        } else {
-          const errorText = await response.text();
-          console.log(`${primaryEndpoint.name} failed:`, response.status, errorText);
-        }
-      } catch (error) {
-        console.log(`${primaryEndpoint.name} error:`, error);
-      }
-      
-      // If primary endpoint failed, the B2B Edition may not have saved addresses configured
-
-      if (!response || !response.ok) {
-        if (response?.status === 404) {
-          // Company has no addresses configured - this is normal, return empty array
+        if (response.status === 404) {
           return res.json([]);
         }
-        console.error("Both B2B API endpoints failed for company", companyId);
+        
         return res.status(500).json({ 
-          message: "Failed to fetch company addresses from both v2 and v3 APIs",
-          error: "API authentication or endpoint issues" 
+          message: "Failed to fetch company addresses",
+          error: errorText 
         });
       }
 
-      if (!data) {
-        data = await response.json();
-      }
+      const data = await response.json();
       
       // Transform the BigCommerce B2B addresses response to match frontend expectations
       let addresses = [];
       
-      console.log(`Processing address data structure:`, Object.keys(data || {}));
+      console.log(`Processing address data structure:`, JSON.stringify(data, null, 2));
       
       // Handle various possible response formats
       if (data?.data?.addresses) {
@@ -3512,35 +3549,40 @@ Date Calculation Details:
       // Skip company details format - only use actual saved addresses from B2B API
       
       // Parse B2B Edition API v2 response format
-      if (response?.ok && data) {
-        console.log(`Processing B2B Edition API response, structure:`, Object.keys(data));
-        
-        // Handle different possible response formats
+      if (data) {
+        // Handle different possible response formats from B2B API
         let addressList = [];
+        
         if (Array.isArray(data)) {
           addressList = data;
-        } else if (data.data && Array.isArray(data.data)) {
-          addressList = data.data;
         } else if (data.addresses && Array.isArray(data.addresses)) {
           addressList = data.addresses;
+        } else if (data.data && Array.isArray(data.data)) {
+          addressList = data.data;
+        } else if (data.results && Array.isArray(data.results)) {
+          addressList = data.results;
         }
         
         if (addressList.length > 0) {
           console.log(`Processing ${addressList.length} saved addresses from B2B Edition API`);
           addresses = addressList.map((address: any) => ({
             id: String(address.id || address.addressId || address.address_id),
-            type: address.type || (address.is_billing && address.is_shipping ? 'both' : address.is_billing ? 'billing' : 'shipping') || 'both',
-            isDefault: address.isDefault || address.is_default || address.default || false,
+            label: address.label || address.name || `${address.street_1 || address.addressLine1 || ''}, ${address.city || ''}`,
+            type: address.addressType || 
+                  (address.isBilling === "1" && address.isShipping === "1" ? 'both' : 
+                   address.isBilling === "1" ? 'billing' : 
+                   address.isShipping === "1" ? 'shipping' : 'both'),
+            isDefault: address.isDefault === "1" || address.is_default || address.default || false,
             firstName: address.firstName || address.first_name || '',
             lastName: address.lastName || address.last_name || '',
             company: address.company || address.company_name || '',
-            street: address.street || address.address1 || address.addressLine1 || address.street_1 || address.address_line_1 || '',
-            street2: address.street2 || address.address2 || address.addressLine2 || address.street_2 || address.address_line_2 || '',
+            street: address.street_1 || address.street || address.addressLine1 || address.address_line_1 || '',
+            street2: address.street_2 || address.street2 || address.addressLine2 || address.address_line_2 || '',
             city: address.city || '',
             state: address.state || address.state_province || address.province || '',
             zipCode: address.zipCode || address.zip || address.postal_code || address.postcode || '',
-            country: address.country || address.country_code || '',
-            phone: address.phone || address.phone_number || ''
+            country: address.country || address.country_code || 'Australia',
+            phone: address.phoneNumber || address.phone || address.phone_number || ''
           }));
           console.log(`Successfully parsed ${addresses.length} saved addresses`);
         } else {

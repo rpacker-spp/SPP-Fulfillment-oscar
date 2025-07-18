@@ -241,6 +241,7 @@ interface B2BCompany {
 
 interface B2BAddress {
   id: string;
+  label?: string;
   type: 'billing' | 'shipping' | 'both';
   isDefault?: boolean;
   firstName?: string;
@@ -254,6 +255,18 @@ interface B2BAddress {
   country?: string;
   phone?: string;
 }
+
+// Australian states
+const AUSTRALIAN_STATES = [
+  { value: "ACT", label: "Australian Capital Territory" },
+  { value: "NSW", label: "New South Wales" },
+  { value: "NT", label: "Northern Territory" },
+  { value: "QLD", label: "Queensland" },
+  { value: "SA", label: "South Australia" },
+  { value: "TAS", label: "Tasmania" },
+  { value: "VIC", label: "Victoria" },
+  { value: "WA", label: "Western Australia" }
+];
 
 interface ProcessingRule {
   id: string;
@@ -298,7 +311,10 @@ export default function B2BQuotes() {
   const { toast } = useToast();
   
   const [emailText, setEmailText] = useState("");
-  const [extractedData, setExtractedData] = useState<ExtractedData>({});
+  const [extractedData, setExtractedData] = useState<ExtractedData>({
+    billingAddress: { country: 'Australia' },
+    shippingAddress: { country: 'Australia' }
+  });
   const [selectedShipping, setSelectedShipping] = useState<string>("");
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
@@ -422,6 +438,34 @@ export default function B2BQuotes() {
     enabled: isAuthenticated && isManualMode,
     retry: 1,
   });
+  
+  // Fetch company addresses
+  const { data: companyAddresses, isLoading: addressesLoading, error: addressesError } = useQuery<B2BAddress[]>({
+    queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
+    queryFn: async () => {
+      if (!selectedCompanyId || selectedCompanyId === "no-company") return [];
+      const response = await fetch(`/api/b2b-companies/${selectedCompanyId}/addresses`);
+      if (!response.ok) {
+        throw new Error("Failed to fetch company addresses");
+      }
+      return response.json();
+    },
+    enabled: !!selectedCompanyId && selectedCompanyId !== "no-company"
+  });
+  
+  // Fetch default addresses
+  const { data: defaultAddresses } = useQuery({
+    queryKey: ["/api/b2b-companies", selectedCompanyId, "default-addresses"],
+    queryFn: async () => {
+      if (!selectedCompanyId || selectedCompanyId === "no-company") return null;
+      const response = await fetch(`/api/b2b-companies/${selectedCompanyId}/default-addresses`);
+      if (!response.ok) {
+        return { defaultBillingAddress: null, defaultShippingAddress: null };
+      }
+      return response.json();
+    },
+    enabled: !!selectedCompanyId && selectedCompanyId !== "no-company"
+  });
 
   // Filter companies based on search term (client-side filtering)
   const companies = allCompanies?.filter(company => {
@@ -434,26 +478,7 @@ export default function B2BQuotes() {
     );
   }) || [];
 
-  // Fetch addresses for selected company
-  const { data: companyAddresses, isLoading: addressesLoading, error: addressesError } = useQuery<B2BAddress[]>({
-    queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
-    queryFn: async () => {
-      if (!selectedCompanyId || selectedCompanyId === "no-company") {
-        return [];
-      }
-      console.log(`Fetching addresses for company ID: ${selectedCompanyId}`);
-      const response = await fetch(`/api/b2b-companies/${selectedCompanyId}/addresses`);
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`Failed to fetch addresses for company ${selectedCompanyId}:`, response.status, errorText);
-        throw new Error(`Failed to fetch addresses: ${response.status} ${errorText}`);
-      }
-      const addresses = await response.json();
-      console.log(`Received ${addresses.length} addresses for company ${selectedCompanyId}:`, addresses);
-      return addresses;
-    },
-    enabled: !!selectedCompanyId && selectedCompanyId !== "no-company",
-  });
+
 
   const handleExtractData = () => {
     if (!emailText.trim()) {
@@ -501,6 +526,9 @@ export default function B2BQuotes() {
   const handleCompanyChange = (companyId: string) => {
     setSelectedCompanyId(companyId);
     setCompanyDropdownOpen(false);
+    setSelectedBillingAddressId("");
+    setSelectedShippingAddressId("");
+    
     const company = companies?.find(c => c.id === companyId);
     if (company && companyId !== "no-company") {
       setExtractedData(prev => ({
@@ -508,29 +536,28 @@ export default function B2BQuotes() {
         companyName: company.name,
         buyerEmail: company.email || prev.buyerEmail,
         buyerPhone: company.phone || prev.buyerPhone,
+        // Don't populate addresses directly - wait for saved address selection
         billingAddress: {
           ...prev.billingAddress,
-          street: company.addressLine1 || prev.billingAddress?.street || '',
-          street2: company.addressLine2 || prev.billingAddress?.street2 || '',
-          city: company.city || prev.billingAddress?.city || '',
-          state: company.state || prev.billingAddress?.state || '',
-          zipCode: company.zipCode || prev.billingAddress?.zipCode || '',
-          country: company.country || prev.billingAddress?.country || ''
+          country: 'Australia' // Default to Australia
         },
         shippingAddress: {
           ...prev.shippingAddress,
-          street: company.addressLine1 || prev.shippingAddress?.street || '',
-          street2: company.addressLine2 || prev.shippingAddress?.street2 || '',
-          city: company.city || prev.shippingAddress?.city || '',
-          state: company.state || prev.shippingAddress?.state || '',
-          zipCode: company.zipCode || prev.shippingAddress?.zipCode || '',
-          country: company.country || prev.shippingAddress?.country || ''
+          country: 'Australia' // Default to Australia
         }
       }));
     } else if (companyId === "no-company") {
       setExtractedData(prev => ({
         ...prev,
-        companyName: ""
+        companyName: "",
+        billingAddress: {
+          ...prev.billingAddress,
+          country: 'Australia' // Default to Australia
+        },
+        shippingAddress: {
+          ...prev.shippingAddress,
+          country: 'Australia' // Default to Australia
+        }
       }));
     }
   };
@@ -591,22 +618,19 @@ export default function B2BQuotes() {
     }
   }, [sameAsBilling, extractedData.billingAddress]);
 
-  // Auto-select default addresses when company is selected
+  // Auto-select default addresses when company is selected and default addresses are loaded
   useEffect(() => {
-    if (companyAddresses && selectedCompanyId) {
-      const company = companies?.find(c => c.id === selectedCompanyId);
-      if (company) {
-        // Set default billing address
-        if (company.defaultBillingAddressId) {
-          handleAddressSelect('billing', company.defaultBillingAddressId);
-        }
-        // Set default shipping address
-        if (company.defaultShippingAddressId) {
-          handleAddressSelect('shipping', company.defaultShippingAddressId);
-        }
+    if (defaultAddresses && companyAddresses && selectedCompanyId) {
+      // Set default billing address
+      if (defaultAddresses.defaultBillingAddress && companyAddresses.find(a => a.id === String(defaultAddresses.defaultBillingAddress.id))) {
+        handleAddressSelect('billing', String(defaultAddresses.defaultBillingAddress.id));
+      }
+      // Set default shipping address
+      if (defaultAddresses.defaultShippingAddress && companyAddresses.find(a => a.id === String(defaultAddresses.defaultShippingAddress.id))) {
+        handleAddressSelect('shipping', String(defaultAddresses.defaultShippingAddress.id));
       }
     }
-  }, [companyAddresses, selectedCompanyId, companies]);
+  }, [defaultAddresses, companyAddresses, selectedCompanyId]);
 
   const handleCopyBillingToShipping = () => {
     if (extractedData.billingAddress) {
@@ -652,8 +676,8 @@ export default function B2BQuotes() {
     setIsManualMode(true);
     setExtractedData({
       products: [{ sku: "", name: "", quantity: 1, price: 0 }],
-      billingAddress: {},
-      shippingAddress: {}
+      billingAddress: { country: 'Australia' },
+      shippingAddress: { country: 'Australia' }
     });
     setActiveTab("review");
   };
@@ -1035,12 +1059,30 @@ export default function B2BQuotes() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="billing-state">State/Province</Label>
-                      <Input
-                        id="billing-state"
-                        value={extractedData.billingAddress?.state || ""}
-                        onChange={(e) => handleUpdateAddressField("billingAddress", "state", e.target.value)}
-                        placeholder="NSW"
-                      />
+                      {extractedData.billingAddress?.country === "Australia" ? (
+                        <Select
+                          value={extractedData.billingAddress?.state || ""}
+                          onValueChange={(value) => handleUpdateAddressField("billingAddress", "state", value)}
+                        >
+                          <SelectTrigger id="billing-state">
+                            <SelectValue placeholder="Select state" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {AUSTRALIAN_STATES.map((state) => (
+                              <SelectItem key={state.value} value={state.label}>
+                                {state.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          id="billing-state"
+                          value={extractedData.billingAddress?.state || ""}
+                          onChange={(e) => handleUpdateAddressField("billingAddress", "state", e.target.value)}
+                          placeholder="State/Province"
+                        />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="billing-zip">Postal Code</Label>
@@ -1055,7 +1097,7 @@ export default function B2BQuotes() {
                       <Label htmlFor="billing-country">Country</Label>
                       <Input
                         id="billing-country"
-                        value={extractedData.billingAddress?.country || ""}
+                        value={extractedData.billingAddress?.country || "Australia"}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "country", e.target.value)}
                         placeholder="Australia"
                       />
@@ -1186,13 +1228,32 @@ export default function B2BQuotes() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="shipping-state">State/Province</Label>
-                      <Input
-                        id="shipping-state"
-                        value={extractedData.shippingAddress?.state || ""}
-                        onChange={(e) => handleUpdateAddressField("shippingAddress", "state", e.target.value)}
-                        placeholder="NSW"
-                        disabled={sameAsBilling}
-                      />
+                      {extractedData.shippingAddress?.country === "Australia" ? (
+                        <Select
+                          value={extractedData.shippingAddress?.state || ""}
+                          onValueChange={(value) => handleUpdateAddressField("shippingAddress", "state", value)}
+                          disabled={sameAsBilling}
+                        >
+                          <SelectTrigger id="shipping-state">
+                            <SelectValue placeholder="Select state" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {AUSTRALIAN_STATES.map((state) => (
+                              <SelectItem key={state.value} value={state.label}>
+                                {state.label}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      ) : (
+                        <Input
+                          id="shipping-state"
+                          value={extractedData.shippingAddress?.state || ""}
+                          onChange={(e) => handleUpdateAddressField("shippingAddress", "state", e.target.value)}
+                          placeholder="State/Province"
+                          disabled={sameAsBilling}
+                        />
+                      )}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="shipping-zip">Postal Code</Label>
@@ -1208,7 +1269,7 @@ export default function B2BQuotes() {
                       <Label htmlFor="shipping-country">Country</Label>
                       <Input
                         id="shipping-country"
-                        value={extractedData.shippingAddress?.country || ""}
+                        value={extractedData.shippingAddress?.country || "Australia"}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "country", e.target.value)}
                         placeholder="Australia"
                         disabled={sameAsBilling}

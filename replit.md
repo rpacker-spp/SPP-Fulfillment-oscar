@@ -454,6 +454,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Integrated error handling throughout navigation (both desktop header and mobile menu) for easy access to error testing
 - **Implemented comprehensive Micro-Interactions for User Engagement system (January 18, 2025)**: Created extensive micro-interaction library with animated components for enhanced user experience
 - **Fixed B2B company saved addresses functionality (January 18, 2025)**: Enhanced address API to extract company primary addresses and try multiple endpoint formats
+- **Fixed B2B Edition API authentication (January 18, 2025)**: Corrected all B2B API endpoints to use 'authToken' header instead of 'Authorization: Bearer' format
+- **Enhanced B2B quotes with Australian requirements (January 18, 2025)**: Added Australian state dropdown, default country to Australia, and improved saved address selection workflow
 - Built micro-interactions.tsx with 10+ interactive components: RippleButton, FloatingActionButton, AnimatedCounter, LoadingDots, PulseEffect, SlideIn, HoverLift, AnimatedProgressBar, ShakeAnimation
 - Enhanced UI components (Button, Card) with hover effects, scaling animations, and improved transitions for responsive feedback
 - Added custom CSS animations: shimmer, float, glow, wiggle, heartbeat effects with interactive card and button enhancement styles
@@ -513,6 +515,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed B2B API authentication: discovered B2B Edition API uses 'authToken' header (not 'Authorization: Bearer' format)
 - Updated B2B endpoints to use correct paths: /companies (plural) and /rfq (Request for Quote, not /quotes)
 - Successfully integrated with BigCommerce B2B Edition - confirmed 548 companies loading from live API
+- Fixed B2B Edition API authentication headers: changed all endpoints from 'Authorization: Bearer' to 'authToken' header format
+- Enhanced B2B quotes interface with Australian state dropdown for automatic state selection
+- Set default country to "Australia" for all billing and shipping addresses
+- Updated address handling to load saved addresses to dropdown first, then populate fields only after selection
+- Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog
 - June 30, 2025: Initial setup
