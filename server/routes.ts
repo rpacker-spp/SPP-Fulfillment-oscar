@@ -3407,9 +3407,9 @@ Date Calculation Details:
 
       console.log(`Fetching default addresses for company ID: ${companyId}`);
       
-      // Try different endpoint formats to find working one
+      // Use v2 endpoint format as specified
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
+        `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
         {
           headers: { 
             'authToken': b2bApiToken, 
@@ -3453,8 +3453,8 @@ Date Calculation Details:
 
       console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
       
-      // Use v3 endpoint with /io/ path like the companies endpoint that works
-      let url = `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`;
+      // Use v2 endpoint format as specified
+      let url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`;
       let body = null;
       let method = 'GET';
       
@@ -3465,7 +3465,7 @@ Date Calculation Details:
         params.append('limit', '100');
         url = `${url}?${params.toString()}`;
       } else {
-        // Get all addresses
+        // Get all addresses with limit
         url = `${url}?limit=100`;
       }
       
