@@ -3977,103 +3977,253 @@ Date Calculation Details:
     }
   });
 
-  // Search B2B products with customer-specific pricing using Storefront API
+  // Search B2B products: First find via BigCommerce API, then get B2B pricing
   app.get("/api/b2b/products/search", isAuthenticated, async (req, res) => {
     try {
       const { query, companyId, limit = "20" } = req.query;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
-      }
+      console.log(`=== B2B Product Search ===`);
+      console.log(`Query: ${query}`);
+      console.log(`Company ID: ${companyId}`);
+      console.log(`User: ${req.user?.email || 'Unknown'}`);
+      console.log(`========================`);
 
       if (!query) {
         return res.status(400).json({ message: "Query parameter is required" });
       }
 
       const searchQuery = query as string;
-
-      // Search for products using B2B Storefront API variants endpoint
-      const searchParams = new URLSearchParams({
-        keyword: searchQuery,
-        limit: limit as string,
-        // Include fields that match our search criteria
-        'include[]': 'images',
-        'include[]': 'options',
-        'include[]': 'modifiers'
-      });
-
-      if (companyId && companyId !== "no-company") {
-        searchParams.append('companyId', companyId as string);
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(500).json({ 
+          message: "BigCommerce API credentials not configured" 
+        });
       }
 
-      // Use the B2B Storefront variants search endpoint
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v2/catalogs/variants?${searchParams}`,
-        {
-          headers: {
-            'authToken': b2bApiToken,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        }
-      );
+      let foundProducts: any[] = [];
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error("BigCommerce B2B variants search error:", errorText);
+      // Step 1: Search using regular BigCommerce API (same logic as product lookup)
+      console.log(`Step 1: Searching BigCommerce API for: ${searchQuery}`);
+
+      // Try GTIN search first
+      try {
+        const gtinResponse = await fetch(
+          `${apiPath}catalog/products?gtin=${encodeURIComponent(searchQuery)}&include=variants,images`,
+          {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
         
-        // If variants search fails, try the quick-product endpoint as fallback
+        if (gtinResponse.ok) {
+          const data = await gtinResponse.json();
+          foundProducts = data.data || [];
+          console.log(`GTIN search found ${foundProducts.length} products`);
+        }
+      } catch (error) {
+        console.error('GTIN search error:', error);
+      }
+
+      // Try UPC search if no GTIN results
+      if (foundProducts.length === 0) {
         try {
-          const quickProductResponse = await fetch(
-            `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?sku=${encodeURIComponent(searchQuery)}`,
+          const upcResponse = await fetch(
+            `${apiPath}catalog/products?upc=${encodeURIComponent(searchQuery)}&include=variants,images`,
             {
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
                 'Accept': 'application/json'
               }
             }
           );
-
-          if (quickProductResponse.ok) {
-            const quickData = await quickProductResponse.json();
-            // Transform single product response to array format
-            const products = quickData.data ? [quickData.data] : [];
-            return res.json({ products });
+          
+          if (upcResponse.ok) {
+            const data = await upcResponse.json();
+            foundProducts = data.data || [];
+            console.log(`UPC search found ${foundProducts.length} products`);
           }
-        } catch (quickError) {
-          console.error("Quick product search also failed:", quickError);
+        } catch (error) {
+          console.error('UPC search error:', error);
         }
-
-        return res.status(response.status).json({ 
-          message: "Failed to search products",
-          error: errorText,
-          products: []
-        });
       }
 
-      const data = await response.json();
-      
-      // Transform the B2B API response to match our frontend interface
-      const products = (data.data || []).map((item: any) => ({
-        productId: item.productId || item.product_id?.toString(),
-        variantId: item.variantId || item.id?.toString(),
-        sku: item.sku || item.variantSku,
-        productName: item.productName || item.name,
-        calculated_price: item.calculated_price || item.calculatedPrice || item.price || 0,
-        cost_price: item.cost_price || item.costPrice || 0,
-        inventory_level: item.inventory_level || item.inventoryLevel || 0,
-        purchasing_disabled: item.purchasing_disabled || item.purchasingDisabled || false,
-        minQuantity: item.minQuantity || item.min_quantity || 0,
-        maxQuantity: item.maxQuantity || item.max_quantity || 0,
-        image_url: item.image_url || item.imageUrl || (item.images && item.images[0]?.url),
-        option_values: item.option_values || item.optionValues || []
-      }));
+      // Try SKU search if no barcode results
+      if (foundProducts.length === 0) {
+        try {
+          const skuResponse = await fetch(
+            `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (skuResponse.ok) {
+            const data = await skuResponse.json();
+            foundProducts = data.data || [];
+            console.log(`SKU search found ${foundProducts.length} products`);
+          }
+        } catch (error) {
+          console.error('SKU search error:', error);
+        }
+      }
 
-      res.json({ products });
+      // Try keyword search if no exact matches
+      if (foundProducts.length === 0) {
+        try {
+          const keywordResponse = await fetch(
+            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (keywordResponse.ok) {
+            const data = await keywordResponse.json();
+            foundProducts = data.data || [];
+            console.log(`Keyword search found ${foundProducts.length} products`);
+          }
+        } catch (error) {
+          console.error('Keyword search error:', error);
+        }
+      }
+
+      // Step 2: For each found product, get B2B pricing if B2B API is available
+      const b2bProducts: any[] = [];
+      
+      if (b2bApiToken) {
+        console.log(`Step 2: Getting B2B pricing for ${foundProducts.length} products`);
+        
+        for (const product of foundProducts.slice(0, parseInt(limit as string))) {
+          try {
+            // Get B2B pricing for this product using quick-product endpoint
+            const b2bParams = new URLSearchParams({
+              sku: product.sku
+            });
+            
+            if (companyId && companyId !== "no-company") {
+              b2bParams.append('companyId', companyId as string);
+            }
+
+            const b2bResponse = await fetch(
+              `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${b2bParams}`,
+              {
+                headers: {
+                  'authToken': b2bApiToken,
+                  'Accept': 'application/json'
+                }
+              }
+            );
+
+            let b2bPrice = product.price;
+            let b2bData = null;
+
+            if (b2bResponse.ok) {
+              const b2bResult = await b2bResponse.json();
+              b2bData = b2bResult.data;
+              if (b2bData?.calculated_price) {
+                b2bPrice = b2bData.calculated_price;
+              }
+              console.log(`Got B2B pricing for ${product.sku}: $${b2bPrice}`);
+            } else {
+              console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
+            }
+
+            // Transform to our B2B product interface
+            const transformedProduct = {
+              productId: product.id.toString(),
+              variantId: product.id.toString(),
+              sku: product.sku,
+              productName: product.name,
+              calculated_price: b2bPrice || 0,
+              cost_price: product.cost_price || 0,
+              inventory_level: product.inventory_level || 0,
+              purchasing_disabled: false,
+              minQuantity: b2bData?.minQuantity || 0,
+              maxQuantity: b2bData?.maxQuantity || 0,
+              image_url: product.images?.[0]?.url_standard || '',
+              option_values: product.variants?.map((v: any) => ({
+                option_display_name: 'Variant',
+                label: v.option_values?.map((ov: any) => ov.label).join(', ') || ''
+              })) || []
+            };
+
+            b2bProducts.push(transformedProduct);
+          } catch (error) {
+            console.error(`Error getting B2B pricing for ${product.sku}:`, error);
+            
+            // Fallback to regular product data
+            const fallbackProduct = {
+              productId: product.id.toString(),
+              variantId: product.id.toString(),
+              sku: product.sku,
+              productName: product.name,
+              calculated_price: product.price || 0,
+              cost_price: product.cost_price || 0,
+              inventory_level: product.inventory_level || 0,
+              purchasing_disabled: false,
+              minQuantity: 0,
+              maxQuantity: 0,
+              image_url: product.images?.[0]?.url_standard || '',
+              option_values: []
+            };
+            
+            b2bProducts.push(fallbackProduct);
+          }
+        }
+      } else {
+        console.log(`Step 2: No B2B API token, using regular pricing`);
+        
+        // Transform regular products without B2B pricing
+        for (const product of foundProducts.slice(0, parseInt(limit as string))) {
+          const transformedProduct = {
+            productId: product.id.toString(),
+            variantId: product.id.toString(),
+            sku: product.sku,
+            productName: product.name,
+            calculated_price: product.price || 0,
+            cost_price: product.cost_price || 0,
+            inventory_level: product.inventory_level || 0,
+            purchasing_disabled: false,
+            minQuantity: 0,
+            maxQuantity: 0,
+            image_url: product.images?.[0]?.url_standard || '',
+            option_values: []
+          };
+          
+          b2bProducts.push(transformedProduct);
+        }
+      }
+
+      console.log(`Final result: ${b2bProducts.length} B2B products with pricing`);
+      res.json({ products: b2bProducts });
+
     } catch (error) {
       console.error("Error searching B2B products:", error);
-      res.status(500).json({ message: "Failed to search products", products: [] });
+      res.status(500).json({ 
+        message: "Failed to search products", 
+        products: [],
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
