@@ -435,17 +435,22 @@ export default function B2BQuotes() {
   }) || [];
 
   // Fetch addresses for selected company
-  const { data: companyAddresses, isLoading: addressesLoading } = useQuery<B2BAddress[]>({
+  const { data: companyAddresses, isLoading: addressesLoading, error: addressesError } = useQuery<B2BAddress[]>({
     queryKey: ["/api/b2b-companies", selectedCompanyId, "addresses"],
     queryFn: async () => {
       if (!selectedCompanyId || selectedCompanyId === "no-company") {
         return [];
       }
+      console.log(`Fetching addresses for company ID: ${selectedCompanyId}`);
       const response = await fetch(`/api/b2b-companies/${selectedCompanyId}/addresses`);
       if (!response.ok) {
-        throw new Error('Failed to fetch addresses');
+        const errorText = await response.text();
+        console.error(`Failed to fetch addresses for company ${selectedCompanyId}:`, response.status, errorText);
+        throw new Error(`Failed to fetch addresses: ${response.status} ${errorText}`);
       }
-      return response.json();
+      const addresses = await response.json();
+      console.log(`Received ${addresses.length} addresses for company ${selectedCompanyId}:`, addresses);
+      return addresses;
     },
     enabled: !!selectedCompanyId && selectedCompanyId !== "no-company",
   });
@@ -978,6 +983,10 @@ export default function B2BQuotes() {
                               <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
                               Loading addresses...
                             </SelectItem>
+                          ) : addressesError ? (
+                            <SelectItem value="error" disabled>
+                              ⚠️ Error loading addresses: {addressesError.message}
+                            </SelectItem>
                           ) : companyAddresses && companyAddresses.filter(a => a.type === 'billing' || a.type === 'both').length > 0 ? (
                             companyAddresses
                               .filter(a => a.type === 'billing' || a.type === 'both')
@@ -989,7 +998,7 @@ export default function B2BQuotes() {
                               ))
                           ) : (
                             <SelectItem value="no-addresses" disabled>
-                              No saved addresses found - enter manually below
+                              No saved addresses found ({companyAddresses?.length || 0} total) - enter manually below
                             </SelectItem>
                           )}
                         </SelectContent>
@@ -1091,6 +1100,10 @@ export default function B2BQuotes() {
                                 <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
                                 Loading addresses...
                               </SelectItem>
+                            ) : addressesError ? (
+                              <SelectItem value="error" disabled>
+                                ⚠️ Error loading addresses: {addressesError.message}
+                              </SelectItem>
                             ) : companyAddresses && companyAddresses.filter(a => a.type === 'shipping' || a.type === 'both').length > 0 ? (
                               companyAddresses
                                 .filter(a => a.type === 'shipping' || a.type === 'both')
@@ -1102,7 +1115,7 @@ export default function B2BQuotes() {
                                 ))
                             ) : (
                               <SelectItem value="no-addresses" disabled>
-                                No saved addresses found - enter manually below
+                                No saved addresses found ({companyAddresses?.length || 0} total) - enter manually below
                               </SelectItem>
                             )}
                           </SelectContent>

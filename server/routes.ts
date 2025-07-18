@@ -3405,53 +3405,51 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Try both v2 and v3 endpoints to find the correct one
+      // Try multiple endpoint formats to find company addresses
       let response;
       let data;
       
-      // First try v2 API with Bearer authentication
-      try {
-        response = await fetch(
-          `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
-          {
-            headers: {
-              'Authorization': `Bearer ${b2bApiToken}`,
-              'Accept': 'application/json'
-            }
-          }
-        );
-        
-        if (response.ok) {
-          data = await response.json();
-          console.log('V2 API Success:', JSON.stringify(data, null, 2));
-        } else {
-          console.log('V2 API failed:', response.status, await response.text());
-        }
-      } catch (error) {
-        console.log('V2 API error:', error);
-      }
+      console.log(`Fetching addresses for company ID: ${companyId}`);
       
-      // If v2 failed, try v3 API with authToken
-      if (!response || !response.ok) {
+      // Try v3 API with different paths
+      const endpointsToTry = [
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
+          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+          name: 'V3 addresses'
+        },
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/company-addresses`,
+          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+          name: 'V3 company-addresses'
+        },
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
+          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+          name: 'V3 company details (with addresses)'
+        },
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
+          headers: { 'Authorization': `Bearer ${b2bApiToken}`, 'Accept': 'application/json' },
+          name: 'V2 addresses'
+        }
+      ];
+      
+      for (const endpoint of endpointsToTry) {
         try {
-          response = await fetch(
-            `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
-            {
-              headers: {
-                'authToken': b2bApiToken,
-                'Accept': 'application/json'
-              }
-            }
-          );
+          console.log(`Trying ${endpoint.name}: ${endpoint.url}`);
+          response = await fetch(endpoint.url, { headers: endpoint.headers });
           
           if (response.ok) {
             data = await response.json();
-            console.log('V3 API Success:', JSON.stringify(data, null, 2));
+            console.log(`${endpoint.name} Success:`, JSON.stringify(data, null, 2));
+            break;
           } else {
-            console.log('V3 API failed:', response.status, await response.text());
+            const errorText = await response.text();
+            console.log(`${endpoint.name} failed:`, response.status, errorText);
           }
         } catch (error) {
-          console.log('V3 API error:', error);
+          console.log(`${endpoint.name} error:`, error);
         }
       }
 
@@ -3474,9 +3472,13 @@ Date Calculation Details:
       // Transform the BigCommerce B2B addresses response to match frontend expectations
       let addresses = [];
       
-      // Handle v2 API response format
-      if (data.data?.addresses) {
+      console.log(`Processing address data structure:`, Object.keys(data || {}));
+      
+      // Handle various possible response formats
+      if (data?.data?.addresses) {
+        // V2 format: data.data.addresses (object with address IDs as keys)
         const addressesData = data.data.addresses;
+        console.log(`Found addresses in data.data.addresses:`, Object.keys(addressesData));
         addresses = Object.values(addressesData).map((address: any) => ({
           id: String(address.addressId || address.id),
           type: (address.isBilling === 1 && address.isShipping === 1) ? 'both' : 
@@ -3494,8 +3496,28 @@ Date Calculation Details:
           phone: address.phoneNumber || ''
         }));
       } 
-      // Handle v3 API response format (if it exists)
-      else if (data.data && Array.isArray(data.data)) {
+      else if (data?.addresses) {
+        // Direct addresses property
+        console.log(`Found addresses directly:`, Object.keys(data.addresses));
+        const addressesData = data.addresses;
+        addresses = Object.values(addressesData).map((address: any) => ({
+          id: String(address.addressId || address.id),
+          type: (address.isBilling === 1 && address.isShipping === 1) ? 'both' : 
+                (address.isBilling === 1) ? 'billing' : 'shipping',
+          isDefault: address.isDefaultBilling === 1 || address.isDefaultShipping === 1,
+          firstName: address.firstName || '',
+          lastName: address.lastName || '',
+          company: address.company || '',
+          street: address.addressLine1 || '',
+          street2: address.addressLine2 || '',
+          city: address.city || '',
+          state: address.state?.stateName || address.state || '',
+          zipCode: address.zipCode || '',
+          country: address.country?.countryName || address.country || '',
+          phone: address.phoneNumber || ''
+        }));
+      }
+      else if (data?.data && Array.isArray(data.data)) {
         addresses = data.data.map((address: any) => ({
           id: String(address.id || address.address_id),
           type: address.address_type || 'both',
