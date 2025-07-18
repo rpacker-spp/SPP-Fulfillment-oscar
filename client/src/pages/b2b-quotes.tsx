@@ -12,6 +12,8 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -39,7 +41,8 @@ import {
   Building2,
   MapPin,
   Search,
-  Check
+  Check,
+  ChevronsUpDown
 } from "lucide-react";
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
@@ -322,6 +325,7 @@ export default function B2BQuotes() {
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
+  const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
 
 
   // Extract data from email using OpenAI
@@ -864,33 +868,8 @@ export default function B2BQuotes() {
                 {/* Customer Information */}
                 <div className="space-y-4">
                   <h3 className="text-lg font-medium">Customer Information</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2">
-                      <Label htmlFor="buyer-name">Contact Name</Label>
-                      <Input
-                        id="buyer-name"
-                        value={extractedData.buyerName || ""}
-                        onChange={(e) => handleUpdateField("buyerName", e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="buyer-email">Email</Label>
-                      <Input
-                        id="buyer-email"
-                        type="email"
-                        value={extractedData.buyerEmail || ""}
-                        onChange={(e) => handleUpdateField("buyerEmail", e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="buyer-phone">Phone</Label>
-                      <Input
-                        id="buyer-phone"
-                        type="tel"
-                        value={extractedData.buyerPhone || ""}
-                        onChange={(e) => handleUpdateField("buyerPhone", e.target.value)}
-                      />
-                    </div>
+                  <div className="grid grid-cols-1 gap-4">
+                    {/* Company Field - Top Position */}
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
                       {isManualMode ? (
@@ -901,61 +880,85 @@ export default function B2BQuotes() {
                             </p>
                           </div>
                         ) : (
-                          <div className="space-y-2">
-                            <div className="space-y-2">
-                              <Input
-                                placeholder="Filter companies..."
-                                value={companySearchTerm}
-                                onChange={(e) => setCompanySearchTerm(e.target.value)}
-                                className="mb-2"
-                              />
-                              <Select
-                                value={selectedCompanyId || ""}
-                                onValueChange={handleCompanyChange}
+                          <Popover open={companyDropdownOpen} onOpenChange={setCompanyDropdownOpen}>
+                            <PopoverTrigger asChild>
+                              <Button
+                                variant="outline"
+                                role="combobox"
+                                aria-expanded={companyDropdownOpen}
+                                className="w-full justify-between"
                               >
-                                <SelectTrigger className="w-full">
-                                  <SelectValue placeholder="Select a company">
-                                    {selectedCompanyId === "no-company" 
-                                      ? "No Company (Manual Quote)" 
-                                      : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name || "Select a company..."
-                                    }
-                                  </SelectValue>
-                                </SelectTrigger>
-                                <SelectContent className="max-h-60">
-                                  <SelectItem value="no-company">
-                                    No Company (Manual Quote)
-                                  </SelectItem>
-                                  {companiesLoading ? (
-                                    <SelectItem value="loading" disabled>
-                                      <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                                      Loading companies...
-                                    </SelectItem>
-                                  ) : companies && companies.length > 0 ? (
-                                    companies
-                                      .filter(company => 
-                                        !companySearchTerm || 
-                                        company.name.toLowerCase().includes(companySearchTerm.toLowerCase()) ||
-                                        (company.email && company.email.toLowerCase().includes(companySearchTerm.toLowerCase()))
-                                      )
-                                      .map((company) => (
-                                        <SelectItem key={company.id} value={company.id}>
-                                          <div className="flex flex-col">
-                                            <span className="font-medium">{company.name}</span>
-                                            {company.email && (
-                                              <span className="text-sm text-muted-foreground">{company.email}</span>
-                                            )}
-                                          </div>
-                                        </SelectItem>
-                                      ))
-                                  ) : (
-                                    <SelectItem value="no-companies" disabled>
-                                      No companies found
-                                    </SelectItem>
-                                  )}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          </div>
+                                {selectedCompanyId === "no-company" 
+                                  ? "No Company (Manual Quote)" 
+                                  : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name || "Search and select a company..."
+                                }
+                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                              </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-full p-0" align="start">
+                              <Command>
+                                <CommandInput 
+                                  placeholder="Search companies..." 
+                                  value={companySearchTerm}
+                                  onValueChange={setCompanySearchTerm}
+                                />
+                                <CommandList>
+                                  <CommandEmpty>No companies found.</CommandEmpty>
+                                  <CommandGroup>
+                                    <CommandItem
+                                      value="no-company"
+                                      onSelect={() => handleCompanyChange("no-company")}
+                                    >
+                                      <Package className="mr-2 h-4 w-4" />
+                                      No Company (Manual Quote)
+                                      <Check
+                                        className={`ml-auto h-4 w-4 ${
+                                          selectedCompanyId === "no-company" ? "opacity-100" : "opacity-0"
+                                        }`}
+                                      />
+                                    </CommandItem>
+                                    {companiesLoading ? (
+                                      <CommandItem disabled>
+                                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                        Loading companies...
+                                      </CommandItem>
+                                    ) : companies && companies.length > 0 ? (
+                                      companies
+                                        .filter(company => 
+                                          !companySearchTerm || 
+                                          company.name.toLowerCase().includes(companySearchTerm.toLowerCase()) ||
+                                          (company.email && company.email.toLowerCase().includes(companySearchTerm.toLowerCase()))
+                                        )
+                                        .map((company) => (
+                                          <CommandItem
+                                            key={company.id}
+                                            value={company.name}
+                                            onSelect={() => handleCompanyChange(company.id)}
+                                          >
+                                            <Building2 className="mr-2 h-4 w-4" />
+                                            <div className="flex flex-col">
+                                              <span className="font-medium">{company.name}</span>
+                                              {company.email && (
+                                                <span className="text-sm text-muted-foreground">{company.email}</span>
+                                              )}
+                                            </div>
+                                            <Check
+                                              className={`ml-auto h-4 w-4 ${
+                                                selectedCompanyId === company.id ? "opacity-100" : "opacity-0"
+                                              }`}
+                                            />
+                                          </CommandItem>
+                                        ))
+                                    ) : (
+                                      <CommandItem disabled>
+                                        No companies found
+                                      </CommandItem>
+                                    )}
+                                  </CommandGroup>
+                                </CommandList>
+                              </Command>
+                            </PopoverContent>
+                          </Popover>
                         )
                       ) : (
                         <Input
@@ -965,21 +968,51 @@ export default function B2BQuotes() {
                         />
                       )}
                     </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="po-number">PO Number</Label>
-                      <Input
-                        id="po-number"
-                        value={extractedData.poNumber || ""}
-                        onChange={(e) => handleUpdateField("poNumber", e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="reference-number">Reference Number</Label>
-                      <Input
-                        id="reference-number"
-                        value={extractedData.referenceNumber || ""}
-                        onChange={(e) => handleUpdateField("referenceNumber", e.target.value)}
-                      />
+                    
+                    {/* Contact Information - Grid Layout */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="buyer-name">Contact Name</Label>
+                        <Input
+                          id="buyer-name"
+                          value={extractedData.buyerName || ""}
+                          onChange={(e) => handleUpdateField("buyerName", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="buyer-email">Email</Label>
+                        <Input
+                          id="buyer-email"
+                          type="email"
+                          value={extractedData.buyerEmail || ""}
+                          onChange={(e) => handleUpdateField("buyerEmail", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="buyer-phone">Phone</Label>
+                        <Input
+                          id="buyer-phone"
+                          type="tel"
+                          value={extractedData.buyerPhone || ""}
+                          onChange={(e) => handleUpdateField("buyerPhone", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="po-number">PO Number</Label>
+                        <Input
+                          id="po-number"
+                          value={extractedData.poNumber || ""}
+                          onChange={(e) => handleUpdateField("poNumber", e.target.value)}
+                        />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="reference-number">Reference Number</Label>
+                        <Input
+                          id="reference-number"
+                          value={extractedData.referenceNumber || ""}
+                          onChange={(e) => handleUpdateField("referenceNumber", e.target.value)}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
