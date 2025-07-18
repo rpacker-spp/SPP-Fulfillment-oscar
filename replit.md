@@ -531,6 +531,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Moved Company field to top position above Contact Name and Email in customer information section
 - Fixed dropdown positioning to appear below input with proper width matching and added comprehensive error handling to prevent runtime errors
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
+- **Fixed B2B product search with comprehensive improvements (January 18, 2025)**: Implemented hybrid search approach using BigCommerce API + B2B pricing overlay
+- Enhanced B2B product search to use proven BigCommerce API search logic (GTIN→UPC→SKU→keyword) then apply B2B pricing when available
+- Fixed product variation display with comprehensive variant option extraction from BigCommerce variants API
+- Added search result prioritization: exact SKU matches first, then partial SKU matches, then alphabetical sorting
+- Enhanced variation display with error handling and proper option formatting showing "Option Name: Value" in blue text
+- Resolved JavaScript errors in ProductSearchDialog component with safe null checking and error boundaries
 
 ## Changelog
 - June 30, 2025: Initial setup

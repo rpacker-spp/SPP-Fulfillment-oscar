@@ -4311,7 +4311,28 @@ Date Calculation Details:
         }
       }
 
-      console.log(`Final result: ${b2bProducts.length} B2B products with pricing`);
+      // Sort products to prioritize exact SKU matches
+      b2bProducts.sort((a, b) => {
+        const searchLower = searchQuery.toLowerCase();
+        const aSkuMatch = a.sku.toLowerCase() === searchLower;
+        const bSkuMatch = b.sku.toLowerCase() === searchLower;
+        
+        // Exact SKU matches come first
+        if (aSkuMatch && !bSkuMatch) return -1;
+        if (!aSkuMatch && bSkuMatch) return 1;
+        
+        // Then partial SKU matches
+        const aSkuContains = a.sku.toLowerCase().includes(searchLower);
+        const bSkuContains = b.sku.toLowerCase().includes(searchLower);
+        
+        if (aSkuContains && !bSkuContains) return -1;
+        if (!aSkuContains && bSkuContains) return 1;
+        
+        // Finally alphabetical by SKU
+        return a.sku.localeCompare(b.sku);
+      });
+
+      console.log(`Final result: ${b2bProducts.length} B2B products with pricing (sorted with exact SKU matches first)`);
       res.json({ products: b2bProducts });
 
     } catch (error) {

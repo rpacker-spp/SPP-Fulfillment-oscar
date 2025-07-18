@@ -191,7 +191,14 @@ function ProductSearchDialog({
                             </p>
                             {product.option_values && product.option_values.length > 0 && (
                               <p className="text-sm text-blue-600 font-medium">
-                                {product.option_values.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ')}
+                                {product.option_values.map((opt, idx) => {
+                                  try {
+                                    return `${opt?.option_display_name || 'Option'}: ${opt?.label || 'Unknown'}`;
+                                  } catch (e) {
+                                    console.error('Error formatting variant option:', e, opt);
+                                    return '';
+                                  }
+                                }).filter(Boolean).join(', ')}
                               </p>
                             )}
                             <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
