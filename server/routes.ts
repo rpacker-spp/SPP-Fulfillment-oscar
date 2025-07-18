@@ -4153,8 +4153,7 @@ Date Calculation Details:
               console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
             }
 
-            // Get variants for this product to show variation options
-            let variantOptions: any[] = [];
+            // Get variants for this product and create separate entries for each variant
             try {
               const variantsResponse = await fetch(
                 `${apiPath}catalog/products/${product.id}/variants`,
@@ -4172,54 +4171,131 @@ Date Calculation Details:
                 const variantsData = await variantsResponse.json();
                 const variants = variantsData.data || [];
                 
-                // Extract unique option values from all variants
-                const optionMap = new Map();
-                variants.forEach((variant: any) => {
-                  if (variant.option_values && variant.option_values.length > 0) {
-                    variant.option_values.forEach((optionValue: any) => {
-                      const key = `${optionValue.option_id}_${optionValue.option_display_name}`;
-                      if (!optionMap.has(key)) {
-                        optionMap.set(key, {
-                          option_id: optionValue.option_id,
-                          option_display_name: optionValue.option_display_name,
-                          values: new Set()
+                console.log(`Found ${variants.length} variants for ${product.sku}`);
+
+                if (variants.length > 1) {
+                  // Multiple variants - create separate entries for each
+                  for (const variant of variants) {
+                    // Get B2B pricing for this specific variant SKU
+                    let variantB2bPrice = variant.price || product.price;
+                    let variantB2bData = null;
+
+                    if (variant.sku) {
+                      try {
+                        const variantB2bParams = new URLSearchParams({
+                          sku: variant.sku
                         });
+                        
+                        if (companyId && companyId !== "no-company") {
+                          variantB2bParams.append('companyId', companyId as string);
+                        }
+
+                        const variantB2bResponse = await fetch(
+                          `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${variantB2bParams}`,
+                          {
+                            headers: {
+                              'authToken': b2bApiToken,
+                              'Accept': 'application/json'
+                            }
+                          }
+                        );
+
+                        if (variantB2bResponse.ok) {
+                          const variantB2bResult = await variantB2bResponse.json();
+                          variantB2bData = variantB2bResult.data;
+                          if (variantB2bData?.calculated_price) {
+                            variantB2bPrice = variantB2bData.calculated_price;
+                          }
+                          console.log(`Got B2B pricing for variant ${variant.sku}: $${variantB2bPrice}`);
+                        }
+                      } catch (variantPricingError) {
+                        console.error(`Error getting B2B pricing for variant ${variant.sku}:`, variantPricingError);
                       }
-                      optionMap.get(key).values.add(optionValue.label);
-                    });
+                    }
+
+                    // Format variant option values
+                    const variantOptions = variant.option_values?.map((optionValue: any) => ({
+                      id: optionValue.option_id,
+                      option_display_name: optionValue.option_display_name,
+                      label: optionValue.label
+                    })) || [];
+
+                    const transformedVariant = {
+                      productId: product.id.toString(),
+                      variantId: variant.id.toString(),
+                      sku: variant.sku || product.sku,
+                      productName: product.name,
+                      calculated_price: variantB2bPrice || 0,
+                      cost_price: variant.cost_price || product.cost_price || 0,
+                      inventory_level: variant.inventory_level || 0,
+                      purchasing_disabled: variant.purchasing_disabled || false,
+                      minQuantity: variantB2bData?.minQuantity || 0,
+                      maxQuantity: variantB2bData?.maxQuantity || 0,
+                      image_url: variant.image_url || product.images?.[0]?.url_standard || '',
+                      option_values: variantOptions
+                    };
+
+                    b2bProducts.push(transformedVariant);
                   }
-                });
+                } else {
+                  // Single variant or no variants - use main product
+                  const transformedProduct = {
+                    productId: product.id.toString(),
+                    variantId: variants[0]?.id?.toString() || product.id.toString(),
+                    sku: product.sku,
+                    productName: product.name,
+                    calculated_price: b2bPrice || 0,
+                    cost_price: product.cost_price || 0,
+                    inventory_level: product.inventory_level || 0,
+                    purchasing_disabled: false,
+                    minQuantity: b2bData?.minQuantity || 0,
+                    maxQuantity: b2bData?.maxQuantity || 0,
+                    image_url: product.images?.[0]?.url_standard || '',
+                    option_values: []
+                  };
 
-                // Convert to array format for frontend
-                variantOptions = Array.from(optionMap.values()).map(option => ({
-                  id: option.option_id,
-                  option_display_name: option.option_display_name,
-                  label: Array.from(option.values).join(', ')
-                }));
+                  b2bProducts.push(transformedProduct);
+                }
+              } else {
+                // No variants data available - use main product
+                const transformedProduct = {
+                  productId: product.id.toString(),
+                  variantId: product.id.toString(),
+                  sku: product.sku,
+                  productName: product.name,
+                  calculated_price: b2bPrice || 0,
+                  cost_price: product.cost_price || 0,
+                  inventory_level: product.inventory_level || 0,
+                  purchasing_disabled: false,
+                  minQuantity: b2bData?.minQuantity || 0,
+                  maxQuantity: b2bData?.maxQuantity || 0,
+                  image_url: product.images?.[0]?.url_standard || '',
+                  option_values: []
+                };
 
-                console.log(`Found ${variants.length} variants with ${variantOptions.length} option groups for ${product.sku}`);
+                b2bProducts.push(transformedProduct);
               }
             } catch (variantError) {
               console.error(`Error fetching variants for ${product.sku}:`, variantError);
+              
+              // Fallback to main product
+              const fallbackProduct = {
+                productId: product.id.toString(),
+                variantId: product.id.toString(),
+                sku: product.sku,
+                productName: product.name,
+                calculated_price: b2bPrice || 0,
+                cost_price: product.cost_price || 0,
+                inventory_level: product.inventory_level || 0,
+                purchasing_disabled: false,
+                minQuantity: 0,
+                maxQuantity: 0,
+                image_url: product.images?.[0]?.url_standard || '',
+                option_values: []
+              };
+              
+              b2bProducts.push(fallbackProduct);
             }
-
-            // Transform to our B2B product interface
-            const transformedProduct = {
-              productId: product.id.toString(),
-              variantId: product.id.toString(),
-              sku: product.sku,
-              productName: product.name,
-              calculated_price: b2bPrice || 0,
-              cost_price: product.cost_price || 0,
-              inventory_level: product.inventory_level || 0,
-              purchasing_disabled: false,
-              minQuantity: b2bData?.minQuantity || 0,
-              maxQuantity: b2bData?.maxQuantity || 0,
-              image_url: product.images?.[0]?.url_standard || '',
-              option_values: variantOptions
-            };
-
-            b2bProducts.push(transformedProduct);
           } catch (error) {
             console.error(`Error getting B2B pricing for ${product.sku}:`, error);
             
