@@ -4,8 +4,9 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
+import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
 
 export default function Home() {
   const { user } = useAuth();
@@ -41,75 +42,105 @@ export default function Home() {
 
           {/* Main Actions */}
           <div className="grid gap-6 mb-8 grid-cols-1">
-            <Link href="/search">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <Search className="h-12 w-12 text-primary mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Search Orders
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    Find and start fulfilling orders by scanning or entering order numbers
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
+            <SlideIn direction="up" delay={100}>
+              <Link href="/search">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-primary/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <Search className="h-12 w-12 text-primary mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Search Orders
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        Find and start fulfilling orders by scanning or entering order numbers
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
-            <Link href="/lookup">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <Package className="h-12 w-12 text-primary mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Product Lookup
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    Scan products to view details, prices, and bin locations
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
+            <SlideIn direction="up" delay={200}>
+              <Link href="/lookup">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-primary/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <Package className="h-12 w-12 text-primary mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Product Lookup
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        Scan products to view details, prices, and bin locations
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
-            <Link href="/history">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <History className="h-12 w-12 text-primary mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Order History
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    View completed orders and fulfillment history
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
+            <SlideIn direction="up" delay={300}>
+              <Link href="/history">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-primary/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <History className="h-12 w-12 text-primary mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Order History
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        View completed orders and fulfillment history
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
-            <Link href="/partial-orders">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <Clock className="h-12 w-12 text-yellow-600 mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Partial Orders
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    View and continue incomplete order fulfillments
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
+            <SlideIn direction="up" delay={400}>
+              <Link href="/partial-orders">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-yellow-500/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <Clock className="h-12 w-12 text-yellow-600 mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Partial Orders
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        View and continue incomplete order fulfillments
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
-            <Link href="/pick-lists">
-              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
-                <CardContent className="p-8 text-center">
-                  <ClipboardList className="h-12 w-12 text-primary mb-4 mx-auto" />
-                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
-                    Pick Lists
-                  </h3>
-                  <p className="text-secondary/70 text-base">
-                    Create and manage warehouse pick lists for organized fulfillment
-                  </p>
-                </CardContent>
-              </Card>
-            </Link>
+            <SlideIn direction="up" delay={500}>
+              <Link href="/pick-lists">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-primary/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <ClipboardList className="h-12 w-12 text-primary mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Pick Lists
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        Create and manage warehouse pick lists for organized fulfillment
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
             <Link href="/roster">
               <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
@@ -375,6 +406,14 @@ export default function Home() {
             </CardContent>
           </Card>
         </Link>
+        
+        {/* Floating Action Button for Quick Order Search */}
+        <FloatingActionButton
+          icon={<Search className="h-6 w-6" />}
+          onClick={() => window.location.href = '/search'}
+          tooltip="Quick Search"
+          className="bg-blue-600 hover:bg-blue-700"
+        />
       </div>
     </div>
   );

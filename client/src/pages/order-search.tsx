@@ -15,6 +15,7 @@ import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
+import { SlideIn, HoverLift, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 
 export default function OrderSearch() {
   const [orderNumber, setOrderNumber] = useState("");
@@ -208,61 +209,71 @@ export default function OrderSearch() {
         <MobileHeader title="Search Orders" showBackButton />
         
         <div className="p-4">
-          <ScannerInput
-            onScanSuccess={handleScanSuccess}
-            placeholder="Scan order barcode or enter manually below"
-            className="mb-6"
-            showCameraOption={true}
-            autoSearch={true}
-          />
+          <SlideIn direction="up" delay={100}>
+            <PulseEffect trigger={isLoading}>
+              <ScannerInput
+                onScanSuccess={handleScanSuccess}
+                placeholder="Scan order barcode or enter manually below"
+                className="mb-6"
+                showCameraOption={true}
+                autoSearch={true}
+              />
+            </PulseEffect>
+          </SlideIn>
 
           <div className="space-y-4">
-            <div>
-              <Label htmlFor="orderNumber" className="block text-base font-medium text-secondary mb-2">
-                Order Number
-              </Label>
-              <div className="flex space-x-2">
-                <Input
-                  ref={orderInputRef}
-                  id="orderNumber"
-                  type="text"
-                  value={orderNumber}
-                  onChange={(e) => setOrderNumber(e.target.value)}
-                  placeholder="Enter order number..."
-                  className="flex-1"
-                  autoFocus
-                />
-                {orderNumber && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={handleClearOrder}
-                    className="px-3"
-                  >
-                    <i className="fas fa-times"></i>
-                  </Button>
-                )}
+            <SlideIn direction="up" delay={200}>
+              <div>
+                <Label htmlFor="orderNumber" className="block text-base font-medium text-secondary mb-2">
+                  Order Number
+                </Label>
+                <HoverLift intensity="light">
+                  <div className="flex space-x-2">
+                    <Input
+                      ref={orderInputRef}
+                      id="orderNumber"
+                      type="text"
+                      value={orderNumber}
+                      onChange={(e) => setOrderNumber(e.target.value)}
+                      placeholder="Enter order number..."
+                      className="flex-1 transition-all duration-200 focus:scale-105"
+                      autoFocus
+                    />
+                    {orderNumber && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleClearOrder}
+                        className="px-3 transition-all duration-200 hover:scale-110"
+                      >
+                        <i className="fas fa-times"></i>
+                      </Button>
+                    )}
+                  </div>
+                </HoverLift>
               </div>
-            </div>
+            </SlideIn>
             
-            <Button 
-              onClick={handleSearchOrder} 
-              disabled={!orderNumber.trim() || isLoading}
-              className="w-full h-12 text-lg"
-            >
-              {isLoading ? (
-                <>
-                  <i className="fas fa-spinner fa-spin mr-2"></i>
-                  Searching...
-                </>
-              ) : (
-                <>
-                  <i className="fas fa-search mr-2"></i>
-                  Search Order
-                </>
-              )}
-            </Button>
+            <SlideIn direction="up" delay={300}>
+              <Button 
+                onClick={handleSearchOrder} 
+                disabled={!orderNumber.trim() || isLoading}
+                className="w-full h-12 text-lg transition-all duration-200 hover:scale-105 active:scale-95"
+              >
+                {isLoading ? (
+                  <>
+                    <LoadingDots className="mr-2" />
+                    Searching...
+                  </>
+                ) : (
+                  <>
+                    <i className="fas fa-search mr-2"></i>
+                    Search Order
+                  </>
+                )}
+              </Button>
+            </SlideIn>
           </div>
 
           {/* Partial Orders Link - Mobile */}

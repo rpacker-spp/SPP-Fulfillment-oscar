@@ -8,6 +8,7 @@ import { apiRequest } from "@/lib/queryClient";
 import ProductImageModal from "./product-image-modal";
 import type { OrderItem } from "@shared/schema";
 import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus } from "lucide-react";
+import { HoverLift, PulseEffect, ShakeAnimation, AnimatedProgressBar } from "./micro-interactions";
 
 interface ProductTableProps {
   items: OrderItem[];
@@ -190,79 +191,96 @@ export default function ProductTable({
               </tr>
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
-              {items.map((item) => (
-                <tr key={item.sku} className="hover:bg-gray-50">
-                  <td className="px-6 py-4">
-                    <div className="flex items-center space-x-3">
-                      <ProductImage sku={item.sku} name={item.name} />
-                      <div className="min-w-0 flex-1">
-                        <div className="text-sm font-medium text-gray-900 break-words">{item.name}</div>
-                        <div className="text-sm text-gray-500">SKU: {item.sku}</div>
-                        <ProductVariants sku={item.sku} />
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-center">
-                    <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-center">
-                    <span 
-                      className={`text-lg font-semibold cursor-pointer hover:underline ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}
-                      onClick={() => onScannedQuantityClick && onScannedQuantityClick(item.sku, item.name, item.quantity)}
-                      title="Click to set scanned quantity"
-                    >
-                      {scannedItems[item.sku] || 0}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-center">
-                    <div className="flex items-center justify-center space-x-2">
-                      <Button
-                        onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
-                        variant="outline"
-                        size="sm"
-                        className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300"
-                        disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
-                        title="Reduce quantity"
-                      >
-                        <Minus className="w-4 h-4" />
-                      </Button>
-                      <Input
-                        type="number"
-                        value={manualQuantities[item.sku] || ""}
-                        onChange={(e) => {
-                          const value = e.target.value;
-                          if (value === "") {
-                            onQuantityChange(item.sku, 0);
-                          } else {
-                            const numValue = parseInt(value);
-                            if (!isNaN(numValue)) {
-                              onQuantityChange(item.sku, Math.max(0, numValue));
-                            }
-                          }
-                        }}
-                        className={`w-16 text-center ${disabled ? 'bg-gray-100' : ''}`}
-                        title={disabled ? "Order is read-only" : "Manual quantity (minimum 0)"}
-                        placeholder="0"
-                        inputMode="numeric"
-                        disabled={disabled}
-                        min="0"
-                      />
-                      <Button
-                        onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
-                        variant="outline"
-                        size="sm"
-                        className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300"
-                        disabled={disabled}
-                      >
-                        <Plus className="w-4 h-4" />
-                      </Button>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-center">
-                    {getStatusBadge(item)}
-                  </td>
-                </tr>
-              ))}
+              {items.map((item) => {
+                const currentTotal = getTotalQuantity(item.sku);
+                const isComplete = currentTotal === item.quantity;
+                const isOverscanned = currentTotal > item.quantity;
+                const progress = Math.min((currentTotal / item.quantity) * 100, 100);
+                
+                return (
+                  <HoverLift key={item.sku} intensity="light">
+                    <tr className={`transition-all duration-300 ${isComplete ? 'bg-green-50' : isOverscanned ? 'bg-red-50' : 'hover:bg-gray-50'}`}>
+                      <td className="px-6 py-4">
+                        <div className="flex items-center space-x-3">
+                          <ProductImage sku={item.sku} name={item.name} />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-medium text-gray-900 break-words">{item.name}</div>
+                            <div className="text-sm text-gray-500">SKU: {item.sku}</div>
+                            <ProductVariants sku={item.sku} />
+                            <AnimatedProgressBar 
+                              progress={progress} 
+                              className="mt-2 h-1" 
+                            />
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <PulseEffect trigger={scannedItems[item.sku] > 0}>
+                          <span 
+                            className={`text-lg font-semibold cursor-pointer hover:underline transition-all duration-200 hover:scale-110 ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}
+                            onClick={() => onScannedQuantityClick && onScannedQuantityClick(item.sku, item.name, item.quantity)}
+                            title="Click to set scanned quantity"
+                          >
+                            {scannedItems[item.sku] || 0}
+                          </span>
+                        </PulseEffect>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <div className="flex items-center justify-center space-x-2">
+                          <Button
+                            onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
+                            variant="outline"
+                            size="sm"
+                            className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300 transition-all duration-200 hover:scale-110 active:scale-95"
+                            disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
+                            title="Reduce quantity"
+                          >
+                            <Minus className="w-4 h-4" />
+                          </Button>
+                          <Input
+                            type="number"
+                            value={manualQuantities[item.sku] || ""}
+                            onChange={(e) => {
+                              const value = e.target.value;
+                              if (value === "") {
+                                onQuantityChange(item.sku, 0);
+                              } else {
+                                const numValue = parseInt(value);
+                                if (!isNaN(numValue)) {
+                                  onQuantityChange(item.sku, Math.max(0, numValue));
+                                }
+                              }
+                            }}
+                            className={`w-16 text-center transition-all duration-200 focus:scale-105 ${disabled ? 'bg-gray-100' : ''}`}
+                            title={disabled ? "Order is read-only" : "Manual quantity (minimum 0)"}
+                            placeholder="0"
+                            inputMode="numeric"
+                            disabled={disabled}
+                            min="0"
+                          />
+                          <Button
+                            onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
+                            variant="outline"
+                            size="sm"
+                            className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300 transition-all duration-200 hover:scale-110 active:scale-95"
+                            disabled={disabled}
+                          >
+                            <Plus className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      </td>
+                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                        <PulseEffect trigger={isComplete}>
+                          {getStatusBadge(item)}
+                        </PulseEffect>
+                      </td>
+                    </tr>
+                  </HoverLift>
+                );
+              })}
             </tbody>
           </table>
         </div>

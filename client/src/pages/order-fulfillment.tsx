@@ -30,6 +30,8 @@ import OverscanWarningModal from "@/components/overscan-warning-modal";
 import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
+import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
+import { Package, CheckCircle } from "lucide-react";
 
 interface OrderFulfillmentProps {
   params: { orderId: string };
@@ -64,6 +66,8 @@ export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
   } | null>(null);
   const [notes, setNotes] = useState("");
   const [communicationStatus, setCommunicationStatus] = useState<string>("Not Contacted");
+  const [showScanSuccess, setShowScanSuccess] = useState(false);
+  const [scanSuccessMessage, setScanSuccessMessage] = useState("");
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<OrderWithBigCommerceData>({
     queryKey: [`/api/orders/${orderId}`],

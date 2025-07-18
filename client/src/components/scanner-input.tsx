@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Camera } from "lucide-react";
 import CameraScanner from "./camera-scanner";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { PulseEffect, HoverLift } from "./micro-interactions";
 
 interface ScannerInputProps {
   onScanSuccess: (scannedValue: string) => void;
@@ -159,27 +160,29 @@ export default function ScannerInput({ onScanSuccess, placeholder = "Ready to sc
   return (
     <div className={className}>
       {showCameraOption && (
-        <div className="flex justify-center mb-4">
-          <div className={`flex bg-gray-100 rounded-lg p-1 ${isMobile ? 'w-full' : ''}`}>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={() => setScannerType("keyboard")}
-              className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
-            >
-              Keyboard
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setScannerType("camera")}
-              className={`rounded-md ${isMobile ? 'flex-1' : ''}`}
-            >
-              <Camera className="h-4 w-4 mr-2" />
-              Camera
-            </Button>
+        <HoverLift intensity="light">
+          <div className="flex justify-center mb-4">
+            <div className={`flex bg-gray-100 rounded-lg p-1 transition-all duration-200 ${isMobile ? 'w-full' : ''}`}>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => setScannerType("keyboard")}
+                className={`rounded-md transition-all duration-200 hover:scale-105 ${isMobile ? 'flex-1' : ''}`}
+              >
+                Keyboard
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setScannerType("camera")}
+                className={`rounded-md transition-all duration-200 hover:scale-105 ${isMobile ? 'flex-1' : ''}`}
+              >
+                <Camera className="h-4 w-4 mr-2" />
+                Camera
+              </Button>
+            </div>
           </div>
-        </div>
+        </HoverLift>
       )}
       
       {/* Hidden input for scanner */}
