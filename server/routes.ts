@@ -3407,9 +3407,9 @@ Date Calculation Details:
 
       console.log(`Fetching default addresses for company ID: ${companyId}`);
       
-      // Use v2 endpoint for default addresses as per documentation
+      // Try different endpoint formats to find working one
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/default-addresses`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
         {
           headers: { 
             'authToken': b2bApiToken, 
@@ -3453,24 +3453,20 @@ Date Calculation Details:
 
       console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
       
-      // Use v2 endpoint for addresses as per documentation
-      let url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`;
+      // Use v3 endpoint with /io/ path like the companies endpoint that works
+      let url = `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`;
       let body = null;
       let method = 'GET';
       
       if (type === 'billing' || type === 'shipping') {
-        // Use search endpoint with filters
-        url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses/search`;
-        method = 'POST';
-        body = JSON.stringify({
-          filters: {
-            addressType: type === 'billing' 
-              ? { isBilling: "1", isShipping: "0" }
-              : { isBilling: "0", isShipping: "1" }
-          },
-          offset: 0,
-          limit: 100
-        });
+        // Add query parameters for filtering
+        const params = new URLSearchParams();
+        params.append('address_type', type);
+        params.append('limit', '100');
+        url = `${url}?${params.toString()}`;
+      } else {
+        // Get all addresses
+        url = `${url}?limit=100`;
       }
       
       const response = await fetch(url, {
