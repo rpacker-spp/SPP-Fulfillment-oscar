@@ -3269,7 +3269,7 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/auth/token`,
         {
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json'
           }
         }
@@ -3315,7 +3315,7 @@ Date Calculation Details:
         
         const response = await fetch(apiUrl, {
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3412,7 +3412,7 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/default-addresses`,
         {
           headers: { 
-            'Authorization': `Bearer ${b2bApiToken}`, 
+            'authToken': b2bApiToken, 
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           }
@@ -3476,7 +3476,7 @@ Date Calculation Details:
       const response = await fetch(url, {
         method,
         headers: { 
-          'Authorization': `Bearer ${b2bApiToken}`, 
+          'authToken': b2bApiToken, 
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         },
@@ -3616,7 +3616,7 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3662,7 +3662,7 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3725,7 +3725,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3781,7 +3781,7 @@ Date Calculation Details:
         {
           method: 'PATCH',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3821,7 +3821,7 @@ Date Calculation Details:
         {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -3871,7 +3871,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3913,7 +3913,7 @@ Date Calculation Details:
         {
           method: 'PATCH',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -3954,7 +3954,7 @@ Date Calculation Details:
         {
           method: 'DELETE',
           headers: {
-            'Authorization': `Bearer ${b2bApiToken}`,
+            'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
