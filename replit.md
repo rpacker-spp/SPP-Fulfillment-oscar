@@ -525,7 +525,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented B2B Address Form Autocomplete Suggestions with Australian city/suburb database and Google Places API fallback
 - Enhanced autocomplete with saved B2B addresses integration, automatic field population (city, state, postcode) when selecting suggestions
 - Removed all placeholder text from B2B quote forms to eliminate confusion with real data
-- Added automatic loading of default billing and shipping addresses when a company is selected in B2B quotes
+- Fixed automatic loading of default billing and shipping addresses when a company is selected by using isDefault flag from addresses
+- Fixed address autocomplete dropdown positioning to prevent input field movement when suggestions appear
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog

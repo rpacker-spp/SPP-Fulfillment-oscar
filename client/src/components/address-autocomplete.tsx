@@ -71,7 +71,7 @@ export function AddressAutocomplete({
   value,
   onChange,
   onAddressSelect,
-  placeholder = "Start typing an address...",
+  placeholder = "",
   disabled = false,
   className,
   savedAddresses = []
@@ -260,7 +260,7 @@ export function AddressAutocomplete({
   };
 
   return (
-    <div className={cn("space-y-2 relative", className)}>
+    <div className={cn("space-y-2", className)}>
       <Label htmlFor={id}>{label}</Label>
       <div className="relative">
         <Input
@@ -286,13 +286,12 @@ export function AddressAutocomplete({
             <Search className="h-4 w-4 text-gray-400" />
           )}
         </div>
-      </div>
-      
-      {showSuggestions && suggestions.length > 0 && (
-        <div 
-          ref={suggestionsRef}
-          className="absolute z-50 w-full bg-white border border-gray-200 rounded-md shadow-lg mt-1 max-h-60 overflow-auto"
-        >
+        
+        {showSuggestions && suggestions.length > 0 && (
+          <div 
+            ref={suggestionsRef}
+            className="absolute z-50 w-full bg-white border border-gray-200 rounded-md shadow-lg top-full mt-1 max-h-60 overflow-auto"
+          >
           {suggestions.map((suggestion, index) => (
             <div
               key={index}
@@ -312,39 +311,10 @@ export function AddressAutocomplete({
               For better suggestions, add Google Maps API key
             </div>
           )}
-        </div>
-      )}
+          </div>
+        )}
+      </div>
     </div>
   );
 }
 
-// Type definitions for Google Places API
-declare global {
-  interface Window {
-    google: {
-      maps: {
-        places: {
-          AutocompleteService: new () => {
-            getPlacePredictions: (
-              request: {
-                input: string;
-                componentRestrictions?: { country: string };
-                types?: string[];
-              },
-              callback: (
-                predictions: Array<{
-                  description: string;
-                  place_id: string;
-                }> | null,
-                status: string
-              ) => void
-            ) => void;
-          };
-          PlacesServiceStatus: {
-            OK: string;
-          };
-        };
-      };
-    };
-  }
-}

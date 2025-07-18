@@ -633,30 +633,32 @@ export default function B2BQuotes() {
     }
   }, [sameAsBilling, extractedData.billingAddress]);
 
-  // Auto-load default addresses when company is selected
+  // Auto-load default addresses when company is selected and addresses are loaded
   useEffect(() => {
-    if (defaultAddresses && selectedCompanyId && selectedCompanyId !== "no-company") {
-      // Auto-select default billing address
-      if (defaultAddresses.defaultBillingAddress && companyAddresses) {
-        const billingAddr = companyAddresses.find(addr => 
-          addr.id === defaultAddresses.defaultBillingAddress.id
+    if (selectedCompanyId && selectedCompanyId !== "no-company" && companyAddresses && companyAddresses.length > 0) {
+      // Only auto-select if no address is already selected
+      if (!selectedBillingAddressId) {
+        // Find default billing address
+        const defaultBillingAddr = companyAddresses.find(addr => 
+          addr.isDefault && (addr.type === 'billing' || addr.type === 'both')
         );
-        if (billingAddr) {
-          handleAddressSelect('billing', billingAddr.id);
+        if (defaultBillingAddr) {
+          handleAddressSelect('billing', defaultBillingAddr.id);
         }
       }
       
-      // Auto-select default shipping address
-      if (defaultAddresses.defaultShippingAddress && companyAddresses) {
-        const shippingAddr = companyAddresses.find(addr => 
-          addr.id === defaultAddresses.defaultShippingAddress.id
+      // Only auto-select if no address is already selected
+      if (!selectedShippingAddressId) {
+        // Find default shipping address
+        const defaultShippingAddr = companyAddresses.find(addr => 
+          addr.isDefault && (addr.type === 'shipping' || addr.type === 'both')
         );
-        if (shippingAddr) {
-          handleAddressSelect('shipping', shippingAddr.id);
+        if (defaultShippingAddr) {
+          handleAddressSelect('shipping', defaultShippingAddr.id);
         }
       }
     }
-  }, [defaultAddresses, selectedCompanyId, companyAddresses]);
+  }, [selectedCompanyId, companyAddresses]);
 
   const handleCopyBillingToShipping = () => {
     if (extractedData.billingAddress) {
