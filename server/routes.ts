@@ -3411,6 +3411,11 @@ Date Calculation Details:
       
       console.log(`Fetching addresses for company ID: ${companyId}`);
       
+      // For debugging: Log which company we're looking for
+      if (companyId === "2568587") {
+        console.log("*** This is Anglicare Southern Queensland - should have 13 addresses ***");
+      }
+      
       // Try v3 API with different paths
       const endpointsToTry = [
         { 
@@ -3450,6 +3455,58 @@ Date Calculation Details:
           }
         } catch (error) {
           console.log(`${endpoint.name} error:`, error);
+        }
+      }
+      
+      // Try additional endpoints for address books or address lists
+      if (!data || !response?.ok) {
+        const additionalEndpoints = [
+          {
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addressbook`,
+            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+            name: 'V3 addressbook'
+          },
+          {
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/billing-addresses`,
+            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+            name: 'V3 billing addresses'
+          },
+          {
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/shipping-addresses`,
+            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+            name: 'V3 shipping addresses'
+          },
+          {
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/users`,
+            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+            name: 'V3 company users (may contain addresses)'
+          }
+        ];
+        
+        for (const endpoint of additionalEndpoints) {
+          try {
+            console.log(`Trying additional ${endpoint.name}: ${endpoint.url}`);
+            const additionalResponse = await fetch(endpoint.url, { headers: endpoint.headers });
+            
+            if (additionalResponse.ok) {
+              const additionalData = await additionalResponse.json();
+              console.log(`${endpoint.name} Success:`, JSON.stringify(additionalData, null, 2));
+              
+              // If we found additional addresses, merge them with existing data
+              if (additionalData?.data && Array.isArray(additionalData.data) && additionalData.data.length > 0) {
+                console.log(`Found ${additionalData.data.length} additional addresses from ${endpoint.name}`);
+                // Update the main response with additional address data
+                if (!data) data = {};
+                data.additionalAddresses = additionalData.data;
+                break;
+              }
+            } else {
+              const errorText = await additionalResponse.text();
+              console.log(`${endpoint.name} failed:`, additionalResponse.status, errorText);
+            }
+          } catch (error) {
+            console.log(`${endpoint.name} error:`, error);
+          }
         }
       }
 
@@ -3516,6 +3573,53 @@ Date Calculation Details:
           country: address.country?.countryName || address.country || '',
           phone: address.phoneNumber || ''
         }));
+      }
+      else if (data?.data && data.data.companyId) {
+        // Company details format - extract primary address
+        console.log(`Found company details format, extracting primary address`);
+        const companyData = data.data;
+        if (companyData.addressLine1 || companyData.city) {
+          addresses = [{
+            id: `company-${companyData.companyId}`,
+            type: 'both' as const,
+            isDefault: true,
+            firstName: '',
+            lastName: '',
+            company: companyData.companyName || '',
+            street: companyData.addressLine1 || '',
+            street2: companyData.addressLine2 || '',
+            city: companyData.city || '',
+            state: companyData.state || '',
+            zipCode: companyData.zipCode || '',
+            country: companyData.country || '',
+            phone: companyData.companyPhone || ''
+          }];
+          console.log(`Created address from company data:`, addresses[0]);
+        }
+      }
+      
+      // Handle additional addresses from separate endpoints
+      if (data?.additionalAddresses && Array.isArray(data.additionalAddresses)) {
+        console.log(`Processing ${data.additionalAddresses.length} additional addresses`);
+        const additionalParsed = data.additionalAddresses.map((address: any, index: number) => ({
+          id: String(address.id || address.addressId || `additional-${index}`),
+          type: address.type || 'both' as const,
+          isDefault: address.isDefault || false,
+          firstName: address.firstName || '',
+          lastName: address.lastName || '',
+          company: address.company || address.companyName || '',
+          street: address.street || address.addressLine1 || address.address1 || '',
+          street2: address.street2 || address.addressLine2 || address.address2 || '',
+          city: address.city || '',
+          state: address.state || address.stateProvince || '',
+          zipCode: address.zipCode || address.zip || address.postalCode || '',
+          country: address.country || '',
+          phone: address.phone || address.phoneNumber || ''
+        }));
+        
+        // Add to existing addresses
+        addresses = addresses.concat(additionalParsed);
+        console.log(`Total addresses after merging: ${addresses.length}`);
       }
       else if (data?.data && Array.isArray(data.data)) {
         addresses = data.data.map((address: any) => ({

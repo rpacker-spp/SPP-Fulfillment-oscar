@@ -337,6 +337,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed app loading issues by improving error handling and authentication flow
 - Added comprehensive error boundaries to prevent React crashes from authentication errors
 - Restored full application functionality with all pages and features working properly
+- Enhanced B2B company address API to try 7 different endpoint formats including addressbook, billing-addresses, shipping-addresses, and company users
+- Added company primary address extraction from company details API when separate address endpoints return empty results
+- Fixed address parsing to handle multiple BigCommerce B2B API response formats (v2/v3) with comprehensive error handling and debugging
+- Enhanced frontend address dropdown to show specific error messages, loading states, and address counts for better user experience
 - Implemented comprehensive order fulfillment notes system with textarea input and character limit (500 max)
 - Added notes persistence: saves with order completion/draft and restores when reopening partial/incomplete orders
 - Enhanced fulfillment database schema to include notes field with proper API integration and validation
@@ -449,6 +453,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added comprehensive error demo page showcasing all error types and mascot personalities with live interaction
 - Integrated error handling throughout navigation (both desktop header and mobile menu) for easy access to error testing
 - **Implemented comprehensive Micro-Interactions for User Engagement system (January 18, 2025)**: Created extensive micro-interaction library with animated components for enhanced user experience
+- **Fixed B2B company saved addresses functionality (January 18, 2025)**: Enhanced address API to extract company primary addresses and try multiple endpoint formats
 - Built micro-interactions.tsx with 10+ interactive components: RippleButton, FloatingActionButton, AnimatedCounter, LoadingDots, PulseEffect, SlideIn, HoverLift, AnimatedProgressBar, ShakeAnimation
 - Enhanced UI components (Button, Card) with hover effects, scaling animations, and improved transitions for responsive feedback
 - Added custom CSS animations: shimmer, float, glow, wiggle, heartbeat effects with interactive card and button enhancement styles
