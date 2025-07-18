@@ -4148,6 +4148,56 @@ Date Calculation Details:
               console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
             }
 
+            // Get variants for this product to show variation options
+            let variantOptions: any[] = [];
+            try {
+              const variantsResponse = await fetch(
+                `${apiPath}catalog/products/${product.id}/variants`,
+                {
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  }
+                }
+              );
+
+              if (variantsResponse.ok) {
+                const variantsData = await variantsResponse.json();
+                const variants = variantsData.data || [];
+                
+                // Extract unique option values from all variants
+                const optionMap = new Map();
+                variants.forEach((variant: any) => {
+                  if (variant.option_values && variant.option_values.length > 0) {
+                    variant.option_values.forEach((optionValue: any) => {
+                      const key = `${optionValue.option_id}_${optionValue.option_display_name}`;
+                      if (!optionMap.has(key)) {
+                        optionMap.set(key, {
+                          option_id: optionValue.option_id,
+                          option_display_name: optionValue.option_display_name,
+                          values: new Set()
+                        });
+                      }
+                      optionMap.get(key).values.add(optionValue.label);
+                    });
+                  }
+                });
+
+                // Convert to array format for frontend
+                variantOptions = Array.from(optionMap.values()).map(option => ({
+                  id: option.option_id,
+                  option_display_name: option.option_display_name,
+                  label: Array.from(option.values).join(', ')
+                }));
+
+                console.log(`Found ${variants.length} variants with ${variantOptions.length} option groups for ${product.sku}`);
+              }
+            } catch (variantError) {
+              console.error(`Error fetching variants for ${product.sku}:`, variantError);
+            }
+
             // Transform to our B2B product interface
             const transformedProduct = {
               productId: product.id.toString(),
@@ -4161,10 +4211,7 @@ Date Calculation Details:
               minQuantity: b2bData?.minQuantity || 0,
               maxQuantity: b2bData?.maxQuantity || 0,
               image_url: product.images?.[0]?.url_standard || '',
-              option_values: product.variants?.map((v: any) => ({
-                option_display_name: 'Variant',
-                label: v.option_values?.map((ov: any) => ov.label).join(', ') || ''
-              })) || []
+              option_values: variantOptions
             };
 
             b2bProducts.push(transformedProduct);
@@ -4195,6 +4242,56 @@ Date Calculation Details:
         
         // Transform regular products without B2B pricing
         for (const product of foundProducts.slice(0, parseInt(limit as string))) {
+          // Get variants for this product to show variation options
+          let variantOptions: any[] = [];
+          try {
+            const variantsResponse = await fetch(
+              `${apiPath}catalog/products/${product.id}/variants`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+
+            if (variantsResponse.ok) {
+              const variantsData = await variantsResponse.json();
+              const variants = variantsData.data || [];
+              
+              // Extract unique option values from all variants
+              const optionMap = new Map();
+              variants.forEach((variant: any) => {
+                if (variant.option_values && variant.option_values.length > 0) {
+                  variant.option_values.forEach((optionValue: any) => {
+                    const key = `${optionValue.option_id}_${optionValue.option_display_name}`;
+                    if (!optionMap.has(key)) {
+                      optionMap.set(key, {
+                        option_id: optionValue.option_id,
+                        option_display_name: optionValue.option_display_name,
+                        values: new Set()
+                      });
+                    }
+                    optionMap.get(key).values.add(optionValue.label);
+                  });
+                }
+              });
+
+              // Convert to array format for frontend
+              variantOptions = Array.from(optionMap.values()).map(option => ({
+                id: option.option_id,
+                option_display_name: option.option_display_name,
+                label: Array.from(option.values).join(', ')
+              }));
+
+              console.log(`Found ${variants.length} variants with ${variantOptions.length} option groups for ${product.sku} (no B2B pricing)`);
+            }
+          } catch (variantError) {
+            console.error(`Error fetching variants for ${product.sku}:`, variantError);
+          }
+
           const transformedProduct = {
             productId: product.id.toString(),
             variantId: product.id.toString(),
@@ -4207,7 +4304,7 @@ Date Calculation Details:
             minQuantity: 0,
             maxQuantity: 0,
             image_url: product.images?.[0]?.url_standard || '',
-            option_values: []
+            option_values: variantOptions
           };
           
           b2bProducts.push(transformedProduct);
