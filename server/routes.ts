@@ -4057,7 +4057,7 @@ Date Calculation Details:
         }
       }
 
-      // Try SKU search if no barcode results
+      // Try SKU search if no barcode results - prioritize exact SKU matches
       if (foundProducts.length === 0) {
         try {
           const skuResponse = await fetch(
@@ -4076,6 +4076,11 @@ Date Calculation Details:
             const data = await skuResponse.json();
             foundProducts = data.data || [];
             console.log(`SKU search found ${foundProducts.length} products`);
+            
+            // If we found exact SKU matches, don't do keyword search
+            if (foundProducts.length > 0) {
+              console.log(`Found exact SKU matches, skipping keyword search`);
+            }
           }
         } catch (error) {
           console.error('SKU search error:', error);

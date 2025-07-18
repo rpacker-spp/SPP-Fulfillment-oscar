@@ -169,60 +169,62 @@ function ProductSearchDialog({
             {!searching && products.length > 0 && (
               <div className="space-y-2 max-h-[400px] overflow-y-auto">
                 {products.map((product) => (
-                  <div
-                    key={`${product.productId}-${product.variantId}`}
-                    className="p-4 border rounded-lg hover:bg-accent cursor-pointer transition-colors"
-                    onClick={() => selectProduct(product)}
-                  >
-                    <div className="flex gap-4">
-                      {product.image_url && (
-                        <img 
-                          src={product.image_url} 
-                          alt={product.productName}
-                          className="w-16 h-16 object-cover rounded"
-                        />
-                      )}
-                      <div className="flex-1">
-                        <div className="flex justify-between items-start">
-                          <div className="flex-1">
-                            <p className="font-medium text-lg">{product.productName}</p>
-                            <p className="text-sm text-muted-foreground">
-                              SKU: {product.sku}
-                            </p>
-                            {product.option_values && product.option_values.length > 0 && (
-                              <p className="text-sm text-blue-600 font-medium">
-                                {product.option_values.map((opt, idx) => {
-                                  try {
-                                    return `${opt?.option_display_name || 'Option'}: ${opt?.label || 'Unknown'}`;
-                                  } catch (e) {
-                                    console.error('Error formatting variant option:', e, opt);
-                                    return '';
-                                  }
-                                }).filter(Boolean).join(', ')}
+                  <div key={`${product.productId}-${product.variantId}`}>
+                    {/* Main Product */}
+                    <div
+                      className="p-4 border rounded-lg hover:bg-accent cursor-pointer transition-colors"
+                      onClick={() => selectProduct(product)}
+                    >
+                      <div className="flex gap-4">
+                        {product.image_url && (
+                          <img 
+                            src={product.image_url} 
+                            alt={product.productName}
+                            className="w-16 h-16 object-cover rounded"
+                          />
+                        )}
+                        <div className="flex-1">
+                          <div className="flex justify-between items-start">
+                            <div className="flex-1">
+                              <p className="font-medium text-lg">{product.productName}</p>
+                              <p className="text-sm text-muted-foreground">
+                                SKU: {product.sku}
                               </p>
-                            )}
-                            <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
-                              <span>Stock: {product.inventory_level || 0}</span>
-                              {product.minQuantity > 0 && (
-                                <span>Min Qty: {product.minQuantity}</span>
+                              {product.option_values && product.option_values.length > 0 && (
+                                <div className="text-sm text-blue-600 font-medium bg-blue-50 px-2 py-1 rounded mt-1 inline-block">
+                                  {product.option_values.map((opt, idx) => {
+                                    try {
+                                      return `${opt?.option_display_name || 'Option'}: ${opt?.label || 'Unknown'}`;
+                                    } catch (e) {
+                                      console.error('Error formatting variant option:', e, opt);
+                                      return '';
+                                    }
+                                  }).filter(Boolean).join(', ')}
+                                </div>
                               )}
-                              {product.maxQuantity > 0 && (
-                                <span>Max Qty: {product.maxQuantity}</span>
+                              <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
+                                <span>Stock: {product.inventory_level || 0}</span>
+                                {product.minQuantity > 0 && (
+                                  <span>Min Qty: {product.minQuantity}</span>
+                                )}
+                                {product.maxQuantity > 0 && (
+                                  <span>Max Qty: {product.maxQuantity}</span>
+                                )}
+                              </div>
+                            </div>
+                            <div className="text-right">
+                              <p className="font-bold text-lg text-green-600">
+                                ${Number(product.calculated_price || 0).toFixed(2)}
+                              </p>
+                              {product.cost_price > 0 && product.cost_price !== product.calculated_price && (
+                                <p className="text-sm text-muted-foreground line-through">
+                                  ${Number(product.cost_price).toFixed(2)}
+                                </p>
+                              )}
+                              {product.purchasing_disabled && (
+                                <p className="text-xs text-red-500 mt-1">Purchasing Disabled</p>
                               )}
                             </div>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-bold text-lg text-green-600">
-                              ${Number(product.calculated_price || 0).toFixed(2)}
-                            </p>
-                            {product.cost_price > 0 && product.cost_price !== product.calculated_price && (
-                              <p className="text-sm text-muted-foreground line-through">
-                                ${Number(product.cost_price).toFixed(2)}
-                              </p>
-                            )}
-                            {product.purchasing_disabled && (
-                              <p className="text-xs text-red-500 mt-1">Purchasing Disabled</p>
-                            )}
                           </div>
                         </div>
                       </div>
@@ -1537,7 +1539,14 @@ export default function B2BQuotes() {
                                   <p className="text-sm text-muted-foreground">SKU: {product.sku}</p>
                                   {product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0 && (
                                     <p className="text-sm text-blue-600 font-medium">
-                                      {formatVariantOptions(product.b2bProductData.option_values)}
+                                      {product.b2bProductData.option_values.map((opt, idx) => {
+                                        try {
+                                          return `${opt?.option_display_name || 'Option'}: ${opt?.label || 'Unknown'}`;
+                                        } catch (e) {
+                                          console.error('Error formatting variant option:', e, opt);
+                                          return '';
+                                        }
+                                      }).filter(Boolean).join(', ')}
                                     </p>
                                   )}
                                   {product.b2bProductData?.inventory_level !== undefined && (
