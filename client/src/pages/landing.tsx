@@ -19,63 +19,67 @@ const OSCARHero = () => (
     
     {/* Hero figure */}
     <svg
-      width="200"
-      height="240"
-      viewBox="0 0 200 240"
+      width="160"
+      height="180"
+      viewBox="0 0 200 220"
       className="relative z-10 mx-auto"
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
     >
       {/* Cape */}
       <path
-        d="M70 80 L50 200 L35 220 L25 200 L40 90 L70 80 Z"
+        d="M70 75 L50 180 L35 195 L25 180 L40 85 L70 75 Z"
         fill="#dc2626"
         className="animate-pulse"
       />
       <path
-        d="M130 80 L150 200 L165 220 L175 200 L160 90 L130 80 Z"
+        d="M130 75 L150 180 L165 195 L175 180 L160 85 L130 75 Z"
         fill="#dc2626"
         className="animate-pulse"
       />
       
       {/* Body */}
-      <ellipse cx="100" cy="140" rx="35" ry="50" fill="#2563eb"/>
+      <ellipse cx="100" cy="125" rx="30" ry="40" fill="#2563eb"/>
       
       {/* Chest emblem background */}
-      <ellipse cx="100" cy="120" rx="25" ry="25" fill="#fbbf24"/>
+      <ellipse cx="100" cy="110" rx="20" ry="20" fill="#fbbf24"/>
       
       {/* OSCAR "O" emblem */}
-      <circle cx="100" cy="120" r="15" fill="#dc2626" stroke="#fbbf24" strokeWidth="3"/>
-      <circle cx="100" cy="120" r="8" fill="none" stroke="#fbbf24" strokeWidth="2"/>
+      <circle cx="100" cy="110" r="12" fill="#dc2626" stroke="#fbbf24" strokeWidth="2"/>
+      <circle cx="100" cy="110" r="6" fill="none" stroke="#fbbf24" strokeWidth="2"/>
       
       {/* Head */}
-      <circle cx="100" cy="60" r="25" fill="#fbbf24"/>
+      <circle cx="100" cy="55" r="22" fill="#fbbf24"/>
+      
+      {/* Hair */}
+      <path d="M78 45 Q85 35 92 40 Q100 30 108 40 Q115 35 122 45" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M82 42 Q90 38 98 42 Q106 38 118 42" fill="#8b4513"/>
       
       {/* Eyes */}
-      <circle cx="92" cy="55" r="2" fill="#1f2937"/>
-      <circle cx="108" cy="55" r="2" fill="#1f2937"/>
+      <circle cx="92" cy="52" r="2" fill="#1f2937"/>
+      <circle cx="108" cy="52" r="2" fill="#1f2937"/>
       
       {/* Smile */}
-      <path d="M90 65 Q100 70 110 65" stroke="#1f2937" strokeWidth="2" fill="none"/>
+      <path d="M90 62 Q100 67 110 62" stroke="#1f2937" strokeWidth="2" fill="none"/>
       
       {/* Arms */}
-      <ellipse cx="65" cy="110" rx="12" ry="30" fill="#2563eb" transform="rotate(-30 65 110)"/>
-      <ellipse cx="135" cy="110" rx="12" ry="30" fill="#2563eb" transform="rotate(30 135 110)"/>
+      <ellipse cx="70" cy="100" rx="10" ry="25" fill="#2563eb" transform="rotate(-30 70 100)"/>
+      <ellipse cx="130" cy="100" rx="10" ry="25" fill="#2563eb" transform="rotate(30 130 100)"/>
       
       {/* Legs */}
-      <ellipse cx="85" cy="190" rx="12" ry="35" fill="#2563eb"/>
-      <ellipse cx="115" cy="190" rx="12" ry="35" fill="#2563eb"/>
+      <ellipse cx="88" cy="165" rx="10" ry="30" fill="#2563eb"/>
+      <ellipse cx="112" cy="165" rx="10" ry="30" fill="#2563eb"/>
       
       {/* Boots */}
-      <ellipse cx="85" cy="220" rx="15" ry="8" fill="#dc2626"/>
-      <ellipse cx="115" cy="220" rx="15" ry="8" fill="#dc2626"/>
+      <ellipse cx="88" cy="190" rx="12" ry="6" fill="#dc2626"/>
+      <ellipse cx="112" cy="190" rx="12" ry="6" fill="#dc2626"/>
       
       {/* Power effects */}
       <g className="animate-pulse">
-        <circle cx="70" cy="90" r="3" fill="#fbbf24" opacity="0.7"/>
-        <circle cx="130" cy="95" r="2" fill="#fbbf24" opacity="0.7"/>
-        <circle cx="60" cy="130" r="2" fill="#fbbf24" opacity="0.7"/>
-        <circle cx="140" cy="125" r="3" fill="#fbbf24" opacity="0.7"/>
+        <circle cx="70" cy="85" r="2" fill="#fbbf24" opacity="0.7"/>
+        <circle cx="130" cy="88" r="2" fill="#fbbf24" opacity="0.7"/>
+        <circle cx="65" cy="120" r="2" fill="#fbbf24" opacity="0.7"/>
+        <circle cx="135" cy="115" r="2" fill="#fbbf24" opacity="0.7"/>
       </g>
     </svg>
   </div>
@@ -118,14 +122,14 @@ export default function Landing() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 via-white to-red-50">
       {/* Header */}
-      <div className="container mx-auto px-6 py-8">
+      <div className="container mx-auto px-6 py-4">
         <div className="flex items-center justify-between">
           <img 
             src="https://cdn11.bigcommerce.com/s-js3ghti4c3/images/stencil/250x50/spp-logo-250x50_1708928977__12655.original.png" 
             alt="SuperPharmacyPlus Logo" 
-            className="h-8 w-auto object-contain"
+            className="h-6 w-auto object-contain"
           />
-          <Badge variant="outline" className="text-sm">
+          <Badge variant="outline" className="text-xs">
             <Zap className="w-3 h-3 mr-1" />
             Powered by OSCAR
           </Badge>
@@ -133,45 +137,45 @@ export default function Landing() {
       </div>
 
       {/* Hero Section */}
-      <div className="container mx-auto px-6 py-12">
-        <div className="text-center mb-16">
+      <div className="container mx-auto px-6 py-6">
+        <div className="text-center mb-8">
           {/* OSCAR Hero Character */}
           <OSCARHero />
           
           {/* Main Heading */}
-          <div className="mt-8 mb-6">
-            <h1 className="text-6xl font-bold bg-gradient-to-r from-blue-600 to-red-600 bg-clip-text text-transparent mb-4">
+          <div className="mt-4 mb-6">
+            <h1 className="text-5xl font-bold bg-gradient-to-r from-blue-600 to-red-600 bg-clip-text text-transparent mb-2">
               OSCAR
             </h1>
-            <p className="text-xl text-gray-600 mb-2">Your Warehouse Management Superhero</p>
-            <p className="text-lg text-gray-500">Transforming fulfillment operations with superpowers</p>
+            <p className="text-lg text-gray-600 mb-1">Your Warehouse Management Superhero</p>
+            <p className="text-sm text-gray-500">Transforming fulfillment operations with superpowers</p>
           </div>
 
           {/* Call to Action */}
           <Button
             onClick={() => window.location.href = "/login"}
             size="lg"
-            className="bg-gradient-to-r from-blue-600 to-red-600 hover:from-blue-700 hover:to-red-700 text-white font-semibold py-4 px-8 rounded-xl text-lg shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105"
+            className="bg-gradient-to-r from-blue-600 to-red-600 hover:from-blue-700 hover:to-red-700 text-white font-semibold py-3 px-6 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 transform hover:scale-105 mb-6"
           >
             Enter OSCAR Command Center
-            <ArrowRight className="ml-2 h-5 w-5" />
+            <ArrowRight className="ml-2 h-4 w-4" />
           </Button>
         </div>
 
         {/* Features Grid */}
-        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-6 max-w-6xl mx-auto">
+        <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4 max-w-5xl mx-auto mb-6">
           {oscarFeatures.map((feature, index) => (
-            <Card key={index} className="group hover:shadow-lg transition-all duration-300 transform hover:-translate-y-2 border-0 shadow-md">
-              <CardContent className="p-6">
-                <div className="flex items-start space-x-4">
-                  <div className={`${feature.color} p-3 rounded-lg text-white group-hover:scale-110 transition-transform duration-300`}>
-                    <feature.icon className="h-6 w-6" />
+            <Card key={index} className="group hover:shadow-lg transition-all duration-300 transform hover:-translate-y-1 border-0 shadow-sm">
+              <CardContent className="p-4">
+                <div className="flex items-start space-x-3">
+                  <div className={`${feature.color} p-2 rounded-lg text-white group-hover:scale-110 transition-transform duration-300`}>
+                    <feature.icon className="h-4 w-4" />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-semibold text-lg mb-2 text-gray-800">
+                    <h3 className="font-semibold text-sm mb-1 text-gray-800">
                       {feature.title}
                     </h3>
-                    <p className="text-gray-600 text-sm leading-relaxed">
+                    <p className="text-gray-600 text-xs leading-relaxed">
                       {feature.description}
                     </p>
                   </div>
@@ -182,10 +186,10 @@ export default function Landing() {
         </div>
 
         {/* Bottom Section */}
-        <div className="text-center mt-16">
-          <div className="inline-flex items-center space-x-2 bg-white/50 backdrop-blur-sm rounded-full px-6 py-3 border border-gray-200">
+        <div className="text-center">
+          <div className="inline-flex items-center space-x-2 bg-white/50 backdrop-blur-sm rounded-full px-4 py-2 border border-gray-200">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
-            <span className="text-sm text-gray-600">System Ready • Authentication Required</span>
+            <span className="text-xs text-gray-600">System Ready • Authentication Required</span>
           </div>
         </div>
       </div>
