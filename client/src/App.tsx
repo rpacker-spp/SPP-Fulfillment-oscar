@@ -31,10 +31,9 @@ import B2BQuotes from "@/pages/b2b-quotes";
 import B2BQuoteRules from "@/pages/b2b-quote-rules";
 import ErrorDemo from "@/pages/error-demo";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
-import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
-import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp, FileText, Bug } from "lucide-react";
+import { HeaderNavigation } from "@/components/header-navigation";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -117,58 +116,12 @@ function Router() {
 }
 
 function App() {
-  const isMobile = useIsMobile();
-
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <div className="min-h-screen bg-gray-50">
-            <header className="bg-primary text-white shadow-lg">
-              <div className="container mx-auto px-4 py-4">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center space-x-3">
-                    <SupermanLogo className="animate-bounce" />
-                    <h1 className="text-xl font-bold">OSCAR</h1>
-                  </div>
-                  {!isMobile && (
-                    <nav className="flex items-center space-x-2">
-                      <a href="/" className="px-3 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200" title="Home">
-                        <HomeIcon size={18} className="text-white" />
-                      </a>
-                      <div className="h-6 w-px bg-white/30 mx-2"></div>
-                      <a href="/search" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <Search className="h-4 w-4 mr-2 inline" />Search Orders
-                      </a>
-                      <a href="/lookup" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <Package className="h-4 w-4 mr-2 inline" />Product Lookup
-                      </a>
-                      <a href="/pick-lists" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <ClipboardList className="h-4 w-4 mr-2 inline" />Pick Lists
-                      </a>
-                      <a href="/history" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <History className="h-4 w-4 mr-2 inline" />Order History
-                      </a>
-                      <a href="/partial-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <Clock className="h-4 w-4 mr-2 inline" />Partial Orders
-                      </a>
-                      <a href="/bigcommerce-orders" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <ShoppingCart className="h-4 w-4 mr-2 inline" />All Orders
-                      </a>
-                      <a href="/bigcommerce-performance" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <TrendingUp className="h-4 w-4 mr-2 inline" />Performance
-                      </a>
-                      <a href="/b2b-quotes" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <FileText className="h-4 w-4 mr-2 inline" />B2B Quotes
-                      </a>
-                      <a href="/error-demo" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
-                        <Bug className="h-4 w-4 mr-2 inline" />Error Demo
-                      </a>
-                    </nav>
-                  )}
-                </div>
-              </div>
-            </header>
+            <HeaderNavigation />
             <main className="container mx-auto px-4 py-6">
               <ErrorBoundary>
                 <Router />
