@@ -149,7 +149,7 @@ export function HeaderNavigation() {
                       variant="ghost"
                       className="w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50"
                       onClick={() => {
-                        window.location.href = '/api/auth/logout';
+                        window.location.href = '/api/logout';
                       }}
                     >
                       <LogOut className="h-4 w-4 mr-3" />
