@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
 import Home from "@/pages/home";
@@ -34,12 +35,7 @@ import { ErrorBoundary } from "@/components/error-boundary";
 import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp, FileText } from "lucide-react";
 
 function Router() {
-  const { isAuthenticated, isLoading, error } = useAuth();
-
-  // If there's an error or loading, show appropriate fallback
-  if (error) {
-    console.error('Authentication error:', error);
-  }
+  const { isAuthenticated, isLoading } = useAuth();
 
   return (
     <Switch>
@@ -48,42 +44,68 @@ function Router() {
       <Route path="/login" component={Login} />
       <Route path="/login-simple" component={Login} />
       
-      {isLoading ? (
-        <div className="flex items-center justify-center min-h-64">
-          <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto mb-4"></div>
-            <p className="text-lg">Loading...</p>
-          </div>
-        </div>
-      ) : !isAuthenticated ? (
-        <>
-          <Route path="/" component={Landing} />
-          <Route path="/login" component={Login} />
-          <Route path="/login-simple" component={Login} />
-        </>
-      ) : (
-        <>
-          <Route path="/" component={Home} />
-          <Route path="/dashboard" component={Dashboard} />
-          <Route path="/profile" component={Profile} />
-          <Route path="/search" component={OrderSearch} />
-          <Route path="/order/:orderId" component={OrderFulfillment} />
-          <Route path="/history" component={OrderHistory} />
-          <Route path="/history/:orderId" component={OrderDetail} />
-          <Route path="/bigcommerce-orders" component={BigCommerceOrders} />
-          <Route path="/lookup" component={ProductLookup} />
-          <Route path="/pick-lists" component={PickList} />
-          <Route path="/pick-list/:id" component={PickListDetail} />
-          <Route path="/partial-orders" component={PartialOrders} />
-          <Route path="/partial-sku-summary" component={PartialSkuSummary} />
-          <Route path="/roster" component={Roster} />
-          <Route path="/bigcommerce-performance" component={BigCommercePerformance} />
-          <Route path="/admin/users" component={AdminUsers} />
-          <Route path="/api-test" component={ApiTest} />
-          <Route path="/b2b-quotes" component={B2BQuotes} />
-          <Route path="/b2b-quote-rules" component={B2BQuoteRules} />
-        </>
-      )}
+      {/* Show landing page for root if not authenticated */}
+      <Route path="/">
+        {isAuthenticated ? <Home /> : <Landing />}
+      </Route>
+      
+      {/* All protected routes */}
+      <Route path="/dashboard">
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
+      </Route>
+      <Route path="/profile">
+        <ProtectedRoute><Profile /></ProtectedRoute>
+      </Route>
+      <Route path="/search">
+        <ProtectedRoute><OrderSearch /></ProtectedRoute>
+      </Route>
+      <Route path="/order/:orderId">
+        <ProtectedRoute><OrderFulfillment /></ProtectedRoute>
+      </Route>
+      <Route path="/history">
+        <ProtectedRoute><OrderHistory /></ProtectedRoute>
+      </Route>
+      <Route path="/history/:orderId">
+        <ProtectedRoute><OrderDetail /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-orders">
+        <ProtectedRoute><BigCommerceOrders /></ProtectedRoute>
+      </Route>
+      <Route path="/lookup">
+        <ProtectedRoute><ProductLookup /></ProtectedRoute>
+      </Route>
+      <Route path="/pick-lists">
+        <ProtectedRoute><PickList /></ProtectedRoute>
+      </Route>
+      <Route path="/pick-list/:id">
+        <ProtectedRoute><PickListDetail /></ProtectedRoute>
+      </Route>
+      <Route path="/partial-orders">
+        <ProtectedRoute><PartialOrders /></ProtectedRoute>
+      </Route>
+      <Route path="/partial-sku-summary">
+        <ProtectedRoute><PartialSkuSummary /></ProtectedRoute>
+      </Route>
+      <Route path="/roster">
+        <ProtectedRoute><Roster /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-performance">
+        <ProtectedRoute><BigCommercePerformance /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/users">
+        <ProtectedRoute><AdminUsers /></ProtectedRoute>
+      </Route>
+      <Route path="/api-test">
+        <ProtectedRoute><ApiTest /></ProtectedRoute>
+      </Route>
+      <Route path="/b2b-quotes">
+        <ProtectedRoute><B2BQuotes /></ProtectedRoute>
+      </Route>
+      <Route path="/b2b-quote-rules">
+        <ProtectedRoute><B2BQuoteRules /></ProtectedRoute>
+      </Route>
+      
+      {/* Fallback to 404 */}
       <Route component={NotFound} />
     </Switch>
   );
