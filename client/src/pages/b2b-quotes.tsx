@@ -493,23 +493,35 @@ export default function B2BQuotes() {
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
     mutationFn: async (quoteData: ExtractedData & { shipping?: ShippingMethod }) => {
+      console.log("Creating quote with data:", quoteData);
+      
       const response = await fetch("/api/b2b-quotes", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(quoteData),
       });
-      if (!response.ok) throw new Error("Failed to create quote");
-      return response.json();
+      
+      const responseData = await response.json();
+      console.log("Quote creation response:", responseData);
+      
+      if (!response.ok) {
+        console.error("Quote creation failed:", responseData);
+        throw new Error(responseData.message || responseData.error || "Failed to create quote");
+      }
+      
+      return responseData;
     },
     onSuccess: (data) => {
+      console.log("Quote created successfully:", data);
       toast({
         title: "Quote Created",
-        description: `Quote #${data.id} has been saved to BigCommerce`,
+        description: `Quote #${data.quoteId || data.id} has been saved to BigCommerce`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
       setActiveTab("quotes");
     },
     onError: (error) => {
+      console.error("Quote creation error:", error);
       toast({
         title: "Quote Creation Failed",
         description: error instanceof Error ? error.message : "Failed to create quote",

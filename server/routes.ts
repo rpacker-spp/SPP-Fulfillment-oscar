@@ -3694,7 +3694,12 @@ Date Calculation Details:
     try {
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
+      console.log("=== B2B Quote Creation ===");
+      console.log("User:", req.user?.email || 'Unknown');
+      console.log("Request body:", JSON.stringify(req.body, null, 2));
+      
       if (!b2bApiToken) {
+        console.error("Missing BC_B2B_API_TOKEN");
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
@@ -3712,13 +3717,15 @@ Date Calculation Details:
           sku: product.sku,
           product_name: product.name,
           quantity: product.quantity,
-          price: product.price
+          price: product.priceOverride || product.price
         })) || [],
         reference_number: req.body.referenceNumber,
         po_number: req.body.poNumber,
-        notes: req.body.specialInstructions,
+        notes: req.body.notes || req.body.specialInstructions,
         custom_fields: req.body.customFields || {}
       };
+
+      console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
@@ -3733,20 +3740,31 @@ Date Calculation Details:
         }
       );
 
+      console.log("BigCommerce B2B API response status:", response.status);
+      console.log("BigCommerce B2B API response headers:", Object.fromEntries(response.headers.entries()));
+
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("BigCommerce B2B API error:", errorText);
+        console.error("BigCommerce B2B API error response:", errorText);
         return res.status(response.status).json({ 
           message: "Failed to create quote in BigCommerce B2B",
-          error: errorText 
+          error: errorText,
+          status: response.status,
+          details: "Check server logs for full request/response details"
         });
       }
 
       const data = await response.json();
-      res.json(data.data || {});
+      console.log("BigCommerce B2B API success response:", JSON.stringify(data, null, 2));
+      
+      res.json(data.data || data);
     } catch (error) {
       console.error("Error creating B2B quote:", error);
-      res.status(500).json({ message: "Failed to create B2B quote" });
+      console.error("Error stack:", error instanceof Error ? error.stack : 'No stack trace');
+      res.status(500).json({ 
+        message: "Failed to create B2B quote",
+        error: error instanceof Error ? error.message : "Unknown error"
+      });
     }
   });
 
