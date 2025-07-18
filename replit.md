@@ -1,8 +1,8 @@
-# Order Fulfillment Scanner
+# OSCAR - Order Fulfillment Management System
 
 ## Overview
 
-This is a React-based web application designed for warehouse order verification. It integrates with BigCommerce API to fetch order details and provides a barcode scanning interface for verifying product quantities during order fulfillment. The application tracks fulfillment logs and provides a complete workflow from order search to completion confirmation.
+OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application designed for order verification and fulfillment operations. It integrates with BigCommerce API to fetch order details and provides a barcode scanning interface for verifying product quantities during order fulfillment. The application tracks fulfillment logs and provides a complete workflow from order search to completion confirmation with superhero-themed branding.
 
 ## System Architecture
 
@@ -456,6 +456,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added comprehensive page filter options: 2 days, 3 days, year-to-date (YTD), and 12 months across all dashboard sections
 - Changed performance trends default back to 7 days as requested by user
 - Implemented proper year-to-date calculation using Brisbane timezone for accurate business metrics
+- **Redesigned landing page with OSCAR superhero branding (January 18, 2025)**: Created comprehensive splash page introducing OSCAR acronym with Superman-style hero character featuring "O" emblem
+- Added animated SVG superhero with cape, gradient backgrounds, and interactive feature cards explaining each OSCAR component
+- Enhanced landing page with modern design including gradients, hover effects, and "Enter OSCAR Command Center" call-to-action
+- Updated application branding from "Order Fulfillment Scanner" to "OSCAR - Order Fulfillment Management System" throughout documentation
 - Created comprehensive BigCommerce Performance dashboard (/bigcommerce-performance) with revenue analytics and marketing insights
 - Added database tables for analytics snapshots, Google Analytics data, and Google Ads data to support performance tracking
 - Implemented real-time BigCommerce metrics with revenue trends, order analysis, customer insights, and product performance
