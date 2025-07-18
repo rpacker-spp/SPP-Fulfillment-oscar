@@ -522,6 +522,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed B2B addresses API: migrated from broken v2 endpoint to working v3 endpoint (/api/v3/io/addresses)
 - Added comprehensive name and company fields to billing address section (First Name, Last Name, Company) matching shipping section
 - Changed "Default" label background to light blue (bg-blue-100) in saved address dropdowns for better visibility
+- Implemented B2B Address Form Autocomplete Suggestions with Australian city/suburb database and Google Places API fallback
+- Enhanced autocomplete with saved B2B addresses integration, automatic field population (city, state, postcode) when selecting suggestions
+- Removed all placeholder text from B2B quote forms to eliminate confusion with real data
+- Added automatic loading of default billing and shipping addresses when a company is selected in B2B quotes
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog

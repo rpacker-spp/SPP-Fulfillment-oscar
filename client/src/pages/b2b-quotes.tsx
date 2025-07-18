@@ -583,12 +583,16 @@ export default function B2BQuotes() {
       setExtractedData(prev => ({
         ...prev,
         billingAddress: {
+          firstName: address.firstName,
+          lastName: address.lastName,
+          company: address.company,
           street: address.street,
           street2: address.street2,
           city: address.city,
           state: address.state,
           zipCode: address.zipCode,
-          country: address.country || 'Australia'
+          country: address.country || 'Australia',
+          phone: address.phone
         }
       }));
     } else {
@@ -629,8 +633,30 @@ export default function B2BQuotes() {
     }
   }, [sameAsBilling, extractedData.billingAddress]);
 
-  // Don't auto-select addresses - let user choose from dropdown
-  // This effect is removed to improve the workflow as requested
+  // Auto-load default addresses when company is selected
+  useEffect(() => {
+    if (defaultAddresses && selectedCompanyId && selectedCompanyId !== "no-company") {
+      // Auto-select default billing address
+      if (defaultAddresses.defaultBillingAddress && companyAddresses) {
+        const billingAddr = companyAddresses.find(addr => 
+          addr.id === defaultAddresses.defaultBillingAddress.id
+        );
+        if (billingAddr) {
+          handleAddressSelect('billing', billingAddr.id);
+        }
+      }
+      
+      // Auto-select default shipping address
+      if (defaultAddresses.defaultShippingAddress && companyAddresses) {
+        const shippingAddr = companyAddresses.find(addr => 
+          addr.id === defaultAddresses.defaultShippingAddress.id
+        );
+        if (shippingAddr) {
+          handleAddressSelect('shipping', shippingAddr.id);
+        }
+      }
+    }
+  }, [defaultAddresses, selectedCompanyId, companyAddresses]);
 
   const handleCopyBillingToShipping = () => {
     if (extractedData.billingAddress) {
@@ -845,7 +871,6 @@ export default function B2BQuotes() {
                         id="buyer-name"
                         value={extractedData.buyerName || ""}
                         onChange={(e) => handleUpdateField("buyerName", e.target.value)}
-                        placeholder="John Smith"
                       />
                     </div>
                     <div className="space-y-2">
@@ -855,7 +880,6 @@ export default function B2BQuotes() {
                         type="email"
                         value={extractedData.buyerEmail || ""}
                         onChange={(e) => handleUpdateField("buyerEmail", e.target.value)}
-                        placeholder="john.smith@example.com"
                       />
                     </div>
                     <div className="space-y-2">
@@ -865,7 +889,6 @@ export default function B2BQuotes() {
                         type="tel"
                         value={extractedData.buyerPhone || ""}
                         onChange={(e) => handleUpdateField("buyerPhone", e.target.value)}
-                        placeholder="+61 2 1234 5678"
                       />
                     </div>
                     <div className="space-y-2">
@@ -959,7 +982,6 @@ export default function B2BQuotes() {
                           id="company-name"
                           value={extractedData.companyName || ""}
                           onChange={(e) => handleUpdateField("companyName", e.target.value)}
-                          placeholder="Acme Corporation"
                         />
                       )}
                     </div>
@@ -969,7 +991,6 @@ export default function B2BQuotes() {
                         id="po-number"
                         value={extractedData.poNumber || ""}
                         onChange={(e) => handleUpdateField("poNumber", e.target.value)}
-                        placeholder="PO-2025-001"
                       />
                     </div>
                     <div className="space-y-2">
@@ -978,7 +999,6 @@ export default function B2BQuotes() {
                         id="reference-number"
                         value={extractedData.referenceNumber || ""}
                         onChange={(e) => handleUpdateField("referenceNumber", e.target.value)}
-                        placeholder="REF-12345"
                       />
                     </div>
                   </div>
@@ -1036,7 +1056,6 @@ export default function B2BQuotes() {
                         id="billing-first-name"
                         value={extractedData.billingAddress?.firstName || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "firstName", e.target.value)}
-                        placeholder="John"
                       />
                     </div>
                     <div className="space-y-2">
@@ -1045,7 +1064,6 @@ export default function B2BQuotes() {
                         id="billing-last-name"
                         value={extractedData.billingAddress?.lastName || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "lastName", e.target.value)}
-                        placeholder="Smith"
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -1054,7 +1072,6 @@ export default function B2BQuotes() {
                         id="billing-company"
                         value={extractedData.billingAddress?.company || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "company", e.target.value)}
-                        placeholder="Acme Corporation"
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -1063,7 +1080,6 @@ export default function B2BQuotes() {
                         label="Street Address"
                         value={extractedData.billingAddress?.street || ""}
                         onChange={(value) => handleUpdateAddressField("billingAddress", "street", value)}
-                        placeholder="Start typing street address..."
                         savedAddresses={companyAddresses?.filter(a => a.type === 'billing' || a.type === 'both') || []}
                         onAddressSelect={(suggestion) => {
                           if (suggestion.structured) {
@@ -1093,7 +1109,6 @@ export default function B2BQuotes() {
                         id="billing-street2"
                         value={extractedData.billingAddress?.street2 || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "street2", e.target.value)}
-                        placeholder="Suite 100"
                       />
                     </div>
                     <div className="space-y-2">
@@ -1102,7 +1117,6 @@ export default function B2BQuotes() {
                         id="billing-city"
                         value={extractedData.billingAddress?.city || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "city", e.target.value)}
-                        placeholder="Sydney"
                       />
                     </div>
                     <div className="space-y-2">
@@ -1128,7 +1142,6 @@ export default function B2BQuotes() {
                           id="billing-state"
                           value={extractedData.billingAddress?.state || ""}
                           onChange={(e) => handleUpdateAddressField("billingAddress", "state", e.target.value)}
-                          placeholder="State/Province"
                         />
                       )}
                     </div>
@@ -1138,7 +1151,6 @@ export default function B2BQuotes() {
                         id="billing-zip"
                         value={extractedData.billingAddress?.zipCode || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "zipCode", e.target.value)}
-                        placeholder="2000"
                       />
                     </div>
                     <div className="space-y-2">
@@ -1147,7 +1159,6 @@ export default function B2BQuotes() {
                         id="billing-country"
                         value={extractedData.billingAddress?.country || "Australia"}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "country", e.target.value)}
-                        placeholder="Australia"
                       />
                     </div>
                   </div>
@@ -1250,7 +1261,6 @@ export default function B2BQuotes() {
                         label="Street Address"
                         value={extractedData.shippingAddress?.street || ""}
                         onChange={(value) => handleUpdateAddressField("shippingAddress", "street", value)}
-                        placeholder="Start typing street address..."
                         disabled={sameAsBilling}
                         savedAddresses={companyAddresses?.filter(a => a.type === 'shipping' || a.type === 'both') || []}
                         onAddressSelect={(suggestion) => {
