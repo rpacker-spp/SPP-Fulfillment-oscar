@@ -1015,7 +1015,7 @@ export default function B2BQuotes() {
                               .filter(a => a.type === 'billing' || a.type === 'both')
                               .map((address) => (
                                 <SelectItem key={address.id} value={address.id}>
-                                  {address.isDefault && <Badge className="mr-2" variant="secondary">Default</Badge>}
+                                  {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
                                   {address.street}, {address.city}
                                 </SelectItem>
                               ))
@@ -1029,6 +1029,33 @@ export default function B2BQuotes() {
                     )}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-first-name">First Name</Label>
+                      <Input
+                        id="billing-first-name"
+                        value={extractedData.billingAddress?.firstName || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "firstName", e.target.value)}
+                        placeholder="John"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="billing-last-name">Last Name</Label>
+                      <Input
+                        id="billing-last-name"
+                        value={extractedData.billingAddress?.lastName || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "lastName", e.target.value)}
+                        placeholder="Smith"
+                      />
+                    </div>
+                    <div className="space-y-2 md:col-span-2">
+                      <Label htmlFor="billing-company">Company</Label>
+                      <Input
+                        id="billing-company"
+                        value={extractedData.billingAddress?.company || ""}
+                        onChange={(e) => handleUpdateAddressField("billingAddress", "company", e.target.value)}
+                        placeholder="Acme Corporation"
+                      />
+                    </div>
                     <div className="space-y-2 md:col-span-2">
                       <Label htmlFor="billing-street">Street Address</Label>
                       <Input
@@ -1150,7 +1177,7 @@ export default function B2BQuotes() {
                                 .filter(a => a.type === 'shipping' || a.type === 'both')
                                 .map((address) => (
                                   <SelectItem key={address.id} value={address.id}>
-                                    {address.isDefault && <Badge className="mr-2" variant="secondary">Default</Badge>}
+                                    {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
                                     {address.street}, {address.city}
                                   </SelectItem>
                                 ))

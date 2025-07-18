@@ -519,6 +519,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced B2B quotes interface with Australian state dropdown for automatic state selection
 - Set default country to "Australia" for all billing and shipping addresses
 - Updated address handling to load saved addresses to dropdown first, then populate fields only after selection
+- Fixed B2B addresses API: migrated from broken v2 endpoint to working v3 endpoint (/api/v3/io/addresses)
+- Added comprehensive name and company fields to billing address section (First Name, Last Name, Company) matching shipping section
+- Changed "Default" label background to light blue (bg-blue-100) in saved address dropdowns for better visibility
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog
