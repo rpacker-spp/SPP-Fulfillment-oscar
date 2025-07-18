@@ -3407,9 +3407,16 @@ Date Calculation Details:
 
       console.log(`Fetching default addresses for company ID: ${companyId}`);
       
-      // Use v2 endpoint format as specified
+      // Get store hash
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce store hash missing" });
+      }
+      
+      // Use v2 endpoint format with store_hash parameter
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
+        `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses?store_hash=${storeHash}&limit=100`,
         {
           headers: { 
             'authToken': b2bApiToken, 
@@ -3453,21 +3460,29 @@ Date Calculation Details:
 
       console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
       
-      // Use v2 endpoint format as specified
+      // Get store hash
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce store hash missing" });
+      }
+      
+      // Use v2 endpoint format with store_hash parameter
       let url = `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`;
       let body = null;
       let method = 'GET';
       
+      // Add store_hash as query parameter
+      const params = new URLSearchParams();
+      params.append('store_hash', storeHash);
+      params.append('limit', '100');
+      
       if (type === 'billing' || type === 'shipping') {
-        // Add query parameters for filtering
-        const params = new URLSearchParams();
+        // Add filtering parameters
         params.append('address_type', type);
-        params.append('limit', '100');
-        url = `${url}?${params.toString()}`;
-      } else {
-        // Get all addresses with limit
-        url = `${url}?limit=100`;
       }
+      
+      url = `${url}?${params.toString()}`;
       
       const response = await fetch(url, {
         method,

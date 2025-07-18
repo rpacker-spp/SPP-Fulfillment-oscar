@@ -564,6 +564,16 @@ export default function B2BQuotes() {
 
   // Handle address selection
   const handleAddressSelect = (addressType: 'billing' | 'shipping', addressId: string) => {
+    if (addressId === "") {
+      // Clear selection
+      if (addressType === 'billing') {
+        setSelectedBillingAddressId("");
+      } else {
+        setSelectedShippingAddressId("");
+      }
+      return;
+    }
+    
     const address = companyAddresses?.find(a => a.id === addressId);
     if (!address) return;
 
@@ -577,7 +587,7 @@ export default function B2BQuotes() {
           city: address.city,
           state: address.state,
           zipCode: address.zipCode,
-          country: address.country
+          country: address.country || 'Australia'
         }
       }));
     } else {
@@ -593,7 +603,7 @@ export default function B2BQuotes() {
           city: address.city,
           state: address.state,
           zipCode: address.zipCode,
-          country: address.country,
+          country: address.country || 'Australia',
           phone: address.phone
         }
       }));
@@ -618,19 +628,8 @@ export default function B2BQuotes() {
     }
   }, [sameAsBilling, extractedData.billingAddress]);
 
-  // Auto-select default addresses when company is selected and default addresses are loaded
-  useEffect(() => {
-    if (defaultAddresses && companyAddresses && selectedCompanyId) {
-      // Set default billing address
-      if (defaultAddresses.defaultBillingAddress && companyAddresses.find(a => a.id === String(defaultAddresses.defaultBillingAddress.id))) {
-        handleAddressSelect('billing', String(defaultAddresses.defaultBillingAddress.id));
-      }
-      // Set default shipping address
-      if (defaultAddresses.defaultShippingAddress && companyAddresses.find(a => a.id === String(defaultAddresses.defaultShippingAddress.id))) {
-        handleAddressSelect('shipping', String(defaultAddresses.defaultShippingAddress.id));
-      }
-    }
-  }, [defaultAddresses, companyAddresses, selectedCompanyId]);
+  // Don't auto-select addresses - let user choose from dropdown
+  // This effect is removed to improve the workflow as requested
 
   const handleCopyBillingToShipping = () => {
     if (extractedData.billingAddress) {
