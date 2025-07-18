@@ -49,28 +49,37 @@ const OSCARHero = () => (
       <circle cx="100" cy="110" r="6" fill="none" stroke="#fbbf24" strokeWidth="2"/>
       
       {/* Flowing Hair (behind head) */}
-      <path d="M78 50 Q68 40 72 58 Q70 65 76 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M85 45 Q78 35 82 55 Q80 62 86 65" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M115 45 Q122 35 118 55 Q120 62 114 65" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M122 50 Q132 40 128 58 Q130 65 124 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M88 40 Q85 32 90 48 Q88 55 92 58" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M112 40 Q115 32 110 48 Q112 55 108 58" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M75 55 Q65 45 70 65 Q68 72 74 75" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M82 50 Q75 40 80 62 Q78 69 84 72" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M118 50 Q125 40 120 62 Q122 69 116 72" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M125 55 Q135 45 130 65 Q132 72 126 75" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M85 48 Q80 38 88 58 Q86 65 90 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M115 48 Q120 38 112 58 Q114 65 110 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
       
       {/* Head */}
       <circle cx="100" cy="55" r="22" fill="#fbbf24"/>
       
-      {/* Cowboy Hat */}
-      <ellipse cx="100" cy="38" rx="32" ry="6" fill="#654321" stroke="#4a2c17" strokeWidth="1"/>
-      <ellipse cx="100" cy="35" rx="16" ry="8" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <circle cx="100" cy="33" r="13" fill="#a0522d" stroke="#8b4513" strokeWidth="1"/>
+      {/* Western Cowboy Hat */}
+      {/* Hat brim */}
+      <ellipse cx="100" cy="45" rx="35" ry="8" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="1"/>
+      {/* Hat crown */}
+      <ellipse cx="100" cy="40" rx="18" ry="12" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="1"/>
+      <circle cx="100" cy="38" r="15" fill="#fffef7" stroke="#f5f5dc" strokeWidth="1"/>
+      {/* Hat top */}
+      <ellipse cx="100" cy="35" rx="12" ry="8" fill="#f5f5dc"/>
       
       {/* Hat band */}
-      <ellipse cx="100" cy="38" rx="13" ry="2" fill="#654321"/>
-      <circle cx="105" cy="38" r="1.5" fill="#fbbf24"/>
+      <ellipse cx="100" cy="42" rx="15" ry="2.5" fill="#8b4513"/>
+      <circle cx="105" cy="42" r="1.5" fill="#ffd700"/>
+      
+      {/* Hat shadow under brim */}
+      <ellipse cx="100" cy="44" rx="30" ry="3" fill="#e6e6d4" opacity="0.6"/>
       
       {/* Flowing Hair (in front, flowing from under hat) */}
-      <path d="M82 45 Q75 52 80 60 Q78 65 84 67" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M118 45 Q125 52 120 60 Q122 65 116 67" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M85 50 Q78 58 83 66 Q81 71 87 73" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M115 50 Q122 58 117 66 Q119 71 113 73" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M90 48 Q85 55 90 63 Q88 68 94 70" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M110 48 Q115 55 110 63 Q112 68 106 70" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
       
       {/* Eyes */}
       <circle cx="92" cy="52" r="2" fill="#1f2937"/>
