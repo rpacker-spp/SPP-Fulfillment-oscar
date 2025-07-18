@@ -51,21 +51,21 @@ const OSCARHero = () => (
       {/* Head */}
       <circle cx="100" cy="55" r="22" fill="#fbbf24"/>
       
-      {/* MASSIVE Western Cowboy Hat */}
-      {/* Hat brim - much bigger */}
-      <ellipse cx="100" cy="50" rx="55" ry="12" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="2"/>
+      {/* ENORMOUS Western Cowboy Hat */}
+      {/* Hat brim - enormous */}
+      <ellipse cx="100" cy="42" rx="80" ry="15" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="2"/>
       {/* Hat crown - bigger */}
-      <ellipse cx="100" cy="35" rx="25" ry="18" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="2"/>
-      <circle cx="100" cy="30" r="22" fill="#fffef7" stroke="#f5f5dc" strokeWidth="2"/>
+      <ellipse cx="100" cy="25" rx="28" ry="20" fill="#f5f5dc" stroke="#e6e6d4" strokeWidth="2"/>
+      <circle cx="100" cy="20" r="25" fill="#fffef7" stroke="#f5f5dc" strokeWidth="2"/>
       {/* Hat top - bigger */}
-      <ellipse cx="100" cy="25" rx="18" ry="12" fill="#f5f5dc"/>
+      <ellipse cx="100" cy="15" rx="20" ry="14" fill="#f5f5dc"/>
       
       {/* Hat band - bigger */}
-      <ellipse cx="100" cy="40" rx="22" ry="4" fill="#8b4513"/>
-      <circle cx="110" cy="40" r="2.5" fill="#ffd700"/>
+      <ellipse cx="100" cy="32" rx="25" ry="4" fill="#8b4513"/>
+      <circle cx="112" cy="32" r="2.5" fill="#ffd700"/>
       
-      {/* Hat shadow under brim - much bigger */}
-      <ellipse cx="100" cy="48" rx="50" ry="5" fill="#e6e6d4" opacity="0.6"/>
+      {/* Hat shadow under brim - enormous */}
+      <ellipse cx="100" cy="40" rx="75" ry="6" fill="#e6e6d4" opacity="0.6"/>
       
       {/* Eyes */}
       <circle cx="92" cy="52" r="2" fill="#1f2937"/>
