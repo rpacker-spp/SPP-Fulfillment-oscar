@@ -529,7 +529,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Fixed address autocomplete dropdown positioning to prevent input field movement when suggestions appear
 - Implemented combined search and select dropdown for company selection using Command component with integrated filtering
 - Moved Company field to top position above Contact Name and Email in customer information section
-- Fixed dropdown positioning to appear below input with proper width matching using Radix UI CSS variables
+- Fixed dropdown positioning to appear below input with proper width matching and added comprehensive error handling to prevent runtime errors
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog

@@ -311,6 +311,24 @@ interface Quote {
 export default function B2BQuotes() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
+
+  // Early return if authentication is loading
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin mx-auto mb-4" />
+          <p>Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  // Redirect if not authenticated
+  if (!isAuthenticated) {
+    window.location.href = '/';
+    return null;
+  }
   
   const [emailText, setEmailText] = useState("");
   const [extractedData, setExtractedData] = useState<ExtractedData>({
@@ -475,9 +493,9 @@ export default function B2BQuotes() {
     if (!companySearchTerm) return true;
     const searchLower = companySearchTerm.toLowerCase();
     return (
-      company.name.toLowerCase().includes(searchLower) ||
-      company.email.toLowerCase().includes(searchLower) ||
-      company.phone.toLowerCase().includes(searchLower)
+      company.name?.toLowerCase().includes(searchLower) ||
+      company.email?.toLowerCase().includes(searchLower) ||
+      company.phone?.toLowerCase().includes(searchLower)
     );
   }) || [];
 
@@ -896,11 +914,10 @@ export default function B2BQuotes() {
                               </Button>
                             </PopoverTrigger>
                             <PopoverContent 
-                              className="p-0" 
+                              className="w-full p-0" 
                               align="start" 
                               side="bottom" 
                               sideOffset={4}
-                              style={{ width: 'var(--radix-popover-trigger-width)' }}
                             >
                               <Command>
                                 <CommandInput 
@@ -930,11 +947,6 @@ export default function B2BQuotes() {
                                       </CommandItem>
                                     ) : companies && companies.length > 0 ? (
                                       companies
-                                        .filter(company => 
-                                          !companySearchTerm || 
-                                          company.name.toLowerCase().includes(companySearchTerm.toLowerCase()) ||
-                                          (company.email && company.email.toLowerCase().includes(companySearchTerm.toLowerCase()))
-                                        )
                                         .map((company) => (
                                           <CommandItem
                                             key={company.id}
