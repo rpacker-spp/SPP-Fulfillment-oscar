@@ -47,18 +47,48 @@ import {
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 
+// B2B Product interface for API responses
+interface B2BProduct {
+  productId: string;
+  variantId: string;
+  sku: string;
+  productName: string;
+  calculated_price: number;
+  cost_price?: number;
+  inventory_level?: number;
+  purchasing_disabled?: boolean;
+  minQuantity: number;
+  maxQuantity: number;
+  image_url?: string;
+  option_values?: Array<{
+    option_display_name: string;
+    label: string;
+  }>;
+}
+
+// Enhanced QuoteLineItem with B2B support
+interface QuoteLineItem {
+  sku: string;
+  name: string;
+  quantity: number;
+  price: number;
+  priceOverride?: number;
+  discountPercent?: number;
+  b2bProductData?: B2BProduct;
+}
+
 // Product Search Dialog Component
 function ProductSearchDialog({ 
   companyId, 
   onSelectProduct 
 }: { 
   companyId?: string;
-  onSelectProduct: (product: any) => void;
+  onSelectProduct: (product: B2BProduct) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [searching, setSearching] = useState(false);
-  const [products, setProducts] = useState<any[]>([]);
+  const [products, setProducts] = useState<B2BProduct[]>([]);
 
   const searchProducts = debounce(async (search: string) => {
     if (!search.trim()) {
@@ -68,13 +98,13 @@ function ProductSearchDialog({
 
     setSearching(true);
     try {
-      const params = new URLSearchParams({ search, limit: "20" });
+      const params = new URLSearchParams({ query: search });
       if (companyId) params.append("companyId", companyId);
       
       const response = await fetch(`/api/b2b/products/search?${params}`);
       if (response.ok) {
         const data = await response.json();
-        setProducts(data);
+        setProducts(data.products || []);
       }
     } catch (error) {
       console.error("Error searching products:", error);
@@ -88,15 +118,16 @@ function ProductSearchDialog({
     searchProducts(value);
   };
 
-  const selectProduct = (product: any) => {
-    onSelectProduct({
-      sku: product.sku,
-      name: product.name,
-      price: product.calculated_price || product.price || 0
-    });
+  const selectProduct = (product: B2BProduct) => {
+    onSelectProduct(product);
     setOpen(false);
     setSearchTerm("");
     setProducts([]);
+  };
+
+  const formatVariantOptions = (options: any[]) => {
+    if (!options || options.length === 0) return '';
+    return options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ');
   };
 
   return (
@@ -121,7 +152,7 @@ function ProductSearchDialog({
           
           <div className="p-4">
             <Input
-              placeholder="Search by SKU, name, or barcode..."
+              placeholder="Search by SKU, barcode, MPN, GTIN, or product name..."
               value={searchTerm}
               onChange={(e) => handleSearch(e.target.value)}
               className="mb-4"
@@ -131,6 +162,7 @@ function ProductSearchDialog({
             {searching && (
               <div className="flex items-center justify-center py-8">
                 <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+                <span className="ml-2">Searching products...</span>
               </div>
             )}
             
@@ -138,26 +170,54 @@ function ProductSearchDialog({
               <div className="space-y-2 max-h-[400px] overflow-y-auto">
                 {products.map((product) => (
                   <div
-                    key={product.id}
-                    className="p-3 border rounded-lg hover:bg-accent cursor-pointer"
+                    key={`${product.productId}-${product.variantId}`}
+                    className="p-4 border rounded-lg hover:bg-accent cursor-pointer transition-colors"
                     onClick={() => selectProduct(product)}
                   >
-                    <div className="flex justify-between items-start">
+                    <div className="flex gap-4">
+                      {product.image_url && (
+                        <img 
+                          src={product.image_url} 
+                          alt={product.productName}
+                          className="w-16 h-16 object-cover rounded"
+                        />
+                      )}
                       <div className="flex-1">
-                        <p className="font-medium">{product.name}</p>
-                        <p className="text-sm text-muted-foreground">
-                          SKU: {product.sku}
-                        </p>
-                      </div>
-                      <div className="text-right">
-                        <p className="font-medium">
-                          ${Number(product.calculated_price || product.price || 0).toFixed(2)}
-                        </p>
-                        {product.calculated_price && product.calculated_price !== product.price && (
-                          <p className="text-sm text-muted-foreground line-through">
-                            ${Number(product.price || 0).toFixed(2)}
-                          </p>
-                        )}
+                        <div className="flex justify-between items-start">
+                          <div className="flex-1">
+                            <p className="font-medium text-lg">{product.productName}</p>
+                            <p className="text-sm text-muted-foreground">
+                              SKU: {product.sku}
+                            </p>
+                            {formatVariantOptions(product.option_values) && (
+                              <p className="text-sm text-blue-600 font-medium">
+                                {formatVariantOptions(product.option_values)}
+                              </p>
+                            )}
+                            <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
+                              <span>Stock: {product.inventory_level || 0}</span>
+                              {product.minQuantity > 0 && (
+                                <span>Min Qty: {product.minQuantity}</span>
+                              )}
+                              {product.maxQuantity > 0 && (
+                                <span>Max Qty: {product.maxQuantity}</span>
+                              )}
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <p className="font-bold text-lg text-green-600">
+                              ${Number(product.calculated_price || 0).toFixed(2)}
+                            </p>
+                            {product.cost_price > 0 && product.cost_price !== product.calculated_price && (
+                              <p className="text-sm text-muted-foreground line-through">
+                                ${Number(product.cost_price).toFixed(2)}
+                              </p>
+                            )}
+                            {product.purchasing_disabled && (
+                              <p className="text-xs text-red-500 mt-1">Purchasing Disabled</p>
+                            )}
+                          </div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -166,9 +226,14 @@ function ProductSearchDialog({
             )}
             
             {!searching && searchTerm && products.length === 0 && (
-              <p className="text-center py-8 text-muted-foreground">
-                No products found for "{searchTerm}"
-              </p>
+              <div className="text-center py-8">
+                <p className="text-muted-foreground mb-2">
+                  No products found for "{searchTerm}"
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  Try searching by SKU, barcode, MPN, GTIN, or product name
+                </p>
+              </div>
             )}
           </div>
         </DialogContent>
@@ -211,19 +276,11 @@ interface ExtractedData {
   };
   
   // Products
-  products?: Array<{
-    sku?: string;
-    name?: string;
-    quantity?: number;
-    price?: number;
-    customFields?: Record<string, any>;
-  }>;
+  products?: QuoteLineItem[];
   
   // Additional Fields
-  specialInstructions?: string;
+  notes?: string;
   customFields?: Record<string, any>;
-  shippingMethod?: string;
-  preferredDeliveryDate?: string;
 }
 
 interface B2BCompany {
@@ -308,6 +365,42 @@ interface Quote {
   };
 }
 
+interface B2BProduct {
+  id: number;
+  product_id: number;
+  sku: string;
+  calculated_price: number;
+  cost_price: number;
+  purchasing_disabled: boolean;
+  image_url: string;
+  inventory_level: number;
+  option_values: Array<{
+    id: number;
+    label: string;
+    option_id: number;
+    option_display_name: string;
+  }>;
+  variantSku: string;
+  productId: string;
+  variantId: string;
+  baseSku: string;
+  productName: string;
+  categories: number[];
+  minQuantity: number;
+  maxQuantity: number;
+  purchasingDisabled: string;
+}
+
+interface QuoteLineItem {
+  sku: string;
+  name: string;
+  quantity: number;
+  price: number;
+  priceOverride?: number;
+  discountPercent?: number;
+  b2bProductData?: B2BProduct;
+}
+
 export default function B2BQuotes() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
@@ -376,10 +469,12 @@ export default function B2BQuotes() {
     },
   });
 
-  // Fetch shipping quotes
+  // Fetch shipping quotes only when products are added and shipping address is complete
   const { data: shippingMethods, isLoading: shippingLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
-    queryKey: ["/api/b2b/shipping-quotes", extractedData.shippingAddress],
-    enabled: !!extractedData.shippingAddress && !!extractedData.products?.length,
+    queryKey: ["/api/b2b/shipping-quotes", extractedData.shippingAddress, extractedData.products],
+    enabled: !!extractedData.shippingAddress?.street && 
+             !!extractedData.shippingAddress?.city && 
+             !!extractedData.products?.length,
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,
     refetchOnMount: false,
@@ -706,13 +801,6 @@ export default function B2BQuotes() {
     }));
   };
 
-  const handleAddProduct = () => {
-    setExtractedData(prev => ({
-      ...prev,
-      products: [...(prev.products || []), { sku: "", name: "", quantity: 1, price: 0 }]
-    }));
-  };
-
   const handleRemoveProduct = (index: number) => {
     setExtractedData(prev => ({
       ...prev,
@@ -723,7 +811,7 @@ export default function B2BQuotes() {
   const handleStartManualQuote = () => {
     setIsManualMode(true);
     setExtractedData({
-      products: [{ sku: "", name: "", quantity: 1, price: 0 }],
+      products: [],
       billingAddress: { country: 'Australia' },
       shippingAddress: { country: 'Australia' }
     });
@@ -1405,70 +1493,157 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Products</h3>
-                    <div className="flex gap-2">
-                      <ProductSearchDialog 
-                        companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
-                        onSelectProduct={(product) => {
-                          setExtractedData(prev => ({
-                            ...prev,
-                            products: [...(prev.products || []), {
-                              sku: product.sku,
-                              name: product.name,
-                              quantity: 1,
-                              price: product.price
-                            }]
-                          }));
-                        }}
-                      />
-                      <Button size="sm" variant="outline" onClick={handleAddProduct}>
-                        <Plus className="mr-2 h-4 w-4" />
-                        Add Manually
-                      </Button>
-                    </div>
+                    <ProductSearchDialog 
+                      companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
+                      onSelectProduct={(product) => {
+                        setExtractedData(prev => ({
+                          ...prev,
+                          products: [...(prev.products || []), {
+                            sku: product.sku,
+                            name: product.productName,
+                            quantity: 1,
+                            price: product.calculated_price,
+                            b2bProductData: product
+                          }]
+                        }));
+                      }}
+                    />
                   </div>
                   
-                  <div className="space-y-2">
-                    {extractedData.products?.map((product, index) => (
-                      <div key={index} className="flex items-center gap-2 p-3 border rounded-lg">
-                        <div className="flex-1 grid grid-cols-1 md:grid-cols-4 gap-2">
-                          <Input
-                            placeholder="SKU"
-                            value={product.sku || ""}
-                            onChange={(e) => handleUpdateProduct(index, "sku", e.target.value)}
-                          />
-                          <Input
-                            placeholder="Product Name"
-                            value={product.name || ""}
-                            onChange={(e) => handleUpdateProduct(index, "name", e.target.value)}
-                            className="md:col-span-2"
-                          />
-                          <div className="flex gap-2">
-                            <Input
-                              type="number"
-                              placeholder="Qty"
-                              value={product.quantity || 1}
-                              onChange={(e) => handleUpdateProduct(index, "quantity", parseInt(e.target.value))}
-                              className="w-20"
-                            />
-                            <Input
-                              type="number"
-                              placeholder="Price"
-                              value={product.price || 0}
-                              onChange={(e) => handleUpdateProduct(index, "price", parseFloat(e.target.value))}
-                              className="w-24"
-                            />
-                            <Button 
-                              size="icon" 
-                              variant="ghost"
-                              onClick={() => handleRemoveProduct(index)}
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
+                  {extractedData.products && extractedData.products.length > 0 ? (
+                    <div className="space-y-3">
+                      {extractedData.products.map((product, index) => (
+                        <div key={index} className="p-4 border rounded-lg bg-white shadow-sm">
+                          <div className="flex gap-4">
+                            {product.b2bProductData?.image_url && (
+                              <img 
+                                src={product.b2bProductData.image_url} 
+                                alt={product.name}
+                                className="w-20 h-20 object-cover rounded"
+                              />
+                            )}
+                            <div className="flex-1">
+                              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
+                                {/* Product Info */}
+                                <div className="md:col-span-5">
+                                  <p className="font-medium text-lg">{product.name}</p>
+                                  <p className="text-sm text-muted-foreground">SKU: {product.sku}</p>
+                                  {product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0 && (
+                                    <p className="text-sm text-blue-600 font-medium">
+                                      {formatVariantOptions(product.b2bProductData.option_values)}
+                                    </p>
+                                  )}
+                                  {product.b2bProductData?.inventory_level !== undefined && (
+                                    <p className="text-xs text-muted-foreground">Stock: {product.b2bProductData.inventory_level}</p>
+                                  )}
+                                </div>
+                                
+                                {/* Quantity */}
+                                <div className="md:col-span-2">
+                                  <Label className="text-sm font-medium">Quantity</Label>
+                                  <Input
+                                    type="number"
+                                    min="1"
+                                    value={product.quantity || 1}
+                                    onChange={(e) => handleUpdateProduct(index, "quantity", parseInt(e.target.value) || 1)}
+                                    className="mt-1"
+                                  />
+                                </div>
+                                
+                                {/* Price Controls */}
+                                <div className="md:col-span-4">
+                                  <Label className="text-sm font-medium">Price per Unit</Label>
+                                  <div className="mt-1 space-y-2">
+                                    <div className="flex gap-2">
+                                      <Input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={product.priceOverride || product.price || 0}
+                                        onChange={(e) => {
+                                          const newPrice = parseFloat(e.target.value) || 0;
+                                          handleUpdateProduct(index, "priceOverride", newPrice);
+                                        }}
+                                        className="flex-1"
+                                      />
+                                      <span className="text-sm text-muted-foreground self-center">
+                                        or
+                                      </span>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <Input
+                                        type="number"
+                                        min="0"
+                                        max="100"
+                                        value={product.discountPercent || ""}
+                                        onChange={(e) => {
+                                          const discount = parseFloat(e.target.value) || 0;
+                                          handleUpdateProduct(index, "discountPercent", discount);
+                                          const originalPrice = product.b2bProductData?.calculated_price || product.price || 0;
+                                          const discountedPrice = originalPrice * (1 - discount / 100);
+                                          handleUpdateProduct(index, "priceOverride", discountedPrice);
+                                        }}
+                                        placeholder="Discount %"
+                                        className="flex-1"
+                                      />
+                                      <span className="text-sm text-muted-foreground self-center">%</span>
+                                    </div>
+                                    {product.b2bProductData?.calculated_price && (
+                                      <p className="text-xs text-muted-foreground">
+                                        B2B Price: ${product.b2bProductData.calculated_price.toFixed(2)}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                
+                                {/* Remove Button */}
+                                <div className="md:col-span-1 flex justify-end">
+                                  <Button 
+                                    size="icon" 
+                                    variant="ghost"
+                                    onClick={() => handleRemoveProduct(index)}
+                                    className="text-red-500 hover:text-red-700"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                              
+                              {/* Total Line */}
+                              <div className="mt-2 pt-2 border-t">
+                                <div className="flex justify-between items-center">
+                                  <span className="text-sm text-muted-foreground">
+                                    Line Total: {product.quantity || 1} × ${(product.priceOverride || product.price || 0).toFixed(2)}
+                                  </span>
+                                  <span className="font-medium text-lg">
+                                    ${((product.quantity || 1) * (product.priceOverride || product.price || 0)).toFixed(2)}
+                                  </span>
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         </div>
+                      ))}
+                      
+                      {/* Quote Totals */}
+                      <div className="p-4 bg-gray-50 rounded-lg">
+                        <div className="flex justify-between items-center text-lg font-medium">
+                          <span>Subtotal:</span>
+                          <span>
+                            ${extractedData.products.reduce((total, product) => 
+                              total + ((product.quantity || 1) * (product.priceOverride || product.price || 0)), 0
+                            ).toFixed(2)}
+                          </span>
+                        </div>
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ) : (
+                    <div className="text-center py-8 border-2 border-dashed border-gray-300 rounded-lg">
+                      <Package className="h-12 w-12 text-gray-400 mx-auto mb-2" />
+                      <p className="text-gray-500 mb-2">No products added yet</p>
+                      <p className="text-sm text-gray-400">Use the "Search Products" button above to add products to this quote</p>
+                    </div>
+                  )}
                 </div>
 
                 <Separator />
@@ -1476,81 +1651,73 @@ export default function B2BQuotes() {
                 {/* Additional Details */}
                 <div className="space-y-4">
                   <h3 className="text-lg font-medium">Additional Details</h3>
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="special-instructions">Special Instructions</Label>
-                      <Textarea
-                        id="special-instructions"
-                        value={extractedData.specialInstructions || ""}
-                        onChange={(e) => handleUpdateField("specialInstructions", e.target.value)}
-                        placeholder="Any special delivery or order instructions..."
-                        className="min-h-[100px]"
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="preferred-delivery">Preferred Delivery Date</Label>
-                      <Input
-                        id="preferred-delivery"
-                        type="date"
-                        value={extractedData.preferredDeliveryDate || ""}
-                        onChange={(e) => handleUpdateField("preferredDeliveryDate", e.target.value)}
-                      />
-                    </div>
-                    <div className="space-y-2">
-                      <Label htmlFor="shipping-method">Preferred Shipping Method</Label>
-                      <Input
-                        id="shipping-method"
-                        value={extractedData.shippingMethod || ""}
-                        onChange={(e) => handleUpdateField("shippingMethod", e.target.value)}
-                        placeholder="Express, Standard, etc."
-                      />
-                    </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="notes">Notes</Label>
+                    <Textarea
+                      id="notes"
+                      value={extractedData.notes || ""}
+                      onChange={(e) => handleUpdateField("notes", e.target.value)}
+                      placeholder="Any special delivery instructions, terms, or notes for this quote..."
+                      className="min-h-[100px]"
+                    />
                   </div>
                 </div>
 
-                <Separator />
-
-                {/* Shipping Quotes */}
-                <div className="space-y-4">
-                  <h3 className="text-lg font-medium">Shipping Options</h3>
-                  {shippingLoading ? (
-                    <div className="flex items-center justify-center p-8">
-                      <Loader2 className="h-6 w-6 animate-spin" />
+                {/* Shipping Quotes - Only show when products are added */}
+                {extractedData.products && extractedData.products.length > 0 && (
+                  <>
+                    <Separator />
+                    <div className="space-y-4">
+                      <h3 className="text-lg font-medium">Shipping Options</h3>
+                      {!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city ? (
+                        <Alert>
+                          <AlertCircle className="h-4 w-4" />
+                          <AlertTitle>Complete Shipping Address</AlertTitle>
+                          <AlertDescription>
+                            Fill in the shipping address above to see available shipping methods and rates.
+                          </AlertDescription>
+                        </Alert>
+                      ) : shippingLoading ? (
+                        <div className="flex items-center justify-center p-8">
+                          <Loader2 className="h-6 w-6 animate-spin" />
+                          <span className="ml-2">Loading shipping options...</span>
+                        </div>
+                      ) : shippingMethods && shippingMethods.length > 0 ? (
+                        <div className="space-y-2">
+                          <Label>Select Shipping Method</Label>
+                          <Select value={selectedShipping} onValueChange={setSelectedShipping}>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Select shipping method" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {shippingMethods.map((method) => (
+                                <SelectItem key={method.id} value={method.id}>
+                                  <div className="flex justify-between items-center w-full">
+                                    <span>{method.name}</span>
+                                    <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
+                                  </div>
+                                  {method.estimatedDays && (
+                                    <span className="text-sm text-muted-foreground ml-4">
+                                      (Est. {method.estimatedDays} days)
+                                    </span>
+                                  )}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      ) : (
+                        <Alert>
+                          <AlertCircle className="h-4 w-4" />
+                          <AlertTitle>No Shipping Methods Available</AlertTitle>
+                          <AlertDescription>
+                            No shipping options found for this address and product combination. Check the address details or contact support.
+                          </AlertDescription>
+                        </Alert>
+                      )}
                     </div>
-                  ) : shippingMethods && shippingMethods.length > 0 ? (
-                    <div className="space-y-2">
-                      <Label>Select Shipping Method</Label>
-                      <Select value={selectedShipping} onValueChange={setSelectedShipping}>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Select shipping method" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {shippingMethods.map((method) => (
-                            <SelectItem key={method.id} value={method.id}>
-                              <div className="flex justify-between items-center w-full">
-                                <span>{method.name}</span>
-                                <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
-                              </div>
-                              {method.estimatedDays && (
-                                <span className="text-sm text-muted-foreground ml-4">
-                                  (Est. {method.estimatedDays} days)
-                                </span>
-                              )}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                    </div>
-                  ) : (
-                    <Alert>
-                      <AlertCircle className="h-4 w-4" />
-                      <AlertTitle>No Shipping Methods Available</AlertTitle>
-                      <AlertDescription>
-                        Complete the shipping address details above to fetch available shipping quotes from BigCommerce.
-                      </AlertDescription>
-                    </Alert>
-                  )}
-                </div>
+                  </>
+                )}
 
                 <div className="flex gap-2">
                   <Button 
