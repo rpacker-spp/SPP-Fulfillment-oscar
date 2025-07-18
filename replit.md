@@ -527,6 +527,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Removed all placeholder text from B2B quote forms to eliminate confusion with real data
 - Fixed automatic loading of default billing and shipping addresses when a company is selected by using isDefault flag from addresses
 - Fixed address autocomplete dropdown positioning to prevent input field movement when suggestions appear
+- Fixed company dropdown width to match input field width using Radix UI popover trigger width CSS variable
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
 
 ## Changelog
