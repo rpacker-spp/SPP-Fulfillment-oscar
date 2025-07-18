@@ -3416,27 +3416,27 @@ Date Calculation Details:
         console.log("*** This is Anglicare Southern Queensland - should have 13 addresses ***");
       }
       
-      // Try v3 API with different paths
+      // Try B2B Edition API endpoints specifically for saved addresses
       const endpointsToTry = [
         { 
           url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addresses`,
           headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
-          name: 'V3 addresses'
-        },
-        { 
-          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/company-addresses`,
-          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
-          name: 'V3 company-addresses'
-        },
-        { 
-          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
-          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
-          name: 'V3 company details (with addresses)'
+          name: 'V3 company addresses'
         },
         { 
           url: `https://api-b2b.bigcommerce.com/api/v2/companies/${companyId}/addresses`,
           headers: { 'Authorization': `Bearer ${b2bApiToken}`, 'Accept': 'application/json' },
-          name: 'V2 addresses'
+          name: 'V2 company addresses'
+        },
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addressbook`,
+          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+          name: 'V3 addressbook'
+        },
+        { 
+          url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/saved-addresses`,
+          headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+          name: 'V3 saved addresses'
         }
       ];
       
@@ -3458,14 +3458,9 @@ Date Calculation Details:
         }
       }
       
-      // Try additional endpoints for address books or address lists
+      // Try additional B2B Edition endpoints for saved addresses if no results yet
       if (!data || !response?.ok) {
         const additionalEndpoints = [
-          {
-            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/addressbook`,
-            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
-            name: 'V3 addressbook'
-          },
           {
             url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/billing-addresses`,
             headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
@@ -3477,27 +3472,31 @@ Date Calculation Details:
             name: 'V3 shipping addresses'
           },
           {
-            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/users`,
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}/customer-addresses`,
             headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
-            name: 'V3 company users (may contain addresses)'
+            name: 'V3 customer addresses'
+          },
+          {
+            url: `https://api-b2b.bigcommerce.com/api/v3/io/addresses?company_id=${companyId}`,
+            headers: { 'authToken': b2bApiToken, 'Accept': 'application/json' },
+            name: 'V3 addresses by company ID'
           }
         ];
         
         for (const endpoint of additionalEndpoints) {
           try {
-            console.log(`Trying additional ${endpoint.name}: ${endpoint.url}`);
+            console.log(`Trying ${endpoint.name}: ${endpoint.url}`);
             const additionalResponse = await fetch(endpoint.url, { headers: endpoint.headers });
             
             if (additionalResponse.ok) {
               const additionalData = await additionalResponse.json();
               console.log(`${endpoint.name} Success:`, JSON.stringify(additionalData, null, 2));
               
-              // If we found additional addresses, merge them with existing data
-              if (additionalData?.data && Array.isArray(additionalData.data) && additionalData.data.length > 0) {
-                console.log(`Found ${additionalData.data.length} additional addresses from ${endpoint.name}`);
-                // Update the main response with additional address data
-                if (!data) data = {};
-                data.additionalAddresses = additionalData.data;
+              // If we found addresses, use this as our main data
+              if (additionalData?.data && additionalData.data.length > 0) {
+                console.log(`Found ${additionalData.data.length} saved addresses from ${endpoint.name}`);
+                data = additionalData;
+                response = additionalResponse;
                 break;
               }
             } else {
@@ -3574,69 +3573,32 @@ Date Calculation Details:
           phone: address.phoneNumber || ''
         }));
       }
-      else if (data?.data && data.data.companyId) {
-        // Company details format - extract primary address
-        console.log(`Found company details format, extracting primary address`);
-        const companyData = data.data;
-        if (companyData.addressLine1 || companyData.city) {
-          addresses = [{
-            id: `company-${companyData.companyId}`,
-            type: 'both' as const,
-            isDefault: true,
-            firstName: '',
-            lastName: '',
-            company: companyData.companyName || '',
-            street: companyData.addressLine1 || '',
-            street2: companyData.addressLine2 || '',
-            city: companyData.city || '',
-            state: companyData.state || '',
-            zipCode: companyData.zipCode || '',
-            country: companyData.country || '',
-            phone: companyData.companyPhone || ''
-          }];
-          console.log(`Created address from company data:`, addresses[0]);
-        }
+      // Skip company details format - only use actual saved addresses from B2B API
+      
+      // Handle direct array of addresses from B2B API
+      if (data?.data && Array.isArray(data.data) && data.data.length > 0) {
+        console.log(`Processing ${data.data.length} saved addresses from B2B API`);
+        addresses = data.data.map((address: any) => ({
+          id: String(address.id || address.addressId || address.address_id),
+          type: address.type || (address.billing && address.shipping ? 'both' : address.billing ? 'billing' : 'shipping') || 'both',
+          isDefault: address.isDefault || address.is_default || false,
+          firstName: address.firstName || address.first_name || '',
+          lastName: address.lastName || address.last_name || '',
+          company: address.company || address.company_name || '',
+          street: address.street || address.address1 || address.addressLine1 || address.street_1 || '',
+          street2: address.street2 || address.address2 || address.addressLine2 || address.street_2 || '',
+          city: address.city || '',
+          state: address.state || address.state_province || address.province || '',
+          zipCode: address.zipCode || address.zip || address.postal_code || address.postcode || '',
+          country: address.country || address.country_code || '',
+          phone: address.phone || address.phone_number || ''
+        }));
+        console.log(`Parsed ${addresses.length} saved addresses successfully`);
       }
       
-      // Handle additional addresses from separate endpoints
-      if (data?.additionalAddresses && Array.isArray(data.additionalAddresses)) {
-        console.log(`Processing ${data.additionalAddresses.length} additional addresses`);
-        const additionalParsed = data.additionalAddresses.map((address: any, index: number) => ({
-          id: String(address.id || address.addressId || `additional-${index}`),
-          type: address.type || 'both' as const,
-          isDefault: address.isDefault || false,
-          firstName: address.firstName || '',
-          lastName: address.lastName || '',
-          company: address.company || address.companyName || '',
-          street: address.street || address.addressLine1 || address.address1 || '',
-          street2: address.street2 || address.addressLine2 || address.address2 || '',
-          city: address.city || '',
-          state: address.state || address.stateProvince || '',
-          zipCode: address.zipCode || address.zip || address.postalCode || '',
-          country: address.country || '',
-          phone: address.phone || address.phoneNumber || ''
-        }));
-        
-        // Add to existing addresses
-        addresses = addresses.concat(additionalParsed);
-        console.log(`Total addresses after merging: ${addresses.length}`);
-      }
-      else if (data?.data && Array.isArray(data.data)) {
-        addresses = data.data.map((address: any) => ({
-          id: String(address.id || address.address_id),
-          type: address.address_type || 'both',
-          isDefault: address.is_default || false,
-          firstName: address.first_name || '',
-          lastName: address.last_name || '',
-          company: address.company || '',
-          street: address.street_1 || address.street || '',
-          street2: address.street_2 || address.street2 || '',
-          city: address.city || '',
-          state: address.state || address.state_province || '',
-          zipCode: address.zip || address.zip_code || '',
-          country: address.country || '',
-          phone: address.phone || ''
-        }));
+      console.log(`Final result: ${addresses.length} saved addresses found for company ${companyId}`);
+      if (addresses.length === 0) {
+        console.log("No saved addresses found in B2B Edition API. This company may not have configured saved addresses yet.");
       }
       
       res.json(addresses);
