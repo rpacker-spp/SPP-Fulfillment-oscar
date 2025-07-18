@@ -29,10 +29,12 @@ import AdminUsers from "@/pages/admin-users";
 import ResetPassword from "@/pages/reset-password";
 import B2BQuotes from "@/pages/b2b-quotes";
 import B2BQuoteRules from "@/pages/b2b-quote-rules";
+import ErrorDemo from "@/pages/error-demo";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import SupermanLogo from "@/components/superman-logo";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp, FileText } from "lucide-react";
+import { GlobalErrorHandler } from "@/components/global-error-handler";
+import { Home as HomeIcon, Search, Package, ClipboardList, History, Clock, ShoppingCart, TrendingUp, FileText, Bug } from "lucide-react";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -104,6 +106,9 @@ function Router() {
       <Route path="/b2b-quote-rules">
         <ProtectedRoute><B2BQuoteRules /></ProtectedRoute>
       </Route>
+      <Route path="/error-demo">
+        <ProtectedRoute><ErrorDemo /></ProtectedRoute>
+      </Route>
       
       {/* Fallback to 404 */}
       <Route component={NotFound} />
@@ -156,6 +161,9 @@ function App() {
                       <a href="/b2b-quotes" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
                         <FileText className="h-4 w-4 mr-2 inline" />B2B Quotes
                       </a>
+                      <a href="/error-demo" className="px-4 py-2 rounded-lg hover:bg-primary-dark transition-colors duration-200">
+                        <Bug className="h-4 w-4 mr-2 inline" />Error Demo
+                      </a>
                     </nav>
                   )}
                 </div>
@@ -166,8 +174,9 @@ function App() {
                 <Router />
               </ErrorBoundary>
             </main>
+            <PWAInstallPrompt />
+            <GlobalErrorHandler />
           </div>
-          <PWAInstallPrompt />
           <Toaster />
         </TooltipProvider>
       </QueryClientProvider>
