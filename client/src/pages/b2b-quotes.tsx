@@ -44,6 +44,7 @@ import {
   ChevronsUpDown
 } from "lucide-react";
 import { debounce } from "lodash";
+import { AddressAutocomplete } from "@/components/address-autocomplete";
 
 // Product Search Dialog Component
 function ProductSearchDialog({ 
@@ -1056,13 +1057,34 @@ export default function B2BQuotes() {
                         placeholder="Acme Corporation"
                       />
                     </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="billing-street">Street Address</Label>
-                      <Input
+                    <div className="md:col-span-2">
+                      <AddressAutocomplete
                         id="billing-street"
+                        label="Street Address"
                         value={extractedData.billingAddress?.street || ""}
-                        onChange={(e) => handleUpdateAddressField("billingAddress", "street", e.target.value)}
-                        placeholder="123 Main Street"
+                        onChange={(value) => handleUpdateAddressField("billingAddress", "street", value)}
+                        placeholder="Start typing street address..."
+                        savedAddresses={companyAddresses?.filter(a => a.type === 'billing' || a.type === 'both') || []}
+                        onAddressSelect={(suggestion) => {
+                          if (suggestion.structured) {
+                            // Update all address fields based on the suggestion
+                            if (suggestion.structured.street) {
+                              handleUpdateAddressField("billingAddress", "street", suggestion.structured.street);
+                            }
+                            if (suggestion.structured.city || suggestion.structured.suburb) {
+                              handleUpdateAddressField("billingAddress", "city", suggestion.structured.city || suggestion.structured.suburb || "");
+                            }
+                            if (suggestion.structured.state) {
+                              handleUpdateAddressField("billingAddress", "state", suggestion.structured.state);
+                            }
+                            if (suggestion.structured.postcode) {
+                              handleUpdateAddressField("billingAddress", "zipCode", suggestion.structured.postcode);
+                            }
+                            if (suggestion.structured.country) {
+                              handleUpdateAddressField("billingAddress", "country", suggestion.structured.country);
+                            }
+                          }
+                        }}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
@@ -1222,14 +1244,35 @@ export default function B2BQuotes() {
                         disabled={sameAsBilling}
                       />
                     </div>
-                    <div className="space-y-2 md:col-span-2">
-                      <Label htmlFor="shipping-street">Street Address</Label>
-                      <Input
+                    <div className="md:col-span-2">
+                      <AddressAutocomplete
                         id="shipping-street"
+                        label="Street Address"
                         value={extractedData.shippingAddress?.street || ""}
-                        onChange={(e) => handleUpdateAddressField("shippingAddress", "street", e.target.value)}
-                        placeholder="123 Main Street"
+                        onChange={(value) => handleUpdateAddressField("shippingAddress", "street", value)}
+                        placeholder="Start typing street address..."
                         disabled={sameAsBilling}
+                        savedAddresses={companyAddresses?.filter(a => a.type === 'shipping' || a.type === 'both') || []}
+                        onAddressSelect={(suggestion) => {
+                          if (suggestion.structured) {
+                            // Update all address fields based on the suggestion
+                            if (suggestion.structured.street) {
+                              handleUpdateAddressField("shippingAddress", "street", suggestion.structured.street);
+                            }
+                            if (suggestion.structured.city || suggestion.structured.suburb) {
+                              handleUpdateAddressField("shippingAddress", "city", suggestion.structured.city || suggestion.structured.suburb || "");
+                            }
+                            if (suggestion.structured.state) {
+                              handleUpdateAddressField("shippingAddress", "state", suggestion.structured.state);
+                            }
+                            if (suggestion.structured.postcode) {
+                              handleUpdateAddressField("shippingAddress", "zipCode", suggestion.structured.postcode);
+                            }
+                            if (suggestion.structured.country) {
+                              handleUpdateAddressField("shippingAddress", "country", suggestion.structured.country);
+                            }
+                          }
+                        }}
                       />
                     </div>
                     <div className="space-y-2 md:col-span-2">
