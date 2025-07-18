@@ -48,12 +48,29 @@ const OSCARHero = () => (
       <circle cx="100" cy="110" r="12" fill="#dc2626" stroke="#fbbf24" strokeWidth="2"/>
       <circle cx="100" cy="110" r="6" fill="none" stroke="#fbbf24" strokeWidth="2"/>
       
+      {/* Flowing Hair (behind head) */}
+      <path d="M78 50 Q68 40 72 58 Q70 65 76 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M85 45 Q78 35 82 55 Q80 62 86 65" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M115 45 Q122 35 118 55 Q120 62 114 65" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M122 50 Q132 40 128 58 Q130 65 124 68" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M88 40 Q85 32 90 48 Q88 55 92 58" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M112 40 Q115 32 110 48 Q112 55 108 58" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      
       {/* Head */}
       <circle cx="100" cy="55" r="22" fill="#fbbf24"/>
       
-      {/* Hair */}
-      <path d="M78 45 Q85 35 92 40 Q100 30 108 40 Q115 35 122 45" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
-      <path d="M82 42 Q90 38 98 42 Q106 38 118 42" fill="#8b4513"/>
+      {/* Cowboy Hat */}
+      <ellipse cx="100" cy="38" rx="32" ry="6" fill="#654321" stroke="#4a2c17" strokeWidth="1"/>
+      <ellipse cx="100" cy="35" rx="16" ry="8" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <circle cx="100" cy="33" r="13" fill="#a0522d" stroke="#8b4513" strokeWidth="1"/>
+      
+      {/* Hat band */}
+      <ellipse cx="100" cy="38" rx="13" ry="2" fill="#654321"/>
+      <circle cx="105" cy="38" r="1.5" fill="#fbbf24"/>
+      
+      {/* Flowing Hair (in front, flowing from under hat) */}
+      <path d="M82 45 Q75 52 80 60 Q78 65 84 67" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
+      <path d="M118 45 Q125 52 120 60 Q122 65 116 67" fill="#8b4513" stroke="#654321" strokeWidth="1"/>
       
       {/* Eyes */}
       <circle cx="92" cy="52" r="2" fill="#1f2937"/>
