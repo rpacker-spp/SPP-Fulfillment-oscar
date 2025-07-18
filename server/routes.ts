@@ -3252,6 +3252,39 @@ Date Calculation Details:
 
   // B2B Quotes API endpoints - BigCommerce B2B API Integration
   
+  // Get shipping quotes for B2B orders
+  app.get("/api/b2b/shipping-quotes", isAuthenticated, async (req, res) => {
+    try {
+      // For now, return mock shipping methods since BigCommerce B2B shipping API is complex
+      // In a real implementation, this would integrate with BigCommerce shipping API
+      const shippingMethods = [
+        {
+          id: "standard",
+          name: "Standard Shipping",
+          cost: 15.95,
+          estimatedDays: 5
+        },
+        {
+          id: "express",
+          name: "Express Shipping",
+          cost: 29.95,
+          estimatedDays: 2
+        },
+        {
+          id: "overnight",
+          name: "Overnight Express",
+          cost: 49.95,
+          estimatedDays: 1
+        }
+      ];
+      
+      res.json(shippingMethods);
+    } catch (error) {
+      console.error("Error fetching shipping quotes:", error);
+      res.status(500).json({ message: "Failed to fetch shipping quotes" });
+    }
+  });
+  
   // Test B2B API connection
   app.get("/api/b2b-test", isAuthenticated, async (req, res) => {
     try {
@@ -3703,29 +3736,70 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
+      // Calculate totals
+      const products = req.body.products || [];
+      const lineItems = products.map((product: any) => ({
+        sku: product.sku,
+        product_name: product.name,
+        quantity: parseInt(product.quantity) || 1,
+        price: parseFloat(product.priceOverride || product.price) || 0
+      }));
+      
+      const subtotal = parseFloat(lineItems.reduce((sum, item) => sum + (item.quantity * item.price), 0).toFixed(2));
+      const discount = 0.00;
+      const grandTotal = parseFloat((subtotal - discount).toFixed(2));
+      const shippingCost = parseFloat(req.body.shipping?.cost || 0);
+      const totalAmount = parseFloat((grandTotal + shippingCost).toFixed(2));
+
       // Transform our data to BigCommerce B2B quote format
       const quoteData = {
-        customer: {
-          email: req.body.buyerEmail,
-          name: req.body.buyerName,
-          phone: req.body.buyerPhone,
-          company: req.body.companyName
+        contact_info: {
+          email: req.body.buyerEmail || req.body.customerEmail,
+          name: req.body.buyerName || req.body.customerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim()
         },
-        billing_address: req.body.billingAddress,
-        shipping_address: req.body.shippingAddress,
-        line_items: req.body.products?.map((product: any) => ({
-          sku: product.sku,
-          product_name: product.name,
-          quantity: product.quantity,
-          price: product.priceOverride || product.price
-        })) || [],
-        reference_number: req.body.referenceNumber,
-        po_number: req.body.poNumber,
-        notes: req.body.notes || req.body.specialInstructions,
-        custom_fields: req.body.customFields || {}
+        customer_info: {
+          email: req.body.buyerEmail || req.body.customerEmail,
+          name: req.body.buyerName || req.body.customerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim(),
+          phone: req.body.buyerPhone || req.body.customerPhone,
+          company: req.body.companyName || req.body.customerCompany
+        },
+        billing_address: {
+          first_name: req.body.billingAddress?.firstName || '',
+          last_name: req.body.billingAddress?.lastName || '',
+          company: req.body.billingAddress?.company || '',
+          address_1: req.body.billingAddress?.street || '',
+          address_2: req.body.billingAddress?.street2 || '',
+          city: req.body.billingAddress?.city || '',
+          state: req.body.billingAddress?.state || '',
+          zip: req.body.billingAddress?.zipCode || '',
+          country: req.body.billingAddress?.country || 'Australia',
+          phone: req.body.billingAddress?.phone || req.body.buyerPhone || ''
+        },
+        shipping_address: {
+          first_name: req.body.shippingAddress?.firstName || '',
+          last_name: req.body.shippingAddress?.lastName || '',
+          company: req.body.shippingAddress?.company || '',
+          address_1: req.body.shippingAddress?.street || '',
+          address_2: req.body.shippingAddress?.street2 || '',
+          city: req.body.shippingAddress?.city || '',
+          state: req.body.shippingAddress?.state || '',
+          zip: req.body.shippingAddress?.zipCode || '',
+          country: req.body.shippingAddress?.country || 'Australia',
+          phone: req.body.shippingAddress?.phone || req.body.buyerPhone || ''
+        },
+        product_list: lineItems,
+        subtotal: subtotal.toString(),
+        discount: discount.toString(),
+        grand_total: grandTotal.toString(),
+        total_amount: totalAmount.toString(),
+        reference_number: req.body.referenceNumber || '',
+        po_number: req.body.poNumber || '',
+        notes: req.body.notes || req.body.specialInstructions || '',
+        status: 'draft'
       };
 
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
+      console.log("Calculated totals - Subtotal:", subtotal, "Grand Total:", grandTotal, "Total Amount:", totalAmount);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
