@@ -4394,26 +4394,46 @@ Date Calculation Details:
 
       // Sort products to prioritize exact SKU matches
       b2bProducts.sort((a, b) => {
-        const searchLower = searchQuery.toLowerCase();
-        const aSkuMatch = a.sku.toLowerCase() === searchLower;
-        const bSkuMatch = b.sku.toLowerCase() === searchLower;
+        const searchLower = searchQuery.toLowerCase().trim();
+        const aSkuLower = a.sku.toLowerCase().trim();
+        const bSkuLower = b.sku.toLowerCase().trim();
         
-        // Exact SKU matches come first
-        if (aSkuMatch && !bSkuMatch) return -1;
-        if (!aSkuMatch && bSkuMatch) return 1;
+        // Priority 1: Exact SKU matches (highest priority)
+        const aExactMatch = aSkuLower === searchLower;
+        const bExactMatch = bSkuLower === searchLower;
         
-        // Then partial SKU matches
-        const aSkuContains = a.sku.toLowerCase().includes(searchLower);
-        const bSkuContains = b.sku.toLowerCase().includes(searchLower);
+        if (aExactMatch && !bExactMatch) return -1;
+        if (!aExactMatch && bExactMatch) return 1;
         
-        if (aSkuContains && !bSkuContains) return -1;
-        if (!aSkuContains && bSkuContains) return 1;
+        // Priority 2: SKU starts with search term
+        const aStartsMatch = aSkuLower.startsWith(searchLower);
+        const bStartsMatch = bSkuLower.startsWith(searchLower);
         
-        // Finally alphabetical by SKU
-        return a.sku.localeCompare(b.sku);
+        if (aStartsMatch && !bStartsMatch) return -1;
+        if (!aStartsMatch && bStartsMatch) return 1;
+        
+        // Priority 3: SKU contains search term
+        const aContainsMatch = aSkuLower.includes(searchLower);
+        const bContainsMatch = bSkuLower.includes(searchLower);
+        
+        if (aContainsMatch && !bContainsMatch) return -1;
+        if (!aContainsMatch && bContainsMatch) return 1;
+        
+        // Priority 4: Alphabetical by SKU
+        return aSkuLower.localeCompare(bSkuLower);
       });
 
-      console.log(`Final result: ${b2bProducts.length} B2B products with pricing (sorted with exact SKU matches first)`);
+      console.log(`Final result: ${b2bProducts.length} B2B products with pricing (exact SKU matches prioritized)`);
+      
+      // Log first few results to verify exact match prioritization
+      if (b2bProducts.length > 0) {
+        console.log(`Top results for "${searchQuery}":`);
+        b2bProducts.slice(0, Math.min(5, b2bProducts.length)).forEach((product, index) => {
+          const isExactMatch = product.sku.toLowerCase().trim() === searchQuery.toLowerCase().trim();
+          console.log(`  ${index + 1}. SKU: ${product.sku} ${isExactMatch ? '(EXACT MATCH)' : ''} | ${product.productName}`);
+        });
+      }
+      
       res.json({ products: b2bProducts });
 
     } catch (error) {
