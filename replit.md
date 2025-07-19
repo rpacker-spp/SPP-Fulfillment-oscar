@@ -537,6 +537,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added search result prioritization: exact SKU matches first, then partial SKU matches, then alphabetical sorting
 - Enhanced variation display with error handling and proper option formatting showing "Option Name: Value" in blue text
 - Resolved JavaScript errors in ProductSearchDialog component with safe null checking and error boundaries
+- **Fixed BigCommerce B2B quotes and shipping integration (January 18, 2025)**: Corrected quote creation API format and implemented proper shipping endpoints
+- Updated quote creation to use correct BigCommerce B2B API format with grandTotal, discount, subtotal, userEmail, contactInfo, and productList structure
+- Implemented BigCommerce B2B shipping methods API integration with fallback to standard shipping options
+- Fixed quote data transformation to match official BigCommerce B2B Edition API documentation requirements
+- Enhanced error handling and debugging for B2B quote creation with comprehensive request/response logging
 
 ## Changelog
 - June 30, 2025: Initial setup
