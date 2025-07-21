@@ -54,15 +54,17 @@ interface B2BProduct {
   sku: string;
   productName: string;
   calculated_price: number;
-  cost_price?: number;
-  inventory_level?: number;
-  purchasing_disabled?: boolean;
+  cost_price: number;
+  inventory_level: number;
+  purchasing_disabled: boolean;
   minQuantity: number;
   maxQuantity: number;
-  image_url?: string;
-  option_values?: Array<{
+  image_url: string;
+  option_values: Array<{
+    id: number;
     option_display_name: string;
     label: string;
+    option_id: number;
   }>;
 }
 
@@ -377,41 +379,9 @@ interface Quote {
   };
 }
 
-interface B2BProduct {
-  id: number;
-  product_id: number;
-  sku: string;
-  calculated_price: number;
-  cost_price: number;
-  purchasing_disabled: boolean;
-  image_url: string;
-  inventory_level: number;
-  option_values: Array<{
-    id: number;
-    label: string;
-    option_id: number;
-    option_display_name: string;
-  }>;
-  variantSku: string;
-  productId: string;
-  variantId: string;
-  baseSku: string;
-  productName: string;
-  categories: number[];
-  minQuantity: number;
-  maxQuantity: number;
-  purchasingDisabled: string;
-}
+// Remove duplicate B2BProduct interface - already defined above
 
-interface QuoteLineItem {
-  sku: string;
-  name: string;
-  quantity: number;
-  price: number;
-  priceOverride?: number;
-  discountPercent?: number;
-  b2bProductData?: B2BProduct;
-}
+// Remove duplicate QuoteLineItem interface - already defined above
 
 export default function B2BQuotes() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
@@ -608,9 +578,7 @@ export default function B2BQuotes() {
   // Fetch existing quotes
   const { data: quotes, isLoading: quotesLoading } = useQuery<Quote[]>({
     queryKey: ["/api/b2b-quotes"],
-    queryOptions: {
-      enabled: isAuthenticated,
-    },
+    enabled: isAuthenticated,
   });
 
   // Fetch B2B companies (all companies, no search query)

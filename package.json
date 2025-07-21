@@ -45,6 +45,7 @@
     "@slack/web-api": "^7.9.3",
     "@tanstack/react-query": "^5.60.5",
     "@types/bcrypt": "^5.0.2",
+    "@types/lodash": "^4.17.20",
     "@types/memoizee": "^0.4.12",
     "@types/passport-google-oauth20": "^2.0.16",
     "@zxing/browser": "^0.1.5",

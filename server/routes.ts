@@ -12,7 +12,8 @@ import {
   insertB2bQuoteRuleSchema,
   type BigCommerceOrder, 
   type BigCommerceProduct, 
-  type BigCommerceProductDetails 
+  type BigCommerceProductDetails,
+  type User
 } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
@@ -22,17 +23,11 @@ import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 
-// Extend Request interface to include user property
+// Extend Request interface to include user property - match the User type from schema
 declare global {
   namespace Express {
     interface Request {
-      user?: {
-        id: string;
-        email: string;
-        firstName?: string;
-        lastName?: string;
-        profileImageUrl?: string;
-      };
+      user?: User;
     }
   }
 }
@@ -1919,10 +1914,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.get("/api/performance/trends", isAuthenticated, async (req, res) => {
     try {
-      const userId = (req.user as any)?.id;
+      const userId = req.user?.id;
       if (!userId) {
         return res.status(401).json({ message: "User not authenticated" });
       }
+
+      // Brisbane timezone constant
+      const BRISBANE_TZ = 'Australia/Brisbane';
 
       const { days = "30" } = req.query;
       let daysCount: number;
@@ -1936,9 +1934,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
       } else {
         daysCount = parseInt(days as string);
       }
-      
-      // Brisbane timezone constant
-      const BRISBANE_TZ = 'Australia/Brisbane';
       
       // Get current date in Brisbane timezone
       const nowBrisbane = toZonedTime(new Date(), BRISBANE_TZ);
@@ -2641,7 +2636,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const userData = await tandaResponse.json();
       console.log('Tanda API test success:', userData);
       res.json({ success: true, user: userData });
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error testing Tanda API:', error);
       res.status(500).json({ message: "Tanda API test failed", error: error.message });
     }
@@ -2798,7 +2793,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const departmentMap = new Map();
       const departmentColors = ['#3b82f6', '#10b981', '#f59e0b', '#8b5cf6', '#ef4444', '#06b6d4', '#8b5cf6', '#f97316'];
       
-      schedules.forEach((schedule, index) => {
+      schedules.forEach((schedule: any, index: number) => {
         if (schedule.department_id && schedule.department_name && !departmentMap.has(schedule.department_id)) {
           departmentMap.set(schedule.department_id, {
             id: schedule.department_id,
@@ -2813,7 +2808,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Filter employees if specific user is requested
       let filteredEmployees = employees;
       if (user_id && user_id !== 'all') {
-        filteredEmployees = employees.filter(emp => emp.id.toString() === user_id);
+        filteredEmployees = employees.filter((emp: any) => emp.id.toString() === user_id);
       }
 
       res.json({
@@ -3245,7 +3240,7 @@ Date Calculation Details:
       }
 
       res.json(dailyTrends);
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error fetching daily trends:', error);
       res.status(500).json({ message: "Failed to fetch daily trends" });
     }
@@ -3763,23 +3758,23 @@ Date Calculation Details:
           filteredAddresses = data.data.filter(addr => addr.isShipping);
         }
         
-        addresses = filteredAddresses.map((address: any) => ({
-          id: String(address.addressId),
-          label: address.label || `${address.addressLine1}, ${address.city}`,
-          type: (address.isBilling && address.isShipping) ? 'both' : 
-                address.isBilling ? 'billing' : 
-                address.isShipping ? 'shipping' : 'both',
-          isDefault: address.isDefaultBilling || address.isDefaultShipping || false,
-          firstName: address.firstName || '',
-          lastName: address.lastName || '',
-          company: address.company || '',
-          street: address.addressLine1 || '',
-          street2: address.addressLine2 || '',
-          city: address.city || '',
-          state: address.stateName || address.stateCode || '',
-          zipCode: address.zipCode || '',
-          country: address.countryName || address.countryCode || 'Australia',
-          phone: address.phoneNumber || ''
+        addresses = filteredAddresses.map((addr: any) => ({
+          id: String(addr.addressId),
+          label: addr.label || `${addr.addressLine1}, ${addr.city}`,
+          type: (addr.isBilling && addr.isShipping) ? 'both' : 
+                addr.isBilling ? 'billing' : 
+                addr.isShipping ? 'shipping' : 'both',
+          isDefault: addr.isDefaultBilling || addr.isDefaultShipping || false,
+          firstName: addr.firstName || '',
+          lastName: addr.lastName || '',
+          company: addr.company || '',
+          street: addr.addressLine1 || '',
+          street2: addr.addressLine2 || '',
+          city: addr.city || '',
+          state: addr.stateName || addr.stateCode || '',
+          zipCode: addr.zipCode || '',
+          country: addr.countryName || addr.countryCode || 'Australia',
+          phone: addr.phoneNumber || ''
         }));
         
         console.log(`Successfully parsed ${addresses.length} addresses from v3 API`);
@@ -3948,7 +3943,7 @@ Date Calculation Details:
         sku: product.sku
       }));
       
-      const subtotal = parseFloat(products.reduce((sum, item) => sum + ((item.quantity || 1) * (item.priceOverride || item.price || 0)), 0).toFixed(2));
+      const subtotal = parseFloat(products.reduce((sum: any, item: any) => sum + ((item.quantity || 1) * (item.priceOverride || item.price || 0)), 0).toFixed(2));
       const discount = 0;
       const grandTotal = subtotal - discount;
       const shippingCost = parseFloat(req.body.shipping?.cost || 0);

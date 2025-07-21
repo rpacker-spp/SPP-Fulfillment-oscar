@@ -468,6 +468,19 @@ export type InsertB2bQuoteItem = z.infer<typeof insertB2bQuoteItemSchema>;
 export type B2bQuoteRule = typeof b2bQuoteRules.$inferSelect;
 export type InsertB2bQuoteRule = z.infer<typeof insertB2bQuoteRuleSchema>;
 
+// B2B Address interface for frontend
+export interface B2BAddress {
+  firstName?: string;
+  lastName?: string;
+  company?: string;
+  street?: string;
+  street2?: string;
+  city?: string;
+  state?: string;
+  zipCode?: string;
+  country?: string;
+}
+
 // Tanda API types for roster management
 export interface TandaEmployee {
   id: number;
