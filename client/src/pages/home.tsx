@@ -20,16 +20,22 @@ export default function Home() {
         const response = await fetch("/api/auth/user");
         if (response.ok) {
           const userData = await response.json();
+          console.log('User data for admin check:', userData);
+          console.log('User role:', userData.role);
+          console.log('Is admin:', userData.role === 'admin');
           return userData.role === 'admin';
         }
         return false;
-      } catch {
+      } catch (error) {
+        console.error('Admin check error:', error);
         return false;
       }
     },
     enabled: !!user,
     retry: false,
   });
+
+  console.log('isAdmin value:', isAdmin, 'user:', user);
 
   if (isMobile) {
     return (
