@@ -4203,8 +4203,20 @@ Date Calculation Details:
         (quoteData as any).poNumber = req.body.poNumber;
       }
 
+      // Add shipping information if provided (API method or custom manual entry)
+      if (req.body.shipping) {
+        (quoteData as any).shippingMethod = {
+          name: req.body.shipping.name,
+          cost: parseFloat(req.body.shipping.cost || 0),
+          type: req.body.shipping.type || 'custom',
+          estimatedDays: req.body.shipping.estimatedDays || null
+        };
+        
+        console.log("Adding shipping method:", (quoteData as any).shippingMethod);
+      }
+
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
-      console.log("Calculated totals - Subtotal:", subtotal, "Grand Total:", grandTotal);
+      console.log("Calculated totals - Subtotal:", subtotal, "Shipping Cost:", shippingCost, "Grand Total:", grandTotal);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
