@@ -20,18 +20,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { cn } from "@/lib/utils";
 import type { PickListWithItems, PickListItemDB, BigCommerceProductDetails } from "@shared/schema";
 
-interface PickListDetailProps {
-  params: { id: string };
-}
-
 type SortField = "sku" | "productName" | "quantityNeeded" | "isPicked";
 type SortDirection = "asc" | "desc";
 
-export default function PickListDetail({ params }: PickListDetailProps) {
+export default function PickListDetail() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [match] = useRoute("/pick-list/:id");
+  const [match, params] = useRoute("/pick-list/:id");
   
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [scannedSku, setScannedSku] = useState("");
@@ -49,7 +45,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
   const manualInputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
 
-  const pickListId = parseInt(params.id);
+  const pickListId = parseInt(params?.id || "0");
 
   // Auto-focus input field when modal opens
   useEffect(() => {
@@ -1152,7 +1148,7 @@ export default function PickListDetail({ params }: PickListDetailProps) {
                           "text-sm font-medium",
                           item.isPicked === "true" && "line-through text-muted-foreground"
                         )}>
-                          {item.productName}
+                          {item.productName || 'N/A'}
                         </div>
 
                         {/* Variant Options */}

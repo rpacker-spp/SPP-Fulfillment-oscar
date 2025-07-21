@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, useLocation } from "wouter";
+import { Link, useLocation, useRoute } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -21,12 +21,9 @@ import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
 
-interface OrderDetailProps {
-  params: { orderId: string };
-}
-
-export default function OrderDetail({ params }: OrderDetailProps) {
-  const { orderId } = params;
+export default function OrderDetail() {
+  const [match, params] = useRoute("/history/:orderId");
+  const orderId = params?.orderId || "";
   const isMobile = useIsMobile();
   const { toast } = useToast();
   const queryClient = useQueryClient();

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from "react";
-import { useLocation } from "wouter";
+import { useLocation, useRoute } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -33,12 +33,9 @@ import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 import { Package, CheckCircle } from "lucide-react";
 
-interface OrderFulfillmentProps {
-  params: { orderId: string };
-}
-
-export default function OrderFulfillment({ params }: OrderFulfillmentProps) {
-  const { orderId } = params;
+export default function OrderFulfillment() {
+  const [match, params] = useRoute("/order/:orderId");
+  const orderId = params?.orderId || "";
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const { toast } = useToast();
