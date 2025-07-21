@@ -493,6 +493,15 @@ export default function B2BQuotes() {
     refetchInterval: false,
   });
 
+  // Debug logging for shipping queries
+  console.log("=== Shipping Query Debug ===");
+  console.log("Static shipping enabled:", !!extractedData.shippingAddress?.street && !!extractedData.shippingAddress?.city && !!extractedData.products?.length);
+  console.log("Has street:", !!extractedData.shippingAddress?.street);
+  console.log("Has city:", !!extractedData.shippingAddress?.city);
+  console.log("Has products:", !!extractedData.products?.length);
+  console.log("Products with B2B data:", extractedData.products?.some(p => p.b2bProductData?.productId));
+  console.log("Calculated shipping enabled:", !!extractedData.shippingAddress?.street && !!extractedData.shippingAddress?.city && !!extractedData.shippingAddress?.zipCode && !!extractedData.products?.length && extractedData.products?.some(p => p.b2bProductData?.productId));
+
   // Fetch calculated shipping rates using BigCommerce Shipping API
   const { data: calculatedRates, isLoading: calculatedLoading, refetch: refetchCalculated } = useQuery<ShippingMethod[]>({
     queryKey: ["/api/b2b/shipping-rates", extractedData.shippingAddress, extractedData.products],

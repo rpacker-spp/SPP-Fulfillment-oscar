@@ -3289,6 +3289,8 @@ Date Calculation Details:
   app.get("/api/b2b/shipping-quotes", isAuthenticated, async (req, res) => {
     try {
       console.log("=== Shipping Quotes Request (Static Methods) ===");
+      console.log("Request headers:", req.headers);
+      console.log("Query params:", req.query);
       
       let allShippingMethods = [];
 
@@ -3371,8 +3373,9 @@ Date Calculation Details:
       }
 
       console.log("=== Shipping Rate Calculation (Consignments API) ===");
-      console.log("Products:", products.length);
-      console.log("Shipping Address:", shippingAddress.city, shippingAddress.state);
+      console.log("Request body:", req.body);
+      console.log("Products:", products?.length || 0);
+      console.log("Shipping Address:", shippingAddress?.city, shippingAddress?.state);
 
       // Create a temporary cart for shipping calculation
       const cartData = {
