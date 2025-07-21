@@ -9,8 +9,11 @@ import {
   jsonb,
   index,
   boolean,
-  numeric
+  numeric,
+  real,
+  date
 } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -411,6 +414,36 @@ export const apManifestChecked = pgTable("ap_manifest_checked", {
   notes: text("notes"),
 });
 
+// Geat2Go Reconciliation tables
+export const geat2goStatements = pgTable("geat2go_statements", {
+  id: serial("id").primaryKey(),
+  fileName: varchar("file_name", { length: 255 }).notNull(),
+  uploadDate: timestamp("upload_date").notNull().default(sql`CURRENT_TIMESTAMP`),
+  periodStart: date("period_start"),
+  periodEnd: date("period_end"),
+  totalAmount: numeric("total_amount", { precision: 10, scale: 2 }),
+  processedAt: timestamp("processed_at"),
+  uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
+  status: varchar("status", { length: 50 }).default("pending"), // pending, processed, error
+  notes: text("notes")
+});
+
+export const geat2goTransactions = pgTable("geat2go_transactions", {
+  id: serial("id").primaryKey(),
+  statementId: integer("statement_id").references(() => geat2goStatements.id).notNull(),
+  transactionDate: date("transaction_date").notNull(),
+  orderId: varchar("order_id", { length: 100 }),
+  customerName: varchar("customer_name", { length: 255 }),
+  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  paymentMethod: varchar("payment_method", { length: 100 }),
+  reference: varchar("reference", { length: 255 }),
+  description: text("description"),
+  bigcommerceOrderId: varchar("bigcommerce_order_id", { length: 100 }),
+  matched: boolean("matched").default(false),
+  matchedAt: timestamp("matched_at"),
+  notes: text("notes")
+});
+
 // Types for B2B quotes
 export interface ExtractedQuoteData {
   items: Array<{
@@ -471,12 +504,25 @@ export const insertB2bQuoteRuleSchema = createInsertSchema(b2bQuoteRules).omit({
   createdAt: true,
 });
 
+export const insertGeat2goStatementSchema = createInsertSchema(geat2goStatements).omit({
+  id: true,
+  uploadDate: true
+});
+
+export const insertGeat2goTransactionSchema = createInsertSchema(geat2goTransactions).omit({
+  id: true
+});
+
 export type B2bQuote = typeof b2bQuotes.$inferSelect;
 export type InsertB2bQuote = z.infer<typeof insertB2bQuoteSchema>;
 export type B2bQuoteItem = typeof b2bQuoteItems.$inferSelect;
 export type InsertB2bQuoteItem = z.infer<typeof insertB2bQuoteItemSchema>;
 export type B2bQuoteRule = typeof b2bQuoteRules.$inferSelect;
 export type InsertB2bQuoteRule = z.infer<typeof insertB2bQuoteRuleSchema>;
+export type Geat2goStatement = typeof geat2goStatements.$inferSelect;
+export type InsertGeat2goStatement = z.infer<typeof insertGeat2goStatementSchema>;
+export type Geat2goTransaction = typeof geat2goTransactions.$inferSelect;
+export type InsertGeat2goTransaction = z.infer<typeof insertGeat2goTransactionSchema>;
 
 // B2B Address interface for frontend
 export interface B2BAddress {

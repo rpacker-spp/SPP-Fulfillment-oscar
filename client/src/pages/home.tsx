@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
 
@@ -184,21 +184,37 @@ export default function Home() {
               </Card>
             </Link>
 
-            {/* Admin-only Team Management Button */}
+            {/* Admin-only sections */}
             {isAdmin && (
-              <Link href="/admin/users">
-                <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-orange-200 bg-orange-50">
-                  <CardContent className="p-8 text-center">
-                    <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
-                    <h3 className="font-semibold text-orange-900 mb-2 text-2xl">
-                      Team Management
-                    </h3>
-                    <p className="text-orange-700 text-base">
-                      Manage authorized users and access permissions for the warehouse system
-                    </p>
-                  </CardContent>
-                </Card>
-              </Link>
+              <>
+                <Link href="/admin/users">
+                  <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-orange-200 bg-orange-50">
+                    <CardContent className="p-8 text-center">
+                      <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                      <h3 className="font-semibold text-orange-900 mb-2 text-2xl">
+                        Team Management
+                      </h3>
+                      <p className="text-orange-700 text-base">
+                        Manage authorized users and access permissions for the warehouse system
+                      </p>
+                    </CardContent>
+                  </Card>
+                </Link>
+
+                <Link href="/admin-tools">
+                  <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-purple-200 bg-purple-50">
+                    <CardContent className="p-8 text-center">
+                      <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
+                      <h3 className="font-semibold text-purple-900 mb-2 text-2xl">
+                        Admin Tools
+                      </h3>
+                      <p className="text-purple-700 text-base">
+                        AP Manifest processing and Geat2Go reconciliation tools
+                      </p>
+                    </CardContent>
+                  </Card>
+                </Link>
+              </>
             )}
           </div>
 

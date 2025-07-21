@@ -1800,6 +1800,235 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Geat2Go Reconciliation endpoints
+  app.get("/api/admin/geat2go/statements", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const statements = await storage.getGeat2goStatements();
+      res.json(statements);
+    } catch (error) {
+      console.error("Error fetching Geat2Go statements:", error);
+      res.status(500).json({ error: "Failed to fetch statements" });
+    }
+  });
+
+  app.post("/api/admin/geat2go/upload", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { csvContent, fileName } = req.body;
+      
+      if (!csvContent) {
+        return res.status(400).json({ error: "No CSV content provided" });
+      }
+
+      // If csvContent is base64, decode it
+      let csvText = csvContent;
+      if (csvContent.includes('base64,')) {
+        const base64Data = csvContent.split('base64,')[1];
+        csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
+      }
+
+      const lines = csvText.trim().split("\n");
+      
+      // Parse CSV to extract transactions
+      const transactions: any[] = [];
+      const headers = lines[0].toLowerCase().split(",").map(h => h.trim());
+      
+      // Find column indices
+      const dateIdx = headers.findIndex(h => h.includes("date"));
+      const orderIdx = headers.findIndex(h => h.includes("order") || h.includes("reference"));
+      const amountIdx = headers.findIndex(h => h.includes("amount"));
+      const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
+      const descriptionIdx = headers.findIndex(h => h.includes("description") || h.includes("detail"));
+
+      let totalAmount = 0;
+      let periodStart: Date | null = null;
+      let periodEnd: Date | null = null;
+
+      // Process data rows
+      for (let i = 1; i < lines.length; i++) {
+        const row = lines[i].split(",").map(cell => cell.trim());
+        if (row.length < headers.length) continue;
+
+        const amount = parseFloat(row[amountIdx]?.replace(/[^0-9.-]/g, "") || "0");
+        totalAmount += amount;
+
+        const dateStr = row[dateIdx];
+        const transactionDate = new Date(dateStr);
+        
+        if (!periodStart || transactionDate < periodStart) periodStart = transactionDate;
+        if (!periodEnd || transactionDate > periodEnd) periodEnd = transactionDate;
+
+        transactions.push({
+          transactionDate: dateStr,
+          orderId: row[orderIdx] || null,
+          customerName: row[customerIdx] || null,
+          amount: amount.toFixed(2),
+          description: row[descriptionIdx] || null,
+          reference: row[orderIdx] || null,
+        });
+      }
+
+      // Create the statement
+      const statement = await storage.createGeat2goStatement({
+        fileName: fileName || "uploaded_statement.csv",
+        periodStart: periodStart ? periodStart.toISOString().split("T")[0] : null,
+        periodEnd: periodEnd ? periodEnd.toISOString().split("T")[0] : null,
+        totalAmount: totalAmount.toFixed(2),
+        uploadedBy: currentUser.id,
+        status: "pending",
+      });
+
+      // Create transactions
+      const transactionData = transactions.map(t => ({
+        ...t,
+        statementId: statement.id,
+        matched: false,
+      }));
+
+      await storage.createGeat2goTransactions(transactionData);
+
+      res.json({ success: true, statement, transactionCount: transactions.length });
+    } catch (error) {
+      console.error("Error processing Geat2Go CSV:", error);
+      res.status(500).json({ error: "Failed to process CSV file" });
+    }
+  });
+
+  app.get("/api/admin/geat2go/transactions/:statementId", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const statementId = parseInt(req.params.statementId);
+      const transactions = await storage.getGeat2goTransactions(statementId);
+      res.json(transactions);
+    } catch (error) {
+      console.error("Error fetching transactions:", error);
+      res.status(500).json({ error: "Failed to fetch transactions" });
+    }
+  });
+
+  app.post("/api/admin/geat2go/match-orders", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { statementId } = req.body;
+      
+      // Get all unmatched transactions for this statement
+      const transactions = await storage.getGeat2goTransactions(statementId);
+      const unmatchedTransactions = transactions.filter(t => !t.matched);
+      
+      let matchedCount = 0;
+      
+      // Process each unmatched transaction
+      for (const transaction of unmatchedTransactions) {
+        if (!transaction.orderId) continue;
+        
+        // Search BigCommerce for orders with geat2go2@superpharmacyplus.com.au
+        const orderSearchUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?customer_email=geat2go2@superpharmacyplus.com.au&limit=250`;
+        
+        try {
+          const response = await fetch(orderSearchUrl, {
+            headers: {
+              "X-Auth-Token": process.env.BC_ACCESS_TOKEN!,
+              "Content-Type": "application/json",
+            },
+          });
+          
+          if (response.ok) {
+            const orders = await response.json();
+            
+            // Try to match by order ID or reference
+            const matchedOrder = orders.find((order: any) => {
+              return order.id.toString() === transaction.orderId ||
+                     order.customer_message?.includes(transaction.orderId!) ||
+                     order.staff_notes?.includes(transaction.orderId!);
+            });
+            
+            if (matchedOrder) {
+              await storage.updateGeat2goTransaction(transaction.id, {
+                bigcommerceOrderId: matchedOrder.id.toString(),
+                matched: true,
+                matchedAt: new Date(),
+              });
+              matchedCount++;
+            }
+          }
+        } catch (error) {
+          console.error(`Error matching transaction ${transaction.id}:`, error);
+        }
+      }
+      
+      // Update statement status
+      await storage.updateGeat2goStatement(statementId, {
+        status: "processed",
+        processedAt: new Date(),
+      });
+      
+      res.json({ success: true, matchedCount, totalTransactions: unmatchedTransactions.length });
+    } catch (error) {
+      console.error("Error matching orders:", error);
+      res.status(500).json({ error: "Failed to match orders" });
+    }
+  });
+
+  app.put("/api/admin/geat2go/transaction/:id", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const transactionId = parseInt(req.params.id);
+      const updates = req.body;
+      
+      const updated = await storage.updateGeat2goTransaction(transactionId, updates);
+      res.json(updated);
+    } catch (error) {
+      console.error("Error updating transaction:", error);
+      res.status(500).json({ error: "Failed to update transaction" });
+    }
+  });
+
   // AP Manifest Correction endpoints
   app.post('/api/admin/ap-manifest-process', isAuthenticated, async (req, res) => {
     try {

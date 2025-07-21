@@ -8,6 +8,8 @@ import {
   b2bQuoteItems,
   b2bQuoteRules,
   apManifestChecked,
+  geat2goStatements,
+  geat2goTransactions,
   type Order, 
   type InsertOrder, 
   type FulfillmentLog, 
@@ -26,6 +28,10 @@ import {
   type InsertB2bQuoteItem,
   type B2bQuoteRule,
   type InsertB2bQuoteRule,
+  type Geat2goStatement,
+  type InsertGeat2goStatement,
+  type Geat2goTransaction,
+  type InsertGeat2goTransaction,
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
@@ -48,6 +54,14 @@ export interface IStorage {
   // AP Manifest operations
   getAPManifestCheckedStatus(orderIds: string[]): Promise<Record<string, boolean>>;
   updateAPManifestCheckedStatus(orderId: string, isChecked: boolean, userId?: number): Promise<void>;
+
+  // Geat2Go Reconciliation operations
+  getGeat2goStatements(): Promise<Geat2goStatement[]>;
+  createGeat2goStatement(statement: InsertGeat2goStatement): Promise<Geat2goStatement>;
+  updateGeat2goStatement(id: number, updates: Partial<InsertGeat2goStatement>): Promise<Geat2goStatement>;
+  getGeat2goTransactions(statementId?: number): Promise<Geat2goTransaction[]>;
+  createGeat2goTransactions(transactions: InsertGeat2goTransaction[]): Promise<Geat2goTransaction[]>;
+  updateGeat2goTransaction(id: number, updates: Partial<InsertGeat2goTransaction>): Promise<Geat2goTransaction>;
   setPasswordResetToken(email: string, token: string, expiresAt: Date): Promise<void>;
   verifyPasswordResetToken(token: string): Promise<AuthorizedUser | null>;
   updatePassword(email: string, hashedPassword: string): Promise<void>;
@@ -414,6 +428,53 @@ export class DatabaseStorage implements IStorage {
           checkedBy: isChecked ? userId : null
         }
       });
+  }
+
+  // Geat2Go Reconciliation operations
+  async getGeat2goStatements(): Promise<Geat2goStatement[]> {
+    return await db.select().from(geat2goStatements).orderBy(desc(geat2goStatements.uploadDate));
+  }
+
+  async createGeat2goStatement(statement: InsertGeat2goStatement): Promise<Geat2goStatement> {
+    const [newStatement] = await db.insert(geat2goStatements).values(statement).returning();
+    return newStatement;
+  }
+
+  async updateGeat2goStatement(id: number, updates: Partial<InsertGeat2goStatement>): Promise<Geat2goStatement> {
+    const [updated] = await db
+      .update(geat2goStatements)
+      .set(updates)
+      .where(eq(geat2goStatements.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getGeat2goTransactions(statementId?: number): Promise<Geat2goTransaction[]> {
+    if (statementId) {
+      return await db
+        .select()
+        .from(geat2goTransactions)
+        .where(eq(geat2goTransactions.statementId, statementId))
+        .orderBy(desc(geat2goTransactions.transactionDate));
+    }
+    return await db
+      .select()
+      .from(geat2goTransactions)
+      .orderBy(desc(geat2goTransactions.transactionDate));
+  }
+
+  async createGeat2goTransactions(transactions: InsertGeat2goTransaction[]): Promise<Geat2goTransaction[]> {
+    if (transactions.length === 0) return [];
+    return await db.insert(geat2goTransactions).values(transactions).returning();
+  }
+
+  async updateGeat2goTransaction(id: number, updates: Partial<InsertGeat2goTransaction>): Promise<Geat2goTransaction> {
+    const [updated] = await db
+      .update(geat2goTransactions)
+      .set(updates)
+      .where(eq(geat2goTransactions.id, id))
+      .returning();
+    return updated;
   }
 
   async isEmailAuthorized(email: string): Promise<boolean> {
