@@ -3253,6 +3253,38 @@ Date Calculation Details:
 
   // B2B Quotes API endpoints - BigCommerce B2B API Integration
 
+  // Debug endpoint to test all shipping integrations
+  app.get("/api/b2b/shipping-debug", isAuthenticated, async (req, res) => {
+    const results = {
+      b2bCustomMethods: [],
+      staticMethods: [],
+      errors: [],
+      configuration: {
+        hasB2BToken: !!process.env.BC_B2B_API_TOKEN,
+        hasStoreHash: !!process.env.BC_STORE_HASH,
+        hasAccessToken: !!process.env.BC_ACCESS_TOKEN,
+        hasClientId: !!process.env.BC_CLIENT_ID
+      }
+    };
+
+    // Test B2B Custom Methods
+    try {
+      const b2bService = new B2BShippingService();
+      results.b2bCustomMethods = await b2bService.getCustomShippingMethods();
+    } catch (error: any) {
+      results.errors.push(`B2B Methods Error: ${error.message}`);
+    }
+
+    // Static methods always available
+    results.staticMethods = [
+      { id: "standard", name: "Standard Shipping", cost: 15.95, type: 'static' },
+      { id: "express", name: "Express Shipping", cost: 29.95, type: 'static' },
+      { id: "overnight", name: "Overnight Express", cost: 49.95, type: 'static' }
+    ];
+
+    res.json(results);
+  });
+
   // Get shipping quotes for B2B orders - Using Consignments API + B2B Custom Methods
   app.get("/api/b2b/shipping-quotes", isAuthenticated, async (req, res) => {
     try {
