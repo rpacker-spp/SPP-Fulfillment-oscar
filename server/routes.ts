@@ -3351,6 +3351,191 @@ Date Calculation Details:
     }
   });
 
+  // Get BigCommerce calculated + B2B custom shipping options - REBUILT
+  app.get("/api/b2b/shipping-quotes-new", isAuthenticated, async (req, res) => {
+    try {
+      console.log("=== BigCommerce + B2B Shipping Quotes (NEW) ===");
+      console.log("Query params:", req.query);
+      
+      const { 
+        street, 
+        city, 
+        state, 
+        zipCode, 
+        country = 'Australia',
+        products 
+      } = req.query;
+
+      let allShippingMethods = [];
+
+      // 1. Get calculated shipping rates from BigCommerce API
+      if (street && city && state && zipCode && products) {
+        try {
+          console.log("Step 1: Fetching calculated shipping rates from BigCommerce...");
+          
+          const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+          const storeHash = process.env.BC_STORE_HASH;
+          
+          if (clientId && accessToken && storeHash) {
+            // Parse products from query string
+            const productList = JSON.parse(products as string);
+            
+            // Create cart for shipping calculation
+            const cartData = {
+              line_items: productList.map((p: any) => ({
+                product_id: parseInt(p.productId),
+                variant_id: p.variantId ? parseInt(p.variantId) : undefined,
+                quantity: p.quantity || 1
+              }))
+            };
+
+            // Create cart
+            const cartResponse = await fetch(
+              `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
+              {
+                method: 'POST',
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                },
+                body: JSON.stringify(cartData)
+              }
+            );
+
+            if (cartResponse.ok) {
+              const cart = await cartResponse.json();
+              const cartId = cart.data.id;
+              console.log(`Created cart ${cartId} for shipping calculation`);
+
+              // Create checkout from cart
+              const checkoutResponse = await fetch(
+                `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json'
+                  },
+                  body: JSON.stringify({
+                    customer_id: 0
+                  })
+                }
+              );
+
+              if (checkoutResponse.ok) {
+                const checkout = await checkoutResponse.json();
+                console.log("Created checkout successfully");
+
+                // Add shipping address to checkout
+                const shippingAddress = {
+                  first_name: "Quote",
+                  last_name: "Request", 
+                  address1: street,
+                  city: city,
+                  state_or_province: state,
+                  postal_code: zipCode,
+                  country_code: country === 'Australia' ? 'AU' : country,
+                  email: "quote@example.com"
+                };
+
+                const addressResponse = await fetch(
+                  `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}/shipping-addresses`,
+                  {
+                    method: 'POST',
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken,
+                      'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(shippingAddress)
+                  }
+                );
+
+                if (addressResponse.ok) {
+                  const addressResult = await addressResponse.json();
+                  console.log("Added shipping address to checkout");
+
+                  // Get available shipping options
+                  const shippingOptionsResponse = await fetch(
+                    `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}/shipping-addresses/${addressResult.data.id}/shipping-options`,
+                    {
+                      headers: {
+                        'X-Auth-Client': clientId,
+                        'X-Auth-Token': accessToken,
+                        'Accept': 'application/json'
+                      }
+                    }
+                  );
+
+                  if (shippingOptionsResponse.ok) {
+                    const shippingOptions = await shippingOptionsResponse.json();
+                    console.log(`Found ${shippingOptions.data?.length || 0} calculated shipping options`);
+
+                    const calculatedMethods = (shippingOptions.data || []).map((option: any) => ({
+                      id: `bigcommerce_${option.id}`,
+                      name: `📦 ${option.description}`,
+                      cost: parseFloat(option.cost || 0),
+                      estimatedDays: option.transit_time ? parseInt(option.transit_time.replace(/\D/g, '')) : null,
+                      type: 'calculated'
+                    }));
+
+                    allShippingMethods.push(...calculatedMethods);
+                  }
+                }
+
+                // Clean up cart
+                await fetch(
+                  `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
+                  {
+                    method: 'DELETE',
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken
+                    }
+                  }
+                );
+              }
+            }
+          }
+        } catch (error: any) {
+          console.error("Error getting BigCommerce calculated rates:", error.message);
+        }
+      }
+
+      // 2. Get B2B custom shipping methods
+      try {
+        console.log("Step 2: Fetching B2B custom shipping methods...");
+        const b2bService = new B2BShippingService();
+        const b2bMethods = await b2bService.getCustomShippingMethods();
+        
+        if (b2bMethods.length > 0) {
+          const formattedB2BMethods = b2bMethods.map((method: any) => ({
+            id: `b2b_${method.id || method.code}`,
+            name: `🏢 ${method.name || method.display_name}`,
+            cost: parseFloat(method.cost || method.rate || 0),
+            estimatedDays: method.delivery_days || method.estimated_days,
+            type: 'b2b_custom'
+          }));
+          allShippingMethods.push(...formattedB2BMethods);
+          console.log(`Added ${formattedB2BMethods.length} B2B custom methods`);
+        }
+      } catch (error: any) {
+        console.error("Error getting B2B custom methods:", error.message);
+      }
+
+      // 3. Return results (no fallback methods)
+      console.log(`Returning ${allShippingMethods.length} total shipping methods`);
+      res.json(allShippingMethods);
+    } catch (error: any) {
+      console.error("Error fetching shipping quotes:", error);
+      res.status(500).json({ message: "Failed to fetch shipping quotes", error: error.message });
+    }
+  });
+
   // Get calculated shipping rates using BigCommerce Consignments API (for ShipperHQ/calculated rates)
   app.post("/api/b2b/shipping-rates", isAuthenticated, async (req, res) => {
     try {
@@ -3937,10 +4122,16 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Calculate totals based on documentation
+      // Calculate totals and format products with ALL required B2B fields
       const products = req.body.products || [];
       const productList = products.map((product: any) => ({
-        sku: product.sku
+        sku: product.sku,
+        productId: parseInt(product.b2bProductData?.productId || product.productId || 0),
+        variantId: parseInt(product.b2bProductData?.variantId || product.variantId || 0),
+        basePrice: parseFloat(product.price || 0),
+        discount: 0,
+        offeredPrice: parseFloat(product.priceOverride || product.price || 0),
+        quantity: parseInt(product.quantity || 1)
       }));
       
       const subtotal = parseFloat(products.reduce((sum: any, item: any) => sum + ((item.quantity || 1) * (item.priceOverride || item.price || 0)), 0).toFixed(2));

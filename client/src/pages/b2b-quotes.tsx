@@ -451,11 +451,44 @@ export default function B2BQuotes() {
     },
   });
 
-  // Fetch shipping quotes only when products are added and shipping address is complete
+  // Fetch shipping quotes using NEW BigCommerce + B2B API (REBUILT)
   const { data: shippingMethods, isLoading: shippingLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
-    queryKey: ["/api/b2b/shipping-quotes", extractedData.shippingAddress, extractedData.products],
+    queryKey: ["/api/b2b/shipping-quotes-new", extractedData.shippingAddress, extractedData.products],
+    queryFn: async () => {
+      if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
+          !extractedData.shippingAddress?.state || !extractedData.shippingAddress?.zipCode || 
+          extractedData.products.length === 0) {
+        console.log("Missing shipping address or products for shipping calculation");
+        return [];
+      }
+
+      const queryParams = new URLSearchParams({
+        street: extractedData.shippingAddress.street,
+        city: extractedData.shippingAddress.city,  
+        state: extractedData.shippingAddress.state,
+        zipCode: extractedData.shippingAddress.zipCode,
+        country: extractedData.shippingAddress.country || 'Australia',
+        products: JSON.stringify(extractedData.products.map(p => ({
+          productId: p.b2bProductData?.productId || p.productId,
+          variantId: p.b2bProductData?.variantId || p.variantId,
+          quantity: p.quantity || 1
+        })))
+      });
+
+      console.log("🚚 Fetching BigCommerce + B2B shipping quotes with params:", Object.fromEntries(queryParams));
+      const response = await fetch(`/api/b2b/shipping-quotes-new?${queryParams}`);
+      if (!response.ok) {
+        console.warn("Failed to fetch shipping quotes from new API");
+        return [];
+      }
+      const result = await response.json();
+      console.log("🚚 Received shipping options:", result.length, "methods");
+      return result;
+    },
     enabled: !!extractedData.shippingAddress?.street && 
              !!extractedData.shippingAddress?.city && 
+             !!extractedData.shippingAddress?.state &&
+             !!extractedData.shippingAddress?.zipCode &&
              !!extractedData.products?.length,
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchOnWindowFocus: false,
@@ -463,53 +496,9 @@ export default function B2BQuotes() {
     refetchInterval: false,
   });
 
-  // Debug logging for shipping queries
-  console.log("=== Shipping Query Debug ===");
-  console.log("Static shipping enabled:", !!extractedData.shippingAddress?.street && !!extractedData.shippingAddress?.city && !!extractedData.products?.length);
-  console.log("Has street:", !!extractedData.shippingAddress?.street);
-  console.log("Has city:", !!extractedData.shippingAddress?.city);
-  console.log("Has products:", !!extractedData.products?.length);
-  console.log("Products with B2B data:", extractedData.products?.some(p => p.b2bProductData?.productId));
-  console.log("Calculated shipping enabled:", !!extractedData.shippingAddress?.street && !!extractedData.shippingAddress?.city && !!extractedData.shippingAddress?.zipCode && !!extractedData.products?.length && extractedData.products?.some(p => p.b2bProductData?.productId));
-
-  // Fetch calculated shipping rates using BigCommerce Shipping API
-  const { data: calculatedRates, isLoading: calculatedLoading, refetch: refetchCalculated } = useQuery<ShippingMethod[]>({
-    queryKey: ["/api/b2b/shipping-rates", extractedData.shippingAddress, extractedData.products],
-    queryFn: async () => {
-      const response = await fetch("/api/b2b/shipping-rates", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          products: extractedData.products,
-          shippingAddress: extractedData.shippingAddress
-        }),
-      });
-      if (!response.ok) {
-        console.log("Calculated shipping rates not available");
-        return [];
-      }
-      return response.json();
-    },
-    enabled: !!extractedData.shippingAddress?.street && 
-             !!extractedData.shippingAddress?.city && 
-             !!extractedData.shippingAddress?.zipCode &&
-             !!extractedData.products?.length &&
-             extractedData.products.some(p => p.b2bProductData?.productId),
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-    refetchInterval: false,
-  });
-
-  // Combine all shipping methods
-  const allShippingMethods = [
-    ...(calculatedRates || []),
-    ...(shippingMethods || [])
-  ].filter((method, index, self) => 
-    index === self.findIndex(m => m.id === method.id)
-  ); // Remove duplicates
-
-  const isShippingLoading = shippingLoading || calculatedLoading;
+  // Use shippingMethods as the only source (it now contains both BigCommerce calculated + B2B custom)
+  const allShippingMethods = shippingMethods || [];
+  const isShippingLoading = shippingLoading;
 
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
