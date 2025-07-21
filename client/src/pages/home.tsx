@@ -14,11 +14,15 @@ export default function Home() {
 
   // Check if user is admin
   const { data: isAdmin } = useQuery({
-    queryKey: ["/api/authorized-users", "check-admin"],
+    queryKey: ["/api/auth/user", "admin-check"],
     queryFn: async () => {
       try {
-        const response = await fetch("/api/authorized-users");
-        return response.ok;
+        const response = await fetch("/api/auth/user");
+        if (response.ok) {
+          const userData = await response.json();
+          return userData.role === 'admin';
+        }
+        return false;
       } catch {
         return false;
       }
