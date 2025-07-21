@@ -90,6 +90,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         firstName: authorizedUser.name ? authorizedUser.name.split(' ')[0] : null,
         lastName: authorizedUser.name ? authorizedUser.name.split(' ').slice(1).join(' ') : null,
         profileImageUrl: authorizedUser.profilePicture || null,
+        role: authorizedUser.role, // Include the role from authorized_users table
         createdAt: authorizedUser.createdAt,
         updatedAt: new Date()
       };

@@ -393,34 +393,38 @@ export default function Home() {
             </Card>
           </Link>
 
-          {/* Admin-only sections - ALWAYS RENDER FOR TESTING */}
-          <Link href="/admin/users">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-orange-200 bg-orange-50">
-              <CardContent className="p-6 text-center flex flex-col h-full">
-                <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
-                <h3 className="text-xl font-semibold text-orange-900 mb-2">
-                  Team Management {isAdmin ? '✓' : '✗'}
-                </h3>
-                <p className="text-orange-700 text-sm flex-1">
-                  Manage authorized users and access permissions for the warehouse system
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          {/* Admin-only sections */}
+          {isAdmin && (
+            <>
+              <Link href="/admin/users">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-orange-200 bg-orange-50">
+                  <CardContent className="p-6 text-center flex flex-col h-full">
+                    <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                    <h3 className="text-xl font-semibold text-orange-900 mb-2">
+                      Team Management
+                    </h3>
+                    <p className="text-orange-700 text-sm flex-1">
+                      Manage authorized users and access permissions for the warehouse system
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
 
-          <Link href="/admin-tools">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-purple-200 bg-purple-50">
-              <CardContent className="p-6 text-center flex flex-col h-full">
-                <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
-                <h3 className="text-xl font-semibold text-purple-900 mb-2">
-                  Admin Tools {isAdmin ? '✓' : '✗'}
-                </h3>
-                <p className="text-purple-700 text-sm flex-1">
-                  AP Manifest processing and Geat2Go reconciliation tools
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+              <Link href="/admin-tools">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-purple-200 bg-purple-50">
+                  <CardContent className="p-6 text-center flex flex-col h-full">
+                    <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
+                    <h3 className="text-xl font-semibold text-purple-900 mb-2">
+                      Admin Tools
+                    </h3>
+                    <p className="text-purple-700 text-sm flex-1">
+                      AP Manifest processing and Geat2Go reconciliation tools
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            </>
+          )}
         </div>
         
         {/* BigCommerce Performance Card */}
