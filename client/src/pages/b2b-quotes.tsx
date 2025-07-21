@@ -350,6 +350,9 @@ interface ShippingMethod {
   name: string;
   cost: number;
   estimatedDays?: number;
+  type?: string;
+  zone?: string;
+  provider?: string;
 }
 
 interface Quote {
@@ -489,6 +492,45 @@ export default function B2BQuotes() {
     refetchOnMount: false,
     refetchInterval: false,
   });
+
+  // Fetch calculated shipping rates using BigCommerce Shipping API
+  const { data: calculatedRates, isLoading: calculatedLoading, refetch: refetchCalculated } = useQuery<ShippingMethod[]>({
+    queryKey: ["/api/b2b/shipping-rates", extractedData.shippingAddress, extractedData.products],
+    queryFn: async () => {
+      const response = await fetch("/api/b2b/shipping-rates", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          products: extractedData.products,
+          shippingAddress: extractedData.shippingAddress
+        }),
+      });
+      if (!response.ok) {
+        console.log("Calculated shipping rates not available");
+        return [];
+      }
+      return response.json();
+    },
+    enabled: !!extractedData.shippingAddress?.street && 
+             !!extractedData.shippingAddress?.city && 
+             !!extractedData.shippingAddress?.zipCode &&
+             !!extractedData.products?.length &&
+             extractedData.products.some(p => p.b2bProductData?.productId),
+    staleTime: 5 * 60 * 1000, // 5 minutes
+    refetchOnWindowFocus: false,
+    refetchOnMount: false,
+    refetchInterval: false,
+  });
+
+  // Combine all shipping methods
+  const allShippingMethods = [
+    ...(calculatedRates || []),
+    ...(shippingMethods || [])
+  ].filter((method, index, self) => 
+    index === self.findIndex(m => m.id === method.id)
+  ); // Remove duplicates
+
+  const isShippingLoading = shippingLoading || calculatedLoading;
 
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
@@ -630,7 +672,7 @@ export default function B2BQuotes() {
   };
 
   const handleCreateQuote = () => {
-    const selectedShippingMethod = shippingMethods?.find(m => m.id === selectedShipping);
+    const selectedShippingMethod = allShippingMethods?.find(m => m.id === selectedShipping);
     createQuoteMutation.mutate({
       ...extractedData,
       shipping: selectedShippingMethod,
@@ -1710,29 +1752,43 @@ export default function B2BQuotes() {
                           <Loader2 className="h-6 w-6 animate-spin" />
                           <span className="ml-2">Loading shipping options...</span>
                         </div>
-                      ) : shippingMethods && shippingMethods.length > 0 ? (
+                      ) : allShippingMethods && allShippingMethods.length > 0 ? (
                         <div className="space-y-2">
                           <Label>Select Shipping Method</Label>
                           <Select value={selectedShipping} onValueChange={setSelectedShipping}>
                             <SelectTrigger>
-                              <SelectValue placeholder="Select shipping method" />
+                              <SelectValue placeholder={isShippingLoading ? "Loading shipping methods..." : "Select shipping method"} />
                             </SelectTrigger>
                             <SelectContent>
-                              {shippingMethods.map((method) => (
+                              {allShippingMethods.map((method) => (
                                 <SelectItem key={method.id} value={method.id}>
-                                  <div className="flex justify-between items-center w-full">
-                                    <span>{method.name}</span>
-                                    <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
+                                  <div className="flex flex-col w-full">
+                                    <div className="flex justify-between items-center w-full">
+                                      <span>{method.name}</span>
+                                      <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
+                                    </div>
+                                    <div className="flex text-xs text-gray-500 mt-1">
+                                      {method.type === 'calculated' && '📦 Calculated Rate'}
+                                      {method.type === 'b2b_custom' && '🏢 B2B Custom'}
+                                      {method.type === 'bigcommerce_shipping' && '🚚 BigCommerce'}
+                                      {method.type === 'fallback' && '📦 Standard'}
+                                      {method.estimatedDays && ` • ${method.estimatedDays} days`}
+                                    </div>
                                   </div>
-                                  {method.estimatedDays && (
-                                    <span className="text-sm text-muted-foreground ml-4">
-                                      (Est. {method.estimatedDays} days)
-                                    </span>
-                                  )}
                                 </SelectItem>
                               ))}
                             </SelectContent>
                           </Select>
+                          {isShippingLoading && (
+                            <p className="text-sm text-gray-500 mt-1">
+                              Loading shipping options from BigCommerce and B2B APIs...
+                            </p>
+                          )}
+                          {allShippingMethods.length === 0 && !isShippingLoading && (
+                            <p className="text-sm text-orange-600 mt-1">
+                              No shipping methods available. Please check your address or try again.
+                            </p>
+                          )}
                         </div>
                       ) : (
                         <Alert>
