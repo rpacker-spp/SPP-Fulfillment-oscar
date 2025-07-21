@@ -13,29 +13,18 @@ export default function Home() {
   const isMobile = useIsMobile();
 
   // Check if user is admin
-  const { data: isAdmin } = useQuery({
-    queryKey: ["/api/auth/user", "admin-check"],
+  const { data: userProfile } = useQuery({
+    queryKey: ["/api/auth/user", "profile"],
     queryFn: async () => {
-      try {
-        const response = await fetch("/api/auth/user");
-        if (response.ok) {
-          const userData = await response.json();
-          console.log('User data for admin check:', userData);
-          console.log('User role:', userData.role);
-          console.log('Is admin:', userData.role === 'admin');
-          return userData.role === 'admin';
-        }
-        return false;
-      } catch (error) {
-        console.error('Admin check error:', error);
-        return false;
-      }
+      const response = await fetch("/api/auth/user");
+      if (!response.ok) throw new Error('Failed to fetch user profile');
+      return response.json();
     },
     enabled: !!user,
     retry: false,
   });
-
-  console.log('isAdmin value:', isAdmin, 'user:', user);
+  
+  const isAdmin = userProfile?.role === 'admin';
 
   if (isMobile) {
     return (
