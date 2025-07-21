@@ -542,6 +542,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented BigCommerce B2B shipping methods API integration with fallback to standard shipping options
 - Fixed quote data transformation to match official BigCommerce B2B Edition API documentation requirements
 - Enhanced error handling and debugging for B2B quote creation with comprehensive request/response logging
+- **Implemented comprehensive shipping integration using Consignments API (January 18, 2025)**: Rebuilt shipping system to use BigCommerce Consignments API for accurate real-time rates
+- Created ShippingConsignmentsService class implementing the full consignments workflow (cart → checkout → consignment → shipping options)
+- Added support for ShipperHQ calculated rates based on product weight/dimensions and shipping address
+- Maintained B2B custom shipping methods integration with multiple endpoint fallbacks
+- Enhanced frontend to display shipping method types with visual indicators (📦 Calculated, 🏢 B2B Custom, 🚚 BigCommerce, 📦 Static)
+- Created comprehensive shipping integration documentation at docs/shipping-integration-plan.md
 
 ## Changelog
 - June 30, 2025: Initial setup

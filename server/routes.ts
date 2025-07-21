@@ -20,6 +20,7 @@ import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
 import { z } from "zod";
 import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
+import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 
 // Extend Request interface to include user property
 declare global {
@@ -3251,141 +3252,55 @@ Date Calculation Details:
   });
 
   // B2B Quotes API endpoints - BigCommerce B2B API Integration
-  
-  // Get shipping quotes for B2B orders - Using BigCommerce Shipping API + B2B Custom Methods
+
+  // Get shipping quotes for B2B orders - Using Consignments API + B2B Custom Methods
   app.get("/api/b2b/shipping-quotes", isAuthenticated, async (req, res) => {
     try {
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
-      const storeHash = process.env.BC_STORE_HASH;
-      const accessToken = process.env.BC_ACCESS_TOKEN;
-      
-      console.log("=== Shipping Quotes Request ===");
-      console.log("Query params:", req.query);
+      console.log("=== Shipping Quotes Request (Static Methods) ===");
       
       let allShippingMethods = [];
 
-      // 1. Try to get B2B custom shipping methods first
-      if (b2bApiToken) {
-        try {
-          console.log("Fetching B2B custom shipping methods...");
-          const b2bResponse = await fetch(
-            `https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods`,
-            {
-              headers: {
-                'authToken': b2bApiToken,
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-              }
-            }
-          );
+      // 1. Get B2B custom shipping methods
+      const b2bService = new B2BShippingService();
+      const b2bMethods = await b2bService.getCustomShippingMethods();
+      
+      if (b2bMethods.length > 0) {
+        const formattedB2BMethods = b2bMethods.map((method: any) => ({
+          id: `b2b_${method.id || method.code}`,
+          name: `[B2B] ${method.name || method.display_name}`,
+          cost: parseFloat(method.cost || method.rate || 0),
+          estimatedDays: method.delivery_days || method.estimated_days,
+          type: 'b2b_custom'
+        }));
+        allShippingMethods.push(...formattedB2BMethods);
+      }
 
-          if (b2bResponse.ok) {
-            const b2bData = await b2bResponse.json();
-            console.log("B2B shipping methods response:", b2bData);
-            
-            const b2bMethods = (b2bData.data || b2bData || []).map((method: any) => ({
-              id: `b2b_${method.id || method.code}`,
-              name: `[B2B] ${method.name || method.display_name}`,
-              cost: parseFloat(method.cost || method.rate || 0),
-              estimatedDays: method.delivery_days || method.estimated_days,
-              type: 'b2b_custom'
-            }));
-            
-            allShippingMethods.push(...b2bMethods);
-          } else {
-            console.log("B2B shipping methods not available:", b2bResponse.status);
-          }
-        } catch (b2bError: any) {
-          console.log("B2B shipping methods error:", b2bError?.message || b2bError);
+      // 2. Add static shipping methods as fallback
+      const staticMethods = [
+        {
+          id: "standard",
+          name: "Standard Shipping",
+          cost: 15.95,
+          estimatedDays: 5,
+          type: 'static'
+        },
+        {
+          id: "express",
+          name: "Express Shipping",
+          cost: 29.95,
+          estimatedDays: 2,
+          type: 'static'
+        },
+        {
+          id: "overnight",
+          name: "Overnight Express",
+          cost: 49.95,
+          estimatedDays: 1,
+          type: 'static'
         }
-      }
-
-      // 2. Get BigCommerce shipping zones and methods (for ShipperHQ integration)
-      if (storeHash && accessToken) {
-        try {
-          console.log("Fetching BigCommerce shipping zones...");
-          const zonesResponse = await fetch(
-            `https://api.bigcommerce.com/stores/${storeHash}/v2/shipping/zones`,
-            {
-              headers: {
-                'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-                'X-Auth-Token': accessToken,
-                'Accept': 'application/json',
-                'Content-Type': 'application/json'
-              }
-            }
-          );
-
-          if (zonesResponse.ok) {
-            const zones = await zonesResponse.json();
-            console.log("Shipping zones found:", zones.length);
-            
-            // Get shipping methods for each zone
-            for (const zone of zones.slice(0, 3)) { // Limit to first 3 zones for performance
-              try {
-                const methodsResponse = await fetch(
-                  `https://api.bigcommerce.com/stores/${storeHash}/v2/shipping/zones/${zone.id}/methods`,
-                  {
-                    headers: {
-                      'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-                      'X-Auth-Token': accessToken,
-                      'Accept': 'application/json',
-                      'Content-Type': 'application/json'
-                    }
-                  }
-                );
-
-                if (methodsResponse.ok) {
-                  const methods = await methodsResponse.json();
-                  
-                  const bcMethods = methods.map((method: any) => ({
-                    id: `bc_${method.id}`,
-                    name: method.name,
-                    cost: parseFloat(method.settings?.rate || method.rate || 0),
-                    estimatedDays: method.settings?.transit_time || null,
-                    type: 'bigcommerce_shipping',
-                    zone: zone.name
-                  }));
-                  
-                  allShippingMethods.push(...bcMethods);
-                }
-              } catch (methodError: any) {
-                console.log(`Error fetching methods for zone ${zone.id}:`, methodError?.message || methodError);
-              }
-            }
-          }
-        } catch (bcError: any) {
-          console.log("BigCommerce shipping zones error:", bcError?.message || bcError);
-        }
-      }
-
-      // 3. Add standard fallback methods if no methods found
-      if (allShippingMethods.length === 0) {
-        console.log("No shipping methods found, using fallback methods");
-        allShippingMethods = [
-          {
-            id: "standard",
-            name: "Standard Shipping",
-            cost: 15.95,
-            estimatedDays: 5,
-            type: 'fallback'
-          },
-          {
-            id: "express",
-            name: "Express Shipping",
-            cost: 29.95,
-            estimatedDays: 2,
-            type: 'fallback'
-          },
-          {
-            id: "overnight",
-            name: "Overnight Express",
-            cost: 49.95,
-            estimatedDays: 1,
-            type: 'fallback'
-          }
-        ];
-      }
+      ];
+      
+      allShippingMethods.push(...staticMethods);
 
       console.log(`Returning ${allShippingMethods.length} shipping methods`);
       res.json(allShippingMethods);
@@ -3407,7 +3322,7 @@ Date Calculation Details:
     }
   });
 
-  // Get calculated shipping rates using BigCommerce Shipping API (for ShipperHQ)
+  // Get calculated shipping rates using BigCommerce Consignments API (for ShipperHQ/calculated rates)
   app.post("/api/b2b/shipping-rates", isAuthenticated, async (req, res) => {
     try {
       const storeHash = process.env.BC_STORE_HASH;
@@ -3423,25 +3338,25 @@ Date Calculation Details:
         return res.status(400).json({ message: "Products and shipping address are required for shipping calculation." });
       }
 
-      console.log("=== Shipping Rate Calculation ===");
+      console.log("=== Shipping Rate Calculation (Consignments API) ===");
       console.log("Products:", products.length);
-      console.log("Shipping Address:", shippingAddress);
+      console.log("Shipping Address:", shippingAddress.city, shippingAddress.state);
 
       // Create a temporary cart for shipping calculation
       const cartData = {
         line_items: products.map((product: any) => ({
-          product_id: parseInt(product.b2bProductData?.productId) || 1,
-          variant_id: parseInt(product.b2bProductData?.variantId),
-          quantity: product.quantity || 1,
-          list_price: product.price || 0
-        })),
+          product_id: parseInt(product.b2bProductData?.productId) || parseInt(product.productId) || 1,
+          variant_id: parseInt(product.b2bProductData?.variantId) || parseInt(product.variantId),
+          quantity: parseInt(product.quantity) || 1,
+          list_price: parseFloat(product.price) || 0
+        })).filter(item => item.product_id > 0),
         currency: 'AUD',
         locale: 'en-AU'
       };
 
-      console.log("Creating cart for shipping calculation:", cartData);
+      console.log("Creating cart with line items:", cartData.line_items);
 
-      // Create cart via Storefront API for accurate shipping calculation
+      // Create cart
       const cartResponse = await fetch(
         `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
         {
@@ -3467,33 +3382,58 @@ Date Calculation Details:
 
       const cart = await cartResponse.json();
       const cartId = cart.data.id;
-
       console.log("Cart created:", cartId);
 
-      // Get shipping estimates for the cart
-      const shippingResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping-estimates`,
-        {
-          method: 'POST',
-          headers: {
-            'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-            'X-Auth-Token': accessToken,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            shipping_address: {
-              country_code: shippingAddress.country === 'Australia' ? 'AU' : shippingAddress.country,
-              state_or_province: shippingAddress.state,
-              city: shippingAddress.city,
-              postal_code: shippingAddress.zipCode
-            }
-          })
-        }
+      // Use consignments service for accurate shipping calculation
+      const consignmentsService = new ShippingConsignmentsService();
+      
+      // Transform address to consignment format
+      const consignmentAddress = {
+        first_name: shippingAddress.firstName || 'Guest',
+        last_name: shippingAddress.lastName || 'User',
+        email: 'guest@example.com',
+        company: shippingAddress.company || '',
+        address1: shippingAddress.street || '',
+        address2: shippingAddress.street2 || '',
+        city: shippingAddress.city || '',
+        state_or_province: shippingAddress.state || '',
+        country_code: shippingAddress.country === 'Australia' ? 'AU' : shippingAddress.country || 'AU',
+        postal_code: shippingAddress.zipCode || '',
+        phone: shippingAddress.phone || ''
+      };
+
+      // Line items for consignment (uses cart line item IDs)
+      const lineItems = cart.data.line_items.physical_items.map((item: any) => ({
+        item_id: item.id,
+        quantity: item.quantity
+      }));
+
+      console.log("Calculating shipping with consignments API...");
+      const shippingOptions = await consignmentsService.calculateShippingQuotes(
+        cartId,
+        consignmentAddress,
+        lineItems
       );
 
-      // Clean up the temporary cart
+      // Transform shipping options to our format
+      const calculatedMethods = shippingOptions.map((option: any) => ({
+        id: `calc_${option.id}`,
+        name: option.description || option.type,
+        cost: parseFloat(option.cost || 0),
+        estimatedDays: option.transit_time || null,
+        type: 'calculated',
+        provider: option.provider || 'ShipperHQ',
+        additional_description: option.additional_description
+      }));
+
+      console.log(`Found ${calculatedMethods.length} calculated shipping methods`);
+
+      // Clean up resources
       try {
+        if (shippingOptions.length > 0 && shippingOptions[0].checkout_id) {
+          await consignmentsService.deleteCheckout(shippingOptions[0].checkout_id);
+        }
+        // Delete the cart
         await fetch(
           `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
           {
@@ -3505,31 +3445,8 @@ Date Calculation Details:
           }
         );
       } catch (cleanupError) {
-        console.log("Cart cleanup failed (non-critical):", cleanupError);
+        console.log("Resource cleanup failed (non-critical):", cleanupError);
       }
-
-      if (!shippingResponse.ok) {
-        const shippingError = await shippingResponse.text();
-        console.error("Shipping calculation failed:", shippingError);
-        return res.status(400).json({ 
-          message: "Failed to calculate shipping rates",
-          error: shippingError 
-        });
-      }
-
-      const shippingData = await shippingResponse.json();
-      console.log("Shipping estimates response:", shippingData);
-
-      // Transform shipping estimates to our format
-      const calculatedMethods = (shippingData.data || []).map((estimate: any) => ({
-        id: `calc_${estimate.id}`,
-        name: `${estimate.type} - ${estimate.description || estimate.method_id}`,
-        cost: parseFloat(estimate.cost || 0),
-        estimatedDays: estimate.transit_time,
-        type: 'calculated',
-        method_id: estimate.method_id,
-        provider: estimate.provider || 'BigCommerce'
-      }));
 
       res.json(calculatedMethods);
 
