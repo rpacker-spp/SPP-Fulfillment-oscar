@@ -531,6 +531,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Moved Company field to top position above Contact Name and Email in customer information section
 - Fixed dropdown positioning to appear below input with proper width matching and added comprehensive error handling to prevent runtime errors
 - Added separate saved address dropdowns for billing and shipping addresses with proper filtering
+- **Implemented AP Manifest Correction Fee processing (January 21, 2025)**: Added CSV upload functionality to process Australia Post weight discrepancy reports
+- Created comprehensive AP manifest endpoints to cross-reference consignment IDs with BigCommerce order shipments API
+- Built accordion-style display interface showing weight discrepancies with declared vs actual measurements
+- Added checkbox tracking system with database persistence to mark reviewed orders
+- Enhanced order display with product details showing individual product weights for reconciliation
 - **Fixed B2B product search with comprehensive improvements (January 18, 2025)**: Implemented hybrid search approach using BigCommerce API + B2B pricing overlay
 - Enhanced B2B product search to use proven BigCommerce API search logic (GTIN→UPC→SKU→keyword) then apply B2B pricing when available
 - Fixed product variation display with comprehensive variant option extraction from BigCommerce variants API

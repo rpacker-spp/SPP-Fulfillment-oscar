@@ -1800,6 +1800,210 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // AP Manifest Correction endpoints
+  app.post('/api/admin/ap-manifest-process', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      // Handle file upload without multer - expect base64 or text data
+      const { csvContent } = req.body;
+      
+      if (!csvContent) {
+        return res.status(400).json({ message: "No CSV content provided" });
+      }
+
+      // If csvContent is base64, decode it
+      let csvText = csvContent;
+      if (csvContent.includes('base64,')) {
+        const base64Data = csvContent.split('base64,')[1];
+        csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
+      }
+
+      const lines = csvText.trim().split('\n');
+      
+      if (lines.length < 2) {
+        return res.status(400).json({ message: "Invalid CSV format" });
+      }
+
+      // Parse CSV header and rows
+      const headers = lines[0].split(',');
+      const consignmentIdIndex = headers.findIndex(h => h.includes('Consignment ID'));
+      const articleIdIndex = headers.findIndex(h => h.includes('Article ID'));
+      const declaredWeightIndex = headers.findIndex(h => h.includes('Declared Dead Weight'));
+      const measuredWeightIndex = headers.findIndex(h => h.includes('Measured Dead Weight'));
+      const productDescIndex = headers.findIndex(h => h.includes('Product Description'));
+
+      if (consignmentIdIndex === -1 || declaredWeightIndex === -1 || measuredWeightIndex === -1) {
+        return res.status(400).json({ message: "Missing required columns in CSV" });
+      }
+
+      const consignments = [];
+      
+      // Process each row
+      for (let i = 1; i < lines.length; i++) {
+        const cells = lines[i].split(',');
+        if (cells.length < headers.length) continue;
+
+        const consignmentId = cells[consignmentIdIndex];
+        const articleId = cells[articleIdIndex] || consignmentId;
+        const declaredWeight = parseFloat(cells[declaredWeightIndex]) || 0;
+        const measuredWeight = parseFloat(cells[measuredWeightIndex]) || 0;
+        const productDesc = cells[productDescIndex] || '';
+
+        if (consignmentId && declaredWeight !== measuredWeight) {
+          consignments.push({
+            consignmentId,
+            trackingId: articleId,
+            declaredWeight,
+            actualWeight: measuredWeight,
+            difference: measuredWeight - declaredWeight,
+            productDescription: productDesc
+          });
+        }
+      }
+
+      // Now cross-reference with BigCommerce orders
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+
+      // Process each consignment to find matching orders
+      for (const consignment of consignments) {
+        try {
+          // Search for orders with shipments containing this tracking number
+          const shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${consignment.trackingId}`;
+          
+          const shipmentsResponse = await fetch(shipmentsUrl, {
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Accept': 'application/json'
+            }
+          });
+
+          if (shipmentsResponse.ok) {
+            const shipments = await shipmentsResponse.json();
+            
+            if (shipments.length > 0) {
+              const shipment = shipments[0];
+              consignment.orderId = shipment.order_id?.toString();
+              consignment.shipmentData = shipment;
+
+              // Get order details
+              const orderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}`;
+              const orderResponse = await fetch(orderUrl, {
+                headers: {
+                  'X-Auth-Token': accessToken,
+                  'Accept': 'application/json'
+                }
+              });
+
+              if (orderResponse.ok) {
+                const order = await orderResponse.json();
+                consignment.orderName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+                
+                // Get order products
+                const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}/products`;
+                const productsResponse = await fetch(productsUrl, {
+                  headers: {
+                    'X-Auth-Token': accessToken,
+                    'Accept': 'application/json'
+                  }
+                });
+
+                if (productsResponse.ok) {
+                  const products = await productsResponse.json();
+                  consignment.products = products.map((p: any) => ({
+                    name: p.name,
+                    sku: p.sku,
+                    quantity: p.quantity,
+                    weight: p.weight
+                  }));
+                }
+              }
+            }
+          }
+        } catch (error) {
+          console.error(`Error processing consignment ${consignment.consignmentId}:`, error);
+        }
+      }
+
+      res.json({ consignments });
+    } catch (error) {
+      console.error('Error processing AP manifest:', error);
+      res.status(500).json({ message: "Failed to process manifest" });
+    }
+  });
+
+  // Get checked status for orders
+  app.get('/api/admin/ap-manifest-checked', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { orderIds } = req.query;
+      if (!orderIds) {
+        return res.json({});
+      }
+
+      const ids = (orderIds as string).split(',');
+      const checkedStatus = await storage.getAPManifestCheckedStatus(ids);
+      
+      res.json(checkedStatus);
+    } catch (error) {
+      console.error('Error fetching AP manifest checked status:', error);
+      res.status(500).json({ message: "Failed to fetch checked status" });
+    }
+  });
+
+  // Update checked status for an order
+  app.post('/api/admin/ap-manifest-checked', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { orderId, isChecked } = req.body;
+      
+      if (!orderId) {
+        return res.status(400).json({ message: "Order ID is required" });
+      }
+
+      await storage.updateAPManifestCheckedStatus(orderId, isChecked, currentUser.id);
+      
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error updating AP manifest checked status:', error);
+      res.status(500).json({ message: "Failed to update checked status" });
+    }
+  });
+
   // Performance Dashboard API endpoints
 
   // Get team performance metrics

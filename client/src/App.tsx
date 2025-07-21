@@ -30,6 +30,9 @@ import ResetPassword from "@/pages/reset-password";
 import B2BQuotes from "@/pages/b2b-quotes";
 import B2BQuoteRules from "@/pages/b2b-quote-rules";
 import ErrorDemo from "@/pages/error-demo";
+import AdminTools from "@/pages/admin-tools";
+import APManifestCorrection from "@/pages/ap-manifest-correction";
+import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
@@ -107,6 +110,15 @@ function Router() {
       </Route>
       <Route path="/error-demo">
         <ProtectedRoute><ErrorDemo /></ProtectedRoute>
+      </Route>
+      <Route path="/admin-tools">
+        <ProtectedRoute><AdminTools /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/ap-manifest-correction">
+        <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/geat2go-reconciliation">
+        <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
       </Route>
       
       {/* Fallback to 404 */}

@@ -401,6 +401,16 @@ export const b2bQuoteRules = pgTable("b2b_quote_rules", {
   createdBy: integer("created_by").references(() => authorizedUsers.id),
 });
 
+// AP Manifest Correction Fee tracking
+export const apManifestChecked = pgTable("ap_manifest_checked", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull().unique(),
+  isChecked: boolean("is_checked").notNull().default(false),
+  checkedAt: timestamp("checked_at"),
+  checkedBy: integer("checked_by").references(() => authorizedUsers.id),
+  notes: text("notes"),
+});
+
 // Types for B2B quotes
 export interface ExtractedQuoteData {
   items: Array<{

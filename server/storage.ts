@@ -7,6 +7,7 @@ import {
   b2bQuotes,
   b2bQuoteItems,
   b2bQuoteRules,
+  apManifestChecked,
   type Order, 
   type InsertOrder, 
   type FulfillmentLog, 
@@ -28,7 +29,7 @@ import {
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, or, ilike } from "drizzle-orm";
+import { eq, desc, or, ilike, sql } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -43,6 +44,10 @@ export interface IStorage {
   updateAuthorizedUser(id: number, updates: Partial<InsertAuthorizedUser>): Promise<AuthorizedUser>;
   deleteAuthorizedUser(id: number): Promise<void>;
   isEmailAuthorized(email: string): Promise<boolean>;
+  
+  // AP Manifest operations
+  getAPManifestCheckedStatus(orderIds: string[]): Promise<Record<string, boolean>>;
+  updateAPManifestCheckedStatus(orderId: string, isChecked: boolean, userId?: number): Promise<void>;
   setPasswordResetToken(email: string, token: string, expiresAt: Date): Promise<void>;
   verifyPasswordResetToken(token: string): Promise<AuthorizedUser | null>;
   updatePassword(email: string, hashedPassword: string): Promise<void>;
@@ -376,6 +381,39 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAuthorizedUser(id: number): Promise<void> {
     await db.delete(authorizedUsers).where(eq(authorizedUsers.id, id));
+  }
+
+  // AP Manifest Checked operations
+  async getAPManifestCheckedStatus(orderIds: string[]): Promise<Record<string, boolean>> {
+    const results = await db
+      .select()
+      .from(apManifestChecked)
+      .where(sql`${apManifestChecked.orderId} = ANY(${orderIds})`);
+    
+    const statusMap: Record<string, boolean> = {};
+    results.forEach(result => {
+      statusMap[result.orderId] = result.isChecked;
+    });
+    return statusMap;
+  }
+
+  async updateAPManifestCheckedStatus(orderId: string, isChecked: boolean, userId?: number): Promise<void> {
+    await db
+      .insert(apManifestChecked)
+      .values({
+        orderId,
+        isChecked,
+        checkedAt: isChecked ? new Date() : null,
+        checkedBy: isChecked ? userId : null
+      })
+      .onConflictDoUpdate({
+        target: apManifestChecked.orderId,
+        set: {
+          isChecked,
+          checkedAt: isChecked ? new Date() : null,
+          checkedBy: isChecked ? userId : null
+        }
+      });
   }
 
   async isEmailAuthorized(email: string): Promise<boolean> {
