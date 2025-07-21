@@ -257,6 +257,14 @@ export default function Home() {
             <p className="text-secondary/70">
               Welcome back, {user?.firstName || user?.email || 'User'}
             </p>
+            {/* DEBUG INFO */}
+            <div className="mt-4 p-4 bg-gray-100 text-left text-sm font-mono rounded">
+              <div><strong>Debug Info:</strong></div>
+              <div>User Email: {userProfile?.email || 'N/A'}</div>
+              <div>User Role: {userProfile?.role || 'N/A'}</div>
+              <div>Is Admin: {isAdmin ? 'YES' : 'NO'}</div>
+              <div>Auth Status: {user ? 'Authenticated' : 'Not Authenticated'}</div>
+            </div>
           </div>
           <div className="flex gap-2">
             <Link href="/profile">
