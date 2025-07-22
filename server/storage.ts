@@ -664,6 +664,28 @@ export class DatabaseStorage implements IStorage {
     
     return result.filter(r => r.batchId !== null && r.batchId !== '') as { batchId: string; count: number; createdAt: Date }[];
   }
+
+  async migrateOldRedirectUrls(): Promise<number> {
+    // Update old /search?q= URLs to new /shop/?search_query= format
+    const oldRedirects = await db
+      .select()
+      .from(gscRedirects)
+      .where(sql`${gscRedirects.targetUrl} LIKE '%/search?q=%'`);
+
+    let updateCount = 0;
+    for (const redirect of oldRedirects) {
+      if (redirect.targetUrl) {
+        const newUrl = redirect.targetUrl.replace('/search?q=', '/shop/?search_query=');
+        await db
+          .update(gscRedirects)
+          .set({ targetUrl: newUrl, updatedAt: new Date() })
+          .where(eq(gscRedirects.id, redirect.id));
+        updateCount++;
+      }
+    }
+    
+    return updateCount;
+  }
 }
 
 export const storage = new DatabaseStorage();

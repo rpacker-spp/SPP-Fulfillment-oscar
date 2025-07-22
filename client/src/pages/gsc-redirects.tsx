@@ -133,6 +133,36 @@ export default function GscRedirects() {
     },
   });
 
+  // Migration mutation
+  const migrateMutation = useMutation({
+    mutationFn: async () => {
+      const response = await fetch("/api/admin/gsc-redirects/migrate-urls", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to migrate");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Migration complete",
+        description: data.message,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/gsc-redirects"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Migration failed",
+        description: error.message || "Failed to migrate URLs",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Export mutation
   const exportMutation = useMutation({
     mutationFn: async (batchId: string) => {
@@ -418,23 +448,44 @@ export default function GscRedirects() {
                   </div>
                 )}
 
-                <Button
-                  onClick={handleProcess}
-                  disabled={!selectedBatch || isProcessing || pendingCount === 0}
-                  className="w-full"
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    <>
-                      <Search className="mr-2 h-4 w-4" />
-                      Process {pendingCount} URLs
-                    </>
-                  )}
-                </Button>
+                <div className="space-y-3">
+                  <Button
+                    onClick={handleProcess}
+                    disabled={!selectedBatch || isProcessing || pendingCount === 0}
+                    className="w-full"
+                  >
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Processing...
+                      </>
+                    ) : (
+                      <>
+                        <Search className="mr-2 h-4 w-4" />
+                        Process {pendingCount} URLs
+                      </>
+                    )}
+                  </Button>
+                  
+                  <Button
+                    onClick={() => migrateMutation.mutate()}
+                    disabled={migrateMutation.isPending}
+                    variant="outline"
+                    className="w-full"
+                  >
+                    {migrateMutation.isPending ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Migrating...
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle className="mr-2 h-4 w-4" />
+                        Fix Old URLs (Migrate to /shop/)
+                      </>
+                    )}
+                  </Button>
+                </div>
               </CardContent>
             </Card>
           </div>

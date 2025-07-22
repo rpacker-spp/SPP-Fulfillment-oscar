@@ -5774,6 +5774,19 @@ Date Calculation Details:
     }
   });
 
+  app.post("/api/admin/gsc-redirects/migrate-urls", requireAdmin, async (req, res) => {
+    try {
+      const updateCount = await storage.migrateOldRedirectUrls();
+      res.json({ 
+        message: `Updated ${updateCount} redirects to use new URL format`,
+        updateCount 
+      });
+    } catch (error: any) {
+      console.error("Error migrating GSC redirect URLs:", error);
+      res.status(500).json({ message: error.message || "Failed to migrate URLs" });
+    }
+  });
+
   app.post("/api/admin/gsc-redirects/export", requireAdmin, async (req, res) => {
     try {
       const { batchId } = req.body;
