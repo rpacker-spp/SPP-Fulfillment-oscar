@@ -33,6 +33,7 @@ import ErrorDemo from "@/pages/error-demo";
 import AdminTools from "@/pages/admin-tools";
 import APManifestCorrection from "@/pages/ap-manifest-correction";
 import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
+import GscRedirects from "@/pages/gsc-redirects";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
@@ -119,6 +120,9 @@ function Router() {
       </Route>
       <Route path="/admin/geat2go-reconciliation">
         <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/gsc-redirects">
+        <ProtectedRoute><GscRedirects /></ProtectedRoute>
       </Route>
       
       {/* Fallback to 404 */}

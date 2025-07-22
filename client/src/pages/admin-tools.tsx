@@ -1,13 +1,15 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
 export default function AdminTools() {
   const { user, isAuthenticated } = useAuth();
 
-  if (!isAuthenticated || user?.role !== 'admin') {
+  // The admin role check is done server-side
+  // Non-admin users will get 403 errors when trying to access admin endpoints
+  if (!isAuthenticated) {
     window.location.href = '/';
     return null;
   }
@@ -26,6 +28,13 @@ export default function AdminTools() {
       icon: FileSpreadsheet,
       href: "/admin/geat2go-reconciliation",
       color: "text-green-600"
+    },
+    {
+      title: "Google Search Console 404 Redirects",
+      description: "Upload 404 URLs from GSC, use AI to infer products, and generate Searchspring redirects",
+      icon: Search,
+      href: "/admin/gsc-redirects",
+      color: "text-purple-600"
     }
   ];
 

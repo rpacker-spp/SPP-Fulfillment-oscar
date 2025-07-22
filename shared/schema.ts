@@ -594,3 +594,27 @@ export interface EmployeeWeeklyRoster {
   days: RosterDay[];
   total_hours: number;
 }
+
+// Google Search Console 404 Redirects table
+export const gscRedirects = pgTable("gsc_redirects", {
+  id: serial("id").primaryKey(),
+  sourceUrl: text("source_url").notNull(),
+  targetUrl: text("target_url"),
+  redirectType: text("redirect_type").default("301"),
+  status: text("status").default("pending"), // pending, processed, approved, rejected
+  aiSuggestion: text("ai_suggestion"), // AI extracted product/category
+  confidence: real("confidence"), // AI confidence score
+  batchId: text("batch_id"), // Group uploads together
+  processedAt: timestamp("processed_at"),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow()
+});
+
+export const insertGscRedirectSchema = createInsertSchema(gscRedirects).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+
+export type InsertGscRedirect = z.infer<typeof insertGscRedirectSchema>;
+export type GscRedirect = typeof gscRedirects.$inferSelect;

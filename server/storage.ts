@@ -32,6 +32,9 @@ import {
   type InsertGeat2goStatement,
   type Geat2goTransaction,
   type InsertGeat2goTransaction,
+  gscRedirects,
+  type GscRedirect,
+  type InsertGscRedirect,
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
@@ -116,6 +119,13 @@ export interface IStorage {
   createB2bQuoteRule(rule: InsertB2bQuoteRule): Promise<B2bQuoteRule>;
   updateB2bQuoteRule(id: number, updates: Partial<InsertB2bQuoteRule>): Promise<B2bQuoteRule>;
   deleteB2bQuoteRule(id: number): Promise<void>;
+
+  // GSC Redirect operations
+  createGscRedirects(redirects: InsertGscRedirect[]): Promise<void>;
+  getGscRedirects(batchId?: string): Promise<GscRedirect[]>;
+  updateGscRedirect(id: number, data: Partial<GscRedirect>): Promise<void>;
+  deleteGscRedirect(id: number): Promise<void>;
+  getGscRedirectBatches(): Promise<{ batchId: string; count: number; createdAt: Date }[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -608,6 +618,51 @@ export class DatabaseStorage implements IStorage {
 
   async deleteB2bQuoteRule(id: number): Promise<void> {
     await db.delete(b2bQuoteRules).where(eq(b2bQuoteRules.id, id));
+  }
+
+  // GSC Redirect operations
+  async createGscRedirects(redirects: InsertGscRedirect[]): Promise<void> {
+    await db.insert(gscRedirects).values(redirects);
+  }
+
+  async getGscRedirects(batchId?: string): Promise<GscRedirect[]> {
+    if (batchId) {
+      return db
+        .select()
+        .from(gscRedirects)
+        .where(eq(gscRedirects.batchId, batchId))
+        .orderBy(desc(gscRedirects.createdAt));
+    }
+    return db
+      .select()
+      .from(gscRedirects)
+      .orderBy(desc(gscRedirects.createdAt));
+  }
+
+  async updateGscRedirect(id: number, data: Partial<GscRedirect>): Promise<void> {
+    await db
+      .update(gscRedirects)
+      .set({ ...data, updatedAt: new Date() })
+      .where(eq(gscRedirects.id, id));
+  }
+
+  async deleteGscRedirect(id: number): Promise<void> {
+    await db.delete(gscRedirects).where(eq(gscRedirects.id, id));
+  }
+
+  async getGscRedirectBatches(): Promise<{ batchId: string; count: number; createdAt: Date }[]> {
+    const result = await db
+      .select({
+        batchId: gscRedirects.batchId,
+        count: sql<number>`cast(count(*) as int)`,
+        createdAt: sql<Date>`min(${gscRedirects.createdAt})`
+      })
+      .from(gscRedirects)
+      .where(sql`${gscRedirects.batchId} IS NOT NULL`)
+      .groupBy(gscRedirects.batchId)
+      .orderBy(desc(sql`min(${gscRedirects.createdAt})`));
+    
+    return result.filter(r => r.batchId !== null) as { batchId: string; count: number; createdAt: Date }[];
   }
 }
 

@@ -22,6 +22,7 @@ import { z } from "zod";
 import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
+import OpenAI from "openai";
 
 // Extend Request interface to include user property - match the User type from schema
 declare global {
@@ -29,6 +30,25 @@ declare global {
     interface Request {
       user?: User;
     }
+  }
+}
+
+// Admin middleware
+async function requireAdmin(req: Request, res: any, next: any) {
+  try {
+    const currentUserEmail = req.user?.email;
+    if (!currentUserEmail) {
+      return res.status(401).json({ message: "Unauthorized" });
+    }
+
+    const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+    if (!currentUser || currentUser.role !== 'admin') {
+      return res.status(403).json({ message: "Admin access required" });
+    }
+
+    next();
+  } catch (error) {
+    return res.status(500).json({ message: "Internal server error" });
   }
 }
 
@@ -2115,60 +2135,140 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Process each consignment to find matching orders
       for (const consignment of consignments) {
         try {
-          // Search for orders with shipments containing this tracking number
-          const shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${consignment.trackingId}`;
+          console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
           
-          const shipmentsResponse = await fetch(shipmentsUrl, {
+          // First try direct tracking number search
+          let shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.trackingId)}`;
+          
+          let shipmentsResponse = await fetch(shipmentsUrl, {
             headers: {
               'X-Auth-Token': accessToken,
               'Accept': 'application/json'
             }
           });
 
+          let shipments = [];
           if (shipmentsResponse.ok) {
-            const shipments = await shipmentsResponse.json();
+            shipments = await shipmentsResponse.json();
+          }
+          
+          // If no results, try with the consignment ID as tracking number
+          if (shipments.length === 0 && consignment.consignmentId !== consignment.trackingId) {
+            shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.consignmentId)}`;
+            shipmentsResponse = await fetch(shipmentsUrl, {
+              headers: {
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json'
+              }
+            });
             
-            if (shipments.length > 0) {
-              const shipment = shipments[0];
-              consignment.orderId = shipment.order_id?.toString();
-              consignment.shipmentData = shipment;
+            if (shipmentsResponse.ok) {
+              shipments = await shipmentsResponse.json();
+            }
+          }
+          
+          // If still no results, try getting all recent shipments and search manually
+          if (shipments.length === 0) {
+            console.log(`No direct match for tracking ${consignment.trackingId}, searching recent shipments...`);
+            
+            // Get recent orders first (last 30 days)
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+            const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${thirtyDaysAgo.toISOString()}&limit=250&status_id=2,7,10,11`;
+            
+            const ordersResponse = await fetch(ordersUrl, {
+              headers: {
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json'
+              }
+            });
+            
+            if (ordersResponse.ok) {
+              const orders = await ordersResponse.json();
+              
+              // Check shipments for each order
+              for (const order of orders) {
+                const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
+                const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
+                  headers: {
+                    'X-Auth-Token': accessToken,
+                    'Accept': 'application/json'
+                  }
+                });
+                
+                if (orderShipmentsResponse.ok) {
+                  const orderShipments = await orderShipmentsResponse.json();
+                  
+                  // Check if any shipment tracking number contains or matches our tracking ID
+                  const matchingShipment = orderShipments.find((s: any) => {
+                    const trackingNum = s.tracking_number?.toLowerCase() || '';
+                    const searchTracking = consignment.trackingId?.toLowerCase() || '';
+                    const searchConsignment = consignment.consignmentId?.toLowerCase() || '';
+                    
+                    return trackingNum === searchTracking || 
+                           trackingNum === searchConsignment ||
+                           trackingNum.includes(searchTracking) ||
+                           trackingNum.includes(searchConsignment) ||
+                           searchTracking.includes(trackingNum) ||
+                           searchConsignment.includes(trackingNum);
+                  });
+                  
+                  if (matchingShipment) {
+                    shipments = [matchingShipment];
+                    console.log(`Found matching shipment for tracking ${consignment.trackingId} in order ${order.id}`);
+                    break;
+                  }
+                }
+              }
+            }
+          }
+          
+          if (shipments.length > 0) {
+            const shipment = shipments[0];
+            consignment.orderId = shipment.order_id?.toString();
+            consignment.shipmentData = shipment;
+            consignment.trackingNumber = shipment.tracking_number;
 
-              // Get order details
-              const orderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}`;
-              const orderResponse = await fetch(orderUrl, {
+            // Get order details
+            const orderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}`;
+            const orderResponse = await fetch(orderUrl, {
+              headers: {
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json'
+              }
+            });
+
+            if (orderResponse.ok) {
+              const order = await orderResponse.json();
+              consignment.orderName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+              consignment.orderData = order;
+              
+              // Get order products
+              const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}/products`;
+              const productsResponse = await fetch(productsUrl, {
                 headers: {
                   'X-Auth-Token': accessToken,
                   'Accept': 'application/json'
                 }
               });
 
-              if (orderResponse.ok) {
-                const order = await orderResponse.json();
-                consignment.orderName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
-                
-                // Get order products
-                const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}/products`;
-                const productsResponse = await fetch(productsUrl, {
-                  headers: {
-                    'X-Auth-Token': accessToken,
-                    'Accept': 'application/json'
-                  }
-                });
-
-                if (productsResponse.ok) {
-                  const products = await productsResponse.json();
-                  consignment.products = products.map((p: any) => ({
-                    name: p.name,
-                    sku: p.sku,
-                    quantity: p.quantity,
-                    weight: p.weight
-                  }));
-                }
+              if (productsResponse.ok) {
+                const products = await productsResponse.json();
+                consignment.products = products.map((p: any) => ({
+                  name: p.name,
+                  sku: p.sku,
+                  quantity: p.quantity,
+                  weight: p.weight
+                }));
               }
             }
+          } else {
+            console.log(`No matching order found for tracking ${consignment.trackingId}`);
+            consignment.notFound = true;
           }
         } catch (error) {
           console.error(`Error processing consignment ${consignment.consignmentId}:`, error);
+          consignment.error = true;
         }
       }
 
@@ -5531,6 +5631,168 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error extracting quote data:", error);
       res.status(500).json({ message: "Failed to extract quote data" });
+    }
+  });
+
+  // Google Search Console 404 Redirect Routes
+  app.post("/api/admin/gsc-redirects/upload", requireAdmin, async (req, res) => {
+    try {
+      const { csvData } = req.body;
+      
+      if (!csvData || !Array.isArray(csvData)) {
+        return res.status(400).json({ message: "Invalid CSV data" });
+      }
+
+      const batchId = `batch_${Date.now()}`;
+      const redirects = csvData.map((row: any) => ({
+        sourceUrl: row.url || row.URL || row['Page URL'] || '',
+        batchId,
+        status: 'pending'
+      })).filter((r: any) => r.sourceUrl);
+
+      await storage.createGscRedirects(redirects);
+      
+      res.json({ 
+        message: `Uploaded ${redirects.length} URLs`, 
+        batchId 
+      });
+    } catch (error: any) {
+      console.error("Error uploading GSC redirects:", error);
+      res.status(500).json({ message: error.message || "Failed to upload redirects" });
+    }
+  });
+
+  app.post("/api/admin/gsc-redirects/process", requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.body;
+      const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
+      
+      if (!OPENAI_API_KEY) {
+        return res.status(400).json({ message: "OpenAI API key not configured" });
+      }
+
+      const redirects = await storage.getGscRedirects(batchId);
+      const pendingRedirects = redirects.filter(r => r.status === 'pending');
+
+      if (pendingRedirects.length === 0) {
+        return res.json({ message: "No pending redirects to process" });
+      }
+
+      const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
+      
+      // Process in batches of 10 for efficiency
+      const batchSize = 10;
+      const batches = [];
+      for (let i = 0; i < pendingRedirects.length; i += batchSize) {
+        batches.push(pendingRedirects.slice(i, i + batchSize));
+      }
+
+      let processedCount = 0;
+      for (const batch of batches) {
+        const urls = batch.map(r => r.sourceUrl).join('\n');
+        
+        const response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            {
+              role: "system",
+              content: `You are an AI assistant helping to extract product information from 404 URLs. 
+                       Given a list of URLs, extract the likely product or category the user was searching for.
+                       Consider URL patterns, product names, SKUs, and categories.
+                       Return a JSON array with objects containing: 
+                       { "url": "original_url", "product": "extracted_product_name", "confidence": 0.0-1.0 }`
+            },
+            {
+              role: "user",
+              content: `Extract product information from these 404 URLs:\n${urls}`
+            }
+          ],
+          response_format: { type: "json_object" }
+        });
+
+        const aiResults = JSON.parse(response.choices[0].message.content || '{"results": []}');
+        const results = aiResults.results || [];
+
+        for (const result of results) {
+          const redirect = batch.find(r => r.sourceUrl === result.url);
+          if (redirect && result.product) {
+            // Generate Searchspring URL
+            const searchQuery = encodeURIComponent(result.product);
+            const targetUrl = `https://superpharmacyplus.com.au/search?q=${searchQuery}`;
+            
+            await storage.updateGscRedirect(redirect.id, {
+              aiSuggestion: result.product,
+              confidence: result.confidence || 0.5,
+              targetUrl,
+              status: 'processed',
+              processedAt: new Date()
+            });
+            processedCount++;
+          }
+        }
+      }
+
+      res.json({ 
+        message: `Processed ${processedCount} redirects`,
+        processedCount 
+      });
+    } catch (error: any) {
+      console.error("Error processing GSC redirects:", error);
+      res.status(500).json({ message: error.message || "Failed to process redirects" });
+    }
+  });
+
+  app.get("/api/admin/gsc-redirects", requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.query;
+      const redirects = await storage.getGscRedirects(batchId as string);
+      res.json(redirects);
+    } catch (error: any) {
+      console.error("Error fetching GSC redirects:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch redirects" });
+    }
+  });
+
+  app.get("/api/admin/gsc-redirect-batches", requireAdmin, async (req, res) => {
+    try {
+      const batches = await storage.getGscRedirectBatches();
+      res.json(batches);
+    } catch (error: any) {
+      console.error("Error fetching GSC redirect batches:", error);
+      res.status(500).json({ message: error.message || "Failed to fetch batches" });
+    }
+  });
+
+  app.delete("/api/admin/gsc-redirects/:id", requireAdmin, async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      await storage.deleteGscRedirect(id);
+      res.json({ success: true });
+    } catch (error: any) {
+      console.error("Error deleting GSC redirect:", error);
+      res.status(500).json({ message: error.message || "Failed to delete redirect" });
+    }
+  });
+
+  app.post("/api/admin/gsc-redirects/export", requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.body;
+      const redirects = await storage.getGscRedirects(batchId);
+      
+      const csvData = redirects
+        .filter(r => r.status === 'processed' && r.targetUrl)
+        .map(r => ({
+          'Domain': 'superpharmacyplus.com.au',
+          'Old Path': new URL(r.sourceUrl).pathname,
+          'Manual URL/Path': new URL(r.targetUrl!).pathname + new URL(r.targetUrl!).search,
+          'Dynamic Target Type': '',
+          'Dynamic Target ID': ''
+        }));
+
+      res.json(csvData);
+    } catch (error: any) {
+      console.error("Error exporting GSC redirects:", error);
+      res.status(500).json({ message: error.message || "Failed to export redirects" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -7,23 +7,30 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Upload, FileSpreadsheet, AlertCircle, Package, CheckCircle } from "lucide-react";
+import { Loader2, Upload, FileSpreadsheet, AlertCircle, Package, CheckCircle, ArrowUpDown, Filter, X } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { useToast } from "@/hooks/use-toast";
 import { Link } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 
 interface ConsignmentData {
   consignmentId: string;
+  trackingId: string;
   declaredWeight: number;
   actualWeight: number;
   difference: number;
   orderId?: string;
   orderName?: string;
+  trackingNumber?: string;
   shipmentData?: any;
+  orderData?: any;
   products?: any[];
   isChecked?: boolean;
+  notFound?: boolean;
+  error?: boolean;
 }
 
 export default function APManifestCorrection() {
@@ -32,6 +39,11 @@ export default function APManifestCorrection() {
   const [file, setFile] = useState<File | null>(null);
   const [uploadedData, setUploadedData] = useState<ConsignmentData[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [sortField, setSortField] = useState<string>('difference');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
+  const [filterValue, setFilterValue] = useState('');
+  const [filterField, setFilterField] = useState<string>('all');
+  const [viewMode, setViewMode] = useState<'table' | 'accordion'>('table');
 
   if (!isAuthenticated || user?.role !== 'admin') {
     window.location.href = '/';
@@ -145,6 +157,95 @@ export default function APManifestCorrection() {
     return weight ? `${weight.toFixed(2)} kg` : 'N/A';
   };
 
+  // Filter and sort the data
+  const filteredAndSortedData = useMemo(() => {
+    let filtered = uploadedData;
+
+    // Apply filter
+    if (filterValue) {
+      const searchValue = filterValue.toLowerCase();
+      filtered = uploadedData.filter(item => {
+        if (filterField === 'all') {
+          return (
+            item.consignmentId?.toLowerCase().includes(searchValue) ||
+            item.orderId?.toLowerCase().includes(searchValue) ||
+            item.orderName?.toLowerCase().includes(searchValue) ||
+            item.trackingNumber?.toLowerCase().includes(searchValue) ||
+            item.trackingId?.toLowerCase().includes(searchValue)
+          );
+        } else if (filterField === 'consignment') {
+          return item.consignmentId?.toLowerCase().includes(searchValue);
+        } else if (filterField === 'order') {
+          return item.orderId?.toLowerCase().includes(searchValue);
+        } else if (filterField === 'customer') {
+          return item.orderName?.toLowerCase().includes(searchValue);
+        } else if (filterField === 'tracking') {
+          return item.trackingNumber?.toLowerCase().includes(searchValue) || 
+                 item.trackingId?.toLowerCase().includes(searchValue);
+        } else if (filterField === 'weight') {
+          const weight = parseFloat(searchValue);
+          if (!isNaN(weight)) {
+            return item.declaredWeight === weight || item.actualWeight === weight;
+          }
+        } else if (filterField === 'difference') {
+          const diff = parseFloat(searchValue);
+          if (!isNaN(diff)) {
+            return Math.abs(item.difference - diff) < 0.01;
+          }
+        }
+        return true;
+      });
+    }
+
+    // Apply sort
+    return filtered.sort((a, b) => {
+      let aValue: any;
+      let bValue: any;
+
+      switch (sortField) {
+        case 'consignment':
+          aValue = a.consignmentId || '';
+          bValue = b.consignmentId || '';
+          break;
+        case 'order':
+          aValue = a.orderId || '';
+          bValue = b.orderId || '';
+          break;
+        case 'customer':
+          aValue = a.orderName || '';
+          bValue = b.orderName || '';
+          break;
+        case 'declared':
+          aValue = a.declaredWeight;
+          bValue = b.declaredWeight;
+          break;
+        case 'actual':
+          aValue = a.actualWeight;
+          bValue = b.actualWeight;
+          break;
+        case 'difference':
+          aValue = Math.abs(a.difference);
+          bValue = Math.abs(b.difference);
+          break;
+        default:
+          return 0;
+      }
+
+      if (aValue < bValue) return sortDirection === 'asc' ? -1 : 1;
+      if (aValue > bValue) return sortDirection === 'asc' ? 1 : -1;
+      return 0;
+    });
+  }, [uploadedData, filterValue, filterField, sortField, sortDirection]);
+
+  const handleSort = (field: string) => {
+    if (sortField === field) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
+    } else {
+      setSortField(field);
+      setSortDirection('desc');
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
       <div className="max-w-7xl mx-auto">
@@ -202,15 +303,212 @@ export default function APManifestCorrection() {
         {uploadedData.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Weight Discrepancy Report</CardTitle>
-              <CardDescription>
-                Orders with weight differences between declared and actual measurements
-              </CardDescription>
+              <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+                <div>
+                  <CardTitle>Weight Discrepancy Report</CardTitle>
+                  <CardDescription>
+                    {filteredAndSortedData.length} consignments with weight differences
+                    {uploadedData.filter(c => c.notFound).length > 0 && (
+                      <span className="text-amber-600 ml-2">
+                        ({uploadedData.filter(c => c.notFound).length} without matching orders)
+                      </span>
+                    )}
+                  </CardDescription>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    variant={viewMode === 'table' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setViewMode('table')}
+                  >
+                    Table View
+                  </Button>
+                  <Button
+                    variant={viewMode === 'accordion' ? 'default' : 'outline'}
+                    size="sm"
+                    onClick={() => setViewMode('accordion')}
+                  >
+                    Accordion View
+                  </Button>
+                </div>
+              </div>
             </CardHeader>
             <CardContent>
-              <Accordion type="single" collapsible className="w-full">
-                {uploadedData.map((consignment, index) => {
-                  const isChecked = checkedOrders[consignment.orderId || ''] || false;
+              {/* Filter Controls */}
+              <div className="mb-6 flex flex-col md:flex-row gap-4">
+                <div className="flex-1">
+                  <div className="relative">
+                    <Input
+                      placeholder="Filter results..."
+                      value={filterValue}
+                      onChange={(e) => setFilterValue(e.target.value)}
+                      className="pr-8"
+                    />
+                    {filterValue && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="absolute right-2 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
+                        onClick={() => setFilterValue('')}
+                      >
+                        <X className="h-4 w-4" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+                <Select value={filterField} onValueChange={setFilterField}>
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="Filter by..." />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Fields</SelectItem>
+                    <SelectItem value="consignment">Consignment ID</SelectItem>
+                    <SelectItem value="order">Order Number</SelectItem>
+                    <SelectItem value="customer">Customer Name</SelectItem>
+                    <SelectItem value="tracking">Tracking Number</SelectItem>
+                    <SelectItem value="weight">Weight</SelectItem>
+                    <SelectItem value="difference">Difference</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {viewMode === 'table' ? (
+                <div className="overflow-x-auto">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-[50px]">
+                          <Checkbox
+                            checked={filteredAndSortedData.every(item => 
+                              checkedOrders[item.orderId || ''] || false
+                            )}
+                            onCheckedChange={(checked) => {
+                              filteredAndSortedData.forEach(item => {
+                                if (item.orderId) {
+                                  handleCheckboxChange(item.orderId, checked as boolean);
+                                }
+                              });
+                            }}
+                          />
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('consignment')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Consignment ID
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('order')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Order #
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('customer')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Customer
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('declared')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Declared
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('actual')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Actual
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                        <TableHead 
+                          className="cursor-pointer hover:bg-gray-50"
+                          onClick={() => handleSort('difference')}
+                        >
+                          <div className="flex items-center gap-1">
+                            Difference
+                            <ArrowUpDown className="h-4 w-4" />
+                          </div>
+                        </TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredAndSortedData.map((consignment, index) => {
+                        const isChecked = checkedOrders[consignment.orderId || ''] || false;
+                        
+                        return (
+                          <TableRow key={consignment.consignmentId || index}>
+                            <TableCell>
+                              <Checkbox
+                                checked={isChecked}
+                                onCheckedChange={(checked) => 
+                                  handleCheckboxChange(consignment.orderId || '', checked as boolean)
+                                }
+                                disabled={!consignment.orderId}
+                              />
+                            </TableCell>
+                            <TableCell className="font-medium">
+                              {consignment.consignmentId}
+                              {consignment.trackingNumber && consignment.trackingNumber !== consignment.consignmentId && (
+                                <div className="text-xs text-gray-500">
+                                  Tracking: {consignment.trackingNumber}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {consignment.orderId ? (
+                                <span className="text-blue-600">{consignment.orderId}</span>
+                              ) : (
+                                <Badge variant="outline" className="bg-amber-50 text-amber-700">
+                                  No Order Found
+                                </Badge>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              {consignment.orderName || (
+                                <span className="text-gray-400">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="bg-red-50">
+                                {formatWeight(consignment.declaredWeight)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="outline" className="bg-green-50">
+                                {formatWeight(consignment.actualWeight)}
+                              </Badge>
+                            </TableCell>
+                            <TableCell>
+                              <Badge variant="destructive">
+                                {formatWeight(Math.abs(consignment.difference))}
+                              </Badge>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+              ) : (
+                <Accordion type="single" collapsible className="w-full">
+                  {filteredAndSortedData.map((consignment, index) => {
+                    const isChecked = checkedOrders[consignment.orderId || ''] || false;
                   
                   return (
                     <AccordionItem key={consignment.consignmentId || index} value={`item-${index}`}>
@@ -226,10 +524,17 @@ export default function APManifestCorrection() {
                             />
                             <div className="text-left">
                               <div className="font-medium">
-                                Order #{consignment.orderId} - {consignment.orderName || 'Unknown Customer'}
+                                {consignment.orderId ? (
+                                  <>Order #{consignment.orderId} - {consignment.orderName || 'Unknown Customer'}</>
+                                ) : (
+                                  <span className="text-amber-700">No matching order found</span>
+                                )}
                               </div>
                               <div className="text-sm text-gray-600">
                                 Consignment: {consignment.consignmentId}
+                                {consignment.trackingNumber && consignment.trackingNumber !== consignment.consignmentId && (
+                                  <> | Tracking: {consignment.trackingNumber}</>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -314,6 +619,7 @@ export default function APManifestCorrection() {
                   );
                 })}
               </Accordion>
+              )}
             </CardContent>
           </Card>
         )}
