@@ -367,6 +367,8 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced BigCommerce information display with prominent blue section showing order date, carrier, status, and customer details
 - Added comprehensive BigCommerce order details to both order fulfillment and order detail page headers
 - Improved visibility of carrier information and BigCommerce order placement dates at the top of order pages
+- **Fixed multiple Roy Packer entries in performance leaderboard (July 22, 2025)**: Resolved data inconsistency in fulfillment_logs table by normalizing completed_by column to use consistent user IDs instead of mixing names and IDs
+- Fixed OpenAI API initialization error in GSC redirect reprocessing functionality for improved AI-powered search term generation
 - Fixed critical "Body already read" server error preventing BigCommerce data from loading for cached orders
 - Enhanced API endpoint to ensure cached orders always include proper BigCommerce data structure with carrier information
 - Updated carrier display priority to correctly show shipping method from BigCommerce shipping addresses API
