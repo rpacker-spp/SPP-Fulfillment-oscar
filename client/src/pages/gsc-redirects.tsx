@@ -31,7 +31,7 @@ export default function GscRedirects() {
   const { data: redirects = [], isLoading: redirectsLoading } = useQuery({
     queryKey: ["/api/admin/gsc-redirects", selectedBatch],
     queryFn: async () => {
-      const params = selectedBatch ? `?batchId=${selectedBatch}` : "";
+      const params = selectedBatch && selectedBatch !== "all-batches" ? `?batchId=${selectedBatch}` : "";
       const response = await fetch(`/api/admin/gsc-redirects${params}`);
       if (!response.ok) throw new Error("Failed to fetch redirects");
       return response.json();
@@ -455,12 +455,14 @@ export default function GscRedirects() {
                     <SelectValue placeholder="Select a batch to view" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="">All Batches</SelectItem>
-                    {batches.map((batch: any) => (
-                      <SelectItem key={batch.batchId} value={batch.batchId}>
-                        {format(new Date(batch.createdAt), "MMM d, yyyy h:mm a")} ({batch.count} URLs)
-                      </SelectItem>
-                    ))}
+                    <SelectItem value="all-batches">All Batches</SelectItem>
+                    {batches
+                      .filter((batch: any) => batch.batchId && batch.batchId.trim() !== "")
+                      .map((batch: any) => (
+                        <SelectItem key={batch.batchId} value={batch.batchId}>
+                          {format(new Date(batch.createdAt), "MMM d, yyyy h:mm a")} ({batch.count} URLs)
+                        </SelectItem>
+                      ))}
                   </SelectContent>
                 </Select>
               </div>
