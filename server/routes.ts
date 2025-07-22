@@ -2142,8 +2142,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         try {
           console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
           
-          // PRIORITY 1: Search using CONSIGNMENT ID first (this is what matters for AP manifest)
-          let shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.consignmentId)}`;
+          // PRIORITY 1: Search using ARTICLE ID (full tracking number) - this is the actual tracking number BigCommerce uses
+          let shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.trackingId)}`;
           
           let shipmentsResponse = await fetch(shipmentsUrl, {
             headers: {
@@ -2156,13 +2156,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (shipmentsResponse.ok) {
             shipments = await shipmentsResponse.json();
             if (shipments.length > 0) {
-              console.log(`Found direct match for consignment ID ${consignment.consignmentId}`);
+              console.log(`Found direct match for Article ID ${consignment.trackingId}:`);
+              console.log(`  - Shipment tracking: ${shipments[0].tracking_number}`);
+              console.log(`  - Order ID: ${shipments[0].order_id}`);
+              console.log(`  - Total shipments found: ${shipments.length}`);
+            } else {
+              console.log(`No direct match found for Article ID ${consignment.trackingId}`);
             }
+          } else {
+            console.log(`API error searching for Article ID ${consignment.trackingId}: ${shipmentsResponse.status}`);
           }
           
-          // PRIORITY 2: If no direct consignment match, try tracking ID
-          if (shipments.length === 0 && consignment.trackingId !== consignment.consignmentId) {
-            shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.trackingId)}`;
+          // PRIORITY 2: If no direct Article ID match, try the shorter Consignment ID
+          if (shipments.length === 0 && consignment.consignmentId !== consignment.trackingId) {
+            console.log(`Trying shorter Consignment ID: ${consignment.consignmentId}`);
+            shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.consignmentId)}`;
             shipmentsResponse = await fetch(shipmentsUrl, {
               headers: {
                 'X-Auth-Token': accessToken,
@@ -2171,17 +2179,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
             });
             
             if (shipmentsResponse.ok) {
-              const trackingShipments = await shipmentsResponse.json();
-              if (trackingShipments.length > 0) {
-                shipments = trackingShipments;
-                console.log(`Found match using tracking ID ${consignment.trackingId}`);
+              const consignmentShipments = await shipmentsResponse.json();
+              if (consignmentShipments.length > 0) {
+                shipments = consignmentShipments;
+                console.log(`Found match using Consignment ID ${consignment.consignmentId}`);
               }
             }
           }
           
           // If still no results, try getting all recent shipments and search manually
           if (shipments.length === 0) {
-            console.log(`No direct match for consignment ${consignment.consignmentId}, searching through recent orders...`);
+            console.log(`No direct match for Article ID ${consignment.trackingId} or Consignment ID ${consignment.consignmentId}, searching through recent orders...`);
             
             // Get recent orders first (last 30 days)
             const thirtyDaysAgo = new Date();
@@ -2211,24 +2219,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 if (orderShipmentsResponse.ok) {
                   const orderShipments = await orderShipmentsResponse.json();
                   
-                  // PRIORITIZE CONSIGNMENT ID MATCHING - this is the key identifier from AP manifest
+                  // PRIORITIZE ARTICLE ID (full tracking number) - this should be the exact match
                   const matchingShipment = orderShipments.find((s: any) => {
                     const trackingNum = s.tracking_number?.toString().toLowerCase() || '';
-                    const searchConsignment = consignment.consignmentId?.toString().toLowerCase() || '';
                     
-                    // First check: exact match or tracking contains consignment ID
-                    if (trackingNum === searchConsignment || trackingNum.includes(searchConsignment)) {
+                    // Priority 1: exact match with Article ID (full tracking number)
+                    const searchArticleId = consignment.trackingId?.toString().toLowerCase() || '';
+                    if (trackingNum === searchArticleId || trackingNum.includes(searchArticleId)) {
                       return true;
                     }
                     
-                    // Fallback: check tracking ID match
-                    const searchTracking = consignment.trackingId?.toString().toLowerCase() || '';
-                    return trackingNum === searchTracking || trackingNum.includes(searchTracking);
+                    // Priority 2: check shorter consignment ID
+                    const searchConsignment = consignment.consignmentId?.toString().toLowerCase() || '';
+                    return trackingNum === searchConsignment || trackingNum.includes(searchConsignment);
                   });
                   
                   if (matchingShipment) {
                     shipments = [matchingShipment];
-                    console.log(`Found matching shipment for consignment ${consignment.consignmentId} in order ${order.id}`);
+                    console.log(`Found matching shipment for Article ID ${consignment.trackingId} in order ${order.id}:`);
+                    console.log(`  - Shipment tracking: ${matchingShipment.tracking_number}`);
+                    console.log(`  - Order ID: ${order.id}`);
                     break;
                   }
                 }
@@ -2258,6 +2268,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
               consignment.customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
               consignment.customerEmail = order.billing_address?.email || order.customer_email || '';
               consignment.orderData = order;
+              
+              console.log(`Consignment ${consignment.consignmentId} matched to:`);
+              console.log(`  - Order #${order.id}`);
+              console.log(`  - Customer: ${consignment.customerName}`);
+              console.log(`  - Tracking: ${shipment.tracking_number}`);
               
               // Extract carrier information from shipment
               consignment.carrier = shipment.shipping_method || shipment.carrier_code || shipment.shipping_provider || 'Unknown';
