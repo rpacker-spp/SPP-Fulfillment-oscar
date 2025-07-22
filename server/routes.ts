@@ -5781,13 +5781,16 @@ Date Calculation Details:
       
       const csvData = redirects
         .filter(r => r.status === 'processed' && r.targetUrl)
-        .map(r => ({
-          'Domain': 'superpharmacyplus.com.au',
-          'Old Path': new URL(r.sourceUrl).pathname,
-          'Manual URL/Path': new URL(r.targetUrl!).pathname + new URL(r.targetUrl!).search,
-          'Dynamic Target Type': '',
-          'Dynamic Target ID': ''
-        }));
+        .map(r => {
+          const targetUrl = new URL(r.targetUrl!);
+          return {
+            'Domain': 'superpharmacyplus.com.au',
+            'Old Path': new URL(r.sourceUrl).pathname,
+            'Manual URL/Path': targetUrl.pathname + targetUrl.search,
+            'Dynamic Target Type': '',
+            'Dynamic Target ID': ''
+          };
+        });
 
       res.json(csvData);
     } catch (error: any) {
