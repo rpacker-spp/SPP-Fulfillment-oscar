@@ -197,23 +197,90 @@ export default function GscRedirects() {
     setIsUploading(true);
     try {
       const text = await file.text();
-      const lines = text.trim().split("\n");
-      const headers = lines[0].split(",").map(h => h.trim().replace(/"/g, ""));
+      const lines = text.trim().split("\n").map(line => line.trim()).filter(line => line);
       
-      const data = lines.slice(1).map(line => {
-        const values = line.split(",").map(v => v.trim().replace(/^"|"$/g, ""));
-        const row: any = {};
-        headers.forEach((header, index) => {
-          row[header] = values[index];
-        });
-        return row;
+      if (lines.length < 2) {
+        throw new Error("CSV file must have a header row and at least one data row");
+      }
+
+      // Parse CSV properly handling URLs with commas
+      const parseCSVLine = (line: string): string[] => {
+        const result: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        
+        for (let i = 0; i < line.length; i++) {
+          const char = line[i];
+          
+          if (char === '"') {
+            inQuotes = !inQuotes;
+          } else if (char === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+          } else {
+            current += char;
+          }
+        }
+        
+        if (current) {
+          result.push(current.trim());
+        }
+        
+        return result;
+      };
+      
+      const headers = parseCSVLine(lines[0]);
+      
+      // Find the URL column (case-insensitive)
+      const urlColumnIndex = headers.findIndex(h => 
+        h.toLowerCase() === 'url' || 
+        h.toLowerCase() === 'page' || 
+        h.toLowerCase() === 'address'
+      );
+      
+      if (urlColumnIndex === -1) {
+        throw new Error("CSV must contain a 'URL' column");
+      }
+      
+      const data = lines.slice(1).map((line, lineIndex) => {
+        const values = parseCSVLine(line);
+        
+        // For GSC 404 data, we primarily need the URL
+        const url = values[urlColumnIndex];
+        if (!url || !url.startsWith('http')) {
+          console.warn(`Skipping invalid URL on line ${lineIndex + 2}: ${url}`);
+          return null;
+        }
+        
+        return {
+          URL: url,
+          // Include other columns if they exist
+          ...headers.reduce((acc, header, index) => {
+            if (index !== urlColumnIndex && values[index]) {
+              acc[header] = values[index];
+            }
+            return acc;
+          }, {} as Record<string, string>)
+        };
+      }).filter(Boolean);
+
+      if (data.length === 0) {
+        throw new Error("No valid URLs found in CSV");
+      }
+
+      console.log(`Found ${data.length} valid URLs to upload`);
+      
+      // Show preview of what will be uploaded
+      toast({
+        title: "Uploading URLs",
+        description: `Found ${data.length} valid 404 URLs to process`,
       });
 
       await uploadMutation.mutateAsync(data);
     } catch (error) {
       toast({
         title: "Error reading file",
-        description: "Failed to parse CSV file",
+        description: error instanceof Error ? error.message : "Failed to parse CSV file",
         variant: "destructive",
       });
     } finally {
