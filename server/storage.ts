@@ -658,11 +658,11 @@ export class DatabaseStorage implements IStorage {
         createdAt: sql<Date>`min(${gscRedirects.createdAt})`
       })
       .from(gscRedirects)
-      .where(sql`${gscRedirects.batchId} IS NOT NULL`)
+      .where(sql`${gscRedirects.batchId} IS NOT NULL AND ${gscRedirects.batchId} != ''`)
       .groupBy(gscRedirects.batchId)
       .orderBy(desc(sql`min(${gscRedirects.createdAt})`));
     
-    return result.filter(r => r.batchId !== null) as { batchId: string; count: number; createdAt: Date }[];
+    return result.filter(r => r.batchId !== null && r.batchId !== '') as { batchId: string; count: number; createdAt: Date }[];
   }
 }
 

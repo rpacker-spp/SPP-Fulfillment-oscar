@@ -389,12 +389,12 @@ export default function GscRedirects() {
                     </SelectTrigger>
                     <SelectContent>
                       {batches.length === 0 ? (
-                        <SelectItem value="no-batches" disabled>
+                        <SelectItem value="no-batches-available" disabled>
                           No batches available
                         </SelectItem>
                       ) : (
                         batches
-                          .filter((batch: any) => batch.batchId && batch.batchId !== "")
+                          .filter((batch: any) => batch.batchId && batch.batchId.trim() !== "")
                           .map((batch: any) => (
                             <SelectItem key={batch.batchId} value={batch.batchId}>
                               {format(new Date(batch.createdAt), "MMM d, yyyy h:mm a")} ({batch.count} URLs)
