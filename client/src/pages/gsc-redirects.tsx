@@ -8,9 +8,10 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Progress } from "@/components/ui/progress";
 import { useToast } from "@/hooks/use-toast";
 import { queryClient, apiRequest } from "@/lib/queryClient";
-import { Upload, Download, FileSpreadsheet, Loader2, AlertCircle, CheckCircle, Trash2, Search } from "lucide-react";
+import { Upload, Download, FileSpreadsheet, Loader2, AlertCircle, CheckCircle, Trash2, Search, Clock, Zap } from "lucide-react";
 import { format } from "date-fns";
 import type { GscRedirect } from "@shared/schema";
 
@@ -20,6 +21,15 @@ export default function GscRedirects() {
   const [selectedBatch, setSelectedBatch] = useState<string>("");
   const [isUploading, setIsUploading] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [progressData, setProgressData] = useState<{
+    processed: number;
+    total: number;
+    percentage: number;
+    message: string;
+    estimatedTimeRemaining?: number;
+    batchIndex?: number;
+    totalBatches?: number;
+  } | null>(null);
 
   // Query for batches
   const { data: batches = [] } = useQuery<{ batchId: string; count: number; createdAt: Date }[]>({
@@ -73,34 +83,97 @@ export default function GscRedirects() {
     },
   });
 
-  // Process mutation
-  const processMutation = useMutation({
-    mutationFn: async (batchId: string) => {
-      const response = await fetch("/api/admin/gsc-redirects/process", {
+  // Process with polling-based progress tracking
+  const handleProcessWithProgress = async (batchId: string) => {
+    setIsProcessing(true);
+    setProgressData({ processed: 0, total: 0, percentage: 0, message: "Starting AI processing..." });
+
+    try {
+      // Record start time for rate calculations
+      (window as any).processingStartTime = Date.now();
+
+      // Start the background processing
+      const startResponse = await fetch("/api/admin/gsc-redirects/process", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ batchId }),
         credentials: "include",
       });
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.message || "Failed to process");
+
+      if (!startResponse.ok) {
+        const error = await startResponse.json();
+        throw new Error(error.message || "Failed to start processing");
       }
-      return response.json();
-    },
-    onSuccess: (data) => {
-      toast({
-        title: "Processing complete",
-        description: data.message,
+
+      const startData = await startResponse.json();
+      setProgressData({
+        processed: 0,
+        total: startData.total,
+        percentage: 0,
+        message: startData.message
       });
-      queryClient.invalidateQueries({ queryKey: ["/api/admin/gsc-redirects"] });
-    },
-    onError: (error: any) => {
+
+      toast({
+        title: "AI Processing Started",
+        description: `Processing ${startData.total} URLs in the background`,
+      });
+
+      // Poll for progress updates every 2 seconds
+      const pollInterval = setInterval(async () => {
+        try {
+          const progressResponse = await fetch(`/api/admin/gsc-redirects/progress/${batchId}`, {
+            credentials: "include",
+          });
+
+          if (progressResponse.ok) {
+            const progressData = await progressResponse.json();
+            
+            setProgressData({
+              processed: progressData.processed,
+              total: progressData.total,
+              percentage: progressData.percentage,
+              message: progressData.message
+            });
+
+            // Stop polling when complete
+            if (progressData.isComplete) {
+              clearInterval(pollInterval);
+              setIsProcessing(false);
+              queryClient.invalidateQueries({ queryKey: ["/api/admin/gsc-redirects"] });
+              
+              toast({
+                title: "AI Processing Complete!",
+                description: `Successfully processed ${progressData.processed} URLs with AI`,
+              });
+            }
+          }
+        } catch (pollError) {
+          console.error("Error polling progress:", pollError);
+        }
+      }, 2000);
+
+      // Clean up interval when processing stops
+      setTimeout(() => {
+        if (pollInterval) {
+          clearInterval(pollInterval);
+        }
+      }, 300000); // Stop polling after 5 minutes max
+
+    } catch (error: any) {
+      setIsProcessing(false);
+      setProgressData(null);
       toast({
         title: "Processing failed",
         description: error.message || "Failed to process redirects",
         variant: "destructive",
       });
+    }
+  };
+
+  // Process mutation for async operation
+  const processMutation = useMutation({
+    mutationFn: async (batchId: string) => {
+      return handleProcessWithProgress(batchId);
     },
   });
 
@@ -487,16 +560,80 @@ export default function GscRedirects() {
                   >
                     {isProcessing ? (
                       <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Processing...
+                        <Zap className="mr-2 h-4 w-4 animate-pulse" />
+                        Processing with AI...
                       </>
                     ) : (
                       <>
                         <Search className="mr-2 h-4 w-4" />
-                        Process {pendingCount} URLs
+                        Process {pendingCount} URLs with AI
                       </>
                     )}
                   </Button>
+
+                  {/* Real-time Progress Tracking */}
+                  {isProcessing && progressData && (
+                    <Card className="border-blue-200 bg-blue-50/50">
+                      <CardContent className="p-4 space-y-3">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="font-medium text-blue-900">AI Processing Progress</span>
+                          <span className="text-blue-700">{progressData.percentage}%</span>
+                        </div>
+                        
+                        <Progress 
+                          value={progressData.percentage} 
+                          className="h-2"
+                        />
+                        
+                        <div className="space-y-1 text-xs text-blue-800">
+                          <div className="flex justify-between">
+                            <span>Processed:</span>
+                            <span className="font-mono">{progressData.processed} / {progressData.total}</span>
+                          </div>
+                          
+                          {progressData.processed > 0 && (
+                            <div className="flex justify-between">
+                              <span>Rate:</span>
+                              <span className="font-mono text-green-700">
+                                ~{Math.round(progressData.processed / ((Date.now() - (window as any).processingStartTime || Date.now()) / 60000))} URLs/min
+                              </span>
+                            </div>
+                          )}
+                          
+                          {progressData.percentage < 100 && progressData.processed > 0 && (
+                            <div className="flex justify-between">
+                              <span>Estimated completion:</span>
+                              <span className="font-mono flex items-center text-blue-700">
+                                <Clock className="h-3 w-3 mr-1" />
+                                {(() => {
+                                  const startTime = (window as any).processingStartTime || Date.now();
+                                  const elapsed = Date.now() - startTime;
+                                  const avgTimePerUrl = elapsed / progressData.processed;
+                                  const remaining = progressData.total - progressData.processed;
+                                  const remainingTime = Math.round((remaining * avgTimePerUrl) / 1000);
+                                  return remainingTime > 60 ? 
+                                    `${Math.floor(remainingTime / 60)}m ${remainingTime % 60}s` : 
+                                    `${remainingTime}s`;
+                                })()}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                        
+                        <div className="text-xs text-blue-700 bg-white/60 rounded p-2 border border-blue-200">
+                          <div className="flex items-center justify-between">
+                            <span>{progressData.message}</span>
+                            {progressData.percentage < 100 && (
+                              <div className="flex items-center">
+                                <Zap className="h-3 w-3 mr-1 animate-pulse" />
+                                <span className="text-[10px] text-blue-600">AI Working...</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </CardContent>
+                    </Card>
+                  )}
                   
                   <Button
                     onClick={() => migrateMutation.mutate()}

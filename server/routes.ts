@@ -5667,6 +5667,7 @@ Date Calculation Details:
     }
   });
 
+  // Optimized batch processing with progress tracking
   app.post("/api/admin/gsc-redirects/process", requireAdmin, async (req, res) => {
     try {
       const { batchId } = req.body;
@@ -5683,39 +5684,61 @@ Date Calculation Details:
         return res.json({ message: "No pending redirects to process" });
       }
 
-      const openai = new OpenAI({ apiKey: OPENAI_API_KEY });
+      // Start processing asynchronously and return immediately
+      processRedirectsInBackground(batchId, pendingRedirects);
       
-      // Process in batches of 10 for efficiency
-      const batchSize = 10;
+      res.json({ 
+        message: `Started processing ${pendingRedirects.length} redirects`,
+        total: pendingRedirects.length,
+        batchId 
+      });
+    } catch (error: any) {
+      console.error("Error starting GSC redirect processing:", error);
+      res.status(500).json({ message: error.message || "Failed to start processing" });
+    }
+  });
+
+  // Background processing function
+  async function processRedirectsInBackground(batchId: string, pendingRedirects: any[]) {
+    try {
+      // Process in larger batches of 20 for better efficiency
+      const batchSize = 20;
       const batches = [];
       for (let i = 0; i < pendingRedirects.length; i += batchSize) {
         batches.push(pendingRedirects.slice(i, i + batchSize));
       }
 
       let processedCount = 0;
-      for (const batch of batches) {
-        const urls = batch.map(r => r.sourceUrl).join('\n');
+      const startTime = Date.now();
+
+      for (let batchIndex = 0; batchIndex < batches.length; batchIndex++) {
+        const batch = batches[batchIndex];
         
-        const response = await openai.chat.completions.create({
-          model: "gpt-4o",
-          messages: [
-            {
-              role: "system",
-              content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
-                       Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
-                       
-                       IMPORTANT RULES:
-                       - Extract only 1-3 key words (brand + basic product type)
-                       - Remove specific details like dosages, quantities, pack sizes, flavors
-                       - Focus on the core product concept that would match multiple similar products
-                       - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
-                       
-                       Return a JSON array with objects containing: 
-                       { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
-            },
-            {
-              role: "user",
-              content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
+        console.log(`Processing batch ${batchIndex + 1} of ${batches.length} (${batch.length} URLs)`);
+
+        try {
+          const urls = batch.map(r => r.sourceUrl).join('\n');
+          
+          const response = await openai.chat.completions.create({
+            model: "gpt-4o",
+            messages: [
+              {
+                role: "system",
+                content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
+                         Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
+                         
+                         IMPORTANT RULES:
+                         - Extract only 1-3 key words (brand + basic product type)
+                         - Remove specific details like dosages, quantities, pack sizes, flavors
+                         - Focus on the core product concept that would match multiple similar products
+                         - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
+                         
+                         Return a JSON array with objects containing: 
+                         { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
+              },
+              {
+                role: "user",
+                content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
 
 Examples of good extractions:
 - "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets" → "Blackmores B Complex"
@@ -5724,40 +5747,74 @@ Examples of good extractions:
 
 URLs to process:
 ${urls}`
+              }
+            ],
+            response_format: { type: "json_object" }
+          });
+
+          const aiResults = JSON.parse(response.choices[0].message.content || '{"results": []}');
+          const results = aiResults.results || [];
+
+          let batchProcessedCount = 0;
+          for (const result of results) {
+            const redirect = batch.find(r => r.sourceUrl === result.url);
+            if (redirect && result.product) {
+              // Generate SuperPharmacyPlus search URL
+              const searchQuery = encodeURIComponent(result.product);
+              const targetUrl = `https://superpharmacyplus.com.au/shop/?search_query=${searchQuery}`;
+              
+              await storage.updateGscRedirect(redirect.id, {
+                aiSuggestion: result.product,
+                confidence: result.confidence || 0.5,
+                targetUrl,
+                status: 'processed',
+                processedAt: new Date()
+              });
+              batchProcessedCount++;
+              processedCount++;
             }
-          ],
-          response_format: { type: "json_object" }
-        });
-
-        const aiResults = JSON.parse(response.choices[0].message.content || '{"results": []}');
-        const results = aiResults.results || [];
-
-        for (const result of results) {
-          const redirect = batch.find(r => r.sourceUrl === result.url);
-          if (redirect && result.product) {
-            // Generate SuperPharmacyPlus search URL
-            const searchQuery = encodeURIComponent(result.product);
-            const targetUrl = `https://superpharmacyplus.com.au/shop/?search_query=${searchQuery}`;
-            
-            await storage.updateGscRedirect(redirect.id, {
-              aiSuggestion: result.product,
-              confidence: result.confidence || 0.5,
-              targetUrl,
-              status: 'processed',
-              processedAt: new Date()
-            });
-            processedCount++;
           }
+
+          const elapsedTime = Date.now() - startTime;
+          const percentage = Math.round((processedCount / pendingRedirects.length) * 100);
+          
+          console.log(`Batch ${batchIndex + 1} complete: ${batchProcessedCount} URLs processed (${percentage}% total)`);
+
+        } catch (batchError) {
+          console.error(`Error processing batch ${batchIndex + 1}:`, batchError);
         }
       }
 
-      res.json({ 
-        message: `Processed ${processedCount} redirects`,
-        processedCount 
+      const totalTime = Math.round((Date.now() - startTime) / 1000);
+      console.log(`Processing complete! ${processedCount} URLs processed in ${totalTime} seconds`);
+
+    } catch (error) {
+      console.error("Background processing error:", error);
+    }
+  }
+
+  // Progress tracking endpoint
+  app.get("/api/admin/gsc-redirects/progress/:batchId", requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.params;
+      const redirects = await storage.getGscRedirects(batchId);
+      
+      const total = redirects.length;
+      const processed = redirects.filter(r => r.status === 'processed').length;
+      const pending = redirects.filter(r => r.status === 'pending').length;
+      const percentage = total > 0 ? Math.round((processed / total) * 100) : 0;
+      
+      res.json({
+        total,
+        processed,
+        pending,
+        percentage,
+        isComplete: pending === 0,
+        message: pending === 0 ? `All ${total} URLs processed!` : `Processing ${pending} remaining URLs...`
       });
     } catch (error: any) {
-      console.error("Error processing GSC redirects:", error);
-      res.status(500).json({ message: error.message || "Failed to process redirects" });
+      console.error("Error getting progress:", error);
+      res.status(500).json({ message: error.message || "Failed to get progress" });
     }
   });
 
