@@ -388,11 +388,19 @@ export default function GscRedirects() {
                       <SelectValue placeholder="Choose a batch to process" />
                     </SelectTrigger>
                     <SelectContent>
-                      {batches.map((batch: any) => (
-                        <SelectItem key={batch.batchId} value={batch.batchId}>
-                          {format(new Date(batch.createdAt), "MMM d, yyyy h:mm a")} ({batch.count} URLs)
+                      {batches.length === 0 ? (
+                        <SelectItem value="no-batches" disabled>
+                          No batches available
                         </SelectItem>
-                      ))}
+                      ) : (
+                        batches
+                          .filter((batch: any) => batch.batchId && batch.batchId !== "")
+                          .map((batch: any) => (
+                            <SelectItem key={batch.batchId} value={batch.batchId}>
+                              {format(new Date(batch.createdAt), "MMM d, yyyy h:mm a")} ({batch.count} URLs)
+                            </SelectItem>
+                          ))
+                      )}
                     </SelectContent>
                   </Select>
                 </div>
