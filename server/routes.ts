@@ -2245,8 +2245,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
             if (orderResponse.ok) {
               const order = await orderResponse.json();
-              consignment.orderName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+              // Set order number and customer name correctly
+              consignment.orderNumber = order.id?.toString();
+              consignment.customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+              consignment.customerEmail = order.billing_address?.email || order.customer_email || '';
               consignment.orderData = order;
+              
+              // Extract carrier information from shipment
+              consignment.carrier = shipment.shipping_method || shipment.carrier_code || shipment.shipping_provider || 'Unknown';
               
               // Get order products
               const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}/products`;

@@ -23,7 +23,10 @@ interface ConsignmentData {
   actualWeight: number;
   difference: number;
   orderId?: string;
-  orderName?: string;
+  orderNumber?: string;
+  customerName?: string;
+  customerEmail?: string;
+  carrier?: string;
   trackingNumber?: string;
   shipmentData?: any;
   orderData?: any;
@@ -471,8 +474,8 @@ export default function APManifestCorrection() {
                               )}
                             </TableCell>
                             <TableCell>
-                              {consignment.orderId ? (
-                                <span className="text-blue-600">{consignment.orderId}</span>
+                              {consignment.orderNumber || consignment.orderId ? (
+                                <span className="text-blue-600">#{consignment.orderNumber || consignment.orderId}</span>
                               ) : (
                                 <Badge variant="outline" className="bg-amber-50 text-amber-700">
                                   No Order Found
@@ -480,7 +483,7 @@ export default function APManifestCorrection() {
                               )}
                             </TableCell>
                             <TableCell>
-                              {consignment.orderName || (
+                              {consignment.customerName || (
                                 <span className="text-gray-400">-</span>
                               )}
                             </TableCell>
@@ -525,7 +528,7 @@ export default function APManifestCorrection() {
                             <div className="text-left">
                               <div className="font-medium">
                                 {consignment.orderId ? (
-                                  <>Order #{consignment.orderId} - {consignment.orderName || 'Unknown Customer'}</>
+                                  <>Order #{consignment.orderNumber || consignment.orderId} - {consignment.customerName || 'Unknown Customer'}</>
                                 ) : (
                                   <span className="text-amber-700">No matching order found</span>
                                 )}
@@ -560,7 +563,7 @@ export default function APManifestCorrection() {
                               <AlertDescription>
                                 <div className="mt-2 space-y-1">
                                   <p>Tracking: {consignment.shipmentData.tracking_number}</p>
-                                  <p>Carrier: {consignment.shipmentData.tracking_carrier}</p>
+                                  <p>Carrier: {consignment.carrier || consignment.shipmentData.tracking_carrier || 'Unknown'}</p>
                                   <p>Shipped: {new Date(consignment.shipmentData.date_created).toLocaleDateString()}</p>
                                 </div>
                               </AlertDescription>
