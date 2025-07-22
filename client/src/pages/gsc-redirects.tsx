@@ -565,11 +565,20 @@ export default function GscRedirects() {
                       </>
                     ) : (
                       <>
-                        <Search className="mr-2 h-4 w-4" />
-                        Process {pendingCount} URLs with AI
+                        <Zap className="mr-2 h-4 w-4" />
+                        Process {pendingCount} URLs (2-3 Words Max)
                       </>
                     )}
                   </Button>
+
+                  {selectedBatch && (
+                    <div className="text-xs text-green-700 bg-green-50 p-2 rounded border border-green-200">
+                      <div className="flex items-center">
+                        <CheckCircle className="h-3 w-3 mr-1" />
+                        Fresh start: All previous redirects cleared. AI now creates ultra-short 2-3 word search terms only.
+                      </div>
+                    </div>
+                  )}
 
                   {/* Real-time Progress Tracking */}
                   {isProcessing && progressData && (

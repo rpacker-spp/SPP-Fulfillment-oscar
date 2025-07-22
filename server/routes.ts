@@ -5724,28 +5724,28 @@ Date Calculation Details:
             messages: [
               {
                 role: "system",
-                content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
-                         Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
+                content: `You are an expert at extracting MINIMAL ESSENTIAL KEYWORDS from pharmacy product URLs. 
                          
-                         IMPORTANT RULES:
-                         - Extract only 1-3 key words (brand + basic product type)
-                         - Remove specific details like dosages, quantities, pack sizes, flavors
-                         - Focus on the core product concept that would match multiple similar products
-                         - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
+                         CRITICAL RULES - FOLLOW EXACTLY:
+                         - Use MAXIMUM 2-3 words only (never more)
+                         - Remove ALL quantities, dosages, pack sizes, strengths
+                         - Remove words like "tablets", "capsules", "liquid", "cream"
+                         - Keep only the brand name + basic product type
+                         - Make terms as GENERAL as possible for broader search results
                          
-                         Return a JSON array with objects containing: 
-                         { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
+                         EXAMPLES OF PERFECT EXTRACTIONS:
+                         - "blackmores-executive-b-stress-formula-herbs-high-potency-62-tablets" → "blackmores b"
+                         - "swisse-ultiboost-vitamin-d3-1000iu-150-capsules" → "swisse vitamin"
+                         - "natures-own-mega-potency-fish-oil-1500mg-200" → "fish oil"
+                         - "panadol-extra-strength-pain-relief-20-tablets" → "panadol"
+                         - "centrum-advance-multivitamin-100-tablets" → "centrum"
+                         
+                         Return JSON: { "results": [{"url": "original_url", "product": "minimal_keywords", "confidence": 0.9}] }`
               },
               {
                 role: "user",
-                content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
+                content: `Extract MINIMAL 2-3 word search terms from these URLs. Focus on ESSENCE only:
 
-Examples of good extractions:
-- "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets" → "Blackmores B Complex"
-- "Swisse Ultiboost Vitamin D3 1000IU 150 Capsules" → "Swisse Vitamin D"
-- "Nature's Own Mega Potency Fish Oil 1500mg 200 Capsules" → "Nature's Own Fish Oil"
-
-URLs to process:
 ${urls}`
               }
             ],
@@ -5884,28 +5884,28 @@ ${urls}`
           messages: [
             {
               role: "system",
-              content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
-                       Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
+              content: `You are an expert at creating ULTRA-SHORT search terms from pharmacy URLs.
                        
-                       IMPORTANT RULES:
-                       - Extract only 1-3 key words (brand + basic product type)
-                       - Remove specific details like dosages, quantities, pack sizes, flavors
-                       - Focus on the core product concept that would match multiple similar products
-                       - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
+                       CRITICAL REQUIREMENTS:
+                       - Use EXACTLY 2-3 words maximum (never exceed this)
+                       - Strip ALL numbers, quantities, dosages, strengths  
+                       - Remove descriptive words like "tablets", "capsules", "liquid"
+                       - Keep only: brand name + core product type
+                       - Make terms EXTREMELY general for maximum search results
                        
-                       Return a JSON array with objects containing: 
-                       { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
+                       PERFECT EXAMPLES:
+                       - "blackmores-executive-b-stress-formula-herbs-high-potency" → "blackmores b"
+                       - "swisse-ultiboost-vitamin-d3-1000iu-capsules" → "swisse vitamin"  
+                       - "natures-own-mega-fish-oil-1500mg" → "fish oil"
+                       - "panadol-extra-strength-pain-relief" → "panadol"
+                       - "centrum-advance-multivitamin-tablets" → "centrum"
+                       
+                       Return JSON: { "results": [{"url": "url", "product": "ultra_short_term", "confidence": 0.9}] }`
             },
             {
               role: "user",
-              content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
+              content: `Create ULTRA-SHORT 2-3 word search terms from these URLs. Keep only the absolute essence:
 
-Examples of good extractions:
-- "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets" → "Blackmores B Complex"
-- "Swisse Ultiboost Vitamin D3 1000IU 150 Capsules" → "Swisse Vitamin D"
-- "Nature's Own Mega Potency Fish Oil 1500mg 200 Capsules" → "Nature's Own Fish Oil"
-
-URLs to process:
 ${urls}`
             }
           ],
@@ -5924,7 +5924,7 @@ ${urls}`
             
             await storage.updateGscRedirect(redirect.id, {
               aiSuggestion: result.product,
-              confidence: result.confidence || 0.5,
+              confidence: result.confidence || 0.9,
               targetUrl,
               updatedAt: new Date()
             });
