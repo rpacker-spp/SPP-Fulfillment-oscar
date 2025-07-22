@@ -163,6 +163,37 @@ export default function GscRedirects() {
     },
   });
 
+  // Reprocess mutation
+  const reprocessMutation = useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await fetch("/api/admin/gsc-redirects/reprocess", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ batchId }),
+        credentials: "include",
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || "Failed to reprocess");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Reprocessing complete",
+        description: data.message,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/gsc-redirects"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Reprocessing failed",
+        description: error.message || "Failed to reprocess redirects",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Export mutation
   const exportMutation = useMutation({
     mutationFn: async (batchId: string) => {
@@ -482,6 +513,25 @@ export default function GscRedirects() {
                       <>
                         <CheckCircle className="mr-2 h-4 w-4" />
                         Fix Old URLs (Migrate to /shop/)
+                      </>
+                    )}
+                  </Button>
+                  
+                  <Button
+                    onClick={() => selectedBatch && reprocessMutation.mutate(selectedBatch)}
+                    disabled={!selectedBatch || reprocessMutation.isPending || processedCount === 0}
+                    variant="outline"
+                    className="w-full"
+                  >
+                    {reprocessMutation.isPending ? (
+                      <>
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        Reprocessing...
+                      </>
+                    ) : (
+                      <>
+                        <Search className="mr-2 h-4 w-4" />
+                        Make Search Terms Shorter ({processedCount} URLs)
                       </>
                     )}
                   </Button>

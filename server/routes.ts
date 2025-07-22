@@ -5696,15 +5696,29 @@ Date Calculation Details:
           messages: [
             {
               role: "system",
-              content: `You are an AI assistant helping to extract product information from 404 URLs. 
-                       Given a list of URLs, extract the likely product or category the user was searching for.
-                       Consider URL patterns, product names, SKUs, and categories.
+              content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
+                       Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
+                       
+                       IMPORTANT RULES:
+                       - Extract only 1-3 key words (brand + basic product type)
+                       - Remove specific details like dosages, quantities, pack sizes, flavors
+                       - Focus on the core product concept that would match multiple similar products
+                       - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
+                       
                        Return a JSON array with objects containing: 
-                       { "url": "original_url", "product": "extracted_product_name", "confidence": 0.0-1.0 }`
+                       { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
             },
             {
               role: "user",
-              content: `Extract product information from these 404 URLs:\n${urls}`
+              content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
+
+Examples of good extractions:
+- "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets" → "Blackmores B Complex"
+- "Swisse Ultiboost Vitamin D3 1000IU 150 Capsules" → "Swisse Vitamin D"
+- "Nature's Own Mega Potency Fish Oil 1500mg 200 Capsules" → "Nature's Own Fish Oil"
+
+URLs to process:
+${urls}`
             }
           ],
           response_format: { type: "json_object" }
@@ -5784,6 +5798,86 @@ Date Calculation Details:
     } catch (error: any) {
       console.error("Error migrating GSC redirect URLs:", error);
       res.status(500).json({ message: error.message || "Failed to migrate URLs" });
+    }
+  });
+
+  app.post("/api/admin/gsc-redirects/reprocess", requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.body;
+      const processedRedirects = await storage.getProcessedRedirectsForReprocessing(batchId);
+      
+      if (processedRedirects.length === 0) {
+        return res.json({ message: "No processed redirects found to reprocess", processedCount: 0 });
+      }
+
+      let reprocessedCount = 0;
+      const batchSize = 10;
+      
+      for (let i = 0; i < processedRedirects.length; i += batchSize) {
+        const batch = processedRedirects.slice(i, i + batchSize);
+        const urls = batch.map(r => r.sourceUrl).join('\n');
+        
+        const response = await openai.chat.completions.create({
+          model: "gpt-4o",
+          messages: [
+            {
+              role: "system",
+              content: `You are an AI assistant helping to extract product information from 404 URLs for search redirects. 
+                       Given a list of URLs, extract SHORT, GENERAL product concepts that are likely to return search results.
+                       
+                       IMPORTANT RULES:
+                       - Extract only 1-3 key words (brand + basic product type)
+                       - Remove specific details like dosages, quantities, pack sizes, flavors
+                       - Focus on the core product concept that would match multiple similar products
+                       - Examples: "Blackmores B Complex" instead of "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets"
+                       
+                       Return a JSON array with objects containing: 
+                       { "url": "original_url", "product": "short_general_product_term", "confidence": 0.0-1.0 }`
+            },
+            {
+              role: "user",
+              content: `Extract product information from these 404 URLs. Keep terms SHORT and GENERAL for better search results:
+
+Examples of good extractions:
+- "Blackmores Executive B Stress Formula with Herbs High Potency 62 Tablets" → "Blackmores B Complex"
+- "Swisse Ultiboost Vitamin D3 1000IU 150 Capsules" → "Swisse Vitamin D"
+- "Nature's Own Mega Potency Fish Oil 1500mg 200 Capsules" → "Nature's Own Fish Oil"
+
+URLs to process:
+${urls}`
+            }
+          ],
+          response_format: { type: "json_object" }
+        });
+
+        const aiResults = JSON.parse(response.choices[0].message.content || '{"results": []}');
+        const results = aiResults.results || [];
+
+        for (const result of results) {
+          const redirect = batch.find(r => r.sourceUrl === result.url);
+          if (redirect && result.product) {
+            // Generate SuperPharmacyPlus search URL with shorter term
+            const searchQuery = encodeURIComponent(result.product);
+            const targetUrl = `https://superpharmacyplus.com.au/shop/?search_query=${searchQuery}`;
+            
+            await storage.updateGscRedirect(redirect.id, {
+              aiSuggestion: result.product,
+              confidence: result.confidence || 0.5,
+              targetUrl,
+              updatedAt: new Date()
+            });
+            reprocessedCount++;
+          }
+        }
+      }
+
+      res.json({ 
+        message: `Reprocessed ${reprocessedCount} redirects with improved AI`,
+        processedCount: reprocessedCount 
+      });
+    } catch (error: any) {
+      console.error("Error reprocessing GSC redirects:", error);
+      res.status(500).json({ message: error.message || "Failed to reprocess redirects" });
     }
   });
 

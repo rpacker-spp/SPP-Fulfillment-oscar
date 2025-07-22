@@ -235,6 +235,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added SuperPharmacyPlus logo to landing page and removed redundant company name text for cleaner branding
 - Updated fulfillment logs API endpoints to resolve user names
 - Updated GSC redirect AI processing to generate correct SuperPharmacyPlus search URLs using format https://superpharmacyplus.com.au/shop/?search_query={product} instead of previous search format
+- **Enhanced AI processing with shorter, more general search terms (January 22, 2025)**: Updated OpenAI prompts to extract 1-3 key words (brand + basic product type) instead of full product names with specifications
+- Added reprocessing functionality to apply improved AI logic to existing processed redirects for better search results
+- Created "Make Search Terms Shorter" button to regenerate all processed redirects with more general terms that are more likely to return search results
 
 ### TypeScript & Navigation Fixes (July 21, 2025)
 - Fixed critical TypeScript compilation errors preventing app startup

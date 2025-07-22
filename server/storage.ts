@@ -38,7 +38,7 @@ import {
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, or, ilike, sql } from "drizzle-orm";
+import { eq, desc, or, ilike, sql, and } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -685,6 +685,24 @@ export class DatabaseStorage implements IStorage {
     }
     
     return updateCount;
+  }
+
+  async getProcessedRedirectsForReprocessing(batchId?: string): Promise<GscRedirect[]> {
+    if (batchId) {
+      return db
+        .select()
+        .from(gscRedirects)
+        .where(
+          and(
+            eq(gscRedirects.batchId, batchId),
+            eq(gscRedirects.status, 'processed')
+          )
+        );
+    }
+    return db
+      .select()
+      .from(gscRedirects)
+      .where(eq(gscRedirects.status, 'processed'));
   }
 }
 
