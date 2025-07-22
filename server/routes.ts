@@ -5716,9 +5716,9 @@ Date Calculation Details:
         for (const result of results) {
           const redirect = batch.find(r => r.sourceUrl === result.url);
           if (redirect && result.product) {
-            // Generate Searchspring URL
+            // Generate SuperPharmacyPlus search URL
             const searchQuery = encodeURIComponent(result.product);
-            const targetUrl = `https://superpharmacyplus.com.au/search?q=${searchQuery}`;
+            const targetUrl = `https://superpharmacyplus.com.au/shop/?search_query=${searchQuery}`;
             
             await storage.updateGscRedirect(redirect.id, {
               aiSuggestion: result.product,

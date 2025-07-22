@@ -234,6 +234,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Updated mobile header navigation menu order: Home → Search Orders → Product Lookup → Order History → Pick Lists → Performance Dashboard → Profile Settings
 - Added SuperPharmacyPlus logo to landing page and removed redundant company name text for cleaner branding
 - Updated fulfillment logs API endpoints to resolve user names
+- Updated GSC redirect AI processing to generate correct SuperPharmacyPlus search URLs using format https://superpharmacyplus.com.au/shop/?search_query={product} instead of previous search format
 
 ### TypeScript & Navigation Fixes (July 21, 2025)
 - Fixed critical TypeScript compilation errors preventing app startup
