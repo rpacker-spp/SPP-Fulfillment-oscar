@@ -24,6 +24,11 @@ import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 import OpenAI from "openai";
 
+// Initialize OpenAI client
+const openai = new OpenAI({
+  apiKey: process.env.OPENAI_API_KEY,
+});
+
 // Extend Request interface to include user property - match the User type from schema
 declare global {
   namespace Express {
