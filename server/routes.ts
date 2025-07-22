@@ -2154,14 +2154,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
           let shipments = [];
           if (shipmentsResponse.ok) {
-            shipments = await shipmentsResponse.json();
-            if (shipments.length > 0) {
-              console.log(`Found direct match for Article ID ${consignment.trackingId}:`);
+            const allShipments = await shipmentsResponse.json();
+            
+            // Filter to find EXACT matches for our tracking number
+            const exactMatches = allShipments.filter(s => {
+              const trackingNum = s.tracking_number?.toString() || '';
+              return trackingNum === consignment.trackingId;
+            });
+            
+            if (exactMatches.length > 0) {
+              shipments = exactMatches;
+              console.log(`Found EXACT match for Article ID ${consignment.trackingId}:`);
               console.log(`  - Shipment tracking: ${shipments[0].tracking_number}`);
               console.log(`  - Order ID: ${shipments[0].order_id}`);
-              console.log(`  - Total shipments found: ${shipments.length}`);
+              console.log(`  - Total exact matches: ${shipments.length}`);
             } else {
-              console.log(`No direct match found for Article ID ${consignment.trackingId}`);
+              console.log(`No EXACT match found for Article ID ${consignment.trackingId}`);
+              console.log(`  - Total shipments returned by API: ${allShipments.length}`);
+              if (allShipments.length > 0) {
+                console.log(`  - Sample tracking numbers: ${allShipments.slice(0, 3).map(s => s.tracking_number).join(', ')}`);
+              }
             }
           } else {
             console.log(`API error searching for Article ID ${consignment.trackingId}: ${shipmentsResponse.status}`);
@@ -2179,10 +2191,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
             });
             
             if (shipmentsResponse.ok) {
-              const consignmentShipments = await shipmentsResponse.json();
-              if (consignmentShipments.length > 0) {
-                shipments = consignmentShipments;
-                console.log(`Found match using Consignment ID ${consignment.consignmentId}`);
+              const allConsignmentShipments = await shipmentsResponse.json();
+              
+              // Filter for EXACT matches with consignment ID
+              const exactConsignmentMatches = allConsignmentShipments.filter(s => {
+                const trackingNum = s.tracking_number?.toString() || '';
+                return trackingNum === consignment.consignmentId;
+              });
+              
+              if (exactConsignmentMatches.length > 0) {
+                shipments = exactConsignmentMatches;
+                console.log(`Found EXACT match using Consignment ID ${consignment.consignmentId}`);
               }
             }
           }
@@ -2219,19 +2238,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 if (orderShipmentsResponse.ok) {
                   const orderShipments = await orderShipmentsResponse.json();
                   
-                  // PRIORITIZE ARTICLE ID (full tracking number) - this should be the exact match
+                  // PRIORITIZE EXACT MATCHES ONLY - no partial matches to avoid false positives
                   const matchingShipment = orderShipments.find((s: any) => {
-                    const trackingNum = s.tracking_number?.toString().toLowerCase() || '';
+                    const trackingNum = s.tracking_number?.toString() || '';
                     
-                    // Priority 1: exact match with Article ID (full tracking number)
-                    const searchArticleId = consignment.trackingId?.toString().toLowerCase() || '';
-                    if (trackingNum === searchArticleId || trackingNum.includes(searchArticleId)) {
+                    // Priority 1: EXACT match with Article ID (full tracking number)
+                    if (trackingNum === consignment.trackingId) {
                       return true;
                     }
                     
-                    // Priority 2: check shorter consignment ID
-                    const searchConsignment = consignment.consignmentId?.toString().toLowerCase() || '';
-                    return trackingNum === searchConsignment || trackingNum.includes(searchConsignment);
+                    // Priority 2: EXACT match with shorter consignment ID
+                    if (trackingNum === consignment.consignmentId) {
+                      return true;
+                    }
+                    
+                    return false;
                   });
                   
                   if (matchingShipment) {
