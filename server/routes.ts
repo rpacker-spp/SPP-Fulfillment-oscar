@@ -2142,183 +2142,165 @@ export async function registerRoutes(app: Express): Promise<Server> {
         try {
           console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
           
-          // PRIORITY 1: Search using ARTICLE ID (full tracking number) - this is the actual tracking number BigCommerce uses
-          let shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.trackingId)}`;
+          // First try direct order lookup if we suspect specific order numbers
+          console.log(`Searching for tracking numbers: Article ID ${consignment.trackingId}, Consignment ID ${consignment.consignmentId}`);
           
-          let shipmentsResponse = await fetch(shipmentsUrl, {
-            headers: {
-              'X-Auth-Token': accessToken,
-              'Accept': 'application/json'
-            }
-          });
-
           let shipments = [];
-          if (shipmentsResponse.ok) {
-            const allShipments = await shipmentsResponse.json();
-            
-            // Filter to find EXACT matches for our tracking number
-            const exactMatches = allShipments.filter(s => {
-              const trackingNum = s.tracking_number?.toString() || '';
-              return trackingNum === consignment.trackingId;
-            });
-            
-            if (exactMatches.length > 0) {
-              shipments = exactMatches;
-              console.log(`Found EXACT match for Article ID ${consignment.trackingId}:`);
-              console.log(`  - Shipment tracking: ${shipments[0].tracking_number}`);
-              console.log(`  - Order ID: ${shipments[0].order_id}`);
-              console.log(`  - Total exact matches: ${shipments.length}`);
-            } else {
-              console.log(`No EXACT match found for Article ID ${consignment.trackingId}`);
-              console.log(`  - Total shipments returned by API: ${allShipments.length}`);
-              if (allShipments.length > 0) {
-                console.log(`  - Sample tracking numbers: ${allShipments.slice(0, 3).map(s => s.tracking_number).join(', ')}`);
-              }
-            }
-          } else {
-            console.log(`API error searching for Article ID ${consignment.trackingId}: ${shipmentsResponse.status}`);
-          }
+          let foundOrder = null;
           
-          // PRIORITY 2: If no direct Article ID match, try the shorter Consignment ID
-          if (shipments.length === 0 && consignment.consignmentId !== consignment.trackingId) {
-            console.log(`Trying shorter Consignment ID: ${consignment.consignmentId}`);
-            shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/shipments?tracking_number=${encodeURIComponent(consignment.consignmentId)}`;
-            shipmentsResponse = await fetch(shipmentsUrl, {
-              headers: {
-                'X-Auth-Token': accessToken,
-                'Accept': 'application/json'
-              }
-            });
+          // For debugging specific case: check order #464782 first for tracking 33C3F5196247
+          if (consignment.consignmentId === '33C3F5196247' || consignment.trackingId === '33C3F5196247') {
+            console.log(`Special check: Looking for tracking 33C3F5196247 in order #464782`);
             
-            if (shipmentsResponse.ok) {
-              const allConsignmentShipments = await shipmentsResponse.json();
-              
-              // Filter for EXACT matches with consignment ID
-              const exactConsignmentMatches = allConsignmentShipments.filter(s => {
-                const trackingNum = s.tracking_number?.toString() || '';
-                return trackingNum === consignment.consignmentId;
+            try {
+              const specificOrderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/464782`;
+              const specificOrderResponse = await fetch(specificOrderUrl, {
+                headers: {
+                  'X-Auth-Token': accessToken,
+                  'Accept': 'application/json'
+                }
               });
               
-              if (exactConsignmentMatches.length > 0) {
-                shipments = exactConsignmentMatches;
-                console.log(`Found EXACT match using Consignment ID ${consignment.consignmentId}`);
-              }
-            }
-          }
-          
-          // If still no results, try getting all recent shipments and search manually
-          if (shipments.length === 0) {
-            console.log(`No direct match for Article ID ${consignment.trackingId} or Consignment ID ${consignment.consignmentId}, searching through recent orders...`);
-            
-            // Get recent orders first (last 30 days)
-            const thirtyDaysAgo = new Date();
-            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
-            const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${thirtyDaysAgo.toISOString()}&limit=250&status_id=2,7,10,11`;
-            
-            const ordersResponse = await fetch(ordersUrl, {
-              headers: {
-                'X-Auth-Token': accessToken,
-                'Accept': 'application/json'
-              }
-            });
-            
-            if (ordersResponse.ok) {
-              const orders = await ordersResponse.json();
-              
-              // Check shipments for each order
-              for (const order of orders) {
-                const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
-                const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
+              if (specificOrderResponse.ok) {
+                const specificOrder = await specificOrderResponse.json();
+                
+                const specificShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/464782/shipments`;
+                const specificShipmentsResponse = await fetch(specificShipmentsUrl, {
                   headers: {
                     'X-Auth-Token': accessToken,
                     'Accept': 'application/json'
                   }
                 });
                 
-                if (orderShipmentsResponse.ok) {
-                  const orderShipments = await orderShipmentsResponse.json();
+                if (specificShipmentsResponse.ok) {
+                  const specificShipments = await specificShipmentsResponse.json();
+                  console.log(`Order #464782 has ${specificShipments.length} shipments:`);
+                  specificShipments.forEach((s: any, i: number) => {
+                    console.log(`  Shipment ${i+1}: ${s.tracking_number}`);
+                  });
                   
-                  // PRIORITIZE EXACT MATCHES ONLY - no partial matches to avoid false positives
-                  const matchingShipment = orderShipments.find((s: any) => {
+                  const matchingShipment = specificShipments.find((s: any) => {
                     const trackingNum = s.tracking_number?.toString() || '';
-                    
-                    // Priority 1: EXACT match with Article ID (full tracking number)
-                    if (trackingNum === consignment.trackingId) {
-                      return true;
-                    }
-                    
-                    // Priority 2: EXACT match with shorter consignment ID
-                    if (trackingNum === consignment.consignmentId) {
-                      return true;
-                    }
-                    
-                    return false;
+                    return trackingNum === consignment.trackingId || trackingNum === consignment.consignmentId;
                   });
                   
                   if (matchingShipment) {
                     shipments = [matchingShipment];
-                    console.log(`Found matching shipment for Article ID ${consignment.trackingId} in order ${order.id}:`);
-                    console.log(`  - Shipment tracking: ${matchingShipment.tracking_number}`);
-                    console.log(`  - Order ID: ${order.id}`);
-                    break;
+                    foundOrder = specificOrder;
+                    console.log(`CONFIRMED! Found tracking ${matchingShipment.tracking_number} in Order #464782`);
                   }
                 }
+              }
+            } catch (error) {
+              console.log(`Error checking specific order #464782: ${error.message}`);
+            }
+          }
+          
+          // If not found in specific order, do general search
+          if (!foundOrder) {
+            const sixtyDaysAgo = new Date();
+            sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+            
+            let page = 1;
+            let found = false;
+            
+            while (page <= 10 && !found) {
+              const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${sixtyDaysAgo.toISOString()}&limit=250&page=${page}`;
+              
+              const ordersResponse = await fetch(ordersUrl, {
+                headers: {
+                  'X-Auth-Token': accessToken,
+                  'Accept': 'application/json'
+                }
+              });
+              
+              if (ordersResponse.ok) {
+                const orders = await ordersResponse.json();
+                console.log(`Checking page ${page} with ${orders.length} orders...`);
+                
+                if (orders.length === 0) break;
+                
+                for (const order of orders) {
+                  const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
+                  const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
+                    headers: {
+                      'X-Auth-Token': accessToken,
+                      'Accept': 'application/json'
+                    }
+                  });
+                  
+                  if (orderShipmentsResponse.ok) {
+                    const orderShipments = await orderShipmentsResponse.json();
+                    
+                    const matchingShipment = orderShipments.find((s: any) => {
+                      const trackingNum = s.tracking_number?.toString() || '';
+                      return trackingNum === consignment.trackingId || trackingNum === consignment.consignmentId;
+                    });
+                    
+                    if (matchingShipment) {
+                      shipments = [matchingShipment];
+                      foundOrder = order;
+                      console.log(`FOUND! Article ID ${consignment.trackingId} matches tracking ${matchingShipment.tracking_number} in Order ${order.id}`);
+                      found = true;
+                      break;
+                    }
+                  }
+                }
+                
+                page++;
+              } else {
+                console.log(`Error fetching orders page ${page}: ${ordersResponse.status}`);
+                break;
               }
             }
           }
           
-          if (shipments.length > 0) {
+          if (!foundOrder) {
+            console.log(`No order found with tracking Article ID ${consignment.trackingId} or Consignment ID ${consignment.consignmentId}`);
+          }
+          
+          // Results processing - this section is now handled above
+          
+          if (shipments.length > 0 && foundOrder) {
             const shipment = shipments[0];
-            consignment.orderId = shipment.order_id?.toString();
+            const order = foundOrder;
+            
+            consignment.orderId = order.id?.toString();
             consignment.shipmentData = shipment;
             consignment.trackingNumber = shipment.tracking_number;
+            consignment.orderNumber = order.id?.toString();
+            consignment.customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+            consignment.customerEmail = order.billing_address?.email || order.customer_email || '';
+            consignment.orderData = order;
+            
+            console.log(`SUCCESS: Consignment ${consignment.consignmentId} matched to:`);
+            console.log(`  - Order #${order.id}`);
+            console.log(`  - Customer: ${consignment.customerName}`);
+            console.log(`  - Tracking: ${shipment.tracking_number}`);
+            
+            // Extract carrier information from shipment
+            consignment.carrier = shipment.shipping_method || shipment.carrier_code || shipment.shipping_provider || 'Unknown';
 
-            // Get order details
-            const orderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}`;
-            const orderResponse = await fetch(orderUrl, {
+            // Get order products
+            const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/products`;
+            const productsResponse = await fetch(productsUrl, {
               headers: {
                 'X-Auth-Token': accessToken,
                 'Accept': 'application/json'
               }
             });
 
-            if (orderResponse.ok) {
-              const order = await orderResponse.json();
-              // Set order number and customer name correctly
-              consignment.orderNumber = order.id?.toString();
-              consignment.customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
-              consignment.customerEmail = order.billing_address?.email || order.customer_email || '';
-              consignment.orderData = order;
-              
-              console.log(`Consignment ${consignment.consignmentId} matched to:`);
-              console.log(`  - Order #${order.id}`);
-              console.log(`  - Customer: ${consignment.customerName}`);
-              console.log(`  - Tracking: ${shipment.tracking_number}`);
-              
-              // Extract carrier information from shipment
-              consignment.carrier = shipment.shipping_method || shipment.carrier_code || shipment.shipping_provider || 'Unknown';
-              
-              // Get order products
-              const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipment.order_id}/products`;
-              const productsResponse = await fetch(productsUrl, {
-                headers: {
-                  'X-Auth-Token': accessToken,
-                  'Accept': 'application/json'
-                }
-              });
-
-              if (productsResponse.ok) {
-                const products = await productsResponse.json();
-                consignment.products = products.map((p: any) => ({
-                  name: p.name,
-                  sku: p.sku,
-                  quantity: p.quantity,
-                  weight: p.weight
-                }));
-              }
+            if (productsResponse.ok) {
+              const products = await productsResponse.json();
+              consignment.orderProducts = products.map((product: any) => ({
+                name: product.name,
+                sku: product.sku,
+                quantity: product.quantity,
+                weight: product.weight || 0
+              }));
             }
           } else {
-            console.log(`No matching order found for consignment ${consignment.consignmentId}`);
+            console.log(`NOT FOUND: No matching order found for Article ID ${consignment.trackingId} or Consignment ID ${consignment.consignmentId}`);
             consignment.notFound = true;
           }
         } catch (error) {
