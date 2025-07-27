@@ -742,19 +742,7 @@ export default function PartialOrders() {
           <CardContent className="p-6">
             <div className="overflow-x-auto">
               <table className="min-w-full table-fixed border-collapse" style={{width: '1230px'}}>
-                <colgroup>
-                  <col style={{width: '100px'}} /> {/* Order ID */}
-                  <col style={{width: '160px'}} /> {/* Customer */}
-                  <col style={{width: '110px'}} /> {/* BC Created */}
-                  <col style={{width: '120px'}} /> {/* BC Status */}
-                  <col style={{width: '80px'}} /> {/* Status */}
-                  <col style={{width: '140px'}} /> {/* Last Updated */}
-                  <col style={{width: '120px'}} /> {/* Progress */}
-                  <col style={{width: '100px'}} /> {/* Order Total */}
-                  <col style={{width: '60px'}} /> {/* By */}
-                  <col style={{width: '60px'}} /> {/* Notes */}
-                  <col style={{width: '80px'}} /> {/* Actions */}
-                </colgroup>
+
                 <thead>
                   <tr className="border-b border-gray-200">
                     <th className="text-left py-4 px-3">

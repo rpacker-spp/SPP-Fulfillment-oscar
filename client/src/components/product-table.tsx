@@ -170,22 +170,29 @@ export default function ProductTable({
         
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto">
-          <table className="w-full">
+          <table className="w-full table-fixed border-collapse">
+            <colgroup>
+              <col style={{width: '45%'}} /> {/* Product */}
+              <col style={{width: '12%'}} /> {/* Expected */}
+              <col style={{width: '12%'}} /> {/* Scanned */}
+              <col style={{width: '20%'}} /> {/* Manual Qty */}
+              <col style={{width: '11%'}} /> {/* Status */}
+            </colgroup>
             <thead className="bg-gray-50">
               <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Product
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Expected
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Scanned
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Manual Qty
                 </th>
-                <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Status
                 </th>
               </tr>
@@ -198,13 +205,12 @@ export default function ProductTable({
                 const progress = Math.min((currentTotal / item.quantity) * 100, 100);
                 
                 return (
-                  <HoverLift key={item.sku} intensity="light">
-                    <tr className={`transition-all duration-300 ${isComplete ? 'bg-green-50' : isOverscanned ? 'bg-red-50' : 'hover:bg-gray-50'}`}>
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-3">
+                    <tr key={item.sku} className={`transition-all duration-300 hover:shadow-sm ${isComplete ? 'bg-green-50' : isOverscanned ? 'bg-red-50' : 'hover:bg-gray-50'}`}>
+                      <td className="px-4 py-4">
+                        <div className="flex items-center space-x-3 overflow-hidden">
                           <ProductImage sku={item.sku} name={item.name} />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-gray-900 break-words">{item.name}</div>
+                            <div className="text-sm font-medium text-gray-900 truncate" title={item.name}>{item.name}</div>
                             <div className="text-sm text-gray-500">SKU: {item.sku}</div>
                             <ProductVariants sku={item.sku} />
                             <AnimatedProgressBar 
@@ -214,10 +220,10 @@ export default function ProductTable({
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
                         <span className="text-lg font-semibold text-secondary">{item.quantity}</span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
                         <PulseEffect trigger={scannedItems[item.sku] > 0}>
                           <span 
                             className={`text-lg font-semibold cursor-pointer hover:underline transition-all duration-200 hover:scale-110 ${getQuantityColor(scannedItems[item.sku] || 0, item.quantity)}`}
@@ -228,17 +234,17 @@ export default function ProductTable({
                           </span>
                         </PulseEffect>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
-                        <div className="flex items-center justify-center space-x-2">
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <div className="flex items-center justify-center space-x-1">
                           <Button
                             onClick={() => onQuantityChange(item.sku, Math.max(0, (manualQuantities[item.sku] || 0) - 1))}
                             variant="outline"
                             size="sm"
-                            className="w-8 h-8 rounded-full p-0 hover:bg-red-50 hover:border-red-300 transition-all duration-200 hover:scale-110 active:scale-95"
+                            className="w-7 h-7 rounded-full p-0 hover:bg-red-50 hover:border-red-300 transition-all duration-200 hover:scale-110 active:scale-95"
                             disabled={disabled || (manualQuantities[item.sku] || 0) <= 0}
                             title="Reduce quantity"
                           >
-                            <Minus className="w-4 h-4" />
+                            <Minus className="w-3 h-3" />
                           </Button>
                           <Input
                             type="number"
@@ -254,7 +260,7 @@ export default function ProductTable({
                                 }
                               }
                             }}
-                            className={`w-16 text-center transition-all duration-200 focus:scale-105 ${disabled ? 'bg-gray-100' : ''}`}
+                            className={`w-12 text-center text-sm transition-all duration-200 focus:scale-105 ${disabled ? 'bg-gray-100' : ''}`}
                             title={disabled ? "Order is read-only" : "Manual quantity (minimum 0)"}
                             placeholder="0"
                             inputMode="numeric"
@@ -265,20 +271,19 @@ export default function ProductTable({
                             onClick={() => onQuantityChange(item.sku, (manualQuantities[item.sku] || 0) + 1)}
                             variant="outline"
                             size="sm"
-                            className="w-8 h-8 rounded-full p-0 hover:bg-green-50 hover:border-green-300 transition-all duration-200 hover:scale-110 active:scale-95"
+                            className="w-7 h-7 rounded-full p-0 hover:bg-green-50 hover:border-green-300 transition-all duration-200 hover:scale-110 active:scale-95"
                             disabled={disabled}
                           >
-                            <Plus className="w-4 h-4" />
+                            <Plus className="w-3 h-3" />
                           </Button>
                         </div>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-center">
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
                         <PulseEffect trigger={isComplete}>
                           {getStatusBadge(item)}
                         </PulseEffect>
                       </td>
                     </tr>
-                  </HoverLift>
                 );
               })}
             </tbody>
