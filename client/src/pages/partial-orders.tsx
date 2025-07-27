@@ -741,10 +741,23 @@ export default function PartialOrders() {
         <Card className="bg-surface">
           <CardContent className="p-6">
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full table-fixed">
+                <colgroup>
+                  <col className="w-24" /> {/* Order ID */}
+                  <col className="w-40" /> {/* Customer */}
+                  <col className="w-28" /> {/* BC Created */}
+                  <col className="w-32" /> {/* BC Status */}
+                  <col className="w-20" /> {/* Status */}
+                  <col className="w-36" /> {/* Last Updated */}
+                  <col className="w-32" /> {/* Progress */}
+                  <col className="w-28" /> {/* Order Total */}
+                  <col className="w-16" /> {/* By */}
+                  <col className="w-16" /> {/* Notes */}
+                  <col className="w-20" /> {/* Actions */}
+                </colgroup>
                 <thead>
                   <tr className="border-b border-gray-200">
-                    <th className="text-left py-4 px-2">
+                    <th className="text-left py-4 px-3">
                       <button
                         onClick={() => handleSort('orderId')}
                         className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
@@ -753,7 +766,7 @@ export default function PartialOrders() {
                         {getSortIcon('orderId')}
                       </button>
                     </th>
-                    <th className="text-left py-4 px-2">
+                    <th className="text-left py-4 px-3">
                       <button
                         onClick={() => handleSort('customerName')}
                         className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
@@ -762,7 +775,7 @@ export default function PartialOrders() {
                         {getSortIcon('customerName')}
                       </button>
                     </th>
-                    <th className="text-left py-4 px-2">
+                    <th className="text-left py-4 px-3">
                       <button
                         onClick={() => handleSort('createdAt')}
                         className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
@@ -771,7 +784,7 @@ export default function PartialOrders() {
                         {getSortIcon('createdAt')}
                       </button>
                     </th>
-                    <th className="text-left py-4 px-2">
+                    <th className="text-left py-4 px-3">
                       <button
                         onClick={() => handleSort('bigcommerceStatus')}
                         className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
@@ -780,8 +793,8 @@ export default function PartialOrders() {
                         {getSortIcon('bigcommerceStatus')}
                       </button>
                     </th>
-                    <th className="text-left py-4 px-2 font-semibold text-gray-700">Status</th>
-                    <th className="text-left py-4 px-2">
+                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Status</th>
+                    <th className="text-left py-4 px-3">
                       <button
                         onClick={() => handleSort('lastUpdated')}
                         className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
@@ -790,7 +803,7 @@ export default function PartialOrders() {
                         {getSortIcon('lastUpdated')}
                       </button>
                     </th>
-                    <th className="text-center py-4 px-2">
+                    <th className="text-center py-4 px-3">
                       <button
                         onClick={() => handleSort('progress')}
                         className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
@@ -799,7 +812,7 @@ export default function PartialOrders() {
                         {getSortIcon('progress')}
                       </button>
                     </th>
-                    <th className="text-center py-4 px-2">
+                    <th className="text-center py-4 px-3">
                       <button
                         onClick={() => handleSort('orderTotal')}
                         className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
@@ -808,92 +821,102 @@ export default function PartialOrders() {
                         {getSortIcon('orderTotal')}
                       </button>
                     </th>
-                    <th className="text-center py-4 px-2 font-semibold text-gray-700">By</th>
-                    <th className="text-center py-4 px-2 font-semibold text-gray-700">Notes</th>
-                    <th className="text-center py-4 px-2 font-semibold text-gray-700">Actions</th>
+                    <th className="text-center py-4 px-3 font-semibold text-gray-700">By</th>
+                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Notes</th>
+                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredPartialOrders.map((item: any) => (
                     <tr key={item.id} className={`border-b border-gray-100 transition-colors ${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")}`}>
-                      <td className="py-4 px-2">
+                      <td className="py-4 px-3">
                         <button
                           onClick={() => handleOrderClick(item.orderId)}
-                          className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                          className="font-medium text-blue-600 hover:text-blue-800 hover:underline truncate block"
                         >
                           #{item.orderId}
                         </button>
                       </td>
-                      <td className="py-4 px-2 text-gray-600">
-                        {item.orderData?.customerName || "—"}
+                      <td className="py-4 px-3 text-gray-600">
+                        <div className="truncate" title={item.orderData?.customerName || "—"}>
+                          {item.orderData?.customerName || "—"}
+                        </div>
                       </td>
-                      <td className="py-4 px-2 text-gray-600">
-                        {item.orderData?.createdAt 
-                          ? format(new Date(item.orderData.createdAt), "MMM dd, yyyy")
-                          : "—"
-                        }
+                      <td className="py-4 px-3 text-gray-600">
+                        <div className="text-sm">
+                          {item.orderData?.createdAt 
+                            ? format(new Date(item.orderData.createdAt), "MMM dd, yyyy")
+                            : "—"
+                          }
+                        </div>
                       </td>
-                      <td className="py-4 px-2 text-gray-600">
-                        {item.orderData?.bigcommerceData?.orderDetails?.status || "—"}
+                      <td className="py-4 px-3 text-gray-600">
+                        <div className="truncate text-sm" title={item.orderData?.bigcommerceData?.orderDetails?.status || "—"}>
+                          {item.orderData?.bigcommerceData?.orderDetails?.status || "—"}
+                        </div>
                       </td>
-                      <td className="py-4 px-2">
-                        <Badge className="bg-yellow-100 text-yellow-800">
-                          <i className="fas fa-exclamation-circle mr-1"></i>Partial
+                      <td className="py-4 px-3 text-center">
+                        <Badge className="bg-yellow-100 text-yellow-800 text-xs">
+                          Partial
                         </Badge>
                       </td>
-                      <td className="py-4 px-2 text-gray-600">
-                        {format(new Date(item.timestamp), "MMM dd, h:mm a")}
+                      <td className="py-4 px-3 text-gray-600">
+                        <div className="text-sm">
+                          {format(new Date(item.timestamp), "MMM dd, h:mm a")}
+                        </div>
                       </td>
-                      <td className="py-4 px-2">
-                        <div className="flex items-center justify-center space-x-2">
-                          <span className="text-sm text-gray-600">
+                      <td className="py-4 px-3">
+                        <div className="flex items-center justify-center space-x-1">
+                          <span className="text-xs text-gray-600">
                             {getTotalItems(item)}/{getExpectedItems(item)}
                           </span>
-                          <div className="w-12 bg-gray-200 rounded-full h-2">
+                          <div className="w-8 bg-gray-200 rounded-full h-1.5">
                             <div 
-                              className="bg-yellow-500 h-2 rounded-full" 
+                              className="bg-yellow-500 h-1.5 rounded-full" 
                               style={{
                                 width: `${Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%`
                               }}
                             ></div>
                           </div>
-                          <span className="text-xs text-gray-500 w-8">
+                          <span className="text-xs text-gray-500">
                             {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
                           </span>
                         </div>
                       </td>
-                      <td className="py-4 px-2 text-center text-gray-600 font-medium">
-                        {item.orderData?.bigcommerceData?.orderDetails?.total_inc_tax 
-                          ? `$${parseFloat(item.orderData.bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
-                          : "—"
-                        }
+                      <td className="py-4 px-3 text-center text-gray-600 font-medium">
+                        <div className="text-sm">
+                          {item.orderData?.bigcommerceData?.orderDetails?.total_inc_tax 
+                            ? `$${parseFloat(item.orderData.bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
+                            : "—"
+                          }
+                        </div>
                       </td>
-                      <td className="py-4 px-2 text-center">
-                        <span className="inline-flex items-center justify-center w-8 h-8 bg-gray-100 text-gray-600 rounded-full text-sm font-medium">
+                      <td className="py-4 px-3 text-center">
+                        <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
                           {getUserInitials(item.completedBy)}
                         </span>
                       </td>
-                      <td className="py-4 px-2 text-center">
+                      <td className="py-4 px-3 text-center">
                         {item.notes && item.notes.trim() ? (
                           <button
                             onClick={() => openNoteModal(item)}
                             className="text-blue-600 hover:text-blue-800 transition-colors p-1"
                             title="View order notes"
                           >
-                            <StickyNote size={18} className="fill-current" />
+                            <StickyNote size={16} className="fill-current" />
                           </button>
                         ) : (
                           <span className="text-gray-300 p-1">
-                            <StickyNote size={18} />
+                            <StickyNote size={16} />
                           </span>
                         )}
                       </td>
-                      <td className="py-4 px-2 text-center">
+                      <td className="py-4 px-3 text-center">
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0 text-gray-600 hover:text-gray-900">
+                            <Button variant="ghost" className="h-7 w-7 p-0 text-gray-600 hover:text-gray-900">
                               <span className="sr-only">Open menu</span>
-                              <MoreVertical size={16} />
+                              <MoreVertical size={14} />
                             </Button>
                           </DropdownMenuTrigger>
                           <DropdownMenuContent align="end">
