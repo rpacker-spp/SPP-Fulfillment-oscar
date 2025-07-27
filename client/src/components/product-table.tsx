@@ -260,7 +260,7 @@ export default function ProductTable({
                                 }
                               }
                             }}
-                            className={`w-12 text-center text-sm transition-all duration-200 focus:scale-105 ${disabled ? 'bg-gray-100' : ''}`}
+                            className={`w-14 text-center text-sm transition-all duration-200 focus:scale-105 ${disabled ? 'bg-gray-100' : ''}`}
                             title={disabled ? "Order is read-only" : "Manual quantity (minimum 0)"}
                             placeholder="0"
                             inputMode="numeric"
