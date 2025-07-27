@@ -6,7 +6,7 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import ProductImageModal from "./product-image-modal";
-import type { OrderItem } from "@shared/schema";
+import type { OrderItem, BigCommerceProduct } from "@shared/schema";
 import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus } from "lucide-react";
 import { HoverLift, PulseEffect, ShakeAnimation, AnimatedProgressBar } from "./micro-interactions";
 
@@ -18,6 +18,7 @@ interface ProductTableProps {
   getTotalQuantity: (sku: string) => number;
   disabled?: boolean;
   onScannedQuantityClick?: (sku: string, name: string, requiredQuantity: number) => void;
+  bigcommerceProducts?: BigCommerceProduct[];
 }
 
 // Component to fetch and display product variants
@@ -61,10 +62,25 @@ export default function ProductTable({
   onQuantityChange, 
   getTotalQuantity,
   disabled = false,
-  onScannedQuantityClick
+  onScannedQuantityClick,
+  bigcommerceProducts = []
 }: ProductTableProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
+
+  // Helper function to calculate line cost (quantity × unit price)
+  const getLineCost = (item: OrderItem) => {
+    const product = bigcommerceProducts.find(p => p.sku === item.sku);
+    if (!product || !product.price_inc_tax) return 0;
+    
+    const unitPrice = parseFloat(product.price_inc_tax);
+    return unitPrice * item.quantity;
+  };
+
+  // Helper function to format currency
+  const formatCurrency = (amount: number) => {
+    return `$${amount.toFixed(2)}`;
+  };
 
   const handleImageClick = (sku: string, name: string) => {
     setSelectedProduct({ sku, name });
@@ -172,11 +188,12 @@ export default function ProductTable({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full table-fixed border-collapse">
             <colgroup>
-              <col style={{width: '45%'}} /> {/* Product */}
-              <col style={{width: '12%'}} /> {/* Expected */}
-              <col style={{width: '12%'}} /> {/* Scanned */}
-              <col style={{width: '20%'}} /> {/* Manual Qty */}
-              <col style={{width: '11%'}} /> {/* Status */}
+              <col style={{width: '40%'}} /> {/* Product */}
+              <col style={{width: '10%'}} /> {/* Expected */}
+              <col style={{width: '10%'}} /> {/* Scanned */}
+              <col style={{width: '18%'}} /> {/* Manual Qty */}
+              <col style={{width: '12%'}} /> {/* Line Cost */}
+              <col style={{width: '10%'}} /> {/* Status */}
             </colgroup>
             <thead className="bg-gray-50">
               <tr>
@@ -191,6 +208,9 @@ export default function ProductTable({
                 </th>
                 <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Manual Qty
+                </th>
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Line Cost
                 </th>
                 <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Status
@@ -277,6 +297,11 @@ export default function ProductTable({
                             <Plus className="w-3 h-3" />
                           </Button>
                         </div>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className="text-sm font-semibold text-gray-900">
+                          {formatCurrency(getLineCost(item))}
+                        </span>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-center">
                         <PulseEffect trigger={isComplete}>
@@ -371,6 +396,14 @@ export default function ProductTable({
                       <Plus className="w-4 h-4" />
                     </Button>
                   </div>
+                </div>
+
+                {/* Line Cost */}
+                <div className="text-center">
+                  <div className="text-xs text-gray-500 uppercase tracking-wider mb-1">Line Cost</div>
+                  <span className="text-lg font-semibold text-gray-900">
+                    {formatCurrency(getLineCost(item))}
+                  </span>
                 </div>
               </div>
             </Card>

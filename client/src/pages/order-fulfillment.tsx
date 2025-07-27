@@ -946,6 +946,7 @@ export default function OrderFulfillment() {
         getTotalQuantity={getTotalQuantity}
         disabled={isBlocked}
         onScannedQuantityClick={isBlocked ? undefined : handleScannedQuantityClick}
+        bigcommerceProducts={order.bigcommerceData?.products || []}
       />
 
       {/* Notes Section */}
