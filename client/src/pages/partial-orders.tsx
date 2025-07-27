@@ -20,7 +20,7 @@ import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
-type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus';
+type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus' | 'orderTotal';
 type SortDirection = 'asc' | 'desc';
 
 export default function PartialOrders() {
@@ -319,6 +319,10 @@ export default function PartialOrders() {
             aValue = a.orderData?.bigcommerceData?.orderDetails?.status || '';
             bValue = b.orderData?.bigcommerceData?.orderDetails?.status || '';
             break;
+          case 'orderTotal':
+            aValue = parseFloat(a.orderData?.bigcommerceData?.orderDetails?.total_inc_tax || '0');
+            bValue = parseFloat(b.orderData?.bigcommerceData?.orderDetails?.total_inc_tax || '0');
+            break;
           default:
             aValue = new Date(a.timestamp).getTime();
             bValue = new Date(b.timestamp).getTime();
@@ -461,6 +465,8 @@ export default function PartialOrders() {
                   <SelectItem value="bigcommerceStatus-desc">BC Status (Z-A)</SelectItem>
                   <SelectItem value="progress-desc">Progress (High-Low)</SelectItem>
                   <SelectItem value="progress-asc">Progress (Low-High)</SelectItem>
+                  <SelectItem value="orderTotal-desc">Order Total (High-Low)</SelectItem>
+                  <SelectItem value="orderTotal-asc">Order Total (Low-High)</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -598,6 +604,12 @@ export default function PartialOrders() {
                           {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
                         </div>
                       </div>
+                      {item.orderData?.bigcommerceData?.orderDetails?.total_inc_tax && (
+                        <div className="flex items-center">
+                          <i className="fas fa-dollar-sign mr-2 text-gray-400 w-4"></i>
+                          Total: ${parseFloat(item.orderData.bigcommerceData.orderDetails.total_inc_tax).toFixed(2)} AUD
+                        </div>
+                      )}
                     </div>
                   </CardContent>
                 </Card>
@@ -787,6 +799,15 @@ export default function PartialOrders() {
                         {getSortIcon('progress')}
                       </button>
                     </th>
+                    <th className="text-center py-4 px-2">
+                      <button
+                        onClick={() => handleSort('orderTotal')}
+                        className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
+                      >
+                        Order Total
+                        {getSortIcon('orderTotal')}
+                      </button>
+                    </th>
                     <th className="text-center py-4 px-2 font-semibold text-gray-700">By</th>
                     <th className="text-center py-4 px-2 font-semibold text-gray-700">Notes</th>
                     <th className="text-center py-4 px-2 font-semibold text-gray-700">Actions</th>
@@ -840,6 +861,12 @@ export default function PartialOrders() {
                             {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
                           </span>
                         </div>
+                      </td>
+                      <td className="py-4 px-2 text-center text-gray-600 font-medium">
+                        {item.orderData?.bigcommerceData?.orderDetails?.total_inc_tax 
+                          ? `$${parseFloat(item.orderData.bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
+                          : "—"
+                        }
                       </td>
                       <td className="py-4 px-2 text-center">
                         <span className="inline-flex items-center justify-center w-8 h-8 bg-gray-100 text-gray-600 rounded-full text-sm font-medium">
