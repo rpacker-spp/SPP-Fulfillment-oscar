@@ -2472,11 +2472,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
-        // Parse dates safely
-        const parseDate = (dateStr: string) => {
-          if (!dateStr || dateStr.trim() === '') return null;
+        // Parse dates safely with extensive logging
+        const parseDate = (dateStr: string, fieldName: string) => {
+          if (!dateStr || dateStr.trim() === '') {
+            console.log(`${fieldName}: empty date field`);
+            return null;
+          }
           const date = new Date(dateStr);
-          return isNaN(date.getTime()) ? null : date;
+          if (isNaN(date.getTime())) {
+            console.log(`${fieldName}: invalid date "${dateStr}"`);
+            return null;
+          }
+          console.log(`${fieldName}: parsed "${dateStr}" to ${date.toISOString()}`);
+          return date;
         };
 
         // Log first few rows for debugging
@@ -2488,25 +2496,48 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const shipment = {
           shipmentId: fields[0] || `shipment_${Date.now()}_${i}`,
           orderId: fields[1] || fields[0] || '', // Order ID might be in first or second column
-          orderDate: parseDate(fields[2]) || parseDate(fields[1]),
-          dateShipped: parseDate(fields[3]) || parseDate(fields[2]),
+          orderDate: parseDate(fields[2], `row ${i} orderDate`) || parseDate(fields[1], `row ${i} orderDate fallback`),
+          dateShipped: parseDate(fields[3], `row ${i} dateShipped`) || parseDate(fields[2], `row ${i} dateShipped fallback`),
           trackingNumber: fields[4] || fields[3] || fields[2] || '', // Tracking could be in various positions
           shippingMethod: fields[5] || fields[4] || 'Standard',
           carrier: fields[6] || fields[5] || 'Australia Post',
           uploadedBy: userId
         };
 
-        if (shipment.orderId && shipment.trackingNumber) {
+        console.log(`Row ${i} shipment object:`, JSON.stringify(shipment, null, 2));
+
+        // Only add shipments with valid core data and no invalid dates
+        const hasValidData = shipment.orderId && shipment.trackingNumber;
+        const hasValidDates = (shipment.orderDate === null || shipment.orderDate instanceof Date) && 
+                             (shipment.dateShipped === null || shipment.dateShipped instanceof Date);
+        
+        if (hasValidData && hasValidDates) {
           shipments.push(shipment);
+          console.log(`Added shipment ${shipment.orderId} to batch`);
+        } else {
+          console.log(`Skipped shipment row ${i}: missing data or invalid dates`);
         }
       }
 
-      const savedShipments = await storage.saveBigcommerceShipments(shipments);
-      res.json({ 
-        message: `Successfully saved ${savedShipments.length} shipments`,
-        count: savedShipments.length,
-        shipments: savedShipments.slice(0, 5) // Return first 5 as sample
-      });
+      console.log(`Attempting to save ${shipments.length} shipments to database`);
+      
+      if (shipments.length === 0) {
+        return res.status(400).json({ message: "No valid shipments found in CSV. Please check the format and data." });
+      }
+
+      try {
+        const savedShipments = await storage.saveBigcommerceShipments(shipments);
+        console.log(`Successfully saved ${savedShipments.length} shipments`);
+        
+        res.json({ 
+          message: `Successfully saved ${savedShipments.length} shipments`,
+          count: savedShipments.length,
+          shipments: savedShipments.slice(0, 5) // Return first 5 as sample
+        });
+      } catch (dbError) {
+        console.error('Database save error:', dbError);
+        throw dbError; // Re-throw to be caught by outer catch
+      }
     } catch (error) {
       console.error('Error saving BigCommerce shipments:', error);
       res.status(500).json({ message: "Failed to save shipments" });
