@@ -6024,18 +6024,55 @@ ${urls}`
 
       console.log(`BigCommerce AI: Processing query "${query}" with extracted order numbers:`, orderNumbers);
 
-      // If specific order numbers are mentioned, fetch those
+      // If specific order numbers are mentioned, fetch those from BigCommerce API
       if (orderNumbers.length > 0) {
         console.log(`BigCommerce AI: Looking for specific orders: ${orderNumbers.join(', ')}`);
+        
+        // First try local storage, then fetch from BigCommerce API if needed
         for (const orderNum of orderNumbers) {
           try {
-            const order = await storage.getOrderByBigCommerceId(orderNum);
-            if (order) {
+            let order = await storage.getOrderByBigCommerceId(orderNum);
+            
+            // If not found locally or we need fresh data, fetch from BigCommerce
+            if (!order) {
+              console.log(`BigCommerce AI: Order ${orderNum} not found locally, fetching from BigCommerce...`);
+              try {
+                // Fetch from BigCommerce API
+                const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders/${orderNum}`, {
+                  headers: {
+                    'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
+                    'Content-Type': 'application/json'
+                  }
+                });
+                
+                if (bcResponse.ok) {
+                  const bcOrderData = await bcResponse.json();
+                  console.log(`BigCommerce AI: Successfully fetched order ${orderNum} from BigCommerce API`);
+                  
+                  // Create a formatted order object with BigCommerce data
+                  const formattedOrder = {
+                    bigcommerceOrderId: orderNum,
+                    customerName: `${bcOrderData.billing_address?.first_name || ''} ${bcOrderData.billing_address?.last_name || ''}`.trim(),
+                    customerEmail: bcOrderData.billing_address?.email || '',
+                    items: [],
+                    bigcommerceData: {
+                      orderDetails: bcOrderData
+                    }
+                  };
+                  
+                  relevantOrders.push(formattedOrder);
+                } else {
+                  console.log(`BigCommerce AI: Failed to fetch order ${orderNum} from BigCommerce API: ${bcResponse.status}`);
+                }
+              } catch (bcError) {
+                console.log(`BigCommerce AI: Error fetching order ${orderNum} from BigCommerce:`, bcError);
+              }
+            } else {
               relevantOrders.push(order);
-              console.log(`BigCommerce AI: Found order ${orderNum} - Customer: ${order.customerName}`);
+              console.log(`BigCommerce AI: Found order ${orderNum} locally - Customer: ${order.customerName}`);
             }
           } catch (error) {
-            console.log(`BigCommerce AI: Order ${orderNum} not found locally`);
+            console.log(`BigCommerce AI: Error processing order ${orderNum}:`, error);
           }
         }
       } else {
@@ -6065,16 +6102,27 @@ ${urls}`
         console.log(`BigCommerce AI: Found ${relevantOrders.length} orders after extended search`);
       }
 
-      // Prepare context for AI
+      // Prepare context for AI with enhanced BigCommerce data
       const ordersContext = relevantOrders.map(order => ({
         id: order.bigcommerceOrderId,
         customerName: order.customerName,
         customerEmail: order.customerEmail,
         items: order.items,
         status: order.bigcommerceData?.orderDetails?.status || 'Unknown',
+        statusId: order.bigcommerceData?.orderDetails?.status_id,
         dateCreated: order.bigcommerceData?.orderDetails?.date_created,
+        dateModified: order.bigcommerceData?.orderDetails?.date_modified,
         totalIncTax: order.bigcommerceData?.orderDetails?.total_inc_tax,
-        shippingMethod: order.bigcommerceData?.shippingAddresses?.[0]?.shipping_method
+        totalExTax: order.bigcommerceData?.orderDetails?.total_ex_tax,
+        itemsTotal: order.bigcommerceData?.orderDetails?.items_total,
+        itemsShipped: order.bigcommerceData?.orderDetails?.items_shipped,
+        paymentMethod: order.bigcommerceData?.orderDetails?.payment_method,
+        paymentStatus: order.bigcommerceData?.orderDetails?.payment_status,
+        shippingMethod: order.bigcommerceData?.shippingAddresses?.[0]?.shipping_method || order.bigcommerceData?.orderDetails?.shipping_cost_ex_tax > 0 ? 'Shipping Required' : 'No Shipping',
+        shippingCost: order.bigcommerceData?.orderDetails?.shipping_cost_inc_tax,
+        orderSource: order.bigcommerceData?.orderDetails?.order_source,
+        billingAddress: order.bigcommerceData?.orderDetails?.billing_address,
+        isDeleted: order.bigcommerceData?.orderDetails?.is_deleted
       }));
 
       // Get fulfillment logs for these orders
@@ -6089,24 +6137,28 @@ ${urls}`
       console.log(`BigCommerce AI: Found ${relevantLogs.length} relevant fulfillment logs for processing`);
 
       // Create AI prompt
-      const systemPrompt = `You are a BigCommerce AI assistant helping warehouse staff understand order information. 
+      const systemPrompt = `You are a BigCommerce AI assistant helping warehouse staff understand order information from SuperPharmacyPlus. 
       
-      You have access to order data and fulfillment logs from SuperPharmacyPlus warehouse system. Provide clear, concise responses about:
-      - Order status and details
-      - Customer information  
-      - Fulfillment progress
-      - Product information
-      - Shipping details
+      You have access to LIVE BigCommerce order data and fulfillment logs. Provide clear, concise responses about:
+      - Current order status from BigCommerce
+      - Customer information and contact details
+      - Payment status and methods
+      - Fulfillment progress and shipping details
+      - Product information and quantities
+      - Order modifications and updates
       
-      Always be helpful and professional. If you have data available, provide specific details. If you don't have specific data about an order, explain what information is available.
-      
-      When showing order information, include:
+      Always be helpful and professional. When you have specific data, provide detailed information including:
       - Order ID/number
-      - Customer name
-      - Order status 
-      - Date created
-      - Total amount
-      - Fulfillment status (if available)`;
+      - Customer name and email
+      - Current BigCommerce order status (Awaiting Payment, Order Confirmed, Awaiting Shipment, Partially Shipped, Shipped, Completed, etc.)
+      - Payment status and method
+      - Date created and last modified
+      - Total amounts (inc/ex tax)
+      - Items shipped vs total items
+      - Shipping method and costs
+      - Any fulfillment activity from warehouse logs
+      
+      If querying multiple orders, provide a summary table format for easy reading.`;
 
       const userPrompt = `User Query: "${query}"
 

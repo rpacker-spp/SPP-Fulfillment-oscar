@@ -442,6 +442,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added OpenAI API integration with intelligent order detection and context-aware responses using GPT-4o model
 - Built conversational interface with example queries, real-time responses, and order data display within Admin Tools section
 - Enhanced admin tools with smooth scrolling navigation and integrated BigCommerce AI functionality alongside existing tools
+- **Enhanced BigCommerce AI with live API integration (July 28, 2025)**: AI assistant now fetches current order data directly from BigCommerce API for real-time status information
+- Added comprehensive order detail extraction including payment status, shipping info, modification dates, and item counts
+- Enhanced AI responses to provide detailed BigCommerce order status instead of only local warehouse data
+- Implemented fallback system: checks local storage first, then queries BigCommerce API for fresh data when needed
 - Fixed order history page authentication error: added missing useAuth import to resolve authentication issues
 - Enhanced order history search functionality: changed from real-time search to manual search with Enter key or Submit button
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration
