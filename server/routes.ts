@@ -2458,8 +2458,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const lines = csvContent.trim().split('\n');
       const header = lines[0].toLowerCase();
       
-      if (!header.includes('shipment') || !header.includes('tracking')) {
-        return res.status(400).json({ message: "Invalid CSV format. Expected BigCommerce shipments export." });
+      console.log('CSV Header:', header);
+      console.log('Total lines:', lines.length);
+      
+      if (!header.includes('order') && !header.includes('shipment') && !header.includes('tracking')) {
+        return res.status(400).json({ message: "Invalid CSV format. Expected BigCommerce shipments export with order/shipment/tracking columns." });
       }
 
       const shipments: any[] = [];
@@ -2469,15 +2472,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
-        // Adjust field positions based on BigCommerce export format
+        // Parse dates safely
+        const parseDate = (dateStr: string) => {
+          if (!dateStr || dateStr.trim() === '') return null;
+          const date = new Date(dateStr);
+          return isNaN(date.getTime()) ? null : date;
+        };
+
+        // Log first few rows for debugging
+        if (i <= 3) {
+          console.log(`Row ${i} fields:`, fields);
+        }
+
+        // Flexible field mapping based on common BigCommerce export formats
         const shipment = {
           shipmentId: fields[0] || `shipment_${Date.now()}_${i}`,
-          orderId: fields[1] || '',
-          orderDate: fields[2] ? new Date(fields[2]) : null,
-          dateShipped: fields[3] ? new Date(fields[3]) : null,
-          trackingNumber: fields[4] || '',
-          shippingMethod: fields[5] || '',
-          carrier: fields[6] || 'Australia Post',
+          orderId: fields[1] || fields[0] || '', // Order ID might be in first or second column
+          orderDate: parseDate(fields[2]) || parseDate(fields[1]),
+          dateShipped: parseDate(fields[3]) || parseDate(fields[2]),
+          trackingNumber: fields[4] || fields[3] || fields[2] || '', // Tracking could be in various positions
+          shippingMethod: fields[5] || fields[4] || 'Standard',
+          carrier: fields[6] || fields[5] || 'Australia Post',
           uploadedBy: userId
         };
 

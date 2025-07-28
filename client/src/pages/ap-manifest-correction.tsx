@@ -220,7 +220,8 @@ export default function ApManifestCorrection() {
               <Alert className="mb-4">
                 <FileSpreadsheet className="h-4 w-4" />
                 <AlertDescription>
-                  First, upload your BigCommerce shipments export CSV file. This creates a database of all shipped orders with tracking numbers.
+                  First, upload your BigCommerce shipments export CSV file. This creates a database of all shipped orders with tracking numbers. 
+                  Export this from BigCommerce → Orders → Shipments with columns like Order ID, Date, Tracking Number, etc.
                 </AlertDescription>
               </Alert>
               
