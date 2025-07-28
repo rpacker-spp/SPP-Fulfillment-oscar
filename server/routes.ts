@@ -2609,7 +2609,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
         // Looking at CSV header: SF Customer,SF Customer Name,Billing Account,Billing Account Name,MLID,Manifest ID,Consignment ID,Article ID,Declared Dead Weight...Declared Price,Measured Price,MCF Amount...
-        // Column indices (0-based): 6=Consignment ID, 7=Article ID, 8=Declared Dead Weight, 13=Measured Dead Weight, 21=Declared Price, 22=Measured Price, 23=MCF Amount
+        // Column indices (0-based): 6=Consignment ID, 7=Article ID, 8=Declared Dead Weight, 13=Measured Dead Weight, 21=Declared Price (V), 22=Measured Price (W), 23=MCF Amount
         const item = {
           batchId,
           consignmentId: fields[6] || '', // Index 6: Consignment ID (33C3F5197537, etc.)
@@ -2617,8 +2617,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           declaredWeight: fields[8] ? parseFloat(fields[8]) : null,   // Index 8: Declared Dead Weight
           actualWeight: fields[13] ? parseFloat(fields[13]) : null,   // Index 13: Measured Dead Weight  
           weightDifference: null, // Will calculate this
-          declaredPrice: fields[21] ? parseFloat(fields[21]) : null,  // Index 21: Declared Price
-          measuredPrice: fields[22] ? parseFloat(fields[22]) : null,  // Index 22: Measured Price
+          declaredPrice: fields[21] ? parseFloat(fields[21]) : null,  // Index 21: Declared Price (Column V)
+          measuredPrice: fields[22] ? parseFloat(fields[22]) : null,  // Index 22: Measured Price (Column W)
           correctionFee: fields[23] ? parseFloat(fields[23]) : null,  // Index 23: MCF Amount
           carrier: 'Australia Post',
           uploadedBy: userId
