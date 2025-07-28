@@ -22,6 +22,7 @@ import PickListDetail from "@/pages/pick-list-detail";
 import PartialOrders from "@/pages/partial-orders";
 import PartialSkuSummary from "@/pages/partial-sku-summary";
 import BigCommercePerformance from "@/pages/bigcommerce-performance";
+import BigCommerceAI from "@/pages/bigcommerce-ai";
 import Roster from "@/pages/roster";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
@@ -96,6 +97,9 @@ function Router() {
       </Route>
       <Route path="/bigcommerce-performance">
         <ProtectedRoute><BigCommercePerformance /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-ai">
+        <ProtectedRoute><BigCommerceAI /></ProtectedRoute>
       </Route>
       <Route path="/admin/users">
         <ProtectedRoute><AdminUsers /></ProtectedRoute>

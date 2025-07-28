@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import SupermanLogo from "@/components/superman-logo";
-import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut } from "lucide-react";
+import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut, Bot } from "lucide-react";
 
 export function HeaderNavigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -36,6 +36,7 @@ export function HeaderNavigation() {
     { href: '/lookup', icon: Package, label: 'Product Lookup' },
     { href: '/history', icon: History, label: 'Order History' },
     { href: '/bigcommerce-orders', icon: ShoppingCart, label: 'All Orders' },
+    { href: '/bigcommerce-ai', icon: Bot, label: 'BigCommerce AI' },
     { href: '/roster', icon: Calendar, label: 'Weekly Roster' },
     { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
     { href: '/bigcommerce-performance', icon: TrendingUp, label: 'BigCommerce Performance' },

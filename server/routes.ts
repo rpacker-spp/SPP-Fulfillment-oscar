@@ -6000,6 +6000,135 @@ ${urls}`
     }
   });
 
+  // BigCommerce AI Query endpoint
+  app.post("/api/bigcommerce-ai/query", isAuthenticated, async (req, res) => {
+    try {
+      const { query } = req.body;
+      
+      if (!query || typeof query !== 'string') {
+        return res.status(400).json({ message: "Query is required" });
+      }
+
+      // Get OpenAI API key
+      const openaiApiKey = process.env.OPENAI_API_KEY;
+      if (!openaiApiKey) {
+        return res.status(500).json({ message: "OpenAI API key not configured" });
+      }
+
+      // Extract order numbers from query using regex
+      const orderNumberPattern = /\b\d{6,7}\b/g;
+      const orderNumbers = query.match(orderNumberPattern) || [];
+
+      // Search for relevant orders based on query content
+      let relevantOrders: any[] = [];
+
+      // If specific order numbers are mentioned, fetch those
+      if (orderNumbers.length > 0) {
+        for (const orderNum of orderNumbers) {
+          try {
+            const order = await storage.getOrderByBigCommerceId(orderNum);
+            if (order) {
+              relevantOrders.push(order);
+            }
+          } catch (error) {
+            console.log(`Order ${orderNum} not found locally`);
+          }
+        }
+      } else {
+        // For general queries, get recent orders
+        const allOrders = await storage.getOrders();
+        relevantOrders = allOrders.slice(0, 20); // Limit to recent 20 orders
+      }
+
+      // Prepare context for AI
+      const ordersContext = relevantOrders.map(order => ({
+        id: order.bigcommerceOrderId,
+        customerName: order.customerName,
+        customerEmail: order.customerEmail,
+        items: order.items,
+        status: order.bigcommerceData?.orderDetails?.status || 'Unknown',
+        dateCreated: order.bigcommerceData?.orderDetails?.date_created,
+        totalIncTax: order.bigcommerceData?.orderDetails?.total_inc_tax,
+        shippingMethod: order.bigcommerceData?.shippingAddresses?.[0]?.shipping_method
+      }));
+
+      // Get fulfillment logs for these orders
+      const fulfillmentLogs = await storage.getFulfillmentLogs();
+      const relevantLogs = fulfillmentLogs.filter(log => 
+        orderNumbers.includes(log.orderId) || orderNumbers.length === 0
+      );
+
+      // Create AI prompt
+      const systemPrompt = `You are a BigCommerce AI assistant helping warehouse staff understand order information. 
+      
+      You have access to order data and fulfillment logs. Provide clear, concise responses about:
+      - Order status and details
+      - Customer information
+      - Fulfillment progress
+      - Product information
+      - Shipping details
+      
+      Be helpful and professional. If you don't have specific data, say so clearly.`;
+
+      const userPrompt = `User Query: "${query}"
+
+      Available Order Data:
+      ${JSON.stringify(ordersContext, null, 2)}
+
+      Available Fulfillment Logs:
+      ${JSON.stringify(relevantLogs.slice(0, 10), null, 2)}
+
+      Please provide a helpful summary answering the user's question. Focus on the most relevant information.`;
+
+      // Call OpenAI API
+      const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${openaiApiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          model: 'gpt-4o', // the newest OpenAI model is "gpt-4o" which was released May 13, 2024. do not change this unless explicitly requested by the user
+          messages: [
+            { role: 'system', content: systemPrompt },
+            { role: 'user', content: userPrompt }
+          ],
+          max_tokens: 1000,
+          temperature: 0.3,
+        }),
+      });
+
+      if (!openaiResponse.ok) {
+        const errorData = await openaiResponse.json();
+        console.error('OpenAI API error:', errorData);
+        return res.status(500).json({ message: "Failed to get AI response" });
+      }
+
+      const aiResult = await openaiResponse.json();
+      const summary = aiResult.choices[0].message.content;
+
+      // Calculate confidence based on data availability
+      let confidence = 0.5; // Base confidence
+      if (orderNumbers.length > 0 && relevantOrders.length > 0) {
+        confidence = Math.min(0.95, 0.7 + (relevantOrders.length / orderNumbers.length) * 0.25);
+      } else if (relevantOrders.length > 0) {
+        confidence = 0.7;
+      }
+
+      res.json({
+        summary,
+        orderData: relevantOrders,
+        confidence
+      });
+
+    } catch (error) {
+      console.error('Error processing BigCommerce AI query:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to process AI query" 
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
