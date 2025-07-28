@@ -2660,20 +2660,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Enhance items with BigCommerce order data
       const enhancedItems = [];
       for (const item of items) {
-        // Try to find matching shipment by consignment/tracking
+        // Use Consignment ID to match with Tracking Number in shipments
         let shipment = null;
-        if (item.trackingId) {
-          shipment = await storage.getBigcommerceShipmentByTracking(item.trackingId);
+        if (item.consignmentId) {
+          // First try to match consignment ID directly with tracking number
+          shipment = await storage.getBigcommerceShipmentByTracking(item.consignmentId);
+          
+          // If not found and we have a separate tracking ID, try that too
+          if (!shipment && item.trackingId && item.trackingId !== item.consignmentId) {
+            shipment = await storage.getBigcommerceShipmentByTracking(item.trackingId);
+          }
         }
 
         const enhancedItem = {
           ...item,
           orderFound: !!shipment,
-          orderId: shipment?.orderId || null,
+          orderId: shipment?.orderId || null, // This is the main identifier we want to return
           orderDate: shipment?.orderDate || null,
           shippingMethod: shipment?.shippingMethod || null,
           carrier: shipment?.carrier || item.carrier
         };
+
+        // Update the database record with the found order information
+        if (shipment && shipment.orderId && !item.orderId) {
+          try {
+            await storage.updateApManifestItemOrder(item.id, shipment.orderId, true);
+          } catch (updateError) {
+            console.error(`Failed to update AP manifest item ${item.id} with order ${shipment.orderId}:`, updateError);
+          }
+        }
 
         enhancedItems.push(enhancedItem);
       }

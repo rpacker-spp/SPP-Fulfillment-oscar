@@ -566,6 +566,16 @@ export class DatabaseStorage implements IStorage {
       .where(eq(apManifestItems.id, id));
   }
 
+  async updateApManifestItemOrder(itemId: number, orderId: string, orderFound: boolean): Promise<void> {
+    await db
+      .update(apManifestItems)
+      .set({
+        orderId,
+        orderFound
+      })
+      .where(eq(apManifestItems.id, itemId));
+  }
+
   // Geat2Go Reconciliation operations
   async getGeat2goStatements(): Promise<Geat2goStatement[]> {
     return await db.select().from(geat2goStatements).orderBy(desc(geat2goStatements.uploadDate));
