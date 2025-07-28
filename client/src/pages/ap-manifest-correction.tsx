@@ -197,12 +197,23 @@ export default function ApManifestCorrection() {
               <p className="text-gray-600">Cross-reference Australia Post manifest fees with BigCommerce orders</p>
             </div>
           </div>
-          <Link href="/">
-            <Button variant="outline" size="sm">
-              <Home className="h-4 w-4 mr-2" />
-              Home
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setStep(3)}
+              className="bg-green-50 border-green-200 text-green-700 hover:bg-green-100"
+            >
+              <History className="h-4 w-4 mr-2" />
+              Review Previous Batches
             </Button>
-          </Link>
+            <Link href="/">
+              <Button variant="outline" size="sm">
+                <Home className="h-4 w-4 mr-2" />
+                Home
+              </Button>
+            </Link>
+          </div>
         </div>
 
         {renderStepIndicator()}
