@@ -6086,8 +6086,17 @@ ${urls}`
         console.log(`BigCommerce AI: No specific orders mentioned, fetching recent orders from BigCommerce API`);
         
         try {
-          // Fetch recent orders from BigCommerce API for broader coverage
-          const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=50&sort=date_created:desc`, {
+          // Calculate date range for recent orders (last 30 days for general queries)
+          const endDate = new Date();
+          const startDate = new Date();
+          startDate.setDate(endDate.getDate() - 30);
+          
+          const startDateStr = startDate.toISOString().split('T')[0];
+          const endDateStr = endDate.toISOString().split('T')[0];
+          
+          console.log(`BigCommerce AI: Fetching recent orders from ${startDateStr} to ${endDateStr} (30 days)`);
+          
+          const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=100&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
             headers: {
               'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
               'Content-Type': 'application/json'
@@ -6096,10 +6105,10 @@ ${urls}`
           
           if (bcResponse.ok) {
             const bcOrders = await bcResponse.json();
-            console.log(`BigCommerce AI: Successfully fetched ${bcOrders.length} orders from BigCommerce API`);
+            console.log(`BigCommerce AI: Successfully fetched ${bcOrders.length} recent orders from BigCommerce API`);
             
             // Convert BigCommerce orders to our format
-            relevantOrders = bcOrders.slice(0, 20).map((bcOrder: any) => ({
+            relevantOrders = bcOrders.slice(0, 50).map((bcOrder: any) => ({
               bigcommerceOrderId: bcOrder.id.toString(),
               customerName: `${bcOrder.billing_address?.first_name || ''} ${bcOrder.billing_address?.last_name || ''}`.trim(),
               customerEmail: bcOrder.billing_address?.email || '',
@@ -6131,38 +6140,72 @@ ${urls}`
         console.log("BigCommerce AI: No orders found for specified numbers, trying broader BigCommerce API search...");
         
         try {
-          // Try to fetch a larger range of orders from BigCommerce to find older orders
-          const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=250&sort=date_created:desc`, {
-            headers: {
-              'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
-              'Content-Type': 'application/json'
-            }
-          });
+          // Calculate date range for last 90 days
+          const endDate = new Date();
+          const startDate = new Date();
+          startDate.setDate(endDate.getDate() - 90);
           
-          if (bcResponse.ok) {
-            const bcOrders = await bcResponse.json();
-            console.log(`BigCommerce AI: Fetched ${bcOrders.length} orders from BigCommerce for broader search`);
-            
-            // Look for the specific order numbers in the broader set
-            for (const orderNum of orderNumbers) {
-              const matchingOrder = bcOrders.find((bcOrder: any) => 
-                bcOrder.id.toString() === orderNum || 
-                bcOrder.id === parseInt(orderNum)
-              );
-              
-              if (matchingOrder) {
-                console.log(`BigCommerce AI: Found order ${orderNum} in broader BigCommerce search`);
-                const formattedOrder = {
-                  bigcommerceOrderId: matchingOrder.id.toString(),
-                  customerName: `${matchingOrder.billing_address?.first_name || ''} ${matchingOrder.billing_address?.last_name || ''}`.trim(),
-                  customerEmail: matchingOrder.billing_address?.email || '',
-                  items: [],
-                  bigcommerceData: {
-                    orderDetails: matchingOrder
-                  }
-                };
-                relevantOrders.push(formattedOrder);
+          const startDateStr = startDate.toISOString().split('T')[0];
+          const endDateStr = endDate.toISOString().split('T')[0];
+          
+          console.log(`BigCommerce AI: Searching orders from ${startDateStr} to ${endDateStr} (90 days)`);
+          
+          // Fetch orders from last 90 days with pagination
+          let allBcOrders: any[] = [];
+          let page = 1;
+          const limit = 250;
+          let hasMorePages = true;
+          
+          while (hasMorePages && page <= 20) { // Safety limit of 20 pages (5000 orders max)
+            const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=${limit}&page=${page}&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
+              headers: {
+                'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
+                'Content-Type': 'application/json'
               }
+            });
+            
+            if (bcResponse.ok) {
+              const bcOrders = await bcResponse.json();
+              console.log(`BigCommerce AI: Fetched ${bcOrders.length} orders from page ${page}`);
+              
+              if (bcOrders.length === 0) {
+                hasMorePages = false;
+              } else {
+                allBcOrders.push(...bcOrders);
+                page++;
+                
+                // If we got less than the limit, this is the last page
+                if (bcOrders.length < limit) {
+                  hasMorePages = false;
+                }
+              }
+            } else {
+              console.log(`BigCommerce AI: Failed to fetch page ${page}: ${bcResponse.status}`);
+              hasMorePages = false;
+            }
+          }
+          
+          console.log(`BigCommerce AI: Total fetched ${allBcOrders.length} orders from last 90 days for broader search`);
+            
+          // Look for the specific order numbers in the 90-day dataset
+          for (const orderNum of orderNumbers) {
+            const matchingOrder = allBcOrders.find((bcOrder: any) => 
+              bcOrder.id.toString() === orderNum || 
+              bcOrder.id === parseInt(orderNum)
+            );
+            
+            if (matchingOrder) {
+              console.log(`BigCommerce AI: Found order ${orderNum} in 90-day BigCommerce search`);
+              const formattedOrder = {
+                bigcommerceOrderId: matchingOrder.id.toString(),
+                customerName: `${matchingOrder.billing_address?.first_name || ''} ${matchingOrder.billing_address?.last_name || ''}`.trim(),
+                customerEmail: matchingOrder.billing_address?.email || '',
+                items: [],
+                bigcommerceData: {
+                  orderDetails: matchingOrder
+                }
+              };
+              relevantOrders.push(formattedOrder);
             }
           }
         } catch (error) {
@@ -6267,19 +6310,19 @@ ${urls}`
 
       Analysis: ${orderNumbers.length > 0 ? `
       - Searched for specific orders: ${orderNumbers.join(', ')}
-      - Checked both local database and BigCommerce API (up to 250 recent orders)
-      - ${relevantOrders.length > 0 ? `Found ${relevantOrders.length} matching orders` : 'No matching orders found'}
-      ` : 'General query - provided recent order data from BigCommerce API'}
+      - Checked local database and BigCommerce API (last 90 days with pagination)
+      - ${relevantOrders.length > 0 ? `Found ${relevantOrders.length} matching orders` : 'No matching orders found in 90-day period'}
+      ` : 'General query - provided recent order data from BigCommerce API (last 30 days)'}
       
       If specific orders were not found, they may be:
-      1. Older than the last 250 orders in BigCommerce
+      1. Older than 90 days (system searches last 90 days for comprehensive coverage)
       2. Archived or deleted orders  
       3. From a different store or system
       4. Invalid order numbers
       
       Recent available orders: ${recentOrderIds.slice(0, 5).join(', ')}
       
-      Provide a helpful response with available data or explain limitations.`;
+      Provide a helpful response with available data or explain search scope and limitations.`;
 
       // Call OpenAI API
       const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
