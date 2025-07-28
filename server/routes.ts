@@ -6285,69 +6285,33 @@ ${urls}`
       console.log(`BigCommerce AI: Found ${relevantLogs.length} relevant fulfillment logs for processing`);
 
       // Create AI prompt
-      const systemPrompt = `You are a BigCommerce AI assistant helping warehouse staff understand order information from SuperPharmacyPlus. 
-      
-      You have access to LIVE BigCommerce order data and fulfillment logs. Provide clear, concise responses about:
-      - Current order status from BigCommerce
-      - Customer information and contact details
-      - Payment status and methods
-      - Fulfillment progress and shipping details
-      - Product information and quantities
-      - Order modifications and updates
-      
-      Always be helpful and professional. When you have specific data, provide detailed information including:
-      - Order ID/number
-      - Customer name and email
-      - Current BigCommerce order status (Awaiting Payment, Order Confirmed, Awaiting Shipment, Partially Shipped, Shipped, Completed, etc.)
-      - Payment status and method
-      - Date created and last modified
-      - Total amounts (inc/ex tax)
-      - Items shipped vs total items
-      - Shipping method and costs
-      - Any fulfillment activity from warehouse logs
-      
-      For multiple orders, use a clear table or list format showing Order ID, Status, Customer, and key details.
-      
-      IMPORTANT: When asked about order statuses, always extract and display the 'status' field from the BigCommerce data provided.`;
+      const systemPrompt = `You are a BigCommerce AI assistant for SuperPharmacyPlus warehouse staff. 
+
+      INSTRUCTIONS:
+      - Answer ONLY what is being asked - be specific and concise
+      - If asked for order status, show: Order # and Status only
+      - If asked for shipping date, show: Order # and Shipped Date only  
+      - If asked for customer info, show: Order # and Customer details only
+      - Use simple formats, avoid unnecessary tables or extra details
+      - Keep responses brief and direct
+
+      Examples:
+      - "What is status of order 12345?" → "Order 12345: Completed"
+      - "When was order 12345 shipped?" → "Order 12345: Shipped on Oct 1, 2024"
+      - "Who is the customer for order 12345?" → "Order 12345: John Smith (john@email.com)"`;
 
       // Get sample of recent orders for context
       const allOrders = await storage.getAllOrders();
       const recentOrderIds = allOrders.slice(0, 10).map(o => o.bigcommerceOrderId);
 
-      const userPrompt = `User Query: "${query}"
+      const userPrompt = `Query: ${query}
 
-      Query Context:
-      - Searched for ${orderNumbers.length} specific order numbers: ${orderNumbers.join(', ')}
-      - Found ${relevantOrders.length} orders with data available
-      - Database contains ${allOrders.length} total orders
-      - Successfully fetched live BigCommerce order data for matching orders
-      - Recent order IDs in system: ${recentOrderIds.join(', ')}
-
-      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders with LIVE BigCommerce details):` : 'No specific order data found in local system or BigCommerce API.'}
+      Available Order Data:
       ${JSON.stringify(ordersContext, null, 2)}
 
-      ${relevantLogs.length > 0 ? `Available Fulfillment Logs (${relevantLogs.length} logs):` : 'No fulfillment logs found for these orders.'}
-      ${JSON.stringify(relevantLogs, null, 2)}
-
-      Analysis: ${orderNumbers.length > 0 ? `
-      - Searched for specific orders: ${orderNumbers.join(', ')}
-      - Checked local database and BigCommerce API (last 90 days with pagination up to 25,000 orders)
-      - ${relevantOrders.length > 0 ? `Found ${relevantOrders.length} matching orders` : 'No matching orders found in 90-day period'}
-      ` : 'General query - provided recent order data from BigCommerce API (last 30 days)'}
+      Answer the specific question asked. Be brief and direct. Only include the information requested.
       
-      Search Coverage:
-      - Local database: ${await storage.getAllOrders().then(orders => orders.length)} orders
-      - BigCommerce API: Up to 25,000 orders from last 90 days with comprehensive pagination
-      
-      If specific orders were not found, they may be:
-      1. Older than 90 days (system searches last 90 days comprehensively)
-      2. Archived or deleted orders  
-      3. From a different store or system
-      4. Invalid order numbers
-      
-      Recent available orders: ${recentOrderIds.slice(0, 5).join(', ')}
-      
-      Provide a helpful response with available data or explain search scope and limitations.`;
+      If no orders found, simply say: "Order not found in our system."`;
 
       // Call OpenAI API
       const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
