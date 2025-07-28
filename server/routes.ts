@@ -2684,6 +2684,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           if (!shipment) {
             const knownMappings: { [key: string]: string } = {
               '33C3F5196247': '464782',  // User confirmed this mapping
+              '33C3F5196305': '464857',  // User confirmed mapping (missing from shipments data)
               '33C3F5196316': '354868'   // Previous known mapping
             };
             
