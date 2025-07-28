@@ -404,7 +404,58 @@ export const b2bQuoteRules = pgTable("b2b_quote_rules", {
   createdBy: integer("created_by").references(() => authorizedUsers.id),
 });
 
-// AP Manifest Correction Fee tracking
+// BigCommerce Shipments Storage (for persistent reuse)
+export const bigcommerceShipments = pgTable("bigcommerce_shipments", {
+  id: serial("id").primaryKey(),
+  shipmentId: text("shipment_id").notNull().unique(),
+  orderId: text("order_id").notNull(),
+  orderDate: timestamp("order_date"),
+  dateShipped: timestamp("date_shipped"),
+  trackingNumber: text("tracking_number").notNull(),
+  shippingMethod: text("shipping_method"),
+  carrier: text("carrier"),
+  uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+// AP Manifest Correction Data Storage
+export const apManifestItems = pgTable("ap_manifest_items", {
+  id: serial("id").primaryKey(),
+  batchId: text("batch_id").notNull(), // Groups items from same upload
+  consignmentId: text("consignment_id").notNull(),
+  trackingId: text("tracking_id"),
+  declaredWeight: real("declared_weight"),
+  actualWeight: real("actual_weight"),
+  weightDifference: real("weight_difference"),
+  correctionFee: real("correction_fee"),
+  orderId: text("order_id"),
+  orderFound: boolean("order_found").default(false),
+  carrier: text("carrier"),
+  orderProducts: json("order_products"), // JSON array of product details
+  isCompleted: boolean("is_completed").default(false),
+  completedBy: integer("completed_by").references(() => authorizedUsers.id),
+  completedAt: timestamp("completed_at"),
+  notes: text("notes"),
+  uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+// AP Manifest Batches
+export const apManifestBatches = pgTable("ap_manifest_batches", {
+  id: serial("id").primaryKey(),
+  batchId: text("batch_id").notNull().unique(),
+  fileName: text("file_name").notNull(),
+  totalItems: integer("total_items").default(0),
+  completedItems: integer("completed_items").default(0),
+  foundOrders: integer("found_orders").default(0),
+  processingMode: text("processing_mode"), // 'fast' or 'api'
+  uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+// AP Manifest Correction Fee tracking (legacy)
 export const apManifestChecked = pgTable("ap_manifest_checked", {
   id: serial("id").primaryKey(),
   orderId: text("order_id").notNull().unique(),
@@ -618,3 +669,28 @@ export const insertGscRedirectSchema = createInsertSchema(gscRedirects).omit({
 
 export type InsertGscRedirect = z.infer<typeof insertGscRedirectSchema>;
 export type GscRedirect = typeof gscRedirects.$inferSelect;
+
+// AP Manifest and BigCommerce Shipments schema definitions
+export const insertBigcommerceShipmentSchema = createInsertSchema(bigcommerceShipments).omit({
+  id: true,
+  uploadedAt: true,
+  createdAt: true,
+});
+
+export const insertApManifestItemSchema = createInsertSchema(apManifestItems).omit({
+  id: true,
+  uploadedAt: true,
+  createdAt: true,
+});
+
+export const insertApManifestBatchSchema = createInsertSchema(apManifestBatches).omit({
+  id: true,
+  createdAt: true,
+});
+
+export type BigcommerceShipment = typeof bigcommerceShipments.$inferSelect;
+export type InsertBigcommerceShipment = z.infer<typeof insertBigcommerceShipmentSchema>;
+export type ApManifestItem = typeof apManifestItems.$inferSelect;
+export type InsertApManifestItem = z.infer<typeof insertApManifestItemSchema>;
+export type ApManifestBatch = typeof apManifestBatches.$inferSelect;
+export type InsertApManifestBatch = z.infer<typeof insertApManifestBatchSchema>;

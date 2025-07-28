@@ -29,11 +29,18 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-// Extend Request interface to include user property - match the User type from schema
+// Extend Request interface to include user property
+interface AuthenticatedUser {
+  id: string;
+  email: string;
+  name?: string;
+  role?: string;
+}
+
 declare global {
   namespace Express {
     interface Request {
-      user?: User;
+      user?: AuthenticatedUser;
     }
   }
 }
@@ -2433,6 +2440,204 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error in fast AP manifest processing:', error);
       res.status(500).json({ message: "Failed to process manifest" });
+    }
+  });
+
+  // BigCommerce Shipments API endpoints
+  app.post('/api/admin/bigcommerce-shipments', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { csvContent } = req.body;
+      if (!csvContent) {
+        return res.status(400).json({ message: "CSV content is required" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
+      const userId = currentUser?.id;
+
+      // Parse CSV content (expecting BigCommerce shipments export format)
+      const lines = csvContent.trim().split('\n');
+      const header = lines[0].toLowerCase();
+      
+      if (!header.includes('shipment') || !header.includes('tracking')) {
+        return res.status(400).json({ message: "Invalid CSV format. Expected BigCommerce shipments export." });
+      }
+
+      const shipments: any[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
+        
+        // Adjust field positions based on BigCommerce export format
+        const shipment = {
+          shipmentId: fields[0] || `shipment_${Date.now()}_${i}`,
+          orderId: fields[1] || '',
+          orderDate: fields[2] ? new Date(fields[2]) : null,
+          dateShipped: fields[3] ? new Date(fields[3]) : null,
+          trackingNumber: fields[4] || '',
+          shippingMethod: fields[5] || '',
+          carrier: fields[6] || 'Australia Post',
+          uploadedBy: userId
+        };
+
+        if (shipment.orderId && shipment.trackingNumber) {
+          shipments.push(shipment);
+        }
+      }
+
+      const savedShipments = await storage.saveBigcommerceShipments(shipments);
+      res.json({ 
+        message: `Successfully saved ${savedShipments.length} shipments`,
+        count: savedShipments.length,
+        shipments: savedShipments.slice(0, 5) // Return first 5 as sample
+      });
+    } catch (error) {
+      console.error('Error saving BigCommerce shipments:', error);
+      res.status(500).json({ message: "Failed to save shipments" });
+    }
+  });
+
+  app.get('/api/admin/bigcommerce-shipments', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 1000;
+      const shipments = await storage.getAllBigcommerceShipments(limit);
+      res.json({ shipments, count: shipments.length });
+    } catch (error) {
+      console.error('Error fetching BigCommerce shipments:', error);
+      res.status(500).json({ message: "Failed to fetch shipments" });
+    }
+  });
+
+  // AP Manifest Batches API endpoints
+  app.post('/api/admin/ap-manifest-batch', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { csvContent, fileName } = req.body;
+      if (!csvContent || !fileName) {
+        return res.status(400).json({ message: "CSV content and filename are required" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
+      const userId = currentUser?.id;
+
+      // Generate unique batch ID
+      const batchId = `batch_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+      // Parse AP manifest CSV
+      const lines = csvContent.trim().split('\n');
+      const header = lines[0].toLowerCase();
+      
+      if (!header.includes('consignment') || !header.includes('weight')) {
+        return res.status(400).json({ message: "Invalid CSV format. Expected AP manifest correction fee report." });
+      }
+
+      // Create batch record
+      const batch = await storage.createApManifestBatch({
+        batchId,
+        fileName,
+        totalItems: lines.length - 1,
+        uploadedBy: userId
+      });
+
+      // Parse manifest items
+      const manifestItems: any[] = [];
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
+        
+        const item = {
+          batchId,
+          consignmentId: fields[0] || '',
+          trackingId: fields[1] || '',
+          declaredWeight: fields[2] ? parseFloat(fields[2]) : null,
+          actualWeight: fields[3] ? parseFloat(fields[3]) : null,
+          weightDifference: fields[4] ? parseFloat(fields[4]) : null,
+          correctionFee: fields[5] ? parseFloat(fields[5]) : null,
+          carrier: fields[6] || 'Australia Post',
+          uploadedBy: userId
+        };
+
+        if (item.consignmentId) {
+          manifestItems.push(item);
+        }
+      }
+
+      const savedItems = await storage.saveApManifestItems(manifestItems);
+      
+      res.json({ 
+        batch,
+        message: `Successfully processed ${savedItems.length} manifest items`,
+        batchId,
+        count: savedItems.length
+      });
+    } catch (error) {
+      console.error('Error processing AP manifest batch:', error);
+      res.status(500).json({ message: "Failed to process manifest batch" });
+    }
+  });
+
+  app.get('/api/admin/ap-manifest-batches', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
+      const userId = req.query.all === 'true' ? undefined : currentUser?.id;
+      
+      const batches = await storage.getApManifestBatches(userId);
+      res.json({ batches });
+    } catch (error) {
+      console.error('Error fetching AP manifest batches:', error);
+      res.status(500).json({ message: "Failed to fetch batches" });
+    }
+  });
+
+  app.get('/api/admin/ap-manifest-items/:batchId', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.params;
+      const items = await storage.getApManifestItems(batchId);
+      
+      // Enhance items with BigCommerce order data
+      const enhancedItems = [];
+      for (const item of items) {
+        // Try to find matching shipment by consignment/tracking
+        let shipment = null;
+        if (item.trackingId) {
+          shipment = await storage.getBigcommerceShipmentByTracking(item.trackingId);
+        }
+
+        const enhancedItem = {
+          ...item,
+          orderFound: !!shipment,
+          orderId: shipment?.orderId || null,
+          orderDate: shipment?.orderDate || null,
+          shippingMethod: shipment?.shippingMethod || null,
+          carrier: shipment?.carrier || item.carrier
+        };
+
+        enhancedItems.push(enhancedItem);
+      }
+
+      res.json({ items: enhancedItems });
+    } catch (error) {
+      console.error('Error fetching AP manifest items:', error);
+      res.status(500).json({ message: "Failed to fetch manifest items" });
+    }
+  });
+
+  app.patch('/api/admin/ap-manifest-item/:id', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const itemId = parseInt(req.params.id);
+      const { isCompleted, notes } = req.body;
+      
+      const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
+      const userId = currentUser?.id;
+
+      await storage.updateApManifestItemCompletion(itemId, isCompleted, userId, notes);
+      
+      res.json({ message: "Item updated successfully" });
+    } catch (error) {
+      console.error('Error updating AP manifest item:', error);
+      res.status(500).json({ message: "Failed to update item" });
     }
   });
 

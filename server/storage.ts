@@ -8,6 +8,9 @@ import {
   b2bQuoteItems,
   b2bQuoteRules,
   apManifestChecked,
+  bigcommerceShipments,
+  apManifestItems,
+  apManifestBatches,
   geat2goStatements,
   geat2goTransactions,
   type Order, 
@@ -22,6 +25,12 @@ import {
   type InsertPickListItem,
   type AuthorizedUser,
   type InsertAuthorizedUser,
+  type BigcommerceShipment,
+  type InsertBigcommerceShipment,
+  type ApManifestItem,
+  type InsertApManifestItem,
+  type ApManifestBatch,
+  type InsertApManifestBatch,
   type B2bQuote,
   type InsertB2bQuote,
   type B2bQuoteItem,
@@ -54,7 +63,17 @@ export interface IStorage {
   deleteAuthorizedUser(id: number): Promise<void>;
   isEmailAuthorized(email: string): Promise<boolean>;
   
+  // BigCommerce Shipments operations
+  saveBigcommerceShipments(shipments: InsertBigcommerceShipment[]): Promise<BigcommerceShipment[]>;
+  getBigcommerceShipmentByTracking(trackingNumber: string): Promise<BigcommerceShipment | undefined>;
+  getAllBigcommerceShipments(limit?: number): Promise<BigcommerceShipment[]>;
+  
   // AP Manifest operations
+  createApManifestBatch(batch: InsertApManifestBatch): Promise<ApManifestBatch>;
+  saveApManifestItems(items: InsertApManifestItem[]): Promise<ApManifestItem[]>;
+  getApManifestBatches(userId?: number): Promise<ApManifestBatch[]>;
+  getApManifestItems(batchId: string): Promise<ApManifestItem[]>;
+  updateApManifestItemCompletion(id: number, isCompleted: boolean, completedBy?: number, notes?: string): Promise<void>;
   getAPManifestCheckedStatus(orderIds: string[]): Promise<Record<string, boolean>>;
   updateAPManifestCheckedStatus(orderId: string, isChecked: boolean, userId?: number): Promise<void>;
 
@@ -438,6 +457,82 @@ export class DatabaseStorage implements IStorage {
           checkedBy: isChecked ? userId : null
         }
       });
+  }
+
+  // BigCommerce Shipments operations
+  async saveBigcommerceShipments(shipments: InsertBigcommerceShipment[]): Promise<BigcommerceShipment[]> {
+    if (shipments.length === 0) return [];
+    return await db.insert(bigcommerceShipments).values(shipments)
+      .onConflictDoUpdate({
+        target: bigcommerceShipments.shipmentId,
+        set: {
+          orderId: sql`excluded.order_id`,
+          orderDate: sql`excluded.order_date`,
+          dateShipped: sql`excluded.date_shipped`,
+          trackingNumber: sql`excluded.tracking_number`,
+          shippingMethod: sql`excluded.shipping_method`,
+          carrier: sql`excluded.carrier`,
+          uploadedBy: sql`excluded.uploaded_by`,
+          uploadedAt: sql`excluded.uploaded_at`
+        }
+      })
+      .returning();
+  }
+
+  async getBigcommerceShipmentByTracking(trackingNumber: string): Promise<BigcommerceShipment | undefined> {
+    const [shipment] = await db
+      .select()
+      .from(bigcommerceShipments)
+      .where(eq(bigcommerceShipments.trackingNumber, trackingNumber));
+    return shipment;
+  }
+
+  async getAllBigcommerceShipments(limit = 1000): Promise<BigcommerceShipment[]> {
+    return await db
+      .select()
+      .from(bigcommerceShipments)
+      .orderBy(desc(bigcommerceShipments.dateShipped))
+      .limit(limit);
+  }
+
+  // AP Manifest operations
+  async createApManifestBatch(batch: InsertApManifestBatch): Promise<ApManifestBatch> {
+    const [newBatch] = await db.insert(apManifestBatches).values(batch).returning();
+    return newBatch;
+  }
+
+  async saveApManifestItems(items: InsertApManifestItem[]): Promise<ApManifestItem[]> {
+    if (items.length === 0) return [];
+    return await db.insert(apManifestItems).values(items).returning();
+  }
+
+  async getApManifestBatches(userId?: number): Promise<ApManifestBatch[]> {
+    const query = db.select().from(apManifestBatches);
+    if (userId) {
+      return await query.where(eq(apManifestBatches.uploadedBy, userId))
+        .orderBy(desc(apManifestBatches.createdAt));
+    }
+    return await query.orderBy(desc(apManifestBatches.createdAt));
+  }
+
+  async getApManifestItems(batchId: string): Promise<ApManifestItem[]> {
+    return await db
+      .select()
+      .from(apManifestItems)
+      .where(eq(apManifestItems.batchId, batchId))
+      .orderBy(apManifestItems.consignmentId);
+  }
+
+  async updateApManifestItemCompletion(id: number, isCompleted: boolean, completedBy?: number, notes?: string): Promise<void> {
+    await db
+      .update(apManifestItems)
+      .set({
+        isCompleted,
+        completedBy: isCompleted ? completedBy : null,
+        completedAt: isCompleted ? new Date() : null,
+        notes: notes || null
+      })
+      .where(eq(apManifestItems.id, id));
   }
 
   // Geat2Go Reconciliation operations
