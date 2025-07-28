@@ -32,6 +32,7 @@ import B2BQuotes from "@/pages/b2b-quotes";
 import B2BQuoteRules from "@/pages/b2b-quote-rules";
 import ErrorDemo from "@/pages/error-demo";
 import AdminTools from "@/pages/admin-tools";
+import BigCommerceAI from "@/pages/bigcommerce-ai";
 import APManifestCorrection from "@/pages/ap-manifest-correction";
 import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import GscRedirects from "@/pages/gsc-redirects";
@@ -116,6 +117,9 @@ function Router() {
       </Route>
       <Route path="/admin-tools">
         <ProtectedRoute><AdminTools /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-ai">
+        <ProtectedRoute><BigCommerceAI /></ProtectedRoute>
       </Route>
       <Route path="/admin/ap-manifest-correction">
         <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
