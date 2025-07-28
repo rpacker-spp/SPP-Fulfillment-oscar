@@ -451,8 +451,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced fallback strategy with multiple search approaches for comprehensive order coverage
 - Added intelligent context switching between specific order queries (90 days) and general information requests (30 days)
 - **Implemented 90-day order coverage with pagination (July 28, 2025)**: Enhanced BigCommerce AI to query up to 90 days of orders using date filters
-- Added pagination support to fetch all orders within date range (up to 5000 orders with safety limits)
+- Added pagination support to fetch all orders within date range (up to 25,000 orders with safety limits)
 - Optimized search strategy: 90-day coverage for specific order queries, 30-day for general queries
+- **Enhanced pagination limits for high-volume stores (July 28, 2025)**: Increased pagination from 5,000 to 25,000 orders to handle stores with 15,000+ orders in 90 days
+- Added comprehensive progress logging and order accumulation tracking during large data fetches
+- Enhanced search coverage reporting to show actual order counts from both local database and BigCommerce API
 - Fixed order history page authentication error: added missing useAuth import to resolve authentication issues
 - Enhanced order history search functionality: changed from real-time search to manual search with Enter key or Submit button
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration

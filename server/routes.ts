@@ -6156,7 +6156,7 @@ ${urls}`
           const limit = 250;
           let hasMorePages = true;
           
-          while (hasMorePages && page <= 20) { // Safety limit of 20 pages (5000 orders max)
+          while (hasMorePages && page <= 100) { // Safety limit of 100 pages (25,000 orders max)
             const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=${limit}&page=${page}&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
               headers: {
                 'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
@@ -6172,11 +6172,17 @@ ${urls}`
                 hasMorePages = false;
               } else {
                 allBcOrders.push(...bcOrders);
+                console.log(`BigCommerce AI: Accumulated ${allBcOrders.length} total orders so far...`);
                 page++;
                 
                 // If we got less than the limit, this is the last page
                 if (bcOrders.length < limit) {
                   hasMorePages = false;
+                }
+                
+                // Progress logging every 10 pages
+                if (page % 10 === 0) {
+                  console.log(`BigCommerce AI: Processed ${page} pages, found ${allBcOrders.length} orders so far`);
                 }
               }
             } else {
@@ -6185,7 +6191,7 @@ ${urls}`
             }
           }
           
-          console.log(`BigCommerce AI: Total fetched ${allBcOrders.length} orders from last 90 days for broader search`);
+          console.log(`BigCommerce AI: COMPLETED - Total fetched ${allBcOrders.length} orders from last 90 days across ${page - 1} pages`);
             
           // Look for the specific order numbers in the 90-day dataset
           for (const orderNum of orderNumbers) {
@@ -6310,12 +6316,16 @@ ${urls}`
 
       Analysis: ${orderNumbers.length > 0 ? `
       - Searched for specific orders: ${orderNumbers.join(', ')}
-      - Checked local database and BigCommerce API (last 90 days with pagination)
+      - Checked local database and BigCommerce API (last 90 days with pagination up to 25,000 orders)
       - ${relevantOrders.length > 0 ? `Found ${relevantOrders.length} matching orders` : 'No matching orders found in 90-day period'}
       ` : 'General query - provided recent order data from BigCommerce API (last 30 days)'}
       
+      Search Coverage:
+      - Local database: ${await storage.getAllOrders().then(orders => orders.length)} orders
+      - BigCommerce API: Up to 25,000 orders from last 90 days with comprehensive pagination
+      
       If specific orders were not found, they may be:
-      1. Older than 90 days (system searches last 90 days for comprehensive coverage)
+      1. Older than 90 days (system searches last 90 days comprehensively)
       2. Archived or deleted orders  
       3. From a different store or system
       4. Invalid order numbers
