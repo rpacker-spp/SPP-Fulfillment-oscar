@@ -6041,7 +6041,7 @@ ${urls}`
       } else {
         // For general queries, get recent orders
         console.log(`BigCommerce AI: No specific orders mentioned, getting recent orders`);
-        const allOrders = await storage.getOrders();
+        const allOrders = await storage.getAllOrders();
         relevantOrders = allOrders.slice(0, 20); // Get recent 20 orders for context
         console.log(`BigCommerce AI: Retrieved ${allOrders.length} total orders, using top ${relevantOrders.length}`);
       }
@@ -6051,7 +6051,7 @@ ${urls}`
       // If no orders found locally but order numbers were specified, try alternative search
       if (relevantOrders.length === 0 && orderNumbers.length > 0) {
         console.log("BigCommerce AI: No local orders found for specified numbers, checking all orders...");
-        const allOrders = await storage.getOrders();
+        const allOrders = await storage.getAllOrders();
         console.log(`BigCommerce AI: Total orders in database: ${allOrders.length}`);
         
         // Try searching by order ID in the items or other fields
