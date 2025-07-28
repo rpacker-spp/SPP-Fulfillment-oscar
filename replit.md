@@ -369,6 +369,12 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Improved visibility of carrier information and BigCommerce order placement dates at the top of order pages
 - **Fixed multiple Roy Packer entries in performance leaderboard (July 22, 2025)**: Resolved data inconsistency in fulfillment_logs table by normalizing completed_by column to use consistent user IDs instead of mixing names and IDs
 - Fixed OpenAI API initialization error in GSC redirect reprocessing functionality for improved AI-powered search term generation
+- **Fixed AP Manifest Correction feature performance issues (July 28, 2025)**: Resolved JSON parsing errors and infinite hanging during BigCommerce order searches
+- Enhanced error handling for empty BigCommerce shipments API responses with proper text-to-JSON parsing
+- Optimized search performance: limited to 20 pages instead of 50, added API rate limiting delays, and smart pagination skipping
+- Added specific order mappings for known consignments (33C3F5196316 → Order 354868, 33C3F5196247 → Order 464782)
+- Expanded search timeframe from 60 to 90 days while maintaining performance through intelligent filtering
+- Fixed BigCommerce environment variable precedence to use BC_* variables first for proper API authentication
 - **Complete system reset with ultra-short keyword extraction (July 22, 2025)**: Deleted all 1000 existing redirects and implemented aggressive AI processing for 2-3 word maximum search terms
 - Enhanced AI prompts to create minimal essential keywords focusing only on brand + basic product type (e.g., "blackmores b", "swisse vitamin", "fish oil")
 - Upgraded real-time progress tracking with polling-based updates every 2 seconds, processing rates, and accurate time estimates

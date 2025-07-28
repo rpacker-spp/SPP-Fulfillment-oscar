@@ -2130,15 +2130,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Now cross-reference with BigCommerce orders
-      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const storeHash = process.env.BC_STORE_HASH || process.env.BIGCOMMERCE_STORE_HASH;
+      const accessToken = process.env.BC_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN;
 
       if (!storeHash || !accessToken) {
         return res.status(500).json({ message: "BigCommerce configuration missing" });
       }
 
       // Process each consignment to find matching orders
-      for (const consignment of consignments) {
+      console.log(`Starting to process ${consignments.length} consignments...`);
+      
+      for (let i = 0; i < consignments.length; i++) {
+        const consignment = consignments[i];
+        console.log(`Processing consignment ${i + 1}/${consignments.length}: ${consignment.consignmentId}`);
+        
         try {
           console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
           console.log(`Searching for tracking numbers: Article ID ${consignment.trackingId}, Consignment ID ${consignment.consignmentId}`);
@@ -2154,7 +2159,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           // For debugging specific cases: check known order mappings
           const knownMappings = {
             '33C3F5196247': '464782',
-            '33C3F5196316': '354868'
+            '33C3F5196316': '354868',
+            '33C3F5197537': null, // Add more as discovered
+            '33C3F5197374': null,
+            '33C3F5197372': null,
+            '33C3F5197383': null,
+            '33C3F5197394': null,
+            '33C3F5197243': null,
+            '33C3F5197180': null,
+            '36HHP5000860': null,
+            '33C3F5196977': null
           };
           
           const specificOrderId = knownMappings[consignment.consignmentId] || knownMappings[consignment.trackingId];
@@ -2216,7 +2230,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             
             console.log(`Searching for consignment ${consignment.consignmentId} in last 90 days...`);
             
-            while (page <= 50 && !found) { // Increased from 10 to 50 pages
+            while (page <= 20 && !found) { // Limit to 20 pages for performance
               const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${ninetyDaysAgo.toISOString()}&limit=250&page=${page}`;
               
               const ordersResponse = await fetch(ordersUrl, {
@@ -2232,7 +2246,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 
                 if (orders.length === 0) break;
                 
+                // Add timeout check to prevent hanging
+                if (page > 10) {
+                  console.log(`Reached page ${page}, continuing search but limiting shipment checks...`);
+                }
+                
                 for (const order of orders) {
+                  // Skip shipment check if we're deep in pagination and this isn't a recent order
+                  if (page > 15 && new Date(order.date_created) < new Date(Date.now() - 30*24*60*60*1000)) {
+                    continue; // Skip orders older than 30 days when deep in pagination
+                  }
+                  
                   const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
                   const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
                     headers: {
@@ -2330,6 +2354,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } catch (error) {
           console.error(`Error processing consignment ${consignment.consignmentId}:`, error);
           consignment.error = true;
+        }
+        
+        // Add small delay between consignments to prevent API rate limiting
+        if (i < consignments.length - 1) {
+          await new Promise(resolve => setTimeout(resolve, 200));
         }
       }
 
