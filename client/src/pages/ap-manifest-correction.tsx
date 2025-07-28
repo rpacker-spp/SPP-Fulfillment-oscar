@@ -8,7 +8,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Upload, FileSpreadsheet, Package, CheckCircle, XCircle, AlertTriangle, Home, Database, History } from 'lucide-react';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { Loader2, Upload, FileSpreadsheet, Package, CheckCircle, XCircle, AlertTriangle, Home, Database, History, MoreVertical, Trash2 } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -45,6 +46,11 @@ interface ApManifestBatch {
   processingMode?: string;
   uploadedBy?: number;
   createdAt: string;
+  isCompleted?: boolean;
+  completedBy?: number;
+  completedAt?: string;
+  dateRangeStart?: string;
+  dateRangeEnd?: string;
 }
 
 export default function ApManifestCorrection() {
@@ -144,6 +150,62 @@ export default function ApManifestCorrection() {
     }
   });
 
+  // Mark batch as complete
+  const markBatchCompleteMutation = useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await fetch(`/api/admin/ap-manifest-batch/${batchId}/complete`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!response.ok) throw new Error('Failed to mark batch complete');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success", 
+        description: "Batch marked as complete"
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/ap-manifest-batches'] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to mark batch complete",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Delete batch
+  const deleteBatchMutation = useMutation({
+    mutationFn: async (batchId: string) => {
+      const response = await fetch(`/api/admin/ap-manifest-batch/${batchId}`, {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' }
+      });
+      if (!response.ok) throw new Error('Failed to delete batch');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success", 
+        description: "Batch deleted successfully"
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/ap-manifest-batches'] });
+      // Reset selected batch if it was deleted
+      if (selectedBatchId) {
+        setSelectedBatchId('');
+      }
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete batch",
+        variant: "destructive"
+      });
+    }
+  });
+
   const handleFileUpload = async (file: File, isShipments: boolean) => {
     const reader = new FileReader();
     reader.onload = async (e) => {
@@ -164,6 +226,25 @@ export default function ApManifestCorrection() {
       isCompleted: !item.isCompleted,
       notes: item.notes
     });
+  };
+
+  const getBatchTitle = (batch: ApManifestBatch) => {
+    if (batch.dateRangeStart && batch.dateRangeEnd) {
+      return `AP Manifest ${batch.dateRangeStart} - ${batch.dateRangeEnd}`;
+    }
+    return batch.fileName;
+  };
+
+  const handleMarkComplete = (batchId: string) => {
+    if (confirm('Are you sure you want to mark this batch as complete?')) {
+      markBatchCompleteMutation.mutate(batchId);
+    }
+  };
+
+  const handleDeleteBatch = (batchId: string) => {
+    if (confirm('Are you sure you want to delete this batch? This action cannot be undone.')) {
+      deleteBatchMutation.mutate(batchId);
+    }
   };
 
   const renderStepIndicator = () => (
@@ -369,7 +450,15 @@ export default function ApManifestCorrection() {
                             <div className="flex items-center justify-between w-full pr-4">
                               <div className="flex items-center space-x-3">
                                 <FileSpreadsheet className="h-4 w-4" />
-                                <span className="font-medium">{batch.fileName}</span>
+                                <div className="flex flex-col items-start">
+                                  <span className="font-medium">{getBatchTitle(batch)}</span>
+                                  {batch.isCompleted && (
+                                    <Badge variant="default" className="mt-1 bg-green-100 text-green-800">
+                                      <CheckCircle className="h-3 w-3 mr-1" />
+                                      Complete
+                                    </Badge>
+                                  )}
+                                </div>
                               </div>
                               <div className="flex items-center space-x-2 text-sm text-gray-600">
                                 <Badge variant="outline">
@@ -381,6 +470,39 @@ export default function ApManifestCorrection() {
                                 <Badge variant="outline">
                                   {batch.foundOrders} matched
                                 </Badge>
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button 
+                                      variant="ghost" 
+                                      size="sm" 
+                                      className="h-8 w-8 p-0"
+                                      onClick={(e) => e.stopPropagation()}
+                                    >
+                                      <MoreVertical className="h-4 w-4" />
+                                    </Button>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {!batch.isCompleted && (
+                                      <DropdownMenuItem onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleMarkComplete(batch.batchId);
+                                      }}>
+                                        <CheckCircle className="h-4 w-4 mr-2" />
+                                        Mark Complete
+                                      </DropdownMenuItem>
+                                    )}
+                                    <DropdownMenuItem 
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleDeleteBatch(batch.batchId);
+                                      }}
+                                      className="text-red-600"
+                                    >
+                                      <Trash2 className="h-4 w-4 mr-2" />
+                                      Delete Batch
+                                    </DropdownMenuItem>
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
                               </div>
                             </div>
                           </AccordionTrigger>

@@ -124,6 +124,9 @@ function Router() {
       <Route path="/admin/ap-manifest-correction">
         <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
       </Route>
+      <Route path="/ap-manifest-correction">
+        <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
+      </Route>
       <Route path="/admin/geat2go-reconciliation">
         <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
       </Route>

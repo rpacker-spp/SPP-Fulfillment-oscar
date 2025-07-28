@@ -453,6 +453,11 @@ export const apManifestBatches = pgTable("ap_manifest_batches", {
   completedItems: integer("completed_items").default(0),
   foundOrders: integer("found_orders").default(0),
   processingMode: text("processing_mode"), // 'fast' or 'api'
+  isCompleted: boolean("is_completed").default(false),
+  completedBy: integer("completed_by").references(() => authorizedUsers.id),
+  completedAt: timestamp("completed_at"),
+  dateRangeStart: text("date_range_start"), // First billing date in batch
+  dateRangeEnd: text("date_range_end"), // Last billing date in batch
   uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
   createdAt: timestamp("created_at").defaultNow()
 });

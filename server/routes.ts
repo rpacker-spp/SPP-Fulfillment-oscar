@@ -2650,9 +2650,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         uploadedBy: userId
       });
 
-      // Parse manifest items
+      // Parse manifest items and extract billing date range
       const manifestItems: any[] = [];
       let skippedManifestRows = 0;
+      let billingDates: string[] = [];
       
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
@@ -2665,6 +2666,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Looking at CSV header: SF Customer,SF Customer Name,Billing Account,Billing Account Name,MLID,Manifest ID,Consignment ID,Article ID,Declared Dead Weight...Declared Price,Measured Price,MCF Amount...
         // Column indices (0-based): 6=Consignment ID, 7=Article ID, 8=Declared Dead Weight, 13=Measured Dead Weight, 21=Declared Price (V), 22=Measured Price (W), 23=MCF Amount
+        
+        // Extract billing date (if available in the CSV - may be in different columns)
+        // Try to find date-like field in early columns that might contain billing date
+        for (let j = 0; j < Math.min(fields.length, 15); j++) {
+          const field = fields[j];
+          if (field && field.match(/^\d{1,2}\/\d{1,2}\/\d{4}$/)) {
+            billingDates.push(field);
+            break;
+          }
+        }
+        
         const item = {
           batchId,
           consignmentId: fields[6] || '', // Index 6: Consignment ID (33C3F5197537, etc.)
@@ -2697,6 +2709,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Calculate date range from extracted billing dates
+      let dateRangeStart = null;
+      let dateRangeEnd = null;
+      if (billingDates.length > 0) {
+        const sortedDates = billingDates.sort((a, b) => {
+          const dateA = new Date(a);
+          const dateB = new Date(b);
+          return dateA.getTime() - dateB.getTime();
+        });
+        dateRangeStart = sortedDates[0];
+        dateRangeEnd = sortedDates[sortedDates.length - 1];
+        
+        // Update batch with date range
+        await storage.updateApManifestBatchDateRange(batchId, dateRangeStart, dateRangeEnd);
+      }
+
       console.log(`AP Manifest Processing Summary: ${manifestItems.length} valid items, ${skippedManifestRows} skipped rows, ${lines.length - 1} total data rows`);
 
       const savedItems = await storage.saveApManifestItems(manifestItems);
@@ -2724,6 +2752,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching AP manifest batches:', error);
       res.status(500).json({ message: "Failed to fetch batches" });
+    }
+  });
+
+  // Mark AP manifest batch as complete
+  app.patch('/api/admin/ap-manifest-batch/:batchId/complete', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.params;
+      const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
+      const userId = currentUser?.id;
+
+      if (!userId) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      await storage.markApManifestBatchComplete(batchId, userId);
+      res.json({ message: "Batch marked as complete" });
+    } catch (error) {
+      console.error('Error marking batch complete:', error);
+      res.status(500).json({ message: "Failed to mark batch complete" });
+    }
+  });
+
+  // Delete AP manifest batch
+  app.delete('/api/admin/ap-manifest-batch/:batchId', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { batchId } = req.params;
+      await storage.deleteApManifestBatch(batchId);
+      res.json({ message: "Batch deleted successfully" });
+    } catch (error) {
+      console.error('Error deleting batch:', error);
+      res.status(500).json({ message: "Failed to delete batch" });
     }
   });
 

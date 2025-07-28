@@ -841,6 +841,32 @@ export class DatabaseStorage implements IStorage {
       .from(gscRedirects)
       .where(eq(gscRedirects.status, 'processed'));
   }
+
+  // AP Manifest Batch management functions
+  async markApManifestBatchComplete(batchId: string, userId: number): Promise<void> {
+    await db
+      .update(apManifestBatches)
+      .set({ 
+        isCompleted: true, 
+        completedBy: userId, 
+        completedAt: new Date() 
+      })
+      .where(eq(apManifestBatches.batchId, batchId));
+  }
+
+  async deleteApManifestBatch(batchId: string): Promise<void> {
+    // First delete all items in the batch
+    await db.delete(apManifestItems).where(eq(apManifestItems.batchId, batchId));
+    // Then delete the batch itself
+    await db.delete(apManifestBatches).where(eq(apManifestBatches.batchId, batchId));
+  }
+
+  async updateApManifestBatchDateRange(batchId: string, dateRangeStart: string, dateRangeEnd: string): Promise<void> {
+    await db
+      .update(apManifestBatches)
+      .set({ dateRangeStart, dateRangeEnd })
+      .where(eq(apManifestBatches.batchId, batchId));
+  }
 }
 
 export const storage = new DatabaseStorage();
