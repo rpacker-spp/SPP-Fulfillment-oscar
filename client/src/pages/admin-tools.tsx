@@ -36,6 +36,10 @@ export default function AdminTools() {
       return response as AIQueryResponse;
     },
     onSuccess: (response) => {
+      console.log('BigCommerce AI Response:', response);
+      console.log('Summary:', response.summary);
+      console.log('Order Data:', response.orderData);
+      
       setConversation(prev => [
         ...prev,
         {
@@ -48,6 +52,9 @@ export default function AdminTools() {
       setQuery("");
     },
     onError: (error: any) => {
+      console.error('BigCommerce AI Error:', error);
+      console.error('Error details:', JSON.stringify(error, null, 2));
+      
       toast({
         title: "Query Failed",
         description: error?.message || "Failed to process AI query",
