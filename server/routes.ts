@@ -2506,15 +2506,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`Row ${i} fields:`, fields);
         }
 
-        // Flexible field mapping based on common BigCommerce export formats
+        // Correct field mapping based on actual CSV structure:
+        // 0:SHIPMENT ID, 1:DATE SHIPPED, 2:ORDER ID, 3:ORDER DATE, 4:TRACKING NO, 5:SHIPPING METHOD
         const shipment = {
           shipmentId: fields[0] || `shipment_${Date.now()}_${i}`,
-          orderId: fields[1] || fields[0] || '', // Order ID might be in first or second column
-          orderDate: parseDate(fields[2], `row ${i} orderDate`) || parseDate(fields[1], `row ${i} orderDate fallback`),
-          dateShipped: parseDate(fields[3], `row ${i} dateShipped`) || parseDate(fields[2], `row ${i} dateShipped fallback`),
-          trackingNumber: fields[4] || fields[3] || fields[2] || '', // Tracking could be in various positions
-          shippingMethod: fields[5] || fields[4] || 'Standard',
-          carrier: fields[6] || fields[5] || 'Australia Post',
+          orderId: fields[2] || '', // ORDER ID is in column 2
+          orderDate: parseDate(fields[3], `row ${i} orderDate`), // ORDER DATE is in column 3
+          dateShipped: parseDate(fields[1], `row ${i} dateShipped`), // DATE SHIPPED is in column 1
+          trackingNumber: fields[4] || '', // TRACKING NO is in column 4
+          shippingMethod: fields[5] || 'Standard', // SHIPPING METHOD is in column 5
+          carrier: 'Australia Post', // Default carrier
           uploadedBy: userId
         };
 
