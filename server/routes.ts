@@ -2220,18 +2220,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           }
           
-          // If not found in specific order, do general search
+          // If not found in specific order, try a more targeted search approach
           if (!foundOrder) {
-            const ninetyDaysAgo = new Date();
-            ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
+            console.log(`Trying targeted search for consignment ${consignment.consignmentId}...`);
+            
+            // Instead of checking every order, try searching recent orders (last 30 days) only
+            const thirtyDaysAgo = new Date();
+            thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
             
             let page = 1;
             let found = false;
+            const maxPages = 10; // Much more limited search
             
-            console.log(`Searching for consignment ${consignment.consignmentId} in last 90 days...`);
-            
-            while (page <= 20 && !found) { // Limit to 20 pages for performance
-              const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${ninetyDaysAgo.toISOString()}&limit=250&page=${page}`;
+            while (page <= maxPages && !found) {
+              const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${thirtyDaysAgo.toISOString()}&limit=250&page=${page}&sort=date_created:desc`;
               
               const ordersResponse = await fetch(ordersUrl, {
                 headers: {
@@ -2242,56 +2244,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               if (ordersResponse.ok) {
                 const orders = await ordersResponse.json();
-                console.log(`Checking page ${page} with ${orders.length} orders...`);
+                console.log(`Quick search page ${page}: ${orders.length} orders (last 30 days)`);
                 
                 if (orders.length === 0) break;
                 
-                // Add timeout check to prevent hanging
-                if (page > 10) {
-                  console.log(`Reached page ${page}, continuing search but limiting shipment checks...`);
-                }
+                // Only check the first 50 orders per page for shipments
+                const ordersToCheck = orders.slice(0, 50);
                 
-                for (const order of orders) {
-                  // Skip shipment check if we're deep in pagination and this isn't a recent order
-                  if (page > 15 && new Date(order.date_created) < new Date(Date.now() - 30*24*60*60*1000)) {
-                    continue; // Skip orders older than 30 days when deep in pagination
-                  }
-                  
+                for (const order of ordersToCheck) {
                   const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
-                  const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
-                    headers: {
-                      'X-Auth-Token': accessToken,
-                      'Accept': 'application/json'
-                    }
-                  });
                   
-                  if (orderShipmentsResponse.ok) {
-                    const responseText = await orderShipmentsResponse.text();
-                    let orderShipments = [];
-                    
-                    try {
-                      orderShipments = responseText ? JSON.parse(responseText) : [];
-                    } catch (parseError) {
-                      console.log(`Failed to parse shipments response for order ${order.id}: ${parseError.message}`);
-                      console.log(`Response text: ${responseText.substring(0, 100)}`);
-                      continue; // Skip this order and continue with the next one
-                    }
-                    
-                    const matchingShipment = orderShipments.find((s: any) => {
-                      const trackingNum = s.tracking_number?.toString() || '';
-                      return trackingNum === consignment.trackingId || trackingNum === consignment.consignmentId;
+                  try {
+                    const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
+                      headers: {
+                        'X-Auth-Token': accessToken,
+                        'Accept': 'application/json'
+                      }
                     });
                     
-                    if (matchingShipment) {
-                      shipments = [matchingShipment];
-                      foundOrder = order;
-                      console.log(`FOUND! Article ID ${consignment.trackingId} matches tracking ${matchingShipment.tracking_number} in Order ${order.id}`);
-                      found = true;
-                      break;
+                    if (orderShipmentsResponse.ok) {
+                      const responseText = await orderShipmentsResponse.text();
+                      
+                      if (responseText && responseText.length > 0) {
+                        try {
+                          const orderShipments = JSON.parse(responseText);
+                          
+                          const matchingShipment = orderShipments.find((s: any) => {
+                            const trackingNum = s.tracking_number?.toString() || '';
+                            return trackingNum === consignment.trackingId || trackingNum === consignment.consignmentId;
+                          });
+                          
+                          if (matchingShipment) {
+                            shipments = [matchingShipment];
+                            foundOrder = order;
+                            console.log(`FOUND! Article ID ${consignment.trackingId} matches tracking ${matchingShipment.tracking_number} in Order ${order.id}`);
+                            found = true;
+                            break;
+                          }
+                        } catch (parseError) {
+                          // Skip JSON parsing errors and continue
+                          continue;
+                        }
+                      }
                     }
-                  } else {
-                    console.log(`Failed to fetch shipments for order ${order.id}: ${orderShipmentsResponse.status}`);
-                    continue; // Skip this order and continue with the next one
+                  } catch (fetchError) {
+                    // Skip fetch errors and continue
+                    continue;
                   }
                 }
                 
@@ -2300,6 +2298,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 console.log(`Error fetching orders page ${page}: ${ordersResponse.status}`);
                 break;
               }
+            }
+            
+            // If still not found, log it and move on quickly
+            if (!found) {
+              console.log(`Not found in recent orders (last 30 days). Consignment ${consignment.consignmentId} may be older or not shipped yet.`);
             }
           }
           
@@ -2358,9 +2361,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         // Add small delay between consignments to prevent API rate limiting
         if (i < consignments.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, 200));
+          await new Promise(resolve => setTimeout(resolve, 100)); // Reduced delay
+        }
+        
+        // Progress update for user
+        if ((i + 1) % 5 === 0) {
+          console.log(`Progress: Completed ${i + 1}/${consignments.length} consignments`);
         }
       }
+      
+      console.log(`AP Manifest processing completed! Found ${consignments.filter(c => !c.notFound && !c.error).length}/${consignments.length} matching orders.`);
 
       res.json({ consignments });
     } catch (error) {
