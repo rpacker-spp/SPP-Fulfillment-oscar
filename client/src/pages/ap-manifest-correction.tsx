@@ -21,6 +21,8 @@ interface ApManifestItem {
   declaredWeight?: number;
   actualWeight?: number;
   weightDifference?: number;
+  declaredPrice?: number;
+  measuredPrice?: number;
   correctionFee?: number;
   orderId?: string;
   orderFound: boolean;
@@ -418,6 +420,170 @@ interface ManifestItemsListProps {
   isUpdating: boolean;
 }
 
+interface ManifestItemDetailsProps {
+  item: ApManifestItem;
+}
+
+function ManifestItemDetails({ item }: ManifestItemDetailsProps) {
+  // Fetch BigCommerce order details if we have an order ID
+  const { data: orderData, isLoading: orderLoading } = useQuery({
+    queryKey: [`/api/admin/bigcommerce-order/${item.orderId}`],
+    enabled: !!item.orderId && item.orderFound
+  });
+
+  return (
+    <div className="space-y-4">
+      {/* Key Comparison Items */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm bg-blue-50 p-4 rounded-lg border border-blue-200">
+        {/* Weight Comparison */}
+        <div className="space-y-1">
+          <span className="text-blue-700 font-medium">Declared Weight:</span>
+          <div className="font-mono text-xl font-bold">{item.declaredWeight || 'N/A'}kg</div>
+        </div>
+        <div className="space-y-1">
+          <span className="text-blue-700 font-medium">Actual Weight:</span>
+          <div className="font-mono text-xl font-bold">{item.actualWeight || 'N/A'}kg</div>
+        </div>
+        
+        {/* Price Comparison */}
+        <div className="space-y-1">
+          <span className="text-blue-700 font-medium">Declared Price:</span>
+          <div className="font-mono text-xl font-bold">${item.declaredPrice ? item.declaredPrice.toFixed(2) : 'N/A'}</div>
+        </div>
+        <div className="space-y-1">
+          <span className="text-blue-700 font-medium">Measured Price:</span>
+          <div className="font-mono text-xl font-bold">${item.measuredPrice ? item.measuredPrice.toFixed(2) : 'N/A'}</div>
+        </div>
+      </div>
+
+      {/* Differences and Fee */}
+      <div className="grid grid-cols-3 gap-4 text-sm">
+        {item.declaredWeight && item.actualWeight && (
+          <div className="p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+            <span className="text-yellow-700 font-medium">Weight Difference:</span>
+            <div className="font-mono text-lg font-bold text-yellow-800">
+              {(item.actualWeight - item.declaredWeight).toFixed(2)}kg
+            </div>
+          </div>
+        )}
+        
+        {item.declaredPrice && item.measuredPrice && (
+          <div className="p-3 bg-yellow-50 rounded-lg border border-yellow-200">
+            <span className="text-yellow-700 font-medium">Price Difference:</span>
+            <div className="font-mono text-lg font-bold text-yellow-800">
+              ${(item.measuredPrice - item.declaredPrice).toFixed(2)}
+            </div>
+          </div>
+        )}
+        
+        {item.correctionFee && (
+          <div className="p-3 bg-red-50 rounded-lg border border-red-200">
+            <span className="text-red-700 font-medium">Correction Fee:</span>
+            <div className="font-mono text-lg font-bold text-red-800">
+              ${item.correctionFee.toFixed(2)}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Additional Details */}
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+        {item.trackingId && (
+          <div>
+            <span className="text-gray-600">Tracking ID:</span>
+            <div className="font-mono">{item.trackingId}</div>
+          </div>
+        )}
+        {item.carrier && (
+          <div>
+            <span className="text-gray-600">Carrier:</span>
+            <div>{item.carrier}</div>
+          </div>
+        )}
+      </div>
+
+      {/* BigCommerce Order Details */}
+      {item.orderFound && item.orderId && (
+        <div className="border-t pt-4">
+          <h4 className="font-medium text-gray-900 mb-3">BigCommerce Order Details</h4>
+          
+          {orderLoading ? (
+            <div className="flex items-center space-x-2 text-gray-600">
+              <Loader2 className="h-4 w-4 animate-spin" />
+              <span>Loading order details...</span>
+            </div>
+          ) : orderData ? (
+            <div className="space-y-3">
+              {/* Order Information */}
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm bg-green-50 p-3 rounded-lg">
+                <div>
+                  <span className="text-green-700 font-medium">Customer:</span>
+                  <div>{orderData.order.billing_address?.first_name} {orderData.order.billing_address?.last_name}</div>
+                </div>
+                <div>
+                  <span className="text-green-700 font-medium">Order Date:</span>
+                  <div>{new Date(orderData.order.date_created).toLocaleDateString()}</div>
+                </div>
+                <div>
+                  <span className="text-green-700 font-medium">Status:</span>
+                  <div>{orderData.order.status}</div>
+                </div>
+                <div>
+                  <span className="text-green-700 font-medium">Total:</span>
+                  <div>${parseFloat(orderData.order.total_inc_tax).toFixed(2)}</div>
+                </div>
+              </div>
+
+              {/* Order Products */}
+              {orderData.products && orderData.products.length > 0 && (
+                <div>
+                  <div className="text-sm font-medium text-gray-700 mb-2">Products in Order:</div>
+                  <div className="space-y-2">
+                    {orderData.products.map((product: any, idx: number) => (
+                      <div key={idx} className="flex justify-between items-center p-2 bg-gray-50 rounded text-sm">
+                        <div>
+                          <span className="font-medium">{product.name}</span>
+                          {product.sku && <span className="text-gray-600 ml-2">({product.sku})</span>}
+                        </div>
+                        <div className="text-right">
+                          <div>Qty: {product.quantity}</div>
+                          <div className="text-gray-600">${parseFloat(product.price_inc_tax).toFixed(2)}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="text-gray-500 text-sm">Unable to load order details</div>
+          )}
+        </div>
+      )}
+
+      {/* Notes */}
+      {item.notes && (
+        <div className="border-t pt-4">
+          <div className="p-3 bg-yellow-50 rounded border-l-4 border-yellow-400">
+            <div className="text-sm font-medium text-yellow-800 mb-1">Notes:</div>
+            <div className="text-sm text-yellow-700">{item.notes}</div>
+          </div>
+        </div>
+      )}
+
+      {/* Completion Status */}
+      {item.isCompleted && item.completedAt && (
+        <div className="border-t pt-4">
+          <div className="text-sm text-green-600 flex items-center space-x-2">
+            <CheckCircle className="h-4 w-4" />
+            <span>Completed {new Date(item.completedAt).toLocaleString()}</span>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ManifestItemsList({ items, isLoading, onItemToggle, isUpdating }: ManifestItemsListProps) {
   if (isLoading) {
     return (
@@ -457,104 +623,55 @@ function ManifestItemsList({ items, isLoading, onItemToggle, isUpdating }: Manif
         </div>
       </div>
 
-      {/* Items List */}
-      <div className="space-y-3">
+      {/* Items Accordion */}
+      <Accordion type="multiple" className="space-y-3">
         {items.map((item) => (
-          <Card key={item.id} className={`transition-colors ${item.isCompleted ? 'bg-green-50 border-green-200' : 'bg-white'}`}>
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between">
-                <div className="flex-1 space-y-2">
-                  {/* Header Row */}
-                  <div className="flex items-center space-x-3">
-                    <Checkbox
-                      checked={item.isCompleted}
-                      onCheckedChange={() => onItemToggle(item)}
-                      disabled={isUpdating}
-                    />
-                    <Badge variant={item.orderFound ? "default" : "destructive"}>
-                      {item.orderFound ? "Order Found" : "No Match"}
-                    </Badge>
-                    <span className="font-mono text-sm font-medium">
-                      {item.consignmentId}
-                    </span>
-                    {item.orderId && (
-                      <Badge variant="outline">Order #{item.orderId}</Badge>
-                    )}
-                  </div>
-
-                  {/* Details Grid */}
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
-                    {item.trackingId && (
-                      <div>
-                        <span className="text-gray-600">Tracking:</span>
-                        <div className="font-mono">{item.trackingId}</div>
-                      </div>
-                    )}
-                    {item.declaredWeight && (
-                      <div>
-                        <span className="text-gray-600">Declared:</span>
-                        <div>{item.declaredWeight}kg</div>
-                      </div>
-                    )}
-                    {item.actualWeight && (
-                      <div>
-                        <span className="text-gray-600">Actual:</span>
-                        <div>{item.actualWeight}kg</div>
-                      </div>
-                    )}
-                    {item.correctionFee && (
-                      <div>
-                        <span className="text-gray-600">Fee:</span>
-                        <div className="font-medium text-red-600">${item.correctionFee.toFixed(2)}</div>
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Order Products */}
-                  {item.orderProducts && item.orderProducts.length > 0 && (
-                    <div className="mt-3 p-3 bg-blue-50 rounded-md">
-                      <div className="text-sm font-medium text-blue-800 mb-2">Order Products:</div>
-                      <div className="space-y-1">
-                        {item.orderProducts.map((product: any, idx: number) => (
-                          <div key={idx} className="text-sm text-blue-700">
-                            {product.quantity}x {product.name} ({product.sku})
-                            {product.weight && <span className="text-blue-600"> - {product.weight}kg</span>}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Notes */}
-                  {item.notes && (
-                    <div className="mt-2 p-2 bg-yellow-50 rounded border-l-4 border-yellow-400">
-                      <div className="text-sm text-yellow-800">{item.notes}</div>
-                    </div>
-                  )}
-
-                  {/* Completion Status */}
-                  {item.isCompleted && item.completedAt && (
-                    <div className="text-xs text-green-600">
-                      Completed {new Date(item.completedAt).toLocaleString()}
-                    </div>
+          <AccordionItem 
+            key={item.id} 
+            value={`item-${item.id}`}
+            className={`rounded-lg border transition-colors ${item.isCompleted ? 'bg-green-50 border-green-200' : 'bg-white'}`}
+          >
+            <AccordionTrigger className="px-4 py-3 hover:no-underline">
+              <div className="flex items-center justify-between w-full mr-4">
+                <div className="flex items-center space-x-3">
+                  <Checkbox
+                    checked={item.isCompleted}
+                    onCheckedChange={(e) => {
+                      e.preventDefault();
+                      onItemToggle(item);
+                    }}
+                    disabled={isUpdating}
+                    onClick={(e) => e.stopPropagation()}
+                  />
+                  <Badge variant={item.orderFound ? "default" : "destructive"}>
+                    {item.orderFound ? "Order Found" : "No Match"}
+                  </Badge>
+                  <span className="font-mono text-sm font-medium">
+                    {item.consignmentId}
+                  </span>
+                  {item.orderId && (
+                    <Badge variant="outline">Order #{item.orderId}</Badge>
                   )}
                 </div>
-
-                {/* Status Icon */}
-                <div className="ml-4">
-                  {item.isCompleted ? (
-                    <CheckCircle className="h-6 w-6 text-green-600" />
-                  ) : item.orderFound ? (
-                    <AlertTriangle className="h-6 w-6 text-yellow-600" />
-                  ) : (
-                    <XCircle className="h-6 w-6 text-red-600" />
-                  )}
+                
+                {/* Summary comparison in header */}
+                <div className="flex items-center space-x-4 text-sm">
+                  <span className="text-blue-600">
+                    Weight: {item.declaredWeight || '?'}kg → {item.actualWeight || '?'}kg
+                  </span>
+                  <span className="text-blue-600">
+                    Price: ${item.declaredPrice ? item.declaredPrice.toFixed(2) : '?'} → ${item.measuredPrice ? item.measuredPrice.toFixed(2) : '?'}
+                  </span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
+            </AccordionTrigger>
+            
+            <AccordionContent className="px-4 pb-4">
+              <ManifestItemDetails item={item} />
+            </AccordionContent>
+          </AccordionItem>
         ))}
-      </div>
+      </Accordion>
     </div>
   );
 }

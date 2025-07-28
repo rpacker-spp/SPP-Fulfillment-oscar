@@ -428,6 +428,8 @@ export const apManifestItems = pgTable("ap_manifest_items", {
   declaredWeight: real("declared_weight"),
   actualWeight: real("actual_weight"),
   weightDifference: real("weight_difference"),
+  declaredPrice: real("declared_price"),
+  measuredPrice: real("measured_price"),
   correctionFee: real("correction_fee"),
   orderId: text("order_id"),
   orderFound: boolean("order_found").default(false),
