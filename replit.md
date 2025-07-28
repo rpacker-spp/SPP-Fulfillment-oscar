@@ -456,6 +456,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - **Enhanced pagination limits for high-volume stores (July 28, 2025)**: Increased pagination from 5,000 to 25,000 orders to handle stores with 15,000+ orders in 90 days
 - Added comprehensive progress logging and order accumulation tracking during large data fetches
 - Enhanced search coverage reporting to show actual order counts from both local database and BigCommerce API
+- **Fixed BigCommerce API authentication issues (July 28, 2025)**: Resolved environment variable mapping from BC_* to BIGCOMMERCE_* for proper API access
+- Corrected all BigCommerce AI endpoints to use BIGCOMMERCE_STORE_HASH and BIGCOMMERCE_ACCESS_TOKEN instead of BC_STORE_HASH and BC_ACCESS_TOKEN
+- Confirmed BigCommerce API credentials are properly configured for live order data access
 - Fixed order history page authentication error: added missing useAuth import to resolve authentication issues
 - Enhanced order history search functionality: changed from real-time search to manual search with Enter key or Submit button
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration

@@ -6038,9 +6038,9 @@ ${urls}`
               console.log(`BigCommerce AI: Order ${orderNum} not found locally, fetching from BigCommerce...`);
               try {
                 // Fetch from BigCommerce API
-                const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders/${orderNum}`, {
+                const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders/${orderNum}`, {
                   headers: {
-                    'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
+                    'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
                     'Content-Type': 'application/json'
                   }
                 });
@@ -6096,9 +6096,9 @@ ${urls}`
           
           console.log(`BigCommerce AI: Fetching recent orders from ${startDateStr} to ${endDateStr} (30 days)`);
           
-          const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=100&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
+          const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders?limit=100&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
             headers: {
-              'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
+              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
               'Content-Type': 'application/json'
             }
           });
@@ -6157,9 +6157,9 @@ ${urls}`
           let hasMorePages = true;
           
           while (hasMorePages && page <= 100) { // Safety limit of 100 pages (25,000 orders max)
-            const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?limit=${limit}&page=${page}&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
+            const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders?limit=${limit}&page=${page}&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
               headers: {
-                'X-Auth-Token': process.env.BC_ACCESS_TOKEN || '',
+                'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
                 'Content-Type': 'application/json'
               }
             });
