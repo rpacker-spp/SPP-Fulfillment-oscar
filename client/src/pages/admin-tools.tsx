@@ -33,7 +33,8 @@ export default function AdminTools() {
       const response = await apiRequest("POST", "/api/bigcommerce-ai/query", {
         query: userQuery
       });
-      return response as AIQueryResponse;
+      const data = await response.json();
+      return data as AIQueryResponse;
     },
     onSuccess: (response) => {
       console.log('BigCommerce AI Response:', response);
