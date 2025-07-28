@@ -2141,19 +2141,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const consignment of consignments) {
         try {
           console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
+          console.log(`Searching for tracking numbers: Article ID ${consignment.trackingId}, Consignment ID ${consignment.consignmentId}`);
+          
+          // Debug: Show BigCommerce API credentials status
+          console.log(`BigCommerce API configured: Store Hash = ${storeHash ? 'YES' : 'NO'}, Access Token = ${accessToken ? 'YES' : 'NO'}`);
           
           // First try direct order lookup if we suspect specific order numbers
-          console.log(`Searching for tracking numbers: Article ID ${consignment.trackingId}, Consignment ID ${consignment.consignmentId}`);
           
           let shipments = [];
           let foundOrder = null;
           
-          // For debugging specific case: check order #464782 first for tracking 33C3F5196247
-          if (consignment.consignmentId === '33C3F5196247' || consignment.trackingId === '33C3F5196247') {
-            console.log(`Special check: Looking for tracking 33C3F5196247 in order #464782`);
+          // For debugging specific cases: check known order mappings
+          const knownMappings = {
+            '33C3F5196247': '464782',
+            '33C3F5196316': '354868'
+          };
+          
+          const specificOrderId = knownMappings[consignment.consignmentId] || knownMappings[consignment.trackingId];
+          
+          if (specificOrderId) {
+            console.log(`Special check: Looking for tracking ${consignment.consignmentId} in order #${specificOrderId}`);
             
             try {
-              const specificOrderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/464782`;
+              const specificOrderUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${specificOrderId}`;
               const specificOrderResponse = await fetch(specificOrderUrl, {
                 headers: {
                   'X-Auth-Token': accessToken,
@@ -2164,7 +2174,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               if (specificOrderResponse.ok) {
                 const specificOrder = await specificOrderResponse.json();
                 
-                const specificShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/464782/shipments`;
+                const specificShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${specificOrderId}/shipments`;
                 const specificShipmentsResponse = await fetch(specificShipmentsUrl, {
                   headers: {
                     'X-Auth-Token': accessToken,
@@ -2174,7 +2184,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 
                 if (specificShipmentsResponse.ok) {
                   const specificShipments = await specificShipmentsResponse.json();
-                  console.log(`Order #464782 has ${specificShipments.length} shipments:`);
+                  console.log(`Order #${specificOrderId} has ${specificShipments.length} shipments:`);
                   specificShipments.forEach((s: any, i: number) => {
                     console.log(`  Shipment ${i+1}: ${s.tracking_number}`);
                   });
@@ -2187,25 +2197,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   if (matchingShipment) {
                     shipments = [matchingShipment];
                     foundOrder = specificOrder;
-                    console.log(`CONFIRMED! Found tracking ${matchingShipment.tracking_number} in Order #464782`);
+                    console.log(`CONFIRMED! Found tracking ${matchingShipment.tracking_number} in Order #${specificOrderId}`);
                   }
                 }
               }
             } catch (error) {
-              console.log(`Error checking specific order #464782: ${error.message}`);
+              console.log(`Error checking specific order #${specificOrderId}: ${error.message}`);
             }
           }
           
           // If not found in specific order, do general search
           if (!foundOrder) {
-            const sixtyDaysAgo = new Date();
-            sixtyDaysAgo.setDate(sixtyDaysAgo.getDate() - 60);
+            const ninetyDaysAgo = new Date();
+            ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 90);
             
             let page = 1;
             let found = false;
             
-            while (page <= 10 && !found) {
-              const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${sixtyDaysAgo.toISOString()}&limit=250&page=${page}`;
+            console.log(`Searching for consignment ${consignment.consignmentId} in last 90 days...`);
+            
+            while (page <= 50 && !found) { // Increased from 10 to 50 pages
+              const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${ninetyDaysAgo.toISOString()}&limit=250&page=${page}`;
               
               const ordersResponse = await fetch(ordersUrl, {
                 headers: {
@@ -2230,7 +2242,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   });
                   
                   if (orderShipmentsResponse.ok) {
-                    const orderShipments = await orderShipmentsResponse.json();
+                    const responseText = await orderShipmentsResponse.text();
+                    let orderShipments = [];
+                    
+                    try {
+                      orderShipments = responseText ? JSON.parse(responseText) : [];
+                    } catch (parseError) {
+                      console.log(`Failed to parse shipments response for order ${order.id}: ${parseError.message}`);
+                      console.log(`Response text: ${responseText.substring(0, 100)}`);
+                      continue; // Skip this order and continue with the next one
+                    }
                     
                     const matchingShipment = orderShipments.find((s: any) => {
                       const trackingNum = s.tracking_number?.toString() || '';
@@ -2244,6 +2265,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
                       found = true;
                       break;
                     }
+                  } else {
+                    console.log(`Failed to fetch shipments for order ${order.id}: ${orderShipmentsResponse.status}`);
+                    continue; // Skip this order and continue with the next one
                   }
                 }
                 
