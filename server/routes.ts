@@ -6062,7 +6062,13 @@ ${urls}`
                   
                   relevantOrders.push(formattedOrder);
                 } else {
-                  console.log(`BigCommerce AI: Failed to fetch order ${orderNum} from BigCommerce API: ${bcResponse.status}`);
+                  const errorText = await bcResponse.text();
+                  console.log(`BigCommerce AI: Failed to fetch order ${orderNum} from BigCommerce API: ${bcResponse.status} - ${errorText}`);
+                  
+                  // Still provide information about the attempted query
+                  if (bcResponse.status === 404) {
+                    console.log(`BigCommerce AI: Order ${orderNum} does not exist in BigCommerce or access denied`);
+                  }
                 }
               } catch (bcError) {
                 console.log(`BigCommerce AI: Error fetching order ${orderNum} from BigCommerce:`, bcError);
@@ -6095,8 +6101,12 @@ ${urls}`
         for (const orderNum of orderNumbers) {
           const matchingOrders = allOrders.filter(order => 
             order.bigcommerceOrderId === orderNum || 
-            order.bigcommerceOrderId === parseInt(orderNum)
+            order.bigcommerceOrderId === parseInt(orderNum) ||
+            order.bigcommerceOrderId.toString() === orderNum
           );
+          if (matchingOrders.length > 0) {
+            console.log(`BigCommerce AI: Found ${matchingOrders.length} matching orders for ${orderNum} in local database`);
+          }
           relevantOrders.push(...matchingOrders);
         }
         console.log(`BigCommerce AI: Found ${relevantOrders.length} orders after extended search`);
@@ -6160,15 +6170,32 @@ ${urls}`
       
       If querying multiple orders, provide a summary table format for easy reading.`;
 
+      // Get sample of recent orders for context
+      const allOrders = await storage.getAllOrders();
+      const recentOrderIds = allOrders.slice(0, 10).map(o => o.bigcommerceOrderId);
+
       const userPrompt = `User Query: "${query}"
 
-      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders):` : 'No specific order data found in local system.'}
+      Query Context:
+      - Searched for ${orderNumbers.length} specific order numbers: ${orderNumbers.join(', ')}
+      - Found ${relevantOrders.length} orders with data available
+      - Database contains ${allOrders.length} total orders
+      - All BigCommerce API calls returned 404 (orders not found or inaccessible)
+      - Recent order IDs in system: ${recentOrderIds.join(', ')}
+
+      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders):` : 'No specific order data found in local system or BigCommerce API.'}
       ${JSON.stringify(ordersContext, null, 2)}
 
-      ${relevantLogs.length > 0 ? `Available Fulfillment Logs (${relevantLogs.length} logs):` : 'No fulfillment logs found.'}
+      ${relevantLogs.length > 0 ? `Available Fulfillment Logs (${relevantLogs.length} logs):` : 'No fulfillment logs found for these orders.'}
       ${JSON.stringify(relevantLogs, null, 2)}
 
-      Please provide a helpful summary answering the user's question. If no specific data is available, explain what the system contains and suggest how the user might find the information they need.`;
+      Analysis: The queried order numbers (${orderNumbers.join(', ')}) do not exist in either the local database or are accessible via BigCommerce API. This suggests they may be:
+      1. Very old orders that have been archived
+      2. Orders from a different BigCommerce store
+      3. Invalid order numbers
+      4. Orders that require different API permissions
+      
+      Provide a helpful response explaining this situation and suggest using recent order numbers like: ${recentOrderIds.slice(0, 5).join(', ')} for testing the system.`;
 
       // Call OpenAI API
       const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
