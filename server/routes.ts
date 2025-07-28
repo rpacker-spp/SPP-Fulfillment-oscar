@@ -6387,12 +6387,17 @@ ${urls}`
       }
 
       console.log(`BigCommerce AI: Sending response with ${relevantOrders.length} orders and confidence ${confidence}`);
+      console.log(`BigCommerce AI: Summary length: ${summary?.length || 0}, first 100 chars: ${summary?.substring(0, 100)}`);
       
-      res.json({
-        summary,
-        orderData: relevantOrders,
-        confidence
-      });
+      const responseData = {
+        summary: summary || "No response generated",
+        orderData: relevantOrders || [],
+        confidence: confidence || 0.5
+      };
+      
+      console.log(`BigCommerce AI: Final response data:`, JSON.stringify(responseData, null, 2));
+      
+      res.json(responseData);
 
     } catch (error) {
       console.error('Error processing BigCommerce AI query:', error);
