@@ -6041,12 +6041,23 @@ ${urls}`
                 const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders/${orderNum}`, {
                   headers: {
                     'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
                   }
                 });
                 
                 if (bcResponse.ok) {
-                  const bcOrderData = await bcResponse.json();
+                  const responseText = await bcResponse.text();
+                  console.log(`BigCommerce AI: Response for order ${orderNum}:`, responseText.substring(0, 200));
+                  
+                  let bcOrderData;
+                  try {
+                    bcOrderData = JSON.parse(responseText);
+                  } catch (parseError) {
+                    console.log(`BigCommerce AI: Failed to parse JSON response for order ${orderNum}:`, parseError);
+                    console.log(`BigCommerce AI: Response text:`, responseText);
+                    throw new Error(`Invalid JSON response: ${responseText.substring(0, 100)}`);
+                  }
                   console.log(`BigCommerce AI: Successfully fetched order ${orderNum} from BigCommerce API`);
                   
                   // Create a formatted order object with BigCommerce data
@@ -6099,7 +6110,8 @@ ${urls}`
           const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders?limit=100&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
             headers: {
               'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
-              'Content-Type': 'application/json'
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
             }
           });
           
@@ -6160,7 +6172,8 @@ ${urls}`
             const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders?limit=${limit}&page=${page}&min_date_created=${startDateStr}&max_date_created=${endDateStr}&sort=date_created:desc`, {
               headers: {
                 'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
               }
             });
             
