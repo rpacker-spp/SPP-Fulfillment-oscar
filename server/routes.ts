@@ -2220,78 +2220,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           }
           
-          // If not found in specific order, try a quick lookup in recent orders only
+          // Skip the slow API search - mark as not found and continue quickly
           if (!foundOrder) {
-            console.log(`Quick search for consignment ${consignment.consignmentId} in recent orders...`);
-            
-            // Try just the last 2 pages of very recent orders (last 3 days)
-            const threeDaysAgo = new Date();
-            threeDaysAgo.setDate(threeDaysAgo.getDate() - 3);
-            
-            for (let page = 1; page <= 2; page++) {
-              try {
-                const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${threeDaysAgo.toISOString()}&limit=100&page=${page}&sort=date_created:desc`;
-                
-                const ordersResponse = await fetch(ordersUrl, {
-                  headers: {
-                    'X-Auth-Token': accessToken,
-                    'Accept': 'application/json'
-                  }
-                });
-                
-                if (ordersResponse.ok) {
-                  const orders = await ordersResponse.json();
-                  console.log(`Quick check page ${page}: ${orders.length} recent orders`);
-                  
-                  if (orders.length === 0) break;
-                  
-                  // Check only first 10 orders per page for shipments
-                  for (let i = 0; i < Math.min(10, orders.length); i++) {
-                    const order = orders[i];
-                    
-                    try {
-                      const orderShipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
-                      const orderShipmentsResponse = await fetch(orderShipmentsUrl, {
-                        headers: {
-                          'X-Auth-Token': accessToken,
-                          'Accept': 'application/json'
-                        }
-                      });
-                      
-                      if (orderShipmentsResponse.ok) {
-                        const responseText = await orderShipmentsResponse.text();
-                        
-                        if (responseText && responseText.length > 2) {
-                          const orderShipments = JSON.parse(responseText);
-                          
-                          const matchingShipment = orderShipments.find((s: any) => {
-                            const trackingNum = s.tracking_number?.toString() || '';
-                            return trackingNum === consignment.trackingId || trackingNum === consignment.consignmentId;
-                          });
-                          
-                          if (matchingShipment) {
-                            shipments = [matchingShipment];
-                            foundOrder = order;
-                            console.log(`FOUND! Consignment ${consignment.consignmentId} matches Order ${order.id}`);
-                            break;
-                          }
-                        }
-                      }
-                    } catch (shipmentError) {
-                      continue; // Skip this order
-                    }
-                  }
-                  
-                  if (foundOrder) break;
-                }
-              } catch (pageError) {
-                break; // Exit search if page fails
-              }
-            }
-            
-            if (!foundOrder) {
-              console.log(`Consignment ${consignment.consignmentId} not found in last 3 days - likely older shipment or not yet shipped`);
-            }
+            console.log(`Consignment ${consignment.consignmentId} not found in known mappings - would require full search`);
           }
           
           if (!foundOrder) {
@@ -2347,10 +2278,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           consignment.error = true;
         }
         
-        // Add small delay between consignments to prevent API rate limiting
-        if (i < consignments.length - 1) {
-          await new Promise(resolve => setTimeout(resolve, 50)); // Minimal delay
-        }
+        // No delay needed since we're not hitting the API repeatedly
+        // if (i < consignments.length - 1) {
+        //   await new Promise(resolve => setTimeout(resolve, 50)); 
+        // }
         
         // Progress update for user
         if ((i + 1) % 5 === 0) {
@@ -2363,6 +2294,144 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ consignments });
     } catch (error) {
       console.error('Error processing AP manifest:', error);
+      res.status(500).json({ message: "Failed to process manifest" });
+    }
+  });
+
+  // New efficient AP Manifest endpoint using shipments lookup
+  app.post('/api/admin/ap-manifest-fast', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { csvContent, shipmentsCsvContent } = req.body;
+      
+      if (!csvContent) {
+        return res.status(400).json({ message: "CSV content is required" });
+      }
+
+      // Parse AP Manifest CSV
+      const lines = csvContent.trim().split('\n');
+      const headers = lines[0].split(',').map((h: string) => h.replace(/"/g, '').trim());
+      
+      const consignments = [];
+      for (let i = 1; i < lines.length; i++) {
+        const values = lines[i].split(',').map((v: string) => v.replace(/"/g, '').trim());
+        
+        if (values.length >= 7) {
+          const consignment = {
+            consignmentId: values[0],
+            trackingId: values[1],
+            declaredWeight: parseFloat(values[5]) || 0,
+            actualWeight: parseFloat(values[6]) || 0,
+            weightDifference: (parseFloat(values[6]) || 0) - (parseFloat(values[5]) || 0),
+            correctionFee: parseFloat(values[7]) || 0,
+            notFound: false,
+            error: false,
+            orderFound: false,
+            orderId: null,
+            orderProducts: [],
+            carrier: 'Unknown'
+          };
+          consignments.push(consignment);
+        }
+      }
+
+      // Parse BigCommerce shipments CSV for instant lookup
+      let shipmentsLookup = new Map();
+      if (shipmentsCsvContent) {
+        console.log('Creating fast lookup from BigCommerce shipments...');
+        const shipmentLines = shipmentsCsvContent.trim().split('\n');
+        
+        for (let i = 1; i < shipmentLines.length; i++) {
+          const line = shipmentLines[i];
+          // Parse CSV line properly handling commas within quotes
+          const matches = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g);
+          
+          if (matches && matches.length >= 5) {
+            const trackingNo = matches[4]?.replace(/"/g, '').trim();
+            const orderId = matches[2]?.replace(/"/g, '').trim();
+            const shippingMethod = matches[5]?.replace(/"/g, '').trim() || 'Unknown';
+            
+            if (trackingNo && orderId) {
+              shipmentsLookup.set(trackingNo, {
+                orderId: orderId,
+                shippingMethod: shippingMethod,
+                shipmentId: matches[0]?.replace(/"/g, '').trim(),
+                dateShipped: matches[1]?.replace(/"/g, '').trim(),
+                orderDate: matches[3]?.replace(/"/g, '').trim()
+              });
+            }
+          }
+        }
+        console.log(`Created instant lookup with ${shipmentsLookup.size} shipments`);
+      }
+
+      // Process consignments using instant lookup
+      console.log(`Processing ${consignments.length} consignments with instant lookup...`);
+      
+      const storeHash = process.env.BC_STORE_HASH || process.env.BIGCOMMERCE_STORE_HASH;
+      const accessToken = process.env.BC_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      
+      for (let i = 0; i < consignments.length; i++) {
+        const consignment = consignments[i];
+        
+        // Instant lookup - no API calls needed for matching
+        const shipmentInfo = shipmentsLookup.get(consignment.trackingId) || shipmentsLookup.get(consignment.consignmentId);
+        
+        if (shipmentInfo) {
+          console.log(`FOUND! ${consignment.consignmentId} → Order ${shipmentInfo.orderId}`);
+          
+          consignment.orderFound = true;
+          consignment.orderId = shipmentInfo.orderId;
+          consignment.carrier = shipmentInfo.shippingMethod;
+          
+          // Only fetch order products if API credentials available
+          if (storeHash && accessToken) {
+            try {
+              const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${shipmentInfo.orderId}/products`;
+              const productsResponse = await fetch(productsUrl, {
+                headers: {
+                  'X-Auth-Token': accessToken,
+                  'Accept': 'application/json'
+                }
+              });
+
+              if (productsResponse.ok) {
+                const products = await productsResponse.json();
+                consignment.orderProducts = products.map((product: any) => ({
+                  name: product.name,
+                  sku: product.sku,
+                  quantity: product.quantity,
+                  weight: product.weight || 0
+                }));
+              }
+            } catch (apiError) {
+              console.log(`Error fetching products for order ${shipmentInfo.orderId}: ${apiError.message}`);
+            }
+          }
+        } else {
+          consignment.notFound = true;
+        }
+        
+        if ((i + 1) % 10 === 0) {
+          console.log(`Progress: ${i + 1}/${consignments.length} completed`);
+        }
+      }
+      
+      const foundCount = consignments.filter(c => c.orderFound).length;
+      console.log(`FAST processing complete! Found ${foundCount}/${consignments.length} matches`);
+
+      res.json({ consignments });
+    } catch (error) {
+      console.error('Error in fast AP manifest processing:', error);
       res.status(500).json({ message: "Failed to process manifest" });
     }
   });

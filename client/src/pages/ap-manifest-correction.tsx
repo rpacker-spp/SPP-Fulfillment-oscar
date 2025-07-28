@@ -40,8 +40,10 @@ export default function APManifestCorrection() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
   const [file, setFile] = useState<File | null>(null);
+  const [shipmentsFile, setShipmentsFile] = useState<File | null>(null);
   const [uploadedData, setUploadedData] = useState<ConsignmentData[]>([]);
   const [isProcessing, setIsProcessing] = useState(false);
+  const [useFastProcessing, setUseFastProcessing] = useState(false);
   const [sortField, setSortField] = useState<string>('difference');
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [filterValue, setFilterValue] = useState('');
@@ -100,12 +102,30 @@ export default function APManifestCorrection() {
         try {
           const csvContent = e.target?.result as string;
           
-          const response = await fetch('/api/admin/ap-manifest-process', {
+          // Prepare request based on processing mode
+          let shipmentsContent = null;
+          if (useFastProcessing && shipmentsFile) {
+            const shipmentsReader = new FileReader();
+            shipmentsContent = await new Promise((resolve) => {
+              shipmentsReader.onload = (e) => resolve(e.target?.result as string);
+              shipmentsReader.readAsText(shipmentsFile);
+            });
+          }
+          
+          const endpoint = useFastProcessing && shipmentsContent 
+            ? '/api/admin/ap-manifest-fast' 
+            : '/api/admin/ap-manifest-process';
+          
+          const body = useFastProcessing && shipmentsContent 
+            ? { csvContent, shipmentsCsvContent: shipmentsContent }
+            : { csvContent };
+          
+          const response = await fetch(endpoint, {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ csvContent })
+            body: JSON.stringify(body)
           });
 
           if (!response.ok) {
@@ -277,24 +297,59 @@ export default function APManifestCorrection() {
             </div>
 
             {file && (
-              <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
-                <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="h-5 w-5 text-blue-600" />
-                  <span className="font-medium">{file.name}</span>
+              <div className="space-y-4">
+                <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
+                  <div className="flex items-center gap-2">
+                    <FileSpreadsheet className="h-5 w-5 text-blue-600" />
+                    <span className="font-medium">{file.name}</span>
+                  </div>
                 </div>
+                
+                {/* Fast Processing Option */}
+                <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                  <div className="flex items-center space-x-2 mb-3">
+                    <Checkbox 
+                      id="fast-processing" 
+                      checked={useFastProcessing}
+                      onCheckedChange={(checked) => setUseFastProcessing(checked as boolean)}
+                    />
+                    <Label htmlFor="fast-processing" className="text-sm font-medium text-green-900">
+                      🚀 Enable Fast Processing (Requires BigCommerce Shipments CSV)
+                    </Label>
+                  </div>
+                  
+                  {useFastProcessing && (
+                    <div className="space-y-2">
+                      <Label htmlFor="shipments-upload" className="text-sm">Upload BigCommerce Shipments Export CSV</Label>
+                      <Input
+                        id="shipments-upload"
+                        type="file"
+                        accept=".csv"
+                        onChange={(e) => setShipmentsFile(e.target.files?.[0] || null)}
+                        className="text-sm"
+                      />
+                      <p className="text-xs text-green-700">
+                        💡 Export shipments from BigCommerce (Orders → Export → Shipments) for instant lookup without API calls
+                      </p>
+                    </div>
+                  )}
+                </div>
+                
                 <Button 
                   onClick={processCSV} 
-                  disabled={isProcessing}
+                  disabled={isProcessing || (useFastProcessing && !shipmentsFile)}
+                  className="w-full"
+                  size="lg"
                 >
                   {isProcessing ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing...
+                      {useFastProcessing ? 'Fast Processing with Shipments...' : 'Processing with API Search...'}
                     </>
                   ) : (
                     <>
                       <Upload className="mr-2 h-4 w-4" />
-                      Process CSV
+                      {useFastProcessing ? 'Fast Process with Shipments' : 'Process CSV (Slow API Search)'}
                     </>
                   )}
                 </Button>
