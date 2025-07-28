@@ -127,11 +127,15 @@ export default function BigCommerceAI() {
 
   const exampleQueries = [
     "What is the status of order 414083?",
+    "How do I update shipping rates in BigCommerce?",
     "When was order 465928 shipped?",
-    "Who is the customer for order 416213?",
-    "Show me orders with status 'Awaiting Payment'",
-    "Find orders from yesterday",
-    "Show me partial orders that need attention"
+    "What's our store's return policy?",
+    "Show me orders from yesterday",
+    "How can I set up automatic order notifications?",
+    "What payment methods do we accept?",
+    "How do I create a customer group discount?",
+    "Show me incomplete orders that need attention",
+    "What are our best selling products this month?"
   ];
 
   if (!isAuthenticated) {
@@ -296,7 +300,7 @@ export default function BigCommerceAI() {
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
                       onKeyPress={handleKeyPress}
-                      placeholder="Ask about BigCommerce orders, customers, or fulfillment status..."
+                      placeholder="Ask about orders, BigCommerce features, or general store questions..."
                       className="flex-1"
                       disabled={aiQueryMutation.isPending}
                     />
@@ -319,7 +323,7 @@ export default function BigCommerceAI() {
               <CardHeader>
                 <CardTitle className="text-lg">Example Queries</CardTitle>
                 <CardDescription>
-                  Click any example to try it out
+                  Try specific order questions or general BigCommerce help
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
@@ -344,19 +348,19 @@ export default function BigCommerceAI() {
               <CardContent className="space-y-2 text-sm text-gray-600">
                 <div className="flex items-start space-x-2">
                   <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
-                  <p>Ask specific questions for focused answers</p>
+                  <p>Ask about specific orders (e.g., "Order 414083 status")</p>
                 </div>
                 <div className="flex items-start space-x-2">
                   <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
-                  <p>Include order numbers for precise results</p>
+                  <p>Get BigCommerce help (e.g., "How to update shipping rates")</p>
+                </div>
+                <div className="flex items-start space-x-2">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
+                  <p>Ask about store operations and policies</p>
                 </div>
                 <div className="flex items-start space-x-2">
                   <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
                   <p>Export conversations for record keeping</p>
-                </div>
-                <div className="flex items-start space-x-2">
-                  <div className="w-2 h-2 bg-blue-500 rounded-full mt-2 flex-shrink-0"></div>
-                  <p>Copy individual responses using the copy button</p>
                 </div>
               </CardContent>
             </Card>

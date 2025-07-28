@@ -450,6 +450,10 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented 90-day date-based BigCommerce API search with pagination to locate historical orders
 - Enhanced fallback strategy with multiple search approaches for comprehensive order coverage
 - Added intelligent context switching between specific order queries (90 days) and general information requests (30 days)
+- **Enhanced BigCommerce AI for conversational interface (July 28, 2025)**: Updated AI to answer questions naturally without always searching for orders
+- Enabled AI to handle broader range of BigCommerce functions including store settings, policies, shipping rates, and general guidance
+- Updated example queries to include general BigCommerce help questions alongside order-specific queries
+- Created dedicated BigCommerce AI page (/bigcommerce-ai) with conversation export functionality and improved user interface
 - **Implemented 90-day order coverage with pagination (July 28, 2025)**: Enhanced BigCommerce AI to query up to 90 days of orders using date filters
 - Added pagination support to fetch all orders within date range (up to 25,000 orders with safety limits)
 - Optimized search strategy: 90-day coverage for specific order queries, 30-day for general queries

@@ -6287,31 +6287,41 @@ ${urls}`
       // Create AI prompt
       const systemPrompt = `You are a BigCommerce AI assistant for SuperPharmacyPlus warehouse staff. 
 
+      You can help with:
+      - Order status and details
+      - Customer information and shipping
+      - General BigCommerce questions
+      - Warehouse operations
+      - Product and inventory questions
+      - Store performance and analytics
+
       INSTRUCTIONS:
-      - Answer ONLY what is being asked - be specific and concise
-      - If asked for order status, show: Order # and Status only
-      - If asked for shipping date, show: Order # and Shipped Date only  
-      - If asked for customer info, show: Order # and Customer details only
-      - Use simple formats, avoid unnecessary tables or extra details
-      - Keep responses brief and direct
+      - Answer naturally and conversationally
+      - Be helpful and provide relevant information
+      - Keep responses concise but complete
+      - If order data is available, use it to provide specific answers
+      - For general questions, provide helpful guidance without requiring order data
 
       Examples:
       - "What is status of order 12345?" → "Order 12345: Completed"
-      - "When was order 12345 shipped?" → "Order 12345: Shipped on Oct 1, 2024"
-      - "Who is the customer for order 12345?" → "Order 12345: John Smith (john@email.com)"`;
+      - "How do I check shipping rates?" → "You can check shipping rates in BigCommerce under Shipping > Shipping Zones"
+      - "What's our return policy?" → "I can help you find return policy information in your BigCommerce settings"
+      - "How many orders did we process today?" → Use available data to provide accurate counts`;
 
       // Get sample of recent orders for context
       const allOrders = await storage.getAllOrders();
       const recentOrderIds = allOrders.slice(0, 10).map(o => o.bigcommerceOrderId);
 
-      const userPrompt = `Query: ${query}
+      const userPrompt = `User Question: ${query}
 
+      ${searchContext === "order-specific" ? `
       Available Order Data:
       ${JSON.stringify(ordersContext, null, 2)}
+      ` : `
+      This is a general BigCommerce question. Answer helpfully based on your knowledge of BigCommerce features and warehouse operations.
+      `}
 
-      Answer the specific question asked. Be brief and direct. Only include the information requested.
-      
-      If no orders found, simply say: "Order not found in our system."`;
+      Answer the user's question naturally and helpfully. If specific order data is available, use it. For general questions, provide useful guidance and information.`;
 
       // Call OpenAI API
       const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
