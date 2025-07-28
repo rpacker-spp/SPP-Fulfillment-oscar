@@ -537,8 +537,7 @@ export class DatabaseStorage implements IStorage {
     
     // Apply known mappings before saving
     const knownMappings: { [key: string]: string } = {
-      '33C3F5196247': '464782',  // User confirmed mapping
-      '33C3F5196305': '464857',  // User confirmed mapping (missing from shipments data)
+      '33C3F5196247': '464782',  // User confirmed mapping (missing from shipments data)
       '33C3F5196316': '354868'   // Previous known mapping
     };
     
