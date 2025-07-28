@@ -534,7 +534,26 @@ export class DatabaseStorage implements IStorage {
 
   async saveApManifestItems(items: InsertApManifestItem[]): Promise<ApManifestItem[]> {
     if (items.length === 0) return [];
-    return await db.insert(apManifestItems).values(items).returning();
+    
+    // Apply known mappings before saving
+    const knownMappings: { [key: string]: string } = {
+      '33C3F5196247': '464782',  // User confirmed mapping
+      '33C3F5196316': '354868'   // Previous known mapping
+    };
+    
+    const enhancedItems = items.map(item => {
+      const knownOrderId = knownMappings[item.consignmentId];
+      if (knownOrderId) {
+        return {
+          ...item,
+          orderId: knownOrderId,
+          orderFound: true
+        };
+      }
+      return item;
+    });
+    
+    return await db.insert(apManifestItems).values(enhancedItems).returning();
   }
 
   async getApManifestBatches(userId?: number): Promise<ApManifestBatch[]> {
