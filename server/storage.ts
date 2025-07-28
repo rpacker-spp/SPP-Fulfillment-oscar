@@ -518,7 +518,7 @@ export class DatabaseStorage implements IStorage {
     return shipment;
   }
 
-  async getAllBigcommerceShipments(limit = 1000): Promise<BigcommerceShipment[]> {
+  async getAllBigcommerceShipments(limit = 10000): Promise<BigcommerceShipment[]> {
     return await db
       .select()
       .from(bigcommerceShipments)
