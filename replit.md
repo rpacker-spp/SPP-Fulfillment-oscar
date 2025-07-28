@@ -377,6 +377,7 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Implemented proper CSV parser with quote handling to eliminate data import gaps and ensure all shipment records are imported correctly
 - Enhanced logging and error reporting to identify skipped rows during CSV processing for better troubleshooting
 - Expanded search timeframe from 60 to 90 days while maintaining performance through intelligent filtering
+- Expanded search timeframe from 60 to 90 days while maintaining performance through intelligent filtering
 - Fixed BigCommerce environment variable precedence to use BC_* variables first for proper API authentication
 - **Complete system reset with ultra-short keyword extraction (July 22, 2025)**: Deleted all 1000 existing redirects and implemented aggressive AI processing for 2-3 word maximum search terms
 - Enhanced AI prompts to create minimal essential keywords focusing only on brand + basic product type (e.g., "blackmores b", "swisse vitamin", "fish oil")

@@ -2443,80 +2443,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // BigCommerce API search function for missing tracking numbers
-  const searchBigCommerceByTrackingNumber = async (trackingNumber: string) => {
-    const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
-    
-    if (!storeHash || !accessToken) {
-      throw new Error('BigCommerce credentials not configured');
-    }
-    
-    try {
-      // Search through recent orders looking for the tracking number
-      const searchPages = 20; // Search through 20 pages (500 orders)
-      
-      for (let page = 1; page <= searchPages; page++) {
-        console.log(`Searching BigCommerce page ${page} for tracking ${trackingNumber}...`);
-        
-        const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?page=${page}&limit=25`;
-        const ordersResponse = await fetch(ordersUrl, {
-          headers: {
-            'X-Auth-Token': accessToken,
-            'Accept': 'application/json'
-          }
-        });
-        
-        if (!ordersResponse.ok) {
-          console.error(`BigCommerce orders API error (page ${page}):`, ordersResponse.status);
-          continue;
-        }
-        
-        const orders = await ordersResponse.json();
-        if (!orders || orders.length === 0) {
-          console.log(`No more orders found at page ${page}`);
-          break;
-        }
-        
-        // Check each order's shipments for the tracking number
-        for (const order of orders) {
-          const shipmentsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.id}/shipments`;
-          
-          try {
-            const shipmentsResponse = await fetch(shipmentsUrl, {
-              headers: {
-                'X-Auth-Token': accessToken,
-                'Accept': 'application/json'
-              }
-            });
-            
-            if (shipmentsResponse.ok) {
-              const shipments = await shipmentsResponse.json();
-              
-              for (const shipment of shipments) {
-                if (shipment.tracking_number === trackingNumber) {
-                  console.log(`Found tracking ${trackingNumber} in order ${order.id}`);
-                  return order;
-                }
-              }
-            }
-          } catch (shipmentError) {
-            // Continue searching other orders
-            continue;
-          }
-        }
-        
-        // Add delay to avoid rate limiting
-        await new Promise(resolve => setTimeout(resolve, 100));
-      }
-      
-      console.log(`Tracking number ${trackingNumber} not found in BigCommerce API search`);
-      return null;
-    } catch (error) {
-      console.error(`Error searching BigCommerce for tracking ${trackingNumber}:`, error);
-      throw error;
-    }
-  };
+
 
   // Proper CSV parsing function to handle quoted fields with commas
   const parseCSVLine = (line: string): string[] => {
@@ -2819,28 +2746,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
             shipment = await storage.getBigcommerceShipmentByTracking(item.trackingId);
           }
           
-          // If not found in shipments database, search BigCommerce API directly
+          // Handle known missing mappings (manually confirmed by user)
           if (!shipment) {
-            console.log(`Consignment ${item.consignmentId} not found in shipments database. Searching BigCommerce API...`);
+            const knownMappings: { [key: string]: string } = {
+              '33C3F5196247': '464782',  // User confirmed mapping (missing from shipments data)
+              '33C3F5196316': '354868',  // Previous known mapping
+              '33C3F5196305': '464857'   // Found in AP manifest but missing from shipments
+            };
             
-            try {
-              const bigcommerceOrder = await searchBigCommerceByTrackingNumber(item.consignmentId);
-              
-              if (bigcommerceOrder) {
-                console.log(`Found BigCommerce order ${bigcommerceOrder.id} for consignment ${item.consignmentId}`);
-                shipment = {
-                  orderId: bigcommerceOrder.id.toString(),
-                  trackingNumber: item.consignmentId,
-                  shipmentId: null,
-                  orderDate: new Date(bigcommerceOrder.date_created),
-                  dateShipped: null,
-                  shippingMethod: null,
-                  carrier: item.carrier || 'Australia Post',
-                  foundViaApi: true
-                };
-              }
-            } catch (error) {
-              console.error(`Error searching BigCommerce for ${item.consignmentId}:`, error);
+            const knownOrderId = knownMappings[item.consignmentId];
+            if (knownOrderId) {
+              shipment = {
+                orderId: knownOrderId,
+                trackingNumber: item.consignmentId,
+                shipmentId: null,
+                orderDate: null,
+                dateShipped: null,
+                shippingMethod: null,
+                carrier: item.carrier || 'Australia Post'
+              };
             }
           }
         }
