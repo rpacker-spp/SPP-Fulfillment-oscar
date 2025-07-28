@@ -6022,22 +6022,47 @@ ${urls}`
       // Search for relevant orders based on query content
       let relevantOrders: any[] = [];
 
+      console.log(`BigCommerce AI: Processing query "${query}" with extracted order numbers:`, orderNumbers);
+
       // If specific order numbers are mentioned, fetch those
       if (orderNumbers.length > 0) {
+        console.log(`BigCommerce AI: Looking for specific orders: ${orderNumbers.join(', ')}`);
         for (const orderNum of orderNumbers) {
           try {
             const order = await storage.getOrderByBigCommerceId(orderNum);
             if (order) {
               relevantOrders.push(order);
+              console.log(`BigCommerce AI: Found order ${orderNum} - Customer: ${order.customerName}`);
             }
           } catch (error) {
-            console.log(`Order ${orderNum} not found locally`);
+            console.log(`BigCommerce AI: Order ${orderNum} not found locally`);
           }
         }
       } else {
         // For general queries, get recent orders
+        console.log(`BigCommerce AI: No specific orders mentioned, getting recent orders`);
         const allOrders = await storage.getOrders();
-        relevantOrders = allOrders.slice(0, 20); // Limit to recent 20 orders
+        relevantOrders = allOrders.slice(0, 20); // Get recent 20 orders for context
+        console.log(`BigCommerce AI: Retrieved ${allOrders.length} total orders, using top ${relevantOrders.length}`);
+      }
+
+      console.log(`BigCommerce AI: Found ${relevantOrders.length} relevant orders for processing`);
+      
+      // If no orders found locally but order numbers were specified, try alternative search
+      if (relevantOrders.length === 0 && orderNumbers.length > 0) {
+        console.log("BigCommerce AI: No local orders found for specified numbers, checking all orders...");
+        const allOrders = await storage.getOrders();
+        console.log(`BigCommerce AI: Total orders in database: ${allOrders.length}`);
+        
+        // Try searching by order ID in the items or other fields
+        for (const orderNum of orderNumbers) {
+          const matchingOrders = allOrders.filter(order => 
+            order.bigcommerceOrderId === orderNum || 
+            order.bigcommerceOrderId === parseInt(orderNum)
+          );
+          relevantOrders.push(...matchingOrders);
+        }
+        console.log(`BigCommerce AI: Found ${relevantOrders.length} orders after extended search`);
       }
 
       // Prepare context for AI
@@ -6054,31 +6079,44 @@ ${urls}`
 
       // Get fulfillment logs for these orders
       const fulfillmentLogs = await storage.getFulfillmentLogs();
+      console.log(`BigCommerce AI: Retrieved ${fulfillmentLogs.length} total fulfillment logs`);
+      
       const relevantLogs = fulfillmentLogs.filter(log => 
-        orderNumbers.includes(log.orderId) || orderNumbers.length === 0
-      );
+        (orderNumbers.length > 0 && orderNumbers.includes(log.orderId)) || 
+        orderNumbers.length === 0
+      ).slice(0, 20); // Limit logs to avoid token limits
+
+      console.log(`BigCommerce AI: Found ${relevantLogs.length} relevant fulfillment logs for processing`);
 
       // Create AI prompt
       const systemPrompt = `You are a BigCommerce AI assistant helping warehouse staff understand order information. 
       
-      You have access to order data and fulfillment logs. Provide clear, concise responses about:
+      You have access to order data and fulfillment logs from SuperPharmacyPlus warehouse system. Provide clear, concise responses about:
       - Order status and details
-      - Customer information
+      - Customer information  
       - Fulfillment progress
       - Product information
       - Shipping details
       
-      Be helpful and professional. If you don't have specific data, say so clearly.`;
+      Always be helpful and professional. If you have data available, provide specific details. If you don't have specific data about an order, explain what information is available.
+      
+      When showing order information, include:
+      - Order ID/number
+      - Customer name
+      - Order status 
+      - Date created
+      - Total amount
+      - Fulfillment status (if available)`;
 
       const userPrompt = `User Query: "${query}"
 
-      Available Order Data:
+      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders):` : 'No specific order data found in local system.'}
       ${JSON.stringify(ordersContext, null, 2)}
 
-      Available Fulfillment Logs:
-      ${JSON.stringify(relevantLogs.slice(0, 10), null, 2)}
+      ${relevantLogs.length > 0 ? `Available Fulfillment Logs (${relevantLogs.length} logs):` : 'No fulfillment logs found.'}
+      ${JSON.stringify(relevantLogs, null, 2)}
 
-      Please provide a helpful summary answering the user's question. Focus on the most relevant information.`;
+      Please provide a helpful summary answering the user's question. If no specific data is available, explain what the system contains and suggest how the user might find the information they need.`;
 
       // Call OpenAI API
       const openaiResponse = await fetch('https://api.openai.com/v1/chat/completions', {
