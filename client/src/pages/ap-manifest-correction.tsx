@@ -277,86 +277,147 @@ export default function APManifestCorrection() {
           <p className="text-gray-600 mt-2">Upload Australia Post weight discrepancy reports and reconcile with orders</p>
         </div>
 
-        <Card className="mb-8">
+        {/* Step 1: AP Manifest Upload */}
+        <Card className="mb-6">
           <CardHeader>
-            <CardTitle>Upload CSV File</CardTitle>
+            <CardTitle className="flex items-center gap-2">
+              <span className="bg-red-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold">1</span>
+              Upload AP Manifest Fee Correction Detail CSV
+            </CardTitle>
             <CardDescription>
-              Upload a CSV file containing consignments with under-declared weights from Australia Post
+              Upload the manifest_fee_correction_detail.csv file from Australia Post containing consignments with weight discrepancies
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="csv-upload">Select CSV File</Label>
+              <Label htmlFor="manifest-upload">Select manifest_fee_correction_detail.csv</Label>
               <Input
-                id="csv-upload"
+                id="manifest-upload"
                 type="file"
                 accept=".csv"
                 onChange={handleFileUpload}
                 disabled={isProcessing}
+                placeholder="Choose manifest_fee_correction_detail.csv"
               />
+              <p className="text-sm text-gray-600">
+                This file contains consignment IDs, tracking numbers, declared weights, and actual weights from Australia Post
+              </p>
             </div>
 
             {file && (
-              <div className="space-y-4">
-                <div className="flex items-center justify-between p-4 bg-blue-50 rounded-lg">
-                  <div className="flex items-center gap-2">
-                    <FileSpreadsheet className="h-5 w-5 text-blue-600" />
-                    <span className="font-medium">{file.name}</span>
-                  </div>
+              <div className="p-4 bg-red-50 rounded-lg border border-red-200">
+                <div className="flex items-center gap-2">
+                  <FileSpreadsheet className="h-5 w-5 text-red-600" />
+                  <span className="font-medium text-red-900">{file.name}</span>
+                  <CheckCircle className="h-4 w-4 text-green-600 ml-auto" />
                 </div>
-                
-                {/* Fast Processing Option */}
-                <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-                  <div className="flex items-center space-x-2 mb-3">
-                    <Checkbox 
-                      id="fast-processing" 
-                      checked={useFastProcessing}
-                      onCheckedChange={(checked) => setUseFastProcessing(checked as boolean)}
-                    />
-                    <Label htmlFor="fast-processing" className="text-sm font-medium text-green-900">
-                      🚀 Enable Fast Processing (Requires BigCommerce Shipments CSV)
-                    </Label>
-                  </div>
-                  
-                  {useFastProcessing && (
-                    <div className="space-y-2">
-                      <Label htmlFor="shipments-upload" className="text-sm">Upload BigCommerce Shipments Export CSV</Label>
-                      <Input
-                        id="shipments-upload"
-                        type="file"
-                        accept=".csv"
-                        onChange={(e) => setShipmentsFile(e.target.files?.[0] || null)}
-                        className="text-sm"
-                      />
-                      <p className="text-xs text-green-700">
-                        💡 Export shipments from BigCommerce (Orders → Export → Shipments) for instant lookup without API calls
-                      </p>
-                    </div>
-                  )}
-                </div>
-                
-                <Button 
-                  onClick={processCSV} 
-                  disabled={isProcessing || (useFastProcessing && !shipmentsFile)}
-                  className="w-full"
-                  size="lg"
-                >
-                  {isProcessing ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {useFastProcessing ? 'Fast Processing with Shipments...' : 'Processing with API Search...'}
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="mr-2 h-4 w-4" />
-                      {useFastProcessing ? 'Fast Process with Shipments' : 'Process CSV (Slow API Search)'}
-                    </>
-                  )}
-                </Button>
               </div>
             )}
           </CardContent>
         </Card>
+
+        {/* Step 2: BigCommerce Shipments Upload */}
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <span className="bg-blue-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold">2</span>
+              Upload BigCommerce Shipments Export CSV (Optional - For Fast Processing)
+            </CardTitle>
+            <CardDescription>
+              Upload the current orders shipments export from BigCommerce for instant order matching without API calls
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center space-x-2 mb-3">
+              <Checkbox 
+                id="fast-processing" 
+                checked={useFastProcessing}
+                onCheckedChange={(checked) => setUseFastProcessing(checked as boolean)}
+              />
+              <Label htmlFor="fast-processing" className="text-sm font-medium">
+                Enable Fast Processing (Recommended)
+              </Label>
+            </div>
+            
+            {useFastProcessing ? (
+              <div className="space-y-2">
+                <Label htmlFor="shipments-upload">Select BigCommerce Shipments Export CSV</Label>
+                <Input
+                  id="shipments-upload"
+                  type="file"
+                  accept=".csv"
+                  onChange={(e) => setShipmentsFile(e.target.files?.[0] || null)}
+                />
+                <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                  <p className="text-sm text-blue-700 font-medium mb-2">How to export from BigCommerce:</p>
+                  <ol className="text-xs text-blue-600 space-y-1 ml-4 list-decimal">
+                    <li>Go to Orders → Export</li>
+                    <li>Select "Shipments" as export type</li>
+                    <li>Choose date range covering your manifest period</li>
+                    <li>Download and upload the CSV file here</li>
+                  </ol>
+                </div>
+                
+                {shipmentsFile && (
+                  <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
+                    <div className="flex items-center gap-2">
+                      <FileSpreadsheet className="h-5 w-5 text-blue-600" />
+                      <span className="font-medium text-blue-900">{shipmentsFile.name}</span>
+                      <CheckCircle className="h-4 w-4 text-green-600 ml-auto" />
+                    </div>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="bg-amber-50 p-3 rounded-lg border border-amber-200">
+                <p className="text-sm text-amber-700">
+                  Without fast processing, the system will search BigCommerce API for each consignment. This may take several minutes and could hang on large files.
+                </p>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* Step 3: Process */}
+        {file && (
+          <Card className="mb-8">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <span className="bg-green-500 text-white rounded-full w-6 h-6 flex items-center justify-center text-sm font-bold">3</span>
+                Process Manifest
+              </CardTitle>
+              <CardDescription>
+                Cross-reference AP manifest with BigCommerce orders to identify weight discrepancies
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <Button 
+                onClick={processCSV} 
+                disabled={isProcessing || (useFastProcessing && !shipmentsFile)}
+                className="w-full"
+                size="lg"
+              >
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    {useFastProcessing ? 'Fast Processing with Shipments...' : 'Processing with API Search...'}
+                  </>
+                ) : (
+                  <>
+                    <Upload className="mr-2 h-4 w-4" />
+                    {useFastProcessing ? 'Fast Process with Shipments' : 'Process Manifest (Slow API Search)'}
+                  </>
+                )}
+              </Button>
+              
+              {useFastProcessing && !shipmentsFile && (
+                <p className="text-sm text-red-600 mt-2 text-center">
+                  Please upload BigCommerce shipments CSV to enable fast processing
+                </p>
+              )}
+            </CardContent>
+          </Card>
+        )}
 
         {uploadedData.length > 0 && (
           <Card>
