@@ -461,6 +461,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - **Fixed BigCommerce API JSON response format (July 28, 2025)**: Added 'Accept: application/json' header to all BigCommerce v2 API calls
 - Resolved XML vs JSON parsing errors - BigCommerce v2 API returns XML by default, now properly requests JSON format
 - Enhanced error handling with detailed response logging for API debugging
+- **Enhanced BigCommerce AI order status reporting (July 28, 2025)**: Fixed AI prompt context to properly display live BigCommerce order status information
+- Updated order context structure to include comprehensive BigCommerce status data (status, payment, dates, totals, shipping)
+- Added specific AI instructions to extract and display order status fields for multi-order queries
 - Fixed order history page authentication error: added missing useAuth import to resolve authentication issues
 - Enhanced order history search functionality: changed from real-time search to manual search with Enter key or Submit button
 - Added proper delete order functionality: implemented complete order deletion with confirmation dialogs and proper API integration

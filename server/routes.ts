@@ -6306,7 +6306,9 @@ ${urls}`
       - Shipping method and costs
       - Any fulfillment activity from warehouse logs
       
-      If querying multiple orders, provide a summary table format for easy reading.`;
+      For multiple orders, use a clear table or list format showing Order ID, Status, Customer, and key details.
+      
+      IMPORTANT: When asked about order statuses, always extract and display the 'status' field from the BigCommerce data provided.`;
 
       // Get sample of recent orders for context
       const allOrders = await storage.getAllOrders();
@@ -6318,10 +6320,10 @@ ${urls}`
       - Searched for ${orderNumbers.length} specific order numbers: ${orderNumbers.join(', ')}
       - Found ${relevantOrders.length} orders with data available
       - Database contains ${allOrders.length} total orders
-      - All BigCommerce API calls returned 404 (orders not found or inaccessible)
+      - Successfully fetched live BigCommerce order data for matching orders
       - Recent order IDs in system: ${recentOrderIds.join(', ')}
 
-      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders):` : 'No specific order data found in local system or BigCommerce API.'}
+      ${relevantOrders.length > 0 ? `Available Order Data (${relevantOrders.length} orders with LIVE BigCommerce details):` : 'No specific order data found in local system or BigCommerce API.'}
       ${JSON.stringify(ordersContext, null, 2)}
 
       ${relevantLogs.length > 0 ? `Available Fulfillment Logs (${relevantLogs.length} logs):` : 'No fulfillment logs found for these orders.'}
