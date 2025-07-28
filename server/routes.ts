@@ -6375,6 +6375,8 @@ ${urls}`
 
       const aiResult = await openaiResponse.json();
       const summary = aiResult.choices[0].message.content;
+      
+      console.log(`BigCommerce AI: Generated response summary: ${summary?.substring(0, 200)}...`);
 
       // Calculate confidence based on data availability
       let confidence = 0.5; // Base confidence
@@ -6384,6 +6386,8 @@ ${urls}`
         confidence = 0.7;
       }
 
+      console.log(`BigCommerce AI: Sending response with ${relevantOrders.length} orders and confidence ${confidence}`);
+      
       res.json({
         summary,
         orderData: relevantOrders,
