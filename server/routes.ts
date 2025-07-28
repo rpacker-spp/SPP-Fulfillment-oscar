@@ -2443,6 +2443,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Proper CSV parsing function to handle quoted fields with commas
+  const parseCSVLine = (line: string): string[] => {
+    const fields = [];
+    let current = '';
+    let inQuotes = false;
+    let i = 0;
+    
+    while (i < line.length) {
+      const char = line[i];
+      
+      if (char === '"') {
+        if (inQuotes && line[i + 1] === '"') {
+          // Handle escaped quotes ("")
+          current += '"';
+          i += 2;
+        } else {
+          // Toggle quote state
+          inQuotes = !inQuotes;
+          i++;
+        }
+      } else if (char === ',' && !inQuotes) {
+        // End of field
+        fields.push(current.trim());
+        current = '';
+        i++;
+      } else {
+        // Regular character
+        current += char;
+        i++;
+      }
+    }
+    
+    // Add the last field
+    fields.push(current.trim());
+    return fields;
+  };
+
   // BigCommerce Shipments API endpoints
   app.post('/api/admin/bigcommerce-shipments', isAuthenticated, requireAdmin, async (req, res) => {
     try {
@@ -2466,11 +2503,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const shipments: any[] = [];
+      let skippedRows = 0;
+      
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
-        if (!line) continue;
+        if (!line) {
+          console.log(`Row ${i}: Empty line, skipping`);
+          continue;
+        }
 
-        const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
+        const fields = parseCSVLine(line);
         
         // Parse dates safely with extensive logging and additional validation
         const parseDate = (dateStr: string, fieldName: string) => {
@@ -2528,16 +2570,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         if (hasValidData && hasValidDates) {
           shipments.push(shipment);
-          console.log(`Added shipment ${shipment.orderId} to batch`);
+          if (i <= 10 || i % 1000 === 0) {
+            console.log(`Added shipment ${shipment.orderId} (${shipment.trackingNumber}) to batch`);
+          }
         } else {
-          console.log(`Skipped shipment row ${i}: missing data or invalid dates`);
+          skippedRows++;
+          if (i <= 10) {
+            console.log(`Skipped shipment row ${i}: missing data or invalid dates. OrderID: "${shipment.orderId}", TrackingNumber: "${shipment.trackingNumber}"`);
+            console.log(`Row ${i} raw fields:`, fields.slice(0, 6));
+          }
         }
       }
 
-      console.log(`Attempting to save ${shipments.length} shipments to database`);
+      console.log(`CSV Processing Summary: ${shipments.length} valid shipments, ${skippedRows} skipped rows, ${lines.length - 1} total data rows`);
       
       if (shipments.length === 0) {
-        return res.status(400).json({ message: "No valid shipments found in CSV. Please check the format and data." });
+        return res.status(400).json({ message: `No valid shipments found in CSV. Skipped ${skippedRows} rows due to missing data. Please check the format and data.` });
       }
 
       try {
@@ -2602,11 +2650,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Parse manifest items
       const manifestItems: any[] = [];
+      let skippedManifestRows = 0;
+      
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
-        if (!line) continue;
+        if (!line) {
+          console.log(`AP Manifest Row ${i}: Empty line, skipping`);
+          continue;
+        }
 
-        const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
+        const fields = parseCSVLine(line);
         
         // Looking at CSV header: SF Customer,SF Customer Name,Billing Account,Billing Account Name,MLID,Manifest ID,Consignment ID,Article ID,Declared Dead Weight...Declared Price,Measured Price,MCF Amount...
         // Column indices (0-based): 6=Consignment ID, 7=Article ID, 8=Declared Dead Weight, 13=Measured Dead Weight, 21=Declared Price (V), 22=Measured Price (W), 23=MCF Amount
@@ -2631,16 +2684,27 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         if (item.consignmentId) {
           manifestItems.push(item);
+          if (i <= 10) {
+            console.log(`AP Manifest Row ${i}: Added consignment ${item.consignmentId} with prices ${item.declaredPrice}/${item.measuredPrice}`);
+          }
+        } else {
+          skippedManifestRows++;
+          if (i <= 10) {
+            console.log(`AP Manifest Row ${i}: Skipped - no consignment ID. Fields:`, fields.slice(0, 10));
+          }
         }
       }
+
+      console.log(`AP Manifest Processing Summary: ${manifestItems.length} valid items, ${skippedManifestRows} skipped rows, ${lines.length - 1} total data rows`);
 
       const savedItems = await storage.saveApManifestItems(manifestItems);
       
       res.json({ 
         batch,
-        message: `Successfully processed ${savedItems.length} manifest items`,
+        message: `Successfully processed ${savedItems.length} manifest items (${skippedManifestRows} rows skipped)`,
         batchId,
-        count: savedItems.length
+        count: savedItems.length,
+        skippedRows: skippedManifestRows
       });
     } catch (error) {
       console.error('Error processing AP manifest batch:', error);

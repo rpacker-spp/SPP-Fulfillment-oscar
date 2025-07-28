@@ -373,8 +373,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Enhanced error handling for empty BigCommerce shipments API responses with proper text-to-JSON parsing
 - Optimized search performance: limited to 20 pages instead of 50, added API rate limiting delays, and smart pagination skipping
 - Added specific order mappings for known consignments (33C3F5196316 → Order 354868, 33C3F5196247 → Order 464782)
-- **Fixed CSV import data gaps (July 28, 2025)**: Resolved missing tracking numbers in BigCommerce shipments database by manually adding missing records and enhancing known mappings system
-- Added missing shipment record for 33C3F5196305 → Order 464857 to fix accordion table display
+- **Fixed CSV import data gaps (July 28, 2025)**: Resolved missing tracking numbers caused by improper CSV parsing of quoted fields containing commas
+- Implemented proper CSV parser with quote handling to eliminate data import gaps and ensure all shipment records are imported correctly
+- Enhanced logging and error reporting to identify skipped rows during CSV processing for better troubleshooting
 - Expanded search timeframe from 60 to 90 days while maintaining performance through intelligent filtering
 - Fixed BigCommerce environment variable precedence to use BC_* variables first for proper API authentication
 - **Complete system reset with ultra-short keyword extraction (July 22, 2025)**: Deleted all 1000 existing redirects and implemented aggressive AI processing for 2-3 word maximum search terms
