@@ -2472,19 +2472,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
-        // Parse dates safely with extensive logging
+        // Parse dates safely with extensive logging and additional validation
         const parseDate = (dateStr: string, fieldName: string) => {
-          if (!dateStr || dateStr.trim() === '') {
-            console.log(`${fieldName}: empty date field`);
+          if (!dateStr || dateStr.trim() === '' || dateStr === 'null' || dateStr === 'undefined') {
+            console.log(`${fieldName}: empty/null date field`);
             return null;
           }
-          const date = new Date(dateStr);
-          if (isNaN(date.getTime())) {
-            console.log(`${fieldName}: invalid date "${dateStr}"`);
+          
+          try {
+            const date = new Date(dateStr);
+            if (isNaN(date.getTime())) {
+              console.log(`${fieldName}: invalid date "${dateStr}"`);
+              return null;
+            }
+            
+            // Additional validation - check if it's a reasonable date
+            const year = date.getFullYear();
+            if (year < 2000 || year > 2030) {
+              console.log(`${fieldName}: unreasonable date year ${year} for "${dateStr}"`);
+              return null;
+            }
+            
+            console.log(`${fieldName}: successfully parsed "${dateStr}" to ${date.toISOString()}`);
+            return date;
+          } catch (error) {
+            console.log(`${fieldName}: exception parsing date "${dateStr}":`, error);
             return null;
           }
-          console.log(`${fieldName}: parsed "${dateStr}" to ${date.toISOString()}`);
-          return date;
         };
 
         // Log first few rows for debugging

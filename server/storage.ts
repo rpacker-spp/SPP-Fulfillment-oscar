@@ -462,7 +462,38 @@ export class DatabaseStorage implements IStorage {
   // BigCommerce Shipments operations
   async saveBigcommerceShipments(shipments: InsertBigcommerceShipment[]): Promise<BigcommerceShipment[]> {
     if (shipments.length === 0) return [];
-    return await db.insert(bigcommerceShipments).values(shipments)
+    
+    // Validate and sanitize shipments before database insertion
+    const validatedShipments = shipments.map((shipment, index) => {
+      const sanitized = { ...shipment };
+      
+      // Validate and fix date fields
+      if (sanitized.orderDate !== null && sanitized.orderDate !== undefined) {
+        if (!(sanitized.orderDate instanceof Date) || isNaN(sanitized.orderDate.getTime())) {
+          console.log(`Invalid orderDate for shipment ${index}: ${sanitized.orderDate}, setting to null`);
+          sanitized.orderDate = null;
+        }
+      }
+      
+      if (sanitized.dateShipped !== null && sanitized.dateShipped !== undefined) {
+        if (!(sanitized.dateShipped instanceof Date) || isNaN(sanitized.dateShipped.getTime())) {
+          console.log(`Invalid dateShipped for shipment ${index}: ${sanitized.dateShipped}, setting to null`);
+          sanitized.dateShipped = null;
+        }
+      }
+      
+      console.log(`Validated shipment ${index}:`, {
+        shipmentId: sanitized.shipmentId,
+        orderId: sanitized.orderId,
+        orderDate: sanitized.orderDate,
+        dateShipped: sanitized.dateShipped,
+        trackingNumber: sanitized.trackingNumber
+      });
+      
+      return sanitized;
+    });
+    
+    return await db.insert(bigcommerceShipments).values(validatedShipments)
       .onConflictDoUpdate({
         target: bigcommerceShipments.shipmentId,
         set: {
