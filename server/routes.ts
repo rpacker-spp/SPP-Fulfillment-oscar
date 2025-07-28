@@ -2608,17 +2608,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
+        // Correct column mapping based on CSV structure:
+        // Column 6: Consignment ID (the key identifier we need)
+        // Column 7: Article ID (tracking number)
+        // Column 8: Declared Dead Weight
+        // Column 13: Measured Dead Weight
+        // Column 23: MCF Amount (correction fee)
         const item = {
           batchId,
-          consignmentId: fields[0] || '',
-          trackingId: fields[1] || '',
-          declaredWeight: fields[2] ? parseFloat(fields[2]) : null,
-          actualWeight: fields[3] ? parseFloat(fields[3]) : null,
-          weightDifference: fields[4] ? parseFloat(fields[4]) : null,
-          correctionFee: fields[5] ? parseFloat(fields[5]) : null,
-          carrier: fields[6] || 'Australia Post',
+          consignmentId: fields[6] || '', // Column 7: Consignment ID  
+          trackingId: fields[7] || '',    // Column 8: Article ID (tracking)
+          declaredWeight: fields[8] ? parseFloat(fields[8]) : null,   // Column 9: Declared Dead Weight
+          actualWeight: fields[13] ? parseFloat(fields[13]) : null,   // Column 14: Measured Dead Weight  
+          weightDifference: null, // Will calculate this
+          correctionFee: fields[23] ? parseFloat(fields[23]) : null,  // Column 24: MCF Amount
+          carrier: 'Australia Post',
           uploadedBy: userId
         };
+
+        // Calculate weight difference
+        if (item.declaredWeight !== null && item.actualWeight !== null) {
+          item.weightDifference = item.actualWeight - item.declaredWeight;
+        }
 
         if (item.consignmentId) {
           manifestItems.push(item);
