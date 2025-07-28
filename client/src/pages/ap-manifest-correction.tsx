@@ -65,7 +65,7 @@ export default function ApManifestCorrection() {
 
   // Fetch items for selected batch
   const { data: itemsData, isLoading: itemsLoading } = useQuery({
-    queryKey: ['/api/admin/ap-manifest-items', selectedBatchId],
+    queryKey: [`/api/admin/ap-manifest-items/${selectedBatchId}`],
     enabled: !!selectedBatchId
   });
 
@@ -137,7 +137,7 @@ export default function ApManifestCorrection() {
       return response.json();
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/admin/ap-manifest-items', selectedBatchId] });
+      queryClient.invalidateQueries({ queryKey: [`/api/admin/ap-manifest-items/${selectedBatchId}`] });
       queryClient.invalidateQueries({ queryKey: ['/api/admin/ap-manifest-batches'] });
     }
   });
