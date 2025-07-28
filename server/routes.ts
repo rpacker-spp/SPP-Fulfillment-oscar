@@ -6312,6 +6312,9 @@ ${urls}`
       const allOrders = await storage.getAllOrders();
       const recentOrderIds = allOrders.slice(0, 10).map(o => o.bigcommerceOrderId);
 
+      // Determine search context based on query content
+      const searchContext = (orderNumbers.length > 0 || query.toLowerCase().includes('order')) ? "order-specific" : "general";
+
       const userPrompt = `User Question: ${query}
 
       ${searchContext === "order-specific" ? `
