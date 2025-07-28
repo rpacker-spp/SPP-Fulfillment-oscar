@@ -2608,20 +2608,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
         const fields = line.split(',').map((field: string) => field.replace(/"/g, '').trim());
         
-        // Correct column mapping based on CSV structure:
-        // Column 6: Consignment ID (the key identifier we need)
-        // Column 7: Article ID (tracking number)
-        // Column 8: Declared Dead Weight
-        // Column 13: Measured Dead Weight
-        // Column 23: MCF Amount (correction fee)
+        // Looking at CSV header: SF Customer,SF Customer Name,Billing Account,Billing Account Name,MLID,Manifest ID,Consignment ID,Article ID,Declared Dead Weight...
+        // Column indices (0-based): 0=SF Customer, 1=SF Customer Name, 2=Billing Account, 3=Billing Account Name, 4=MLID, 5=Manifest ID, 6=Consignment ID, 7=Article ID, 8=Declared Dead Weight, 13=Measured Dead Weight, 23=MCF Amount
         const item = {
           batchId,
-          consignmentId: fields[6] || '', // Column 7: Consignment ID  
-          trackingId: fields[7] || '',    // Column 8: Article ID (tracking)
-          declaredWeight: fields[8] ? parseFloat(fields[8]) : null,   // Column 9: Declared Dead Weight
-          actualWeight: fields[13] ? parseFloat(fields[13]) : null,   // Column 14: Measured Dead Weight  
+          consignmentId: fields[6] || '', // Index 6: Consignment ID (33C3F5197537, etc.)
+          trackingId: fields[7] || '',    // Index 7: Article ID 
+          declaredWeight: fields[8] ? parseFloat(fields[8]) : null,   // Index 8: Declared Dead Weight
+          actualWeight: fields[13] ? parseFloat(fields[13]) : null,   // Index 13: Measured Dead Weight  
           weightDifference: null, // Will calculate this
-          correctionFee: fields[23] ? parseFloat(fields[23]) : null,  // Column 24: MCF Amount
+          correctionFee: fields[23] ? parseFloat(fields[23]) : null,  // Index 23: MCF Amount
           carrier: 'Australia Post',
           uploadedBy: userId
         };
