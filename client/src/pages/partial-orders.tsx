@@ -385,20 +385,7 @@ export default function PartialOrders() {
     return uniqueOrders;
   }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds]);
 
-  // Fetch product pricing when accordion items are opened
-  useEffect(() => {
-    const fetchPricingForOpenAccordions = async () => {
-      for (const item of partialOrdersWithDetails) {
-        if (openAccordions.includes(item.id.toString()) && item.orderId) {
-          await fetchProductPricing(item.orderId);
-        }
-      }
-    };
-    
-    if (partialOrdersWithDetails.length > 0 && openAccordions.length > 0) {
-      fetchPricingForOpenAccordions();
-    }
-  }, [openAccordions, partialOrdersWithDetails]);
+
 
   const handleOrderClick = (orderId: string) => {
     setLocation(`/order/${orderId}`);
@@ -950,7 +937,18 @@ export default function PartialOrders() {
             <Accordion 
               type="multiple" 
               value={openAccordions} 
-              onValueChange={setOpenAccordions}
+              onValueChange={(newValue) => {
+                setOpenAccordions(newValue);
+                // Fetch pricing for newly opened accordions
+                newValue.forEach(async (accordionId) => {
+                  if (!openAccordions.includes(accordionId)) {
+                    const item = filteredPartialOrders.find((item: any) => item.id.toString() === accordionId);
+                    if (item?.orderId) {
+                      await fetchProductPricing(item.orderId);
+                    }
+                  }
+                });
+              }}
               className="space-y-2"
             >
               {filteredPartialOrders.map((item: any) => {
