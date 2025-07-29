@@ -95,7 +95,10 @@ export default function OrderFulfillment() {
         description: "Order has been marked as complete with all items fulfilled.",
         variant: "default"
       });
-      setLocation("/search");
+      
+      // Check if this was a partial order to determine redirect destination
+      const wasPartialOrder = existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete');
+      setLocation(wasPartialOrder ? "/partial-orders" : "/search");
     },
     onError: (error) => {
       toast({
@@ -186,7 +189,10 @@ export default function OrderFulfillment() {
         description: "The entire order has been marked as refunded.",
         variant: "default"
       });
-      setLocation("/search");
+      
+      // Check if this was a partial order to determine redirect destination
+      const wasPartialOrder = existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete');
+      setLocation(wasPartialOrder ? "/partial-orders" : "/search");
     },
     onError: (error) => {
       toast({
@@ -220,7 +226,7 @@ export default function OrderFulfillment() {
         
         // Use a shorter delay and ensure navigation happens
         setTimeout(() => {
-          setLocation("/search");
+          setLocation("/partial-orders");
         }, 800);
       } else {
         // For completed orders, show completion modal
@@ -1224,6 +1230,7 @@ export default function OrderFulfillment() {
         isOpen={showCompletionModal}
         onClose={() => setShowCompletionModal(false)}
         orderId={order.bigcommerceOrderId}
+        wasPartialOrder={existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete')}
       />
 
       {selectedProduct && (

@@ -619,6 +619,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Added refund API endpoints for both individual items (/api/orders/:orderId/items/:sku/refund) and full orders (/api/orders/:orderId/refund)
 - Enhanced ProductTable component with dropdown actions menu supporting both desktop table and mobile card views
 - Integrated refund state management throughout order fulfillment workflow with proper error handling and toast notifications
+- **Enhanced partial order navigation (July 29, 2025)**: Updated redirect behavior so partial orders return to /partial-orders page instead of /search when completed or refunded
+- Modified completion modal, fulfillment mutations, and all order management actions to properly redirect partial orders back to the partial orders dashboard
+- Enhanced user workflow continuity by ensuring partial order users stay within the partial orders management interface
 
 ## Changelog
 - June 30, 2025: Initial setup
