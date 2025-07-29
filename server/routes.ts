@@ -802,6 +802,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
 
           if (!orderResponse.ok) {
+            // Log the specific error for debugging
+            console.error(`BigCommerce API error for order ${order.bigcommerceOrderId}: ${orderResponse.status} ${orderResponse.statusText}`);
+            const errorText = await orderResponse.text();
+            console.error(`Error response body:`, errorText);
+            
             // Return with unavailable status for failed requests
             return {
               ...order,
