@@ -779,13 +779,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
       const orders = await storage.getAllOrders();
-      // Enhance orders with BigCommerce data
-      const enhancedOrders = await Promise.all(orders.map(async (order) => {
-        try {
-          // Get BigCommerce credentials
-          const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
-          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-          const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      // Enhance orders with BigCommerce data - add rate limiting to prevent "Too many simultaneous requests"
+      const enhancedOrders = [];
+      const batchSize = 3; // Process 3 orders at a time to avoid rate limits
+      
+      for (let i = 0; i < orders.length; i += batchSize) {
+        const batch = orders.slice(i, i + batchSize);
+        const batchResults = await Promise.all(batch.map(async (order) => {
+          try {
+            // Get BigCommerce credentials
+            const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+            const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+            const apiPath = process.env.BIGCOMMERCE_API_PATH;
 
           if (!clientId || !accessToken || !apiPath) {
             return order;
@@ -857,8 +862,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         } catch (enhancementError) {
           console.error(`Error enhancing order ${order.bigcommerceOrderId}:`, enhancementError);
           return order;
+          }
+        }));
+        
+        enhancedOrders.push(...batchResults);
+        
+        // Add delay between batches to avoid rate limiting
+        if (i + batchSize < orders.length) {
+          await new Promise(resolve => setTimeout(resolve, 1000)); // 1 second delay
         }
-      }));
+      }
       
       res.json(enhancedOrders);
     } catch (error) {
