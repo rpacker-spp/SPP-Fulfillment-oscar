@@ -7164,6 +7164,39 @@ ${urls}`
     }
   });
 
+  // Update communication status for an order
+  app.patch('/api/orders/:orderId/communication-status', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { status } = req.body;
+      
+      if (!status) {
+        return res.status(400).json({ message: "Communication status is required" });
+      }
+
+      const validStatuses = ["Not Contacted", "Customer Contacted", "Awaiting Response", "Manual Verification Required"];
+      if (!validStatuses.includes(status)) {
+        return res.status(400).json({ message: "Invalid communication status" });
+      }
+
+      // Find and update the order
+      const orders = await storage.getAllOrders();
+      const order = orders.find(o => o.bigcommerceOrderId === orderId);
+      
+      if (!order) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      // Update the communication status
+      await storage.updateOrderCommunicationStatus(orderId, status);
+      
+      res.json({ message: `Communication status updated to ${status}` });
+    } catch (error) {
+      console.error('Error updating communication status:', error);
+      res.status(500).json({ message: "Failed to update communication status" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

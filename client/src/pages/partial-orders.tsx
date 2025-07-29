@@ -5,12 +5,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown } from "lucide-react";
+import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign } from "lucide-react";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -44,6 +45,10 @@ export default function PartialOrders() {
   const [itemNoteModalOpen, setItemNoteModalOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<{ logId: number; sku: string; notes?: string } | null>(null);
   const [editItemNoteText, setEditItemNoteText] = useState("");
+  
+  // Communication status modal states
+  const [communicationModalOpen, setCommunicationModalOpen] = useState(false);
+  const [selectedCommunicationStatus, setSelectedCommunicationStatus] = useState("");
   
   // Accordion state
   const [openAccordions, setOpenAccordions] = useState<string[]>([]);
@@ -140,6 +145,53 @@ export default function PartialOrders() {
     }
   });
 
+  // Mutation for marking order as refunded
+  const markRefundedMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      return apiRequest("POST", `/api/orders/${orderId}/refund`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Order Marked as Refunded",
+        description: "Order has been marked as refunded successfully.",
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to mark order as refunded",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Mutation for updating communication status
+  const updateCommunicationStatusMutation = useMutation({
+    mutationFn: async ({ orderId, status }: { orderId: string; status: string }) => {
+      return apiRequest("PATCH", `/api/orders/${orderId}/communication-status`, { status });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Communication Status Updated",
+        description: "Communication status has been updated successfully.",
+        variant: "default"
+      });
+      setCommunicationModalOpen(false);
+      setSelectedOrder(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update communication status",
+        variant: "destructive"
+      });
+    }
+  });
+
   // Mutation for updating line item notes
   const updateItemNoteMutation = useMutation({
     mutationFn: async ({ logId, sku, notes }: { logId: number; sku: string; notes: string }) => {
@@ -190,6 +242,27 @@ export default function PartialOrders() {
   const handleDeleteOrder = async (orderId: string) => {
     if (confirm("Are you sure you want to delete all fulfillment records for this order? This action cannot be undone.")) {
       deleteOrderMutation.mutate(orderId);
+    }
+  };
+
+  const handleMarkRefunded = async (orderId: string) => {
+    if (confirm("Are you sure you want to mark this order as refunded?")) {
+      markRefundedMutation.mutate(orderId);
+    }
+  };
+
+  const openCommunicationModal = (order: any) => {
+    setSelectedOrder(order);
+    setSelectedCommunicationStatus(order.orderData?.communicationStatus || "Not Contacted");
+    setCommunicationModalOpen(true);
+  };
+
+  const handleUpdateCommunicationStatus = () => {
+    if (selectedOrder) {
+      updateCommunicationStatusMutation.mutate({
+        orderId: selectedOrder.orderId,
+        status: selectedCommunicationStatus
+      });
     }
   };
 
@@ -676,10 +749,24 @@ export default function PartialOrders() {
                               Mark Complete
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                              onClick={() => openCommunicationModal(item)}
+                            >
+                              <MessageSquare size={16} className="mr-2" />
+                              Update Communication Status
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
                               onClick={() => openNoteModal(item)}
                             >
                               <Edit size={16} className="mr-2" />
                               Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleMarkRefunded(item.orderId)}
+                              disabled={markRefundedMutation.isPending}
+                              className="text-orange-600"
+                            >
+                              <DollarSign size={16} className="mr-2" />
+                              Mark as Refunded
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => handleDeleteOrder(item.orderId)}
@@ -1061,10 +1148,24 @@ export default function PartialOrders() {
                                 Mark Complete
                               </DropdownMenuItem>
                               <DropdownMenuItem
+                                onClick={() => openCommunicationModal(item)}
+                              >
+                                <MessageSquare size={16} className="mr-2" />
+                                Update Communication Status
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
                                 onClick={() => openNoteModal(item)}
                               >
                                 <Edit size={16} className="mr-2" />
                                 Edit Note
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleMarkRefunded(item.orderId)}
+                                disabled={markRefundedMutation.isPending}
+                                className="text-orange-600"
+                              >
+                                <DollarSign size={16} className="mr-2" />
+                                Mark as Refunded
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => handleDeleteOrder(item.orderId)}
@@ -1275,6 +1376,52 @@ export default function PartialOrders() {
         </DialogContent>
       </Dialog>
 
+      {/* Communication Status Modal */}
+      <Dialog open={communicationModalOpen} onOpenChange={setCommunicationModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Update Communication Status</DialogTitle>
+            <DialogDescription>
+              Order #{selectedOrder?.orderId}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Label htmlFor="communication-status">Communication Status</Label>
+            <Select
+              value={selectedCommunicationStatus}
+              onValueChange={setSelectedCommunicationStatus}
+            >
+              <SelectTrigger className="mt-2">
+                <SelectValue placeholder="Select communication status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Not Contacted">Not Contacted</SelectItem>
+                <SelectItem value="Customer Contacted">Customer Contacted</SelectItem>
+                <SelectItem value="Awaiting Response">Awaiting Response</SelectItem>
+                <SelectItem value="Manual Verification Required">Manual Verification Required</SelectItem>
+              </SelectContent>
+            </Select>
+            <div className="flex gap-2 mt-4">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setCommunicationModalOpen(false);
+                  setSelectedOrder(null);
+                }}
+                disabled={updateCommunicationStatusMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleUpdateCommunicationStatus}
+                disabled={updateCommunicationStatusMutation.isPending}
+              >
+                {updateCommunicationStatusMutation.isPending ? "Updating..." : "Update Status"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
     </div>
   );
