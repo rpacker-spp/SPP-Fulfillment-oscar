@@ -780,9 +780,64 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const orders = await storage.getAllOrders();
       
-      // TEMPORARY: Return orders without BigCommerce API calls to fix immediate performance issue
-      // This will prevent rate limiting and restore fast loading
-      res.json(orders);
+      // Enhanced with BigCommerce data using sequential processing to avoid rate limits
+      const enhancedOrders = [];
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!accessToken || !storeHash) {
+        // Return orders without BigCommerce data if credentials missing
+        return res.json(orders);
+      }
+      
+      // Process orders sequentially with delays to avoid rate limits
+      for (const order of orders) {
+        try {
+          const v2ApiUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.bigcommerceOrderId}`;
+          
+          const orderResponse = await fetch(v2ApiUrl, {
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          });
+
+          if (orderResponse.ok) {
+            const orderData = await orderResponse.json();
+            enhancedOrders.push({
+              ...order,
+              bigcommerceData: {
+                orderDetails: {
+                  id: orderData.id,
+                  status: orderData.status,
+                  date_created: orderData.date_created,
+                  date_modified: orderData.date_modified,
+                  date_shipped: orderData.date_shipped,
+                  subtotal_ex_tax: orderData.subtotal_ex_tax,
+                  subtotal_inc_tax: orderData.subtotal_inc_tax,
+                  total_ex_tax: orderData.total_ex_tax,
+                  total_inc_tax: orderData.total_inc_tax,
+                  shipping_cost_ex_tax: orderData.shipping_cost_ex_tax,
+                  shipping_cost_inc_tax: orderData.shipping_cost_inc_tax
+                }
+              }
+            });
+          } else {
+            // Return order without BigCommerce data if API call fails
+            enhancedOrders.push(order);
+          }
+          
+          // Add 200ms delay between requests to prevent rate limiting
+          await new Promise(resolve => setTimeout(resolve, 200));
+          
+        } catch (error) {
+          // Return order without BigCommerce data if error occurs
+          enhancedOrders.push(order);
+        }
+      }
+      
+      res.json(enhancedOrders);
     } catch (error) {
       console.error('Error fetching orders:', error);
       res.status(500).json({ message: "Failed to fetch orders" });
