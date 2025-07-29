@@ -792,9 +792,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
 
           // Fetch fresh BigCommerce data for this order (orders are in v2 API)
-          const orderResponse = await fetch(`${apiPath.replace('/v3/', '/v2/')}orders/${order.bigcommerceOrderId}`, {
+          // Build the proper v2 API URL
+          const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+          const v2ApiUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${order.bigcommerceOrderId}`;
+          
+          console.log(`Fetching BigCommerce order ${order.bigcommerceOrderId} from: ${v2ApiUrl}`);
+          
+          const orderResponse = await fetch(v2ApiUrl, {
             headers: {
-              'X-Auth-Client': clientId,
               'X-Auth-Token': accessToken,
               'Content-Type': 'application/json',
               'Accept': 'application/json'
@@ -806,14 +811,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
             console.error(`BigCommerce API error for order ${order.bigcommerceOrderId}: ${orderResponse.status} ${orderResponse.statusText}`);
             const errorText = await orderResponse.text();
             console.error(`Error response body:`, errorText);
+            console.error(`Request URL: ${v2ApiUrl}`);
+            console.error(`Headers used:`, {
+              'X-Auth-Token': accessToken ? accessToken.substring(0, 8) + '...' : 'missing',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            });
             
             // Return with unavailable status for failed requests
+            console.log(`Setting status to 'unavailable' for order ${order.bigcommerceOrderId} due to BigCommerce API failure`);
             return {
               ...order,
               bigcommerceData: {
                 orderDetails: {
                   id: parseInt(order.bigcommerceOrderId),
-                  status: "Unavailable"
+                  status: "unavailable"
                 }
               }
             };
