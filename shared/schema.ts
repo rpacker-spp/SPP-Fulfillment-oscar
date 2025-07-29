@@ -251,6 +251,7 @@ export interface FulfillmentItem {
   expected: number;
   scanned: number;
   manual: number;
+  notes?: string; // Individual line item notes
 }
 
 export interface BigCommerceProduct {

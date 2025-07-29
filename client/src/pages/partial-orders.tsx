@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown } from "lucide-react";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
@@ -17,7 +18,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
-import type { FulfillmentLog, Order } from "@shared/schema";
+import type { FulfillmentLog, Order, OrderItem, FulfillmentItem } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
 type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus' | 'orderTotal';
@@ -37,6 +38,14 @@ export default function PartialOrders() {
   const [noteModalOpen, setNoteModalOpen] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState<FulfillmentLog | null>(null);
   const [editNoteText, setEditNoteText] = useState("");
+  
+  // Item note modal states
+  const [itemNoteModalOpen, setItemNoteModalOpen] = useState(false);
+  const [selectedItem, setSelectedItem] = useState<{ logId: number; sku: string; notes?: string } | null>(null);
+  const [editItemNoteText, setEditItemNoteText] = useState("");
+  
+  // Accordion state
+  const [openAccordions, setOpenAccordions] = useState<string[]>([]);
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -125,6 +134,30 @@ export default function PartialOrders() {
     }
   });
 
+  // Mutation for updating line item notes
+  const updateItemNoteMutation = useMutation({
+    mutationFn: async ({ logId, sku, notes }: { logId: number; sku: string; notes: string }) => {
+      return apiRequest("PATCH", `/api/fulfillment-logs/${logId}/item/${sku}/notes`, { notes });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      toast({
+        title: "Item Note Updated",
+        description: "Line item note has been updated successfully.",
+        variant: "default"
+      });
+      setItemNoteModalOpen(false);
+      setSelectedItem(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update item note",
+        variant: "destructive"
+      });
+    }
+  });
+
 
 
   // Helper functions for modals and actions
@@ -132,6 +165,12 @@ export default function PartialOrders() {
     setSelectedOrder(order);
     setEditNoteText(order.notes || "");
     setNoteModalOpen(true);
+  };
+
+  const openItemNoteModal = (logId: number, sku: string, notes?: string) => {
+    setSelectedItem({ logId, sku, notes });
+    setEditItemNoteText(notes || "");
+    setItemNoteModalOpen(true);
   };
 
 
@@ -375,6 +414,36 @@ export default function PartialOrders() {
       return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
     return completedBy.substring(0, 2).toUpperCase();
+  };
+
+  // Get items with their details from order and fulfillment data
+  const getOrderItemsWithStatus = (order: Order | undefined, log: FulfillmentLog) => {
+    if (!order?.items) return [];
+    
+    return order.items.map((orderItem: OrderItem) => {
+      const fulfillmentItem = log.items.find(item => item.sku === orderItem.sku);
+      return {
+        ...orderItem,
+        expected: fulfillmentItem?.expected || 0,
+        scanned: fulfillmentItem?.scanned || 0,
+        manual: fulfillmentItem?.manual || 0,
+        notes: fulfillmentItem?.notes || "",
+        total: (fulfillmentItem?.scanned || 0) + (fulfillmentItem?.manual || 0)
+      };
+    });
+  };
+
+  // Calculate line item price
+  const getLineItemPrice = (orderData: any, sku: string): string => {
+    if (!orderData?.bigcommerceData?.products) return "—";
+    const product = orderData.bigcommerceData.products.find((p: any) => p.sku === sku);
+    if (!product) return "—";
+    
+    const price = parseFloat(product.price_inc_tax || "0");
+    const quantity = product.quantity || 1;
+    const total = price * quantity;
+    
+    return `$${total.toFixed(2)}`;
   };
 
   const getDateRangeLabel = (range: DateRange) => {
@@ -742,7 +811,6 @@ export default function PartialOrders() {
           <CardContent className="p-6">
             <div className="overflow-x-auto">
               <table className="min-w-full table-fixed border-collapse" style={{width: '1230px'}}>
-
                 <thead>
                   <tr className="border-b border-gray-200">
                     <th className="text-left py-4 px-3">
@@ -814,129 +882,227 @@ export default function PartialOrders() {
                     <th className="text-center py-4 px-3 font-semibold text-gray-700">Actions</th>
                   </tr>
                 </thead>
-                <tbody>
-                  {filteredPartialOrders.map((item: any) => (
-                    <tr key={item.id} className={`border-b border-gray-100 transition-colors ${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")}`}>
-                      <td className="py-4 px-3">
-                        <button
-                          onClick={() => handleOrderClick(item.orderId)}
-                          className="font-medium text-blue-600 hover:text-blue-800 hover:underline truncate block"
-                        >
-                          #{item.orderId}
-                        </button>
-                      </td>
-                      <td className="py-4 px-3 text-gray-600">
-                        <div className="truncate" title={item.orderData?.customerName || "—"}>
-                          {item.orderData?.customerName || "—"}
-                        </div>
-                      </td>
-                      <td className="py-4 px-3 text-gray-600">
-                        <div className="text-sm">
-                          {item.orderData?.createdAt 
-                            ? format(new Date(item.orderData.createdAt), "MMM dd, yyyy")
-                            : "—"
-                          }
-                        </div>
-                      </td>
-                      <td className="py-4 px-3 text-gray-600">
-                        <div className="truncate text-sm" title={(item.orderData as any)?.bigcommerceData?.orderDetails?.status || "—"}>
-                          {(item.orderData as any)?.bigcommerceData?.orderDetails?.status || "—"}
-                        </div>
-                      </td>
-                      <td className="py-4 px-3 text-center">
-                        <Badge className="bg-yellow-100 text-yellow-800 text-xs">
-                          Partial
-                        </Badge>
-                      </td>
-                      <td className="py-4 px-3 text-gray-600">
-                        <div className="text-sm">
-                          {format(new Date(item.timestamp), "MMM dd, h:mm a")}
-                        </div>
-                      </td>
-                      <td className="py-4 px-3">
-                        <div className="flex items-center justify-center space-x-1">
-                          <span className="text-xs text-gray-600">
-                            {getTotalItems(item)}/{getExpectedItems(item)}
-                          </span>
-                          <div className="w-8 bg-gray-200 rounded-full h-1.5">
-                            <div 
-                              className="bg-yellow-500 h-1.5 rounded-full" 
-                              style={{
-                                width: `${Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%`
-                              }}
-                            ></div>
-                          </div>
-                          <span className="text-xs text-gray-500">
-                            {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
-                          </span>
-                        </div>
-                      </td>
-                      <td className="py-4 px-3 text-center text-gray-600 font-medium">
-                        <div className="text-sm">
-                          {(item.orderData as any)?.bigcommerceData?.orderDetails?.total_inc_tax 
-                            ? `$${parseFloat((item.orderData as any).bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
-                            : "—"
-                          }
-                        </div>
-                      </td>
-                      <td className="py-4 px-3 text-center">
-                        <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
-                          {getUserInitials(item.completedBy)}
-                        </span>
-                      </td>
-                      <td className="py-4 px-3 text-center">
-                        {item.notes && item.notes.trim() ? (
-                          <button
-                            onClick={() => openNoteModal(item)}
-                            className="text-blue-600 hover:text-blue-800 transition-colors p-1"
-                            title="View order notes"
-                          >
-                            <StickyNote size={16} className="fill-current" />
-                          </button>
-                        ) : (
-                          <span className="text-gray-300 p-1">
-                            <StickyNote size={16} />
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-4 px-3 text-center">
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-7 w-7 p-0 text-gray-600 hover:text-gray-900">
-                              <span className="sr-only">Open menu</span>
-                              <MoreVertical size={14} />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem
-                              onClick={() => handleMarkComplete(item.orderId)}
-                              disabled={markCompleteMutation.isPending}
-                            >
-                              <Check size={16} className="mr-2" />
-                              Mark Complete
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => openNoteModal(item)}
-                            >
-                              <Edit size={16} className="mr-2" />
-                              Edit Note
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() => handleDeleteOrder(item.orderId)}
-                              disabled={deleteOrderMutation.isPending}
-                              className="text-red-600"
-                            >
-                              <Trash2 size={16} className="mr-2" />
-                              Delete Order
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
               </table>
             </div>
+            <Accordion 
+              type="multiple" 
+              value={openAccordions} 
+              onValueChange={setOpenAccordions}
+              className="space-y-2"
+            >
+              {filteredPartialOrders.map((item: any) => {
+                const order = item.orderData;
+                const items = getOrderItemsWithStatus(order, item);
+                
+                return (
+                  <AccordionItem key={item.id} value={item.id.toString()}>
+                    <AccordionTrigger className={`px-4 py-3 hover:bg-gray-50 ${getCommunicationStatusColor(order?.communicationStatus || "Not Contacted")}`}>
+                      <div className="grid grid-cols-11 gap-3 w-full text-left items-center" style={{paddingRight: '40px'}}>
+                        <div className="col-span-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleOrderClick(item.orderId);
+                            }}
+                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                          >
+                            #{item.orderId}
+                          </button>
+                        </div>
+                        <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
+                          {order?.customerName || "—"}
+                        </div>
+                        <div className="col-span-1 text-gray-600 text-sm">
+                          {order?.createdAt 
+                            ? format(new Date(order.createdAt), "MMM dd, yyyy")
+                            : "—"
+                          }
+                        </div>
+                        <div className="col-span-1 text-gray-600 text-sm truncate" title={(order as any)?.bigcommerceData?.orderDetails?.status || "—"}>
+                          {(order as any)?.bigcommerceData?.orderDetails?.status || "—"}
+                        </div>
+                        <div className="col-span-1 text-center">
+                          <Badge className="bg-yellow-100 text-yellow-800 text-xs">
+                            Partial
+                          </Badge>
+                        </div>
+                        <div className="col-span-1 text-gray-600 text-sm">
+                          {format(new Date(item.timestamp), "MMM dd, h:mm a")}
+                        </div>
+                        <div className="col-span-1">
+                          <div className="flex items-center justify-center space-x-1">
+                            <span className="text-xs text-gray-600">
+                              {getTotalItems(item)}/{getExpectedItems(item)}
+                            </span>
+                            <div className="w-8 bg-gray-200 rounded-full h-1.5">
+                              <div 
+                                className="bg-yellow-500 h-1.5 rounded-full" 
+                                style={{
+                                  width: `${Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%`
+                                }}
+                              ></div>
+                            </div>
+                            <span className="text-xs text-gray-500">
+                              {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
+                            </span>
+                          </div>
+                        </div>
+                        <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
+                          {(order as any)?.bigcommerceData?.orderDetails?.total_inc_tax 
+                            ? `$${parseFloat((order as any).bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
+                            : "—"
+                          }
+                        </div>
+                        <div className="col-span-1 text-center">
+                          <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
+                            {getUserInitials(item.completedBy)}
+                          </span>
+                        </div>
+                        <div className="col-span-1 text-center">
+                          {item.notes && item.notes.trim() ? (
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                openNoteModal(item);
+                              }}
+                              className="text-blue-600 hover:text-blue-800 transition-colors p-1"
+                              title="View order notes"
+                            >
+                              <StickyNote size={16} className="fill-current" />
+                            </button>
+                          ) : (
+                            <span className="text-gray-300 p-1">
+                              <StickyNote size={16} />
+                            </span>
+                          )}
+                        </div>
+                        <div className="col-span-1 text-center">
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button 
+                                variant="ghost" 
+                                className="h-7 w-7 p-0 text-gray-600 hover:text-gray-900"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <span className="sr-only">Open menu</span>
+                                <MoreVertical size={14} />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onClick={() => handleMarkComplete(item.orderId)}
+                                disabled={markCompleteMutation.isPending}
+                              >
+                                <Check size={16} className="mr-2" />
+                                Mark Complete
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => openNoteModal(item)}
+                              >
+                                <Edit size={16} className="mr-2" />
+                                Edit Note
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => handleDeleteOrder(item.orderId)}
+                                disabled={deleteOrderMutation.isPending}
+                                className="text-red-600"
+                              >
+                                <Trash2 size={16} className="mr-2" />
+                                Delete Order
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="px-4 pb-4">
+                        <div className="overflow-x-auto">
+                          <table className="w-full">
+                            <thead>
+                              <tr className="border-b border-gray-200">
+                                <th className="text-left py-2 px-3 text-sm font-semibold text-gray-700">SKU</th>
+                                <th className="text-left py-2 px-3 text-sm font-semibold text-gray-700">Product Name</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Expected</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Scanned</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Status</th>
+                                <th className="text-right py-2 px-3 text-sm font-semibold text-gray-700">Price</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Notes</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {items.map((orderItem: any) => {
+                                const fulfillmentItem = item.items.find((fi: FulfillmentItem) => fi.sku === orderItem.sku);
+                                const scanned = fulfillmentItem?.scanned || 0;
+                                const manual = fulfillmentItem?.manual || 0;
+                                const total = scanned + manual;
+                                const expected = fulfillmentItem?.expected || 0;
+                                const itemNotes = fulfillmentItem?.notes || "";
+                                
+                                return (
+                                  <tr key={orderItem.sku} className="border-b border-gray-100">
+                                    <td className="py-2 px-3 text-sm text-gray-900">{orderItem.sku}</td>
+                                    <td className="py-2 px-3 text-sm text-gray-600">
+                                      {orderItem.name}
+                                      {orderItem.variantOptions && orderItem.variantOptions.length > 0 && (
+                                        <div className="flex flex-wrap gap-1 mt-1">
+                                          {orderItem.variantOptions.map((opt: any, idx: number) => (
+                                            <span 
+                                              key={idx} 
+                                              className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-blue-100 text-blue-800"
+                                            >
+                                              {opt.optionName}: {opt.value}
+                                            </span>
+                                          ))}
+                                        </div>
+                                      )}
+                                    </td>
+                                    <td className="py-2 px-3 text-center text-sm text-gray-900">{expected}</td>
+                                    <td className="py-2 px-3 text-center text-sm text-gray-900">
+                                      {total}
+                                      {manual > 0 && (
+                                        <span className="text-xs text-gray-500 ml-1">
+                                          ({scanned}+{manual}*)
+                                        </span>
+                                      )}
+                                    </td>
+                                    <td className="py-2 px-3 text-center">
+                                      <Badge className={`text-xs ${
+                                        total === expected 
+                                          ? 'bg-green-100 text-green-800' 
+                                          : total > expected 
+                                          ? 'bg-red-100 text-red-800'
+                                          : 'bg-yellow-100 text-yellow-800'
+                                      }`}>
+                                        {total === expected ? 'Complete' : total > expected ? 'Error' : 'Pending'}
+                                      </Badge>
+                                    </td>
+                                    <td className="py-2 px-3 text-right text-sm text-gray-900">
+                                      {getLineItemPrice(order, orderItem.sku)}
+                                    </td>
+                                    <td className="py-2 px-3 text-center">
+                                      <button
+                                        onClick={() => openItemNoteModal(item.id, orderItem.sku, itemNotes)}
+                                        className={`transition-colors p-1 ${
+                                          itemNotes ? 'text-blue-600 hover:text-blue-800' : 'text-gray-300 hover:text-gray-500'
+                                        }`}
+                                        title={itemNotes ? "View/Edit item note" : "Add item note"}
+                                      >
+                                        <StickyNote size={16} className={itemNotes ? "fill-current" : ""} />
+                                      </button>
+                                    </td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
           </CardContent>
         </Card>
       )}
@@ -986,6 +1152,58 @@ export default function PartialOrders() {
                   disabled={updateNoteMutation.isPending}
                 >
                   {updateNoteMutation.isPending ? "Saving..." : "Save Note"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Item Note View/Edit Modal */}
+      <Dialog open={itemNoteModalOpen} onOpenChange={setItemNoteModalOpen}>
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Item Note</DialogTitle>
+            <DialogDescription>
+              SKU: {selectedItem?.sku}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-4">
+            <Textarea
+              value={editItemNoteText}
+              onChange={(e) => setEditItemNoteText(e.target.value)}
+              placeholder="Enter item notes..."
+              className="min-h-[120px]"
+              maxLength={500}
+            />
+            <div className="flex justify-between items-center mt-2">
+              <span className="text-sm text-gray-500">
+                {editItemNoteText.length}/500 characters
+              </span>
+              <div className="flex gap-2">
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setEditItemNoteText("");
+                    setItemNoteModalOpen(false);
+                  }}
+                  disabled={updateItemNoteMutation.isPending}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (selectedItem) {
+                      updateItemNoteMutation.mutate({
+                        logId: selectedItem.logId,
+                        sku: selectedItem.sku,
+                        notes: editItemNoteText
+                      });
+                    }
+                  }}
+                  disabled={updateItemNoteMutation.isPending}
+                >
+                  {updateItemNoteMutation.isPending ? "Saving..." : "Save Note"}
                 </Button>
               </div>
             </div>

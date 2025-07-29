@@ -1148,6 +1148,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update individual line item notes
+  app.patch("/api/fulfillment-logs/:logId/item/:sku/notes", isAuthenticated, async (req, res) => {
+    try {
+      const { logId, sku } = req.params;
+      const { notes } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      if (typeof notes !== 'string' || notes.length > 500) {
+        return res.status(400).json({ message: "Notes must be a string with maximum 500 characters" });
+      }
+
+      // Update the notes for the specific item
+      const updatedLog = await storage.updateFulfillmentLogItemNotes(parseInt(logId), sku, notes);
+      res.json(updatedLog);
+    } catch (error) {
+      console.error('Error updating item notes:', error);
+      res.status(500).json({ message: "Failed to update item notes" });
+    }
+  });
+
   // Delete all fulfillment logs for an order
   app.delete("/api/fulfillment-logs/order/:orderId", isAuthenticated, async (req, res) => {
     try {
