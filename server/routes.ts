@@ -873,6 +873,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Fetch BigCommerce product pricing for an order
+  app.get('/api/orders/:bigcommerceOrderId/products', isAuthenticated, async (req, res) => {
+    try {
+      const { bigcommerceOrderId } = req.params;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: 'BigCommerce credentials not configured' });
+      }
+
+      const productsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${bigcommerceOrderId}/products`;
+      const productsResponse = await fetch(productsUrl, {
+        headers: {
+          'X-Auth-Token': accessToken,
+          'Accept': 'application/json'
+        }
+      });
+
+      if (!productsResponse.ok) {
+        console.error('BigCommerce API error:', productsResponse.status, productsResponse.statusText);
+        return res.status(productsResponse.status).json({ message: 'Failed to fetch product data from BigCommerce' });
+      }
+
+      const products = await productsResponse.json();
+      
+      // Map products to include pricing information
+      const productsWithPricing = products.map((product: any) => ({
+        sku: product.sku,
+        name: product.name,
+        quantity: product.quantity,
+        price_ex_tax: product.price_ex_tax,
+        price_inc_tax: product.price_inc_tax,
+        total_ex_tax: product.total_ex_tax,
+        total_inc_tax: product.total_inc_tax
+      }));
+
+      res.json(productsWithPricing);
+    } catch (error) {
+      console.error('Error fetching BigCommerce product data:', error);
+      res.status(500).json({ message: 'Failed to fetch product pricing' });
+    }
+  });
+
   // Get BigCommerce orders with date filtering (fetches ALL orders in date range)
   app.get("/api/bigcommerce/orders", isAuthenticated, async (req, res) => {
     try {

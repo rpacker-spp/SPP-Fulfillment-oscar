@@ -47,6 +47,9 @@ export default function PartialOrders() {
   // Accordion state
   const [openAccordions, setOpenAccordions] = useState<string[]>([]);
   
+  // Product pricing cache
+  const [productPricing, setProductPricing] = useState<{[orderId: string]: any[]}>({});
+  
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -382,6 +385,21 @@ export default function PartialOrders() {
     return uniqueOrders;
   }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds]);
 
+  // Fetch product pricing when accordion items are opened
+  useEffect(() => {
+    const fetchPricingForOpenAccordions = async () => {
+      for (const item of partialOrdersWithDetails) {
+        if (openAccordions.includes(item.id.toString()) && item.orderId) {
+          await fetchProductPricing(item.orderId);
+        }
+      }
+    };
+    
+    if (partialOrdersWithDetails.length > 0 && openAccordions.length > 0) {
+      fetchPricingForOpenAccordions();
+    }
+  }, [openAccordions, partialOrdersWithDetails]);
+
   const handleOrderClick = (orderId: string) => {
     setLocation(`/order/${orderId}`);
   };
@@ -433,17 +451,66 @@ export default function PartialOrders() {
     });
   };
 
-  // Calculate line item price
+  // Fetch BigCommerce product pricing for an order
+  const fetchProductPricing = async (bigcommerceOrderId: string) => {
+    if (productPricing[bigcommerceOrderId]) {
+      return productPricing[bigcommerceOrderId];
+    }
+    
+    try {
+      const response = await fetch(`/api/orders/${bigcommerceOrderId}/products`);
+      if (response.ok) {
+        const products = await response.json();
+        setProductPricing(prev => ({
+          ...prev,
+          [bigcommerceOrderId]: products
+        }));
+        return products;
+      }
+    } catch (error) {
+      console.error('Error fetching product pricing:', error);
+    }
+    
+    return [];
+  };
+
+  // Calculate line item price from BigCommerce API data
   const getLineItemPrice = (orderData: any, sku: string): string => {
-    if (!orderData?.bigcommerceData?.products) return "—";
-    const product = orderData.bigcommerceData.products.find((p: any) => p.sku === sku);
-    if (!product) return "—";
+    const bigcommerceOrderId = orderData?.bigcommerceOrderId;
     
-    const price = parseFloat(product.price_inc_tax || "0");
-    const quantity = product.quantity || 1;
-    const total = price * quantity;
+    // Check if we have cached pricing data
+    if (bigcommerceOrderId && productPricing[bigcommerceOrderId]) {
+      const product = productPricing[bigcommerceOrderId].find((p: any) => p.sku === sku);
+      if (product) {
+        const price = parseFloat(product.price_inc_tax || product.price_ex_tax || "0");
+        return `$${price.toFixed(2)}`;
+      }
+    }
     
-    return `$${total.toFixed(2)}`;
+    // Try BigCommerce products array from cached data
+    if (orderData?.bigcommerceData?.products) {
+      const product = orderData.bigcommerceData.products.find((p: any) => p.sku === sku);
+      if (product) {
+        const price = parseFloat(product.price_inc_tax || product.price_ex_tax || "0");
+        return `$${price.toFixed(2)}`;
+      }
+    }
+    
+    // Try to calculate approximate price from order total and item quantity
+    if (orderData?.bigcommerceData?.orderDetails && orderData?.items) {
+      const item = orderData.items.find((i: any) => i.sku === sku);
+      const orderTotal = parseFloat(orderData.bigcommerceData.orderDetails.subtotal_inc_tax || "0");
+      const totalItems = orderData.items.reduce((sum: number, i: any) => sum + (i.quantity || 1), 0);
+      
+      if (item && orderTotal > 0 && totalItems > 0) {
+        // Rough estimate: divide order total by total items, then multiply by this item's quantity
+        const avgPrice = orderTotal / totalItems;
+        const itemTotal = avgPrice * (item.quantity || 1);
+        return `~$${itemTotal.toFixed(2)}`;
+      }
+    }
+    
+    return "—";
   };
 
   const getDateRangeLabel = (range: DateRange) => {
@@ -809,80 +876,76 @@ export default function PartialOrders() {
       ) : (
         <Card className="bg-surface">
           <CardContent className="p-6">
-            <div className="overflow-x-auto">
-              <table className="min-w-full table-fixed border-collapse" style={{width: '1230px'}}>
-                <thead>
-                  <tr className="border-b border-gray-200">
-                    <th className="text-left py-4 px-3">
-                      <button
-                        onClick={() => handleSort('orderId')}
-                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
-                      >
-                        Order ID
-                        {getSortIcon('orderId')}
-                      </button>
-                    </th>
-                    <th className="text-left py-4 px-3">
-                      <button
-                        onClick={() => handleSort('customerName')}
-                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
-                      >
-                        Customer
-                        {getSortIcon('customerName')}
-                      </button>
-                    </th>
-                    <th className="text-left py-4 px-3">
-                      <button
-                        onClick={() => handleSort('createdAt')}
-                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
-                      >
-                        BC Created
-                        {getSortIcon('createdAt')}
-                      </button>
-                    </th>
-                    <th className="text-left py-4 px-3">
-                      <button
-                        onClick={() => handleSort('bigcommerceStatus')}
-                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
-                      >
-                        BC Status
-                        {getSortIcon('bigcommerceStatus')}
-                      </button>
-                    </th>
-                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Status</th>
-                    <th className="text-left py-4 px-3">
-                      <button
-                        onClick={() => handleSort('lastUpdated')}
-                        className="flex items-center font-semibold text-gray-700 hover:text-blue-600 transition-colors"
-                      >
-                        Last Updated
-                        {getSortIcon('lastUpdated')}
-                      </button>
-                    </th>
-                    <th className="text-center py-4 px-3">
-                      <button
-                        onClick={() => handleSort('progress')}
-                        className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
-                      >
-                        Progress
-                        {getSortIcon('progress')}
-                      </button>
-                    </th>
-                    <th className="text-center py-4 px-3">
-                      <button
-                        onClick={() => handleSort('orderTotal')}
-                        className="flex items-center justify-center font-semibold text-gray-700 hover:text-blue-600 transition-colors mx-auto"
-                      >
-                        Order Total
-                        {getSortIcon('orderTotal')}
-                      </button>
-                    </th>
-                    <th className="text-center py-4 px-3 font-semibold text-gray-700">By</th>
-                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Notes</th>
-                    <th className="text-center py-4 px-3 font-semibold text-gray-700">Actions</th>
-                  </tr>
-                </thead>
-              </table>
+            <div className="w-full">
+              <div className="grid grid-cols-11 gap-2 px-4 py-3 border-b border-gray-200 text-sm font-semibold text-gray-700">
+                <div className="col-span-1">
+                  <button
+                    onClick={() => handleSort('orderId')}
+                    className="flex items-center hover:text-blue-600 transition-colors text-left"
+                  >
+                    Order ID
+                    {getSortIcon('orderId')}
+                  </button>
+                </div>
+                <div className="col-span-1">
+                  <button
+                    onClick={() => handleSort('customerName')}
+                    className="flex items-center hover:text-blue-600 transition-colors text-left"
+                  >
+                    Customer
+                    {getSortIcon('customerName')}
+                  </button>
+                </div>
+                <div className="col-span-1">
+                  <button
+                    onClick={() => handleSort('createdAt')}
+                    className="flex items-center hover:text-blue-600 transition-colors text-left"
+                  >
+                    BC Created
+                    {getSortIcon('createdAt')}
+                  </button>
+                </div>
+                <div className="col-span-1">
+                  <button
+                    onClick={() => handleSort('bigcommerceStatus')}
+                    className="flex items-center hover:text-blue-600 transition-colors text-left"
+                  >
+                    BC Status
+                    {getSortIcon('bigcommerceStatus')}
+                  </button>
+                </div>
+                <div className="col-span-1 text-center">Status</div>
+                <div className="col-span-1">
+                  <button
+                    onClick={() => handleSort('lastUpdated')}
+                    className="flex items-center hover:text-blue-600 transition-colors text-left"
+                  >
+                    Last Updated
+                    {getSortIcon('lastUpdated')}
+                  </button>
+                </div>
+                <div className="col-span-1 text-center">
+                  <button
+                    onClick={() => handleSort('progress')}
+                    className="flex items-center justify-center hover:text-blue-600 transition-colors"
+                  >
+                    Progress
+                    {getSortIcon('progress')}
+                  </button>
+                </div>
+                <div className="col-span-1 text-center">
+                  <button
+                    onClick={() => handleSort('orderTotal')}
+                    className="flex items-center justify-center hover:text-blue-600 transition-colors"
+                  >
+                    Total
+                    {getSortIcon('orderTotal')}
+                  </button>
+                </div>
+                <div className="col-span-1 text-center">By</div>
+                <div className="col-span-1 text-center">Notes</div>
+                <div className="col-span-1 text-center">Actions</div>
+              </div>
             </div>
             <Accordion 
               type="multiple" 
@@ -899,15 +962,15 @@ export default function PartialOrders() {
                     <AccordionTrigger className={`px-4 py-3 hover:bg-gray-50 ${getCommunicationStatusColor(order?.communicationStatus || "Not Contacted")}`}>
                       <div className="grid grid-cols-11 gap-3 w-full text-left items-center" style={{paddingRight: '40px'}}>
                         <div className="col-span-1">
-                          <button
+                          <span
                             onClick={(e) => {
                               e.stopPropagation();
                               handleOrderClick(item.orderId);
                             }}
-                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
                           >
                             #{item.orderId}
-                          </button>
+                          </span>
                         </div>
                         <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
                           {order?.customerName || "—"}
