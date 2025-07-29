@@ -611,6 +611,9 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - Maintained B2B custom shipping methods integration with multiple endpoint fallbacks
 - Enhanced frontend to display shipping method types with visual indicators (📦 Calculated, 🏢 B2B Custom, 🚚 BigCommerce, 📦 Static)
 - Created comprehensive shipping integration documentation at docs/shipping-integration-plan.md
+- **Fixed order access for cancelled/refunded orders (July 29, 2025)**: Updated server-side logic to allow viewing cancelled and refunded orders (e.g., order 468656) while preventing fulfillment operations
+- Enhanced order response structure to include canView, isBlocked, and orderStatus properties for proper frontend handling
+- Removed complete access blocking for cancelled/refunded orders - now returns order data with appropriate status flags
 
 ## Changelog
 - June 30, 2025: Initial setup

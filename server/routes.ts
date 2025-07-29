@@ -489,15 +489,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 status.toLowerCase() === currentStatus.toLowerCase()
               );
               
-              // Block access to cancelled/refunded orders entirely
+              // Allow viewing cancelled/refunded orders but prevent fulfillment
               if (isBlocked) {
-                return res.status(400).json({ 
-                  message: `Order cannot be accessed. Current status: "${currentStatus}". This order has been ${currentStatus.toLowerCase()} and cannot be processed.`,
-                  orderStatus: currentStatus,
-                  canFulfill: false,
-                  canView: false,
-                  isBlocked: true
-                });
+                // Update existing order with current status and return it for viewing
+                existingOrder.canFulfill = false;
+                existingOrder.canView = true;
+                existingOrder.isBlocked = true;
+                existingOrder.orderStatus = currentStatus;
+                
+                // Update BigCommerce data with current status
+                if (existingOrder.bigcommerceData && existingOrder.bigcommerceData.orderDetails) {
+                  existingOrder.bigcommerceData.orderDetails.status = currentStatus;
+                }
+                
+                return res.json(existingOrder);
               }
 
               // Update the existing order with current fulfillment capability and status
@@ -649,19 +654,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log('Is completed:', isCompleted);
       console.log('Is blocked:', isBlocked);
       
-      // Block access to cancelled/refunded orders entirely
-      if (isBlocked) {
-        return res.status(400).json({ 
-          message: `Order cannot be accessed. Current status: "${orderStatus}". This order has been ${orderStatus.toLowerCase()} and cannot be processed.`,
-          orderStatus: orderStatus,
-          canFulfill: false,
-          canView: false,
-          isBlocked: true
-        });
-      }
-      
-      // Allow viewing of completed orders but no fulfillment
-      const canView = canFulfill || isCompleted;
+      // Allow viewing of all orders including cancelled/refunded, but control fulfillment access
+      const canView = canFulfill || isCompleted || isBlocked;
 
       // Fetch order products
       const productsResponse = await fetch(
@@ -746,6 +740,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const enhancedOrder = {
         ...savedOrder,
         canFulfill: canFulfill,
+        canView: canView,
+        isBlocked: isBlocked,
+        orderStatus: orderStatus,
         bigcommerceData: {
           orderDetails: {
             id: orderData.id,
