@@ -11,6 +11,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import MobileHeader from "@/components/mobile-header";
 import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
+import { useTitle } from "@/hooks/useTitle";
 
 interface BigCommerceOrder {
   id: number;
@@ -34,6 +35,9 @@ interface BigCommerceOrder {
 export default function BigCommerceOrders() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const isMobile = useIsMobile();
+  
+  useTitle("BigCommerce Orders");
+  
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [bigCommerceStatusFilter, setBigCommerceStatusFilter] = useState("all");

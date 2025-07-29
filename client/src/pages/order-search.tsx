@@ -16,11 +16,14 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
 import { SlideIn, HoverLift, PulseEffect, LoadingDots } from "@/components/micro-interactions";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function OrderSearch() {
   const [orderNumber, setOrderNumber] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [, setLocation] = useLocation();
+  
+  useTitle("Search Orders");
   const { toast } = useToast();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const isMobile = useIsMobile();

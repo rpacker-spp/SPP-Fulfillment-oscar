@@ -46,6 +46,7 @@ import {
 } from "lucide-react";
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
+import { useTitle } from "@/hooks/useTitle";
 
 // B2B Product interface for API responses
 interface B2BProduct {
@@ -392,6 +393,8 @@ interface Quote {
 export default function B2BQuotes() {
   const { user, isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
+  
+  useTitle("B2B Quotes");
 
   // Early return if authentication is loading
   if (authLoading) {

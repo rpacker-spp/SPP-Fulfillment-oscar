@@ -19,6 +19,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
 import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
 import type { FulfillmentLog, Order, OrderItem, FulfillmentItem } from "@shared/schema";
+import { useTitle } from "@/hooks/useTitle";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
 type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus' | 'orderTotal';
@@ -54,6 +55,8 @@ export default function PartialOrders() {
   const queryClient = useQueryClient();
 
   const { isAuthenticated } = useAuth();
+  
+  useTitle("Partial Orders");
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],

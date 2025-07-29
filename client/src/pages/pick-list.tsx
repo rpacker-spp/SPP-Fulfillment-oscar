@@ -14,11 +14,14 @@ import ScannerInput from "@/components/scanner-input";
 import MobileHeader from "@/components/mobile-header";
 import { apiRequest } from "@/lib/queryClient";
 import type { PickList, PickListWithItems } from "@shared/schema";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function PickListPage() {
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  
+  useTitle("Pick Lists");
   
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [newListName, setNewListName] = useState("");

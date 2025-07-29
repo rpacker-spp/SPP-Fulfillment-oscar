@@ -13,11 +13,14 @@ import { formatInTimeZone } from "date-fns-tz";
 import { ChevronLeft, ChevronRight, Calendar, Users, Filter, ChevronDown } from "lucide-react";
 import type { RosterData, TandaEmployee, TandaDepartment, TandaShift, EmployeeWeeklyRoster } from "@shared/schema";
 import { useAuth } from "@/hooks/useAuth";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function Roster() {
   const isMobile = useIsMobile();
   const { isAuthenticated } = useAuth();
   const BRISBANE_TZ = 'Australia/Brisbane';
+  
+  useTitle("Weekly Roster");
   
   // Initialize with current date (Brisbane timezone handled server-side)
   const [currentWeek, setCurrentWeek] = useState(new Date());

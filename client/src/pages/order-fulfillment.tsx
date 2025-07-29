@@ -32,6 +32,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 import { Package, CheckCircle } from "lucide-react";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function OrderFulfillment() {
   const [match, params] = useRoute("/order/:orderId");
@@ -66,6 +67,8 @@ export default function OrderFulfillment() {
   const [communicationStatus, setCommunicationStatus] = useState<string>("Not Contacted");
   const [showScanSuccess, setShowScanSuccess] = useState(false);
   const [scanSuccessMessage, setScanSuccessMessage] = useState("");
+  
+  useTitle(`Order ${orderId}`);
 
   const { data: order, isLoading: orderLoading, error: orderError } = useQuery<OrderWithBigCommerceData>({
     queryKey: [`/api/orders/${orderId}`],

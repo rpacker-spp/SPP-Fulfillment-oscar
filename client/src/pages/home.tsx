@@ -7,10 +7,13 @@ import { useQuery } from "@tanstack/react-query";
 import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function Home() {
   const { user } = useAuth();
   const isMobile = useIsMobile();
+  
+  useTitle("Dashboard");
 
   // Check if user is admin
   const { data: userProfile } = useQuery({

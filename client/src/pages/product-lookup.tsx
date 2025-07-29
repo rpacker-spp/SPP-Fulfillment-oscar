@@ -13,6 +13,7 @@ import ScannerInput from "@/components/scanner-input";
 import MobileHeader from "@/components/mobile-header";
 import ImageGalleryModal from "@/components/image-gallery-modal";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function ProductLookup() {
   const [searchTerm, setSearchTerm] = useState("");
@@ -23,6 +24,8 @@ export default function ProductLookup() {
   const { toast } = useToast();
   const isMobile = useIsMobile();
   const searchInputRef = useRef<HTMLInputElement>(null);
+  
+  useTitle("Product Lookup");
 
   // Auto-focus the search input when the page loads
   useEffect(() => {

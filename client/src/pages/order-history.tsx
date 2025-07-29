@@ -10,6 +10,7 @@ import type { FulfillmentLog } from "@shared/schema";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAuth } from "@/hooks/useAuth";
+import { useTitle } from "@/hooks/useTitle";
 
 export default function OrderHistory() {
   const [searchInput, setSearchInput] = useState(""); // Input field value
@@ -17,6 +18,8 @@ export default function OrderHistory() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("7");
   const isMobile = useIsMobile();
+  
+  useTitle("Order History");
 
   const { isAuthenticated } = useAuth();
 

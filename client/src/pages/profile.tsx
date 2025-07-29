@@ -14,6 +14,7 @@ import { User, Camera, Save, ArrowLeft, Key, Eye, EyeOff } from "lucide-react";
 import { Link } from "wouter";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useTitle } from "@/hooks/useTitle";
 
 interface ProfileData {
   firstName: string;
@@ -29,6 +30,8 @@ export default function Profile() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const isMobile = useIsMobile();
+  
+  useTitle("Profile Settings");
 
   const [profileData, setProfileData] = useState<ProfileData>({
     firstName: "",

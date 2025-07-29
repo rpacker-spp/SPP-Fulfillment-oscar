@@ -1,7 +1,7 @@
 {
-  "name": "Order Fulfillment Scanner",
-  "short_name": "Fulfillment",
-  "description": "Warehouse order verification system with barcode scanning",
+  "name": "O.S.C.A.R SPP - Order Fulfillment Management",
+  "short_name": "O.S.C.A.R SPP",
+  "description": "Order fulfillment management system for SuperPharmacyPlus warehouse operations",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

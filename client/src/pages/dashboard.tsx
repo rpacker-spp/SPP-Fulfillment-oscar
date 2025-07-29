@@ -11,6 +11,7 @@ import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, PickList } from "@shared/schema";
 import { LineChart, Line, AreaChart, Area, BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { useTitle } from "@/hooks/useTitle";
 
 interface PerformanceMetrics {
   teamOrdersScanned: number;
@@ -70,6 +71,8 @@ export default function Dashboard() {
   const { isAuthenticated, isLoading: authLoading, user } = useAuth();
   const { toast } = useToast();
   const isMobile = useIsMobile();
+  
+  useTitle("Performance Dashboard");
   
   const [timeRange, setTimeRange] = useState("7"); // days
   const [comparisonMode, setComparisonMode] = useState<"week" | "month">("week");
