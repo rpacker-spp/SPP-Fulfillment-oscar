@@ -162,6 +162,41 @@ export default function OrderFulfillment() {
     }
   });
 
+  // Full order refund mutation
+  const refundOrderMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", `/api/orders/${orderId}/refund`, {});
+    },
+    onSuccess: () => {
+      // Mark all items as refunded in local state
+      const allRefunded: Record<string, boolean> = {};
+      order?.items.forEach(item => {
+        allRefunded[item.sku] = true;
+      });
+      setRefundedItems(allRefunded);
+      
+      // Invalidate queries to refresh data
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      
+      toast({
+        title: "Order Refunded",
+        description: "The entire order has been marked as refunded.",
+        variant: "default"
+      });
+      setLocation("/search");
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Refund Order",
+        description: error instanceof Error ? error.message : "Failed to mark order as refunded",
+        variant: "destructive"
+      });
+    }
+  });
+
   const fulfillmentMutation = useMutation({
     mutationFn: async (fulfillmentData: any) => {
       return apiRequest("POST", "/api/fulfillment-logs", fulfillmentData);
@@ -585,6 +620,10 @@ export default function OrderFulfillment() {
     refundItemMutation.mutate(sku);
   };
 
+  const handleOrderRefund = () => {
+    refundOrderMutation.mutate();
+  };
+
   // Auto-focus the manual barcode input when the page loads
   useEffect(() => {
     if (manualBarcodeRef.current && order) {
@@ -838,6 +877,34 @@ export default function OrderFulfillment() {
                     <AlertDialogCancel>Cancel</AlertDialogCancel>
                     <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
                       Mark Complete
+                    </AlertDialogAction>
+                  </AlertDialogFooter>
+                </AlertDialogContent>
+              </AlertDialog>
+
+              <AlertDialog>
+                <AlertDialogTrigger asChild>
+                  <Button 
+                    size="sm" 
+                    className="bg-orange-600 hover:bg-orange-700 text-white"
+                    disabled={refundOrderMutation.isPending}
+                  >
+                    <i className="fas fa-undo mr-2"></i>
+                    {refundOrderMutation.isPending ? 'Processing...' : 'Mark Order as Refunded'}
+                  </Button>
+                </AlertDialogTrigger>
+                <AlertDialogContent>
+                  <AlertDialogHeader>
+                    <AlertDialogTitle>Mark Order as Refunded</AlertDialogTitle>
+                    <AlertDialogDescription>
+                      This will mark the entire order #{order.bigcommerceOrderId} as refunded and create a fulfillment record with "refunded" status. 
+                      All items in this order will be marked as refunded. This action cannot be undone.
+                    </AlertDialogDescription>
+                  </AlertDialogHeader>
+                  <AlertDialogFooter>
+                    <AlertDialogCancel>Cancel</AlertDialogCancel>
+                    <AlertDialogAction onClick={handleOrderRefund} className="bg-orange-600 hover:bg-orange-700">
+                      Mark Order as Refunded
                     </AlertDialogAction>
                   </AlertDialogFooter>
                 </AlertDialogContent>

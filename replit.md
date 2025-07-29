@@ -614,6 +614,11 @@ Users can sign in using their Google accounts through Replit's secure authentica
 - **Fixed order access for cancelled/refunded orders (July 29, 2025)**: Updated server-side logic to allow viewing cancelled and refunded orders (e.g., order 468656) while preventing fulfillment operations
 - Enhanced order response structure to include canView, isBlocked, and orderStatus properties for proper frontend handling
 - Removed complete access blocking for cancelled/refunded orders - now returns order data with appropriate status flags
+- **Implemented comprehensive refund system (July 29, 2025)**: Added individual item refund functionality with red pill status badges and 3-dot dropdown menus
+- Created "Mark Order as Refunded" capability for complete order refund processing with orange button styling
+- Added refund API endpoints for both individual items (/api/orders/:orderId/items/:sku/refund) and full orders (/api/orders/:orderId/refund)
+- Enhanced ProductTable component with dropdown actions menu supporting both desktop table and mobile card views
+- Integrated refund state management throughout order fulfillment workflow with proper error handling and toast notifications
 
 ## Changelog
 - June 30, 2025: Initial setup
