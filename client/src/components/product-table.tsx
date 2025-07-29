@@ -75,12 +75,14 @@ export default function ProductTable({
   refundedItems = {},
   onItemRefund
 }: ProductTableProps) {
+  // Ensure bigcommerceProducts is always an array to prevent runtime errors
+  const safeProducts = Array.isArray(bigcommerceProducts) ? bigcommerceProducts : [];
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
 
   // Helper function to calculate line cost (quantity × unit price)
   const getLineCost = (item: OrderItem) => {
-    const product = bigcommerceProducts.find(p => p.sku === item.sku);
+    const product = safeProducts.find(p => p.sku === item.sku);
     if (!product || !product.price_inc_tax) return 0;
     
     const unitPrice = parseFloat(product.price_inc_tax);
