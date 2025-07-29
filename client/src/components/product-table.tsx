@@ -2,12 +2,18 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import ProductImageModal from "./product-image-modal";
 import type { OrderItem, BigCommerceProduct } from "@shared/schema";
-import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus } from "lucide-react";
+import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus, MoreVertical, RefreshCw } from "lucide-react";
 import { HoverLift, PulseEffect, ShakeAnimation, AnimatedProgressBar } from "./micro-interactions";
 
 interface ProductTableProps {
@@ -19,6 +25,8 @@ interface ProductTableProps {
   disabled?: boolean;
   onScannedQuantityClick?: (sku: string, name: string, requiredQuantity: number) => void;
   bigcommerceProducts?: BigCommerceProduct[];
+  refundedItems?: Record<string, boolean>;
+  onItemRefund?: (sku: string) => void;
 }
 
 // Component to fetch and display product variants
@@ -63,7 +71,9 @@ export default function ProductTable({
   getTotalQuantity,
   disabled = false,
   onScannedQuantityClick,
-  bigcommerceProducts = []
+  bigcommerceProducts = [],
+  refundedItems = {},
+  onItemRefund
 }: ProductTableProps) {
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<{ sku: string; name: string } | null>(null);
@@ -138,8 +148,18 @@ export default function ProductTable({
   };
   
   const getStatusBadge = (item: OrderItem) => {
+    const isRefunded = refundedItems[item.sku];
     const totalQty = getTotalQuantity(item.sku);
     const expectedQty = item.quantity;
+    
+    // Refunded items get red pill indicator and take priority
+    if (isRefunded) {
+      return (
+        <Badge className="bg-red-500 text-white">
+          <RefreshCw className="w-3 h-3 mr-1" />Refunded
+        </Badge>
+      );
+    }
     
     if (totalQty > expectedQty) {
       return (
@@ -188,12 +208,13 @@ export default function ProductTable({
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full table-fixed border-collapse">
             <colgroup>
-              <col style={{width: '40%'}} /> {/* Product */}
+              <col style={{width: '35%'}} /> {/* Product */}
               <col style={{width: '10%'}} /> {/* Expected */}
               <col style={{width: '10%'}} /> {/* Scanned */}
-              <col style={{width: '18%'}} /> {/* Manual Qty */}
+              <col style={{width: '15%'}} /> {/* Manual Qty */}
               <col style={{width: '12%'}} /> {/* Line Cost */}
               <col style={{width: '10%'}} /> {/* Status */}
+              <col style={{width: '8%'}} /> {/* Actions */}
             </colgroup>
             <thead className="bg-gray-50">
               <tr>
@@ -214,6 +235,9 @@ export default function ProductTable({
                 </th>
                 <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                   Status
+                </th>
+                <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                  Actions
                 </th>
               </tr>
             </thead>
@@ -307,6 +331,38 @@ export default function ProductTable({
                         <PulseEffect trigger={isComplete}>
                           {getStatusBadge(item)}
                         </PulseEffect>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        {onItemRefund && (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="w-8 h-8 p-0 hover:bg-gray-100"
+                                disabled={disabled}
+                              >
+                                <MoreVertical className="w-4 h-4" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {!refundedItems[item.sku] ? (
+                                <DropdownMenuItem
+                                  onClick={() => onItemRefund(item.sku)}
+                                  className="text-red-600 focus:text-red-600"
+                                >
+                                  <RefreshCw className="w-4 h-4 mr-2" />
+                                  Mark as Refunded
+                                </DropdownMenuItem>
+                              ) : (
+                                <DropdownMenuItem disabled className="text-gray-400">
+                                  <RefreshCw className="w-4 h-4 mr-2" />
+                                  Already Refunded
+                                </DropdownMenuItem>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        )}
                       </td>
                     </tr>
                 );
@@ -405,6 +461,41 @@ export default function ProductTable({
                     {formatCurrency(getLineCost(item))}
                   </span>
                 </div>
+
+                {/* Actions Dropdown for Mobile */}
+                {onItemRefund && (
+                  <div className="flex justify-center">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="w-full hover:bg-gray-100"
+                          disabled={disabled}
+                        >
+                          <MoreVertical className="w-4 h-4 mr-2" />
+                          Actions
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="center">
+                        {!refundedItems[item.sku] ? (
+                          <DropdownMenuItem
+                            onClick={() => onItemRefund(item.sku)}
+                            className="text-red-600 focus:text-red-600"
+                          >
+                            <RefreshCw className="w-4 h-4 mr-2" />
+                            Mark as Refunded
+                          </DropdownMenuItem>
+                        ) : (
+                          <DropdownMenuItem disabled className="text-gray-400">
+                            <RefreshCw className="w-4 h-4 mr-2" />
+                            Already Refunded
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
+                )}
               </div>
             </Card>
           ))}

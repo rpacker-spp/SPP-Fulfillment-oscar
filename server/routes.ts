@@ -7066,6 +7066,104 @@ ${urls}`
     }
   });
 
+  // Refund API endpoints
+  
+  // Mark individual item as refunded
+  app.post('/api/orders/:orderId/items/:sku/refund', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId, sku } = req.params;
+      const currentUserEmail = req.user?.email;
+      
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Get the latest fulfillment log for this order
+      const logs = await storage.getFulfillmentLogsByOrderId(orderId);
+      if (logs.length === 0) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      const latestLog = logs[logs.length - 1];
+      
+      // Update the specific item's refunded status
+      const updatedItems = latestLog.items.map(item => {
+        if (item.sku === sku) {
+          return { ...item, isRefunded: true };
+        }
+        return item;
+      });
+
+      // Create new fulfillment log with updated items
+      const logToInsert = insertFulfillmentLogSchema.parse({
+        orderId: orderId,
+        items: updatedItems,
+        status: latestLog.status, // Keep existing status
+        completedBy: currentUser.id.toString(),
+        notes: latestLog.notes
+      });
+
+      await storage.createFulfillmentLog(logToInsert);
+      
+      res.json({ message: `Item ${sku} marked as refunded` });
+    } catch (error) {
+      console.error('Error marking item as refunded:', error);
+      res.status(500).json({ message: "Failed to mark item as refunded" });
+    }
+  });
+
+  // Mark entire order as refunded
+  app.post('/api/orders/:orderId/refund', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const currentUserEmail = req.user?.email;
+      
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      // Get the latest fulfillment log for this order
+      const logs = await storage.getFulfillmentLogsByOrderId(orderId);
+      if (logs.length === 0) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+
+      const latestLog = logs[logs.length - 1];
+      
+      // Mark all items as refunded
+      const updatedItems = latestLog.items.map(item => ({
+        ...item,
+        isRefunded: true
+      }));
+
+      // Create new fulfillment log with refunded status
+      const logToInsert = insertFulfillmentLogSchema.parse({
+        orderId: orderId,
+        items: updatedItems,
+        status: 'refunded',
+        completedBy: currentUser.id.toString(),
+        notes: latestLog.notes
+      });
+
+      await storage.createFulfillmentLog(logToInsert);
+      
+      res.json({ message: `Order ${orderId} marked as refunded` });
+    } catch (error) {
+      console.error('Error marking order as refunded:', error);
+      res.status(500).json({ message: "Failed to mark order as refunded" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

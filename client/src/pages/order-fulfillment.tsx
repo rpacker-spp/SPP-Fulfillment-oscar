@@ -44,6 +44,7 @@ export default function OrderFulfillment() {
 
   const [scannedItems, setScannedItems] = useState<Record<string, number>>({});
   const [manualQuantities, setManualQuantities] = useState<Record<string, number>>({});
+  const [refundedItems, setRefundedItems] = useState<Record<string, boolean>>({});
   const [lastScanResult, setLastScanResult] = useState<{ product: string; success: boolean } | null>(null);
   const [scanError, setScanError] = useState<{ barcode: string; show: boolean }>({ barcode: "", show: false });
   const [showCompletionModal, setShowCompletionModal] = useState(false);
@@ -128,6 +129,34 @@ export default function OrderFulfillment() {
       toast({
         title: "Failed to Delete Order",
         description: error instanceof Error ? error.message : "Failed to delete order records",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Item refund mutation
+  const refundItemMutation = useMutation({
+    mutationFn: async (sku: string) => {
+      return apiRequest("POST", `/api/orders/${orderId}/items/${sku}/refund`, {});
+    },
+    onSuccess: (data, sku) => {
+      // Update refunded items state
+      setRefundedItems(prev => ({ ...prev, [sku]: true }));
+      
+      // Invalidate queries to refresh data
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
+      
+      toast({
+        title: "Item Refunded",
+        description: `Item ${sku} has been marked as refunded.`,
+        variant: "default"
+      });
+    },
+    onError: (error) => {
+      toast({
+        title: "Failed to Refund Item",
+        description: error instanceof Error ? error.message : "Failed to mark item as refunded",
         variant: "destructive"
       });
     }
@@ -552,6 +581,10 @@ export default function OrderFulfillment() {
     deleteOrderMutation.mutate();
   };
 
+  const handleItemRefund = (sku: string) => {
+    refundItemMutation.mutate(sku);
+  };
+
   // Auto-focus the manual barcode input when the page loads
   useEffect(() => {
     if (manualBarcodeRef.current && order) {
@@ -947,6 +980,8 @@ export default function OrderFulfillment() {
         disabled={isBlocked}
         onScannedQuantityClick={isBlocked ? undefined : handleScannedQuantityClick}
         bigcommerceProducts={order.bigcommerceData?.products || []}
+        refundedItems={refundedItems}
+        onItemRefund={isBlocked ? undefined : handleItemRefund}
       />
 
       {/* Notes Section */}

@@ -32,7 +32,7 @@ export const fulfillmentLogs = pgTable("fulfillment_logs", {
   orderId: text("order_id").notNull(),
   timestamp: timestamp("timestamp").defaultNow().notNull(),
   items: json("items").$type<FulfillmentItem[]>().notNull(),
-  status: text("status").notNull(), // 'fulfilled', 'partial', 'error'
+  status: text("status").notNull(), // 'fulfilled', 'partial', 'error', 'refunded'
   completedBy: text("completed_by"),
   notes: text("notes"), // User notes for the order fulfillment
 });
@@ -252,6 +252,7 @@ export interface FulfillmentItem {
   scanned: number;
   manual: number;
   notes?: string; // Individual line item notes
+  isRefunded?: boolean; // Individual item refunded status
 }
 
 export interface BigCommerceProduct {
