@@ -80,9 +80,6 @@ export default function ProductTable({
 
   // Helper function to calculate line cost (quantity × unit price)
   const getLineCost = (item: OrderItem) => {
-    // Ensure bigcommerceProducts is an array before using find
-    if (!Array.isArray(bigcommerceProducts)) return 0;
-    
     const product = bigcommerceProducts.find(p => p.sku === item.sku);
     if (!product || !product.price_inc_tax) return 0;
     
