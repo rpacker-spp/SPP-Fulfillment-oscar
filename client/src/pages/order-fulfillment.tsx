@@ -465,14 +465,7 @@ export default function OrderFulfillment() {
     setTimeout(() => setLastScanResult(null), 3000);
   };
 
-  const handleManualConfirm = (selectedSku: string) => {
-    if (selectedSku && order) {
-      const product = order.items.find(item => item.sku === selectedSku);
-      if (product) {
-        handleProductScan(selectedSku);
-      }
-    }
-  };
+
 
 
 
@@ -1258,9 +1251,7 @@ export default function OrderFulfillment() {
           setShowErrorModal(false);
           setErrorBarcode("");
         }}
-        onManualConfirm={handleManualConfirm}
         barcode={errorBarcode}
-        orderItems={order.items}
       />
 
       {overscanProduct && (
