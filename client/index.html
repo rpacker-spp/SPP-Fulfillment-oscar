@@ -2,14 +2,56 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    
+    <!-- PWA Meta Tags -->
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-status-bar-style" content="default">
-    <meta name="apple-mobile-web-app-title" content="O.S.C.A.R SPP">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="OSCAR SPP">
+    <meta name="application-name" content="OSCAR SPP">
+    <meta name="msapplication-TileColor" content="#2563eb">
+    <meta name="msapplication-config" content="/browserconfig.xml">
+    
+    <!-- Theme Colors -->
     <meta name="theme-color" content="#2563eb">
+    <meta name="msapplication-navbutton-color" content="#2563eb">
+    <meta name="apple-mobile-web-app-status-bar-style" content="#2563eb">
+    
+    <!-- SEO Meta Tags -->
+    <meta name="description" content="OSCAR SPP - Professional order fulfillment management system for warehouse operations with barcode scanning, real-time tracking, and BigCommerce integration.">
+    <meta name="keywords" content="warehouse management, order fulfillment, barcode scanning, inventory, BigCommerce, OSCAR">
+    <meta name="author" content="SuperPharmacyPlus">
+    <meta name="robots" content="noindex, nofollow">
+    
+    <!-- Open Graph / Social Media -->
+    <meta property="og:type" content="website">
+    <meta property="og:title" content="OSCAR SPP - Order Fulfillment Management">
+    <meta property="og:description" content="Professional warehouse management system with barcode scanning and real-time order tracking.">
+    <meta property="og:site_name" content="OSCAR SPP">
+    <meta name="twitter:card" content="summary">
+    <meta name="twitter:title" content="OSCAR SPP">
+    <meta name="twitter:description" content="Professional warehouse management system">
+    
+    <!-- Icons and Manifest -->
     <link rel="manifest" href="/manifest.json">
-    <title>O.S.C.A.R SPP - Order Fulfillment Management</title>
+    <link rel="shortcut icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHZpZXdCb3g9IjAgMCAzMiAzMiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiMyNTYzZWIiIHJ4PSI0Ii8+PHBhdGggZD0iTTggMTRoMTZ2MUg4em0yLTJoMTJ2MUgxMHptMiA0aDh2MUgxMnoiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTEwIDIybDIgMiA0LTQiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMC43IiBmaWxsPSJub25lIi8+PC9zdmc+">
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIHZpZXdCb3g9IjAgMCAzMiAzMiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMzIiIGhlaWdodD0iMzIiIGZpbGw9IiMyNTYzZWIiIHJ4PSI0Ii8+PHBhdGggZD0iTTggMTRoMTZ2MUg4em0yLTJoMTJ2MUgxMHptMiA0aDh2MUgxMnoiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTEwIDIybDIgMiA0LTQiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMC43IiBmaWxsPSJub25lIi8+PC9zdmc+">
+    
+    <!-- Apple Touch Icons -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTgwIiBoZWlnaHQ9IjE4MCIgdmlld0JveD0iMCAwIDE4MCAxODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE4MCIgaGVpZ2h0PSIxODAiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyMCIvPjxwYXRoIGQ9Ik00NSA3NWg5MHY3SDQ1em0xNS0xNWg2MHY3SDYwem0xNSAzMGg0NXY3SDc1eiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNjAgMTIwbDcgNyAxNS0xNSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzLjciIGZpbGw9Im5vbmUiLz48L3N2Zz4=">
+    <link rel="apple-touch-icon" sizes="152x152" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTUyIiBoZWlnaHQ9IjE1MiIgdmlld0JveD0iMCAwIDE1MiAxNTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE1MiIgaGVpZ2h0PSIxNTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIxOSIvPjxwYXRoIGQ9Ik0zOCA2NGg3NnY2SDM4em0xMi0xMmg1MnY2SDUwem0xMiAyNGgzOHY2SDYyeiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNTAgMTAybDYgNiAxMi0xMiIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzLjIiIGZpbGw9Im5vbmUiLz48L3N2Zz4=">
+    <link rel="apple-touch-icon" sizes="167x167" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTY3IiBoZWlnaHQ9IjE2NyIgdmlld0JveD0iMCAwIDE2NyAxNjciIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE2NyIgaGVpZ2h0PSIxNjciIGZpbGw9IiMyNTYzZWIiIHJ4PSIyMSIvPjxwYXRoIGQ9Ik00MiA3MGg4M3Y2SDQyem0xMy0xM2g1N3Y2SDU1em0xMyAyNmg0MnY2SDY4eiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNTUgMTEybDYgNiAxMy0xMyIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzLjUiIGZpbGw9Im5vbmUiLz48L3N2Zz4=">
+    <link rel="apple-touch-icon" sizes="180x180" href="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTgwIiBoZWlnaHQ9IjE4MCIgdmlld0JveD0iMCAwIDE4MCAxODAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE4MCIgaGVpZ2h0PSIxODAiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyMCIvPjxwYXRoIGQ9Ik00NSA3NWg5MHY3SDQ1em0xNS0xNWg2MHY3SDYwem0xNSAzMGg0NXY3SDc1eiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNjAgMTIwbDcgNyAxNS0xNSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzLjciIGZpbGw9Im5vbmUiLz48L3N2Zz4=">
+    
+    <!-- Microsoft Tiles -->
+    <meta name="msapplication-TileImage" content="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTQ0IiBoZWlnaHQ9IjE0NCIgdmlld0JveD0iMCAwIDE0NCAxNDQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIGZpbGw9IiMyNTYzZWIiLz48cGF0aCBkPSJNMzYgNjBoNzJ2NkgzNnptOS05aDQ4djZINDV6bTkgMjRoMzB2Nkg1NHoiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTQ1IDk2bDYgNiAxMi0xMiIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzIiBmaWxsPSJub25lIi8+PC9zdmc+">
+    
+    <!-- Preload and Performance -->
+    <link rel="dns-prefetch" href="//fonts.googleapis.com">
+    <link rel="preconnect" href="//fonts.gstatic.com" crossorigin>
+    
+    <title>OSCAR SPP - Order Fulfillment Management</title>
   </head>
   <body>
     <div id="root"></div>

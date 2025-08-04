@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<browserconfig>
+    <msapplication>
+        <tile>
+            <square70x70logo src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNzAiIGhlaWdodD0iNzAiIHZpZXdCb3g9IjAgMCA3MCA3MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iNzAiIGhlaWdodD0iNzAiIGZpbGw9IiMyNTYzZWIiLz48cGF0aCBkPSJNMTcgMjloMzZ2M0gxN3ptNi02aDI0djNIMjN6bTYgMTJoMTh2M0gyOXoiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTIzIDQ3bDMgMyA2LTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iMS41IiBmaWxsPSJub25lIi8+PC9zdmc+"/>
+            <square150x150logo src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTUwIiBoZWlnaHQ9IjE1MCIgdmlld0JveD0iMCAwIDE1MCA1MCIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iMTUwIiBoZWlnaHQ9IjE1MCIgZmlsbD0iIzI1NjNlYiIvPjxwYXRoIGQ9Ik0zNyA2Mmg3NnY2SDM3em0xMi0xMmg1MnY2SDQ5em0xMiAyNGgzOHY2SDYxeiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNDkgMTAwbDYgNiAxMi0xMiIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIzIiBmaWxsPSJub25lIi8+PC9zdmc+"/>
+            <wide310x150logo src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzEwIiBoZWlnaHQ9IjE1MCIgdmlld0JveD0iMCAwIDMxMCAxNTAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjMxMCIgaGVpZ2h0PSIxNTAiIGZpbGw9IiMyNTYzZWIiLz48cGF0aCBkPSJNNzUgNjJoMTYwdjZINzV6bTI0LTEyaDExMnY2SDk5em0yNCAyNGg4MHY2SDEyM3oiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTk5IDEwMGwxMiAxMiAyNC0yNCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSI2IiBmaWxsPSJub25lIi8+PC9zdmc+"/>
+            <square310x310logo src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMzEwIiBoZWlnaHQ9IjMxMCIgdmlld0JveD0iMCAwIDMxMCAzMTAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjMxMCIgaGVpZ2h0PSIzMTAiIGZpbGw9IiMyNTYzZWIiLz48cGF0aCBkPSJNNzggMTMwaDEzNHYxM0g3OHptMjQtMjRoOTZ2MTNIMTA0em0yNCA0OGg2OHYxM0gxMjh6IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik0xMDQgMjA4bDE5IDE5IDM4LTM4IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEwIiBmaWxsPSJub25lIi8+PC9zdmc+"/>
+            <TileColor>#2563eb</TileColor>
+        </tile>
+    </msapplication>
+</browserconfig>

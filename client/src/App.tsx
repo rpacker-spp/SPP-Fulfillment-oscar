@@ -38,6 +38,8 @@ import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import GscRedirects from "@/pages/gsc-redirects";
 import SyncMonitor from "@/pages/sync-monitor";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
+import OfflineIndicator from "@/components/offline-indicator";
+import AppUpdatePrompt from "@/components/app-update-prompt";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
 import { HeaderNavigation } from "@/components/header-navigation";
@@ -157,6 +159,8 @@ function App() {
               </ErrorBoundary>
             </main>
             <PWAInstallPrompt />
+            <OfflineIndicator />
+            <AppUpdatePrompt />
             <GlobalErrorHandler />
           </div>
           <Toaster />

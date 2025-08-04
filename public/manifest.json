@@ -1,13 +1,42 @@
 {
   "name": "O.S.C.A.R SPP - Order Fulfillment Management",
-  "short_name": "O.S.C.A.R SPP",
+  "short_name": "OSCAR SPP",
   "description": "Order fulfillment management system for SuperPharmacyPlus warehouse operations",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone", "minimal-ui"],
   "background_color": "#ffffff",
   "theme_color": "#2563eb",
-  "orientation": "portrait",
+  "orientation": "any",
+  "prefer_related_applications": false,
+  "lang": "en-US",
+  "dir": "ltr",
   "icons": [
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNzIiIGhlaWdodD0iNzIiIHZpZXdCb3g9IjAgMCA3MiA3MiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iNzIiIGhlaWdodD0iNzIiIGZpbGw9IiMyNTYzZWIiIHJ4PSI5Ii8+PHBhdGggZD0iTTE4IDMwaDM2djNIMTh6bTYtNmgyNHYzSDI0em0zIDEyaDE4djNIMjd6IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik0yNCA0OGwzIDMgNi02IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjEuNSIgZmlsbD0ibm9uZSIvPjwvc3ZnPg==",
+      "sizes": "72x72",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIHZpZXdCb3g9IjAgMCA5NiA5NiIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj48cmVjdCB3aWR0aD0iOTYiIGhlaWdodD0iOTYiIGZpbGw9IiMyNTYzZWIiIHJ4PSIxMiIvPjxwYXRoIGQ9Ik0yNCA0MGg0OHY0SDI0em04LThoMzJ2NEgzMnptNiAxNmgyMHY0SDM4eiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNMzIgNjRsNCA0IDgtOCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIiBmaWxsPSJub25lIi8+PC9zdmc+",
+      "sizes": "96x96",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTI4IiBoZWlnaHQ9IjEyOCIgdmlld0JveD0iMCAwIDEyOCAxMjgiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjEyOCIgaGVpZ2h0PSIxMjgiIGZpbGw9IiMyNTYzZWIiIHJ4PSIxNiIvPjxwYXRoIGQ9Ik0zMiA1M2g2NHY1SDMyek0xMC01aDQzdjVINDJ6bTggMjFoMjh2NUg1MHoiIGZpbGw9IndoaXRlIi8+PHBhdGggZD0iTTQyIDg1bDUgNSAxMS0xMSIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyLjciIGZpbGw9Im5vbmUiLz48L3N2Zz4=",
+      "sizes": "128x128",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTQ0IiBoZWlnaHQ9IjE0NCIgdmlld0JveD0iMCAwIDE0NCAxNDQiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE0NCIgaGVpZ2h0PSIxNDQiIGZpbGw9IiMyNTYzZWIiIHJ4PSIxOCIvPjxwYXRoIGQ9Ik0zNiA2MGg3MnY2SDM2em05LTloNDh2Nkg0NXptOSAyNGgzMHY2SDU0eiIgZmlsbD0id2hpdGUiLz48cGF0aCBkPSJNNDUgOTZsNiA2IDEyLTEyIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjMiIGZpbGw9Im5vbmUiLz48L3N2Zz4=",
+      "sizes": "144x144",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
     {
       "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyNCIvPjxwYXRoIGQ9Ik00OCA4MGg5NnY4SDQ4em0xNi0xNmg2NHY4SDY0em04IDMyaDQ4djhINzJ6IiBmaWxsPSJ3aGl0ZSIvPjxwYXRoIGQ9Ik02NCAxMjhsOCA4IDE2LTE2IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiLz48L3N2Zz4=",
       "sizes": "192x192",
@@ -21,28 +50,62 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["productivity", "business"],
+  "categories": ["productivity", "business", "utilities"],
   "shortcuts": [
     {
       "name": "Search Orders",
       "short_name": "Search",
       "description": "Find and start fulfilling orders",
       "url": "/search",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ 
+        "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyNCIvPjxjaXJjbGUgY3g9Ijc2IiBjeT0iNzYiIHI9IjMyIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiLz48cGF0aCBkPSJtMTAwIDEwMCAyMCAyMCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSI0Ii8+PC9zdmc+", 
+        "sizes": "192x192", 
+        "type": "image/svg+xml" 
+      }]
     },
     {
       "name": "Product Lookup",
-      "short_name": "Lookup",
+      "short_name": "Lookup", 
       "description": "Scan products to view details",
       "url": "/lookup",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ 
+        "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyNCIvPjxyZWN0IHg9IjQ4IiB5PSI0OCIgd2lkdGg9Ijk2IiBoZWlnaHQ9Ijk2IiByeD0iOCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSI0IiBmaWxsPSJub25lIi8+PGxpbmUgeDE9IjY0IiB5MT0iODAiIHgyPSIxMjgiIHkyPSI4MCIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGxpbmUgeDE9IjY0IiB5MT0iOTYiIHgyPSIxMjgiIHkyPSI5NiIgc3Ryb2tlPSJ3aGl0ZSIgc3Ryb2tlLXdpZHRoPSIyIi8+PGxpbmUgeDE9IjY0IiB5MT0iMTEyIiB4Mj0iMTA0IiB5Mj0iMTEyIiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjIiLz48L3N2Zz4=", 
+        "sizes": "192x192", 
+        "type": "image/svg+xml" 
+      }]
     },
     {
       "name": "Order History",
       "short_name": "History",
       "description": "View completed orders",
       "url": "/history",
-      "icons": [{ "src": "/icon-192.png", "sizes": "192x192" }]
+      "icons": [{ 
+        "src": "data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMTkyIiBoZWlnaHQ9IjE5MiIgdmlld0JveD0iMCAwIDE5MiAxOTIiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PHJlY3Qgd2lkdGg9IjE5MiIgaGVpZ2h0PSIxOTIiIGZpbGw9IiMyNTYzZWIiIHJ4PSIyNCIvPjxjaXJjbGUgY3g9Ijk2IiBjeT0iOTYiIHI9IjQ4IiBzdHJva2U9IndoaXRlIiBzdHJva2Utd2lkdGg9IjQiIGZpbGw9Im5vbmUiLz48cGF0aCBkPSJNOTYgNjR2MzJsMTYgMTYiIHN0cm9rZT0id2hpdGUiIHN0cm9rZS13aWR0aD0iNCIgZmlsbD0ibm9uZSIvPjwvc3ZnPg==", 
+        "sizes": "192x192", 
+        "type": "image/svg+xml" 
+      }]
     }
-  ]
+  ],
+  "protocol_handlers": [
+    {
+      "protocol": "web+oscar",
+      "url": "/?order=%s"
+    }
+  ],
+  "file_handlers": [
+    {
+      "action": "/upload",
+      "accept": {
+        "text/csv": [".csv"],
+        "application/vnd.ms-excel": [".xls"],
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"]
+      }
+    }
+  ],
+  "edge_side_panel": {
+    "preferred_width": 400
+  },
+  "launch_handler": {
+    "client_mode": "focus-existing"
+  }
 }
