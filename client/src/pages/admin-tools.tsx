@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -42,6 +42,13 @@ export default function AdminTools() {
       icon: Bot,
       href: "/bigcommerce-ai",
       color: "text-blue-500"
+    },
+    {
+      title: "Sync Monitor",
+      description: "Monitor and control BigCommerce data synchronization for products and orders",
+      icon: RefreshCw,
+      href: "/admin/sync-monitor",
+      color: "text-indigo-600"
     }
   ];
 

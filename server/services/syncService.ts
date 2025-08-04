@@ -41,10 +41,25 @@ class SyncService {
     );
 
     if (!response.ok) {
+      if (response.status === 404 || response.status === 204) {
+        // No content or not found - return empty array
+        return [];
+      }
       throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
     }
 
-    return response.json();
+    const text = await response.text();
+    if (!text || text.trim() === '') {
+      // Empty response - no more data
+      return [];
+    }
+
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      console.error('Failed to parse BigCommerce response:', text.substring(0, 100));
+      return [];
+    }
   }
 
   async syncProducts(forceFullSync = false): Promise<SyncStatus> {
@@ -82,7 +97,7 @@ class SyncService {
         }
       }
 
-      while (hasMore) {
+      while (hasMore && page < 100) { // Limit pages to prevent infinite loops
         try {
           // Build query params
           const params = new URLSearchParams({
@@ -143,8 +158,14 @@ class SyncService {
           console.error(`Error syncing products page ${page}:`, error);
           totalFailed++;
           
-          // Continue with next page even if current page fails
-          page++;
+          // If we get a 400 error, it might be due to invalid page parameter
+          if (error instanceof Error && error.message.includes('400')) {
+            console.log('Stopping sync due to 400 error - likely reached end of products');
+            hasMore = false;
+          } else {
+            // Continue with next page even if current page fails
+            page++;
+          }
         }
       }
 

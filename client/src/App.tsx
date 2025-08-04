@@ -36,6 +36,7 @@ import BigCommerceAI from "@/pages/bigcommerce-ai";
 import APManifestCorrection from "@/pages/ap-manifest-correction";
 import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import GscRedirects from "@/pages/gsc-redirects";
+import SyncMonitor from "@/pages/sync-monitor";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
@@ -132,6 +133,9 @@ function Router() {
       </Route>
       <Route path="/admin/gsc-redirects">
         <ProtectedRoute><GscRedirects /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/sync-monitor">
+        <ProtectedRoute><SyncMonitor /></ProtectedRoute>
       </Route>
       
       {/* Fallback to 404 */}
