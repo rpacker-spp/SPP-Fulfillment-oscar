@@ -1,0 +1,431 @@
+import { storage } from "../storage";
+import { 
+  type InsertProduct, 
+  type InsertSyncStatus, 
+  type Order,
+  type Product,
+  type SyncStatus 
+} from "@shared/schema";
+import { db } from "../db";
+import { orders, products } from "@shared/schema";
+import { eq, gt, sql } from "drizzle-orm";
+
+// BigCommerce API client (simplified for sync service)
+interface BigCommerceConfig {
+  storeHash: string;
+  accessToken: string;
+}
+
+class SyncService {
+  private bigcommerceConfig: BigCommerceConfig;
+  private isRunning = false;
+  private currentSyncId: number | null = null;
+
+  constructor() {
+    this.bigcommerceConfig = {
+      storeHash: process.env.BIGCOMMERCE_STORE_HASH || "",
+      accessToken: process.env.BIGCOMMERCE_ACCESS_TOKEN || "",
+    };
+  }
+
+  private async fetchFromBigCommerce(endpoint: string) {
+    const response = await fetch(
+      `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v2/${endpoint}`,
+      {
+        headers: {
+          'X-Auth-Token': this.bigcommerceConfig.accessToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        }
+      }
+    );
+
+    if (!response.ok) {
+      throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+    }
+
+    return response.json();
+  }
+
+  async syncProducts(forceFullSync = false): Promise<SyncStatus> {
+    if (this.isRunning) {
+      throw new Error("Sync already in progress");
+    }
+
+    this.isRunning = true;
+    
+    // Create sync status record
+    const syncRecord = await storage.createSyncStatus({
+      syncType: forceFullSync ? 'products_full' : 'products_delta',
+      status: 'running',
+      startedAt: new Date(),
+      createdBy: 'system'
+    });
+    
+    this.currentSyncId = syncRecord.id;
+
+    try {
+      console.log(`Starting ${forceFullSync ? 'full' : 'delta'} product sync...`);
+      
+      let page = 1;
+      let hasMore = true;
+      let totalSynced = 0;
+      let totalFailed = 0;
+      const limit = 250; // BigCommerce max limit
+      
+      // Get last sync time for delta sync
+      let modifiedSince: Date | null = null;
+      if (!forceFullSync) {
+        const lastSync = await storage.getLatestSyncStatus('products_delta');
+        if (lastSync?.completedAt) {
+          modifiedSince = lastSync.completedAt;
+        }
+      }
+
+      while (hasMore) {
+        try {
+          // Build query params
+          const params = new URLSearchParams({
+            limit: limit.toString(),
+            page: page.toString(),
+            include: 'images,custom_fields,variants'
+          });
+          
+          if (modifiedSince) {
+            params.append('date_modified:min', modifiedSince.toISOString());
+          }
+
+          // Fetch products from BigCommerce
+          const bcProducts = await this.fetchFromBigCommerce(`products?${params}`);
+          
+          if (!Array.isArray(bcProducts) || bcProducts.length === 0) {
+            hasMore = false;
+            break;
+          }
+
+          // Transform and upsert products
+          const productsToUpsert: InsertProduct[] = bcProducts.map(product => ({
+            bigcommerceId: product.id,
+            name: product.name,
+            sku: product.sku,
+            description: product.description || '',
+            price: product.price?.toString() || '0',
+            salePrice: product.sale_price?.toString(),
+            inventoryLevel: product.inventory_level || 0,
+            upc: product.upc || null,
+            gtin: product.gtin || null,
+            binPickingNumber: product.bin_picking_number || null,
+            images: product.images || [],
+            customUrl: product.custom_url || null,
+            variantOptions: product.variant_options || [],
+            lastSyncedAt: new Date(),
+            bigcommerceModifiedAt: product.date_modified ? new Date(product.date_modified) : null,
+            isActive: product.is_visible
+          }));
+
+          await storage.upsertProducts(productsToUpsert);
+          totalSynced += productsToUpsert.length;
+
+          // Check if we have more pages
+          if (bcProducts.length < limit) {
+            hasMore = false;
+          } else {
+            page++;
+          }
+
+          // Update sync progress
+          await storage.updateSyncStatus(syncRecord.id, {
+            recordsSynced: totalSynced,
+            syncDetails: { currentPage: page, lastProductId: bcProducts[bcProducts.length - 1].id }
+          });
+
+        } catch (error) {
+          console.error(`Error syncing products page ${page}:`, error);
+          totalFailed++;
+          
+          // Continue with next page even if current page fails
+          page++;
+        }
+      }
+
+      // Mark sync as completed
+      await storage.updateSyncStatus(syncRecord.id, {
+        status: 'completed',
+        completedAt: new Date(),
+        recordsSynced: totalSynced,
+        recordsFailed: totalFailed,
+        lastSyncAt: new Date()
+      });
+
+      console.log(`Product sync completed. Synced: ${totalSynced}, Failed: ${totalFailed}`);
+      return await storage.getSyncStatus('products') as SyncStatus;
+
+    } catch (error) {
+      // Mark sync as failed
+      await storage.updateSyncStatus(syncRecord.id, {
+        status: 'failed',
+        completedAt: new Date(),
+        errorMessage: error instanceof Error ? error.message : 'Unknown error'
+      });
+      
+      throw error;
+    } finally {
+      this.isRunning = false;
+      this.currentSyncId = null;
+    }
+  }
+
+  async syncOrders(forceFullSync = false): Promise<SyncStatus> {
+    if (this.isRunning) {
+      throw new Error("Sync already in progress");
+    }
+
+    this.isRunning = true;
+    
+    // Create sync status record
+    const syncRecord = await storage.createSyncStatus({
+      syncType: forceFullSync ? 'orders_full' : 'orders_delta',
+      status: 'running',
+      startedAt: new Date(),
+      createdBy: 'system'
+    });
+    
+    this.currentSyncId = syncRecord.id;
+
+    try {
+      console.log(`Starting ${forceFullSync ? 'full' : 'delta'} order sync...`);
+      
+      let page = 1;
+      let hasMore = true;
+      let totalSynced = 0;
+      let totalFailed = 0;
+      const limit = 250;
+      
+      // Get last sync time for delta sync
+      let modifiedSince: Date | null = null;
+      if (!forceFullSync) {
+        const lastSync = await storage.getLatestSyncStatus('orders_delta');
+        if (lastSync?.completedAt) {
+          modifiedSince = lastSync.completedAt;
+        }
+      }
+
+      while (hasMore) {
+        try {
+          // Build query params
+          const params = new URLSearchParams({
+            limit: limit.toString(),
+            page: page.toString(),
+            include: 'products'
+          });
+          
+          if (modifiedSince) {
+            params.append('min_date_modified', modifiedSince.toISOString());
+          }
+
+          // Fetch orders from BigCommerce
+          const bcOrders = await this.fetchFromBigCommerce(`orders?${params}`);
+          
+          if (!Array.isArray(bcOrders) || bcOrders.length === 0) {
+            hasMore = false;
+            break;
+          }
+
+          // Process each order
+          for (const bcOrder of bcOrders) {
+            try {
+              // Fetch order products
+              const orderProducts = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/products`);
+              
+              // Transform order data
+              const orderItems = orderProducts.map((product: any) => ({
+                product_id: product.product_id,
+                name: product.name,
+                sku: product.sku,
+                quantity: product.quantity,
+                base_price: product.base_price,
+                price_inc_tax: product.price_inc_tax,
+                price_ex_tax: product.price_ex_tax
+              }));
+
+              // Check if order exists
+              const existingOrder = await storage.getOrderByBigCommerceId(bcOrder.id.toString());
+              
+              if (existingOrder) {
+                // Update existing order with sync metadata
+                await db
+                  .update(orders)
+                  .set({
+                    customerName: `${bcOrder.billing_address.first_name} ${bcOrder.billing_address.last_name}`,
+                    customerEmail: bcOrder.billing_address.email,
+                    items: orderItems,
+                    lastSyncedAt: new Date(),
+                    syncVersion: sql`${orders.syncVersion} + 1`,
+                    bigcommerceModifiedAt: new Date(bcOrder.date_modified),
+                    orderStatus: bcOrder.status,
+                    orderTotal: bcOrder.total_inc_tax?.toString()
+                  })
+                  .where(eq(orders.bigcommerceOrderId, bcOrder.id.toString()));
+              } else {
+                // Create new order
+                await storage.createOrder({
+                  bigcommerceOrderId: bcOrder.id.toString(),
+                  customerName: `${bcOrder.billing_address.first_name} ${bcOrder.billing_address.last_name}`,
+                  customerEmail: bcOrder.billing_address.email,
+                  items: orderItems,
+                  communicationStatus: 'Not Contacted',
+                  lastSyncedAt: new Date(),
+                  bigcommerceModifiedAt: new Date(bcOrder.date_modified),
+                  orderStatus: bcOrder.status,
+                  orderTotal: bcOrder.total_inc_tax?.toString()
+                });
+              }
+              
+              totalSynced++;
+            } catch (error) {
+              console.error(`Error syncing order ${bcOrder.id}:`, error);
+              totalFailed++;
+            }
+          }
+
+          // Check if we have more pages
+          if (bcOrders.length < limit) {
+            hasMore = false;
+          } else {
+            page++;
+          }
+
+          // Update sync progress
+          await storage.updateSyncStatus(syncRecord.id, {
+            recordsSynced: totalSynced,
+            syncDetails: { currentPage: page }
+          });
+
+        } catch (error) {
+          console.error(`Error syncing orders page ${page}:`, error);
+          totalFailed++;
+          page++;
+        }
+      }
+
+      // Mark sync as completed
+      await storage.updateSyncStatus(syncRecord.id, {
+        status: 'completed',
+        completedAt: new Date(),
+        recordsSynced: totalSynced,
+        recordsFailed: totalFailed,
+        lastSyncAt: new Date()
+      });
+
+      console.log(`Order sync completed. Synced: ${totalSynced}, Failed: ${totalFailed}`);
+      return await storage.getSyncStatus('orders') as SyncStatus;
+
+    } catch (error) {
+      // Mark sync as failed
+      await storage.updateSyncStatus(syncRecord.id, {
+        status: 'failed',
+        completedAt: new Date(),
+        errorMessage: error instanceof Error ? error.message : 'Unknown error'
+      });
+      
+      throw error;
+    } finally {
+      this.isRunning = false;
+      this.currentSyncId = null;
+    }
+  }
+
+  async getProductFromCache(identifier: string, type: 'sku' | 'gtin' | 'upc' | 'id'): Promise<Product | null> {
+    try {
+      let product: Product | undefined;
+      
+      switch (type) {
+        case 'sku':
+          product = await storage.getProductBySku(identifier);
+          break;
+        case 'gtin':
+          product = await storage.getProductByGtin(identifier);
+          break;
+        case 'upc':
+          product = await storage.getProductByUpc(identifier);
+          break;
+        case 'id':
+          const id = parseInt(identifier);
+          if (!isNaN(id)) {
+            product = await storage.getProductByBigCommerceId(id);
+          }
+          break;
+      }
+      
+      if (product) {
+        // Check if data is stale (older than 24 hours)
+        const isStale = product.lastSyncedAt 
+          ? new Date().getTime() - new Date(product.lastSyncedAt).getTime() > 24 * 60 * 60 * 1000
+          : true;
+          
+        if (isStale) {
+          // Trigger background sync for this specific product
+          this.syncSingleProduct(product.bigcommerceId).catch(console.error);
+        }
+        
+        return product;
+      }
+      
+      return null;
+    } catch (error) {
+      console.error('Error fetching product from cache:', error);
+      return null;
+    }
+  }
+
+  private async syncSingleProduct(bigcommerceId: number): Promise<void> {
+    try {
+      const bcProduct = await this.fetchFromBigCommerce(`products/${bigcommerceId}`);
+      
+      if (bcProduct) {
+        const productData: InsertProduct = {
+          bigcommerceId: bcProduct.id,
+          name: bcProduct.name,
+          sku: bcProduct.sku,
+          description: bcProduct.description || '',
+          price: bcProduct.price?.toString() || '0',
+          salePrice: bcProduct.sale_price?.toString(),
+          inventoryLevel: bcProduct.inventory_level || 0,
+          upc: bcProduct.upc || null,
+          gtin: bcProduct.gtin || null,
+          binPickingNumber: bcProduct.bin_picking_number || null,
+          images: bcProduct.images || [],
+          customUrl: bcProduct.custom_url || null,
+          variantOptions: bcProduct.variant_options || [],
+          lastSyncedAt: new Date(),
+          bigcommerceModifiedAt: bcProduct.date_modified ? new Date(bcProduct.date_modified) : null,
+          isActive: bcProduct.is_visible
+        };
+        
+        await storage.upsertProduct(productData);
+      }
+    } catch (error) {
+      console.error(`Error syncing single product ${bigcommerceId}:`, error);
+    }
+  }
+
+  async getSyncStatus(): Promise<{
+    products: SyncStatus | null;
+    orders: SyncStatus | null;
+    activeSyncs: SyncStatus[];
+  }> {
+    const [products, orders, activeSyncs] = await Promise.all([
+      storage.getLatestSyncStatus('products_delta'),
+      storage.getLatestSyncStatus('orders_delta'),
+      storage.getActiveSyncs()
+    ]);
+    
+    return {
+      products: products || null,
+      orders: orders || null,
+      activeSyncs
+    };
+  }
+}
+
+export const syncService = new SyncService();

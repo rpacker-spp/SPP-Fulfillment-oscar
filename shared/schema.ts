@@ -25,7 +25,16 @@ export const orders = pgTable("orders", {
   items: json("items").$type<OrderItem[]>().notNull(),
   communicationStatus: text("communication_status").notNull().default("Not Contacted"), // 'Not Contacted', 'Customer Contacted', 'Awaiting Response', 'Manual Verification Required'
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+  // Sync metadata
+  lastSyncedAt: timestamp("last_synced_at"),
+  syncVersion: integer("sync_version").default(1),
+  bigcommerceModifiedAt: timestamp("bigcommerce_modified_at"),
+  orderStatus: text("order_status"), // Cache BigCommerce order status
+  orderTotal: numeric("order_total"), // Cache order total for quick queries
+}, (table) => ({
+  bigcommerceOrderIdIdx: index("orders_bigcommerce_order_id_idx").on(table.bigcommerceOrderId),
+  lastSyncedAtIdx: index("orders_last_synced_at_idx").on(table.lastSyncedAt),
+}));
 
 export const fulfillmentLogs = pgTable("fulfillment_logs", {
   id: serial("id").primaryKey(),
@@ -95,6 +104,57 @@ export const googleAdsData = pgTable('google_ads_data', {
   topCampaigns: json('top_campaigns').$type<Array<{ name: string; impressions: number; clicks: number; cost: number }>>(),
   createdAt: timestamp('created_at').defaultNow()
 });
+
+// Products cache table for fast lookups
+export const products = pgTable("products", {
+  id: serial("id").primaryKey(),
+  bigcommerceId: integer("bigcommerce_id").notNull().unique(),
+  name: text("name").notNull(),
+  sku: text("sku").notNull(),
+  description: text("description"),
+  price: numeric("price"),
+  salePrice: numeric("sale_price"),
+  inventoryLevel: integer("inventory_level"),
+  upc: text("upc"),
+  gtin: text("gtin"),
+  binPickingNumber: text("bin_picking_number"),
+  images: json("images").$type<BigCommerceProductImage[]>(),
+  customUrl: json("custom_url").$type<{ url: string; is_customized: boolean }>(),
+  variantOptions: json("variant_options").$type<Array<{ option_name: string; option_value: string }>>(),
+  // Sync metadata
+  lastSyncedAt: timestamp("last_synced_at"),
+  syncVersion: integer("sync_version").default(1),
+  bigcommerceModifiedAt: timestamp("bigcommerce_modified_at"),
+  isActive: boolean("is_active").default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  skuIdx: index("products_sku_idx").on(table.sku),
+  upcIdx: index("products_upc_idx").on(table.upc),
+  gtinIdx: index("products_gtin_idx").on(table.gtin),
+  bigcommerceIdIdx: index("products_bigcommerce_id_idx").on(table.bigcommerceId),
+  lastSyncedAtIdx: index("products_last_synced_at_idx").on(table.lastSyncedAt),
+}));
+
+// Sync status tracking table
+export const syncStatus = pgTable("sync_status", {
+  id: serial("id").primaryKey(),
+  syncType: text("sync_type").notNull(), // 'orders', 'products', 'full'
+  lastSyncAt: timestamp("last_sync_at"),
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  status: text("status").notNull().default("pending"), // 'pending', 'running', 'completed', 'failed'
+  recordsSynced: integer("records_synced").default(0),
+  recordsFailed: integer("records_failed").default(0),
+  errorMessage: text("error_message"),
+  syncDetails: json("sync_details").$type<Record<string, any>>(), // Additional sync metadata
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  syncTypeIdx: index("sync_status_sync_type_idx").on(table.syncType),
+  statusIdx: index("sync_status_status_idx").on(table.status),
+  lastSyncAtIdx: index("sync_status_last_sync_at_idx").on(table.lastSyncAt),
+}));
 
 export const pickLists = pgTable("pick_lists", {
   id: serial("id").primaryKey(),
@@ -181,6 +241,22 @@ export type Order = typeof orders.$inferSelect;
 export type InsertOrder = z.infer<typeof insertOrderSchema>;
 export type FulfillmentLog = typeof fulfillmentLogs.$inferSelect;
 export type InsertFulfillmentLog = z.infer<typeof insertFulfillmentLogSchema>;
+
+// Product types
+export const insertProductSchema = createInsertSchema(products).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+export type Product = typeof products.$inferSelect;
+export type InsertProduct = z.infer<typeof insertProductSchema>;
+
+// Sync status types
+export const insertSyncStatusSchema = createInsertSchema(syncStatus).omit({
+  id: true,
+});
+export type SyncStatus = typeof syncStatus.$inferSelect;
+export type InsertSyncStatus = z.infer<typeof insertSyncStatusSchema>;
 
 // Extended order type with BigCommerce data
 export interface OrderWithBigCommerceData extends Order {

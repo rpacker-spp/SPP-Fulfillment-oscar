@@ -13,6 +13,8 @@ import {
   apManifestBatches,
   geat2goStatements,
   geat2goTransactions,
+  products,
+  syncStatus,
   type Order, 
   type InsertOrder, 
   type FulfillmentLog, 
@@ -41,6 +43,10 @@ import {
   type InsertGeat2goStatement,
   type Geat2goTransaction,
   type InsertGeat2goTransaction,
+  type Product,
+  type InsertProduct,
+  type SyncStatus,
+  type InsertSyncStatus,
   gscRedirects,
   type GscRedirect,
   type InsertGscRedirect,
@@ -145,6 +151,24 @@ export interface IStorage {
   updateGscRedirect(id: number, data: Partial<GscRedirect>): Promise<void>;
   deleteGscRedirect(id: number): Promise<void>;
   getGscRedirectBatches(): Promise<{ batchId: string; count: number; createdAt: Date }[]>;
+  
+  // Product operations
+  getProduct(id: number): Promise<Product | undefined>;
+  getProductBySku(sku: string): Promise<Product | undefined>;
+  getProductByGtin(gtin: string): Promise<Product | undefined>;
+  getProductByUpc(upc: string): Promise<Product | undefined>;
+  getProductByBigCommerceId(bigcommerceId: number): Promise<Product | undefined>;
+  searchProducts(query: string): Promise<Product[]>;
+  upsertProduct(product: InsertProduct): Promise<Product>;
+  upsertProducts(products: InsertProduct[]): Promise<Product[]>;
+  updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product>;
+  
+  // Sync status operations
+  getSyncStatus(syncType: string): Promise<SyncStatus | undefined>;
+  getLatestSyncStatus(syncType: string): Promise<SyncStatus | undefined>;
+  createSyncStatus(status: InsertSyncStatus): Promise<SyncStatus>;
+  updateSyncStatus(id: number, updates: Partial<InsertSyncStatus>): Promise<SyncStatus>;
+  getActiveSyncs(): Promise<SyncStatus[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -891,6 +915,142 @@ export class DatabaseStorage implements IStorage {
       .update(apManifestBatches)
       .set({ dateRangeStart, dateRangeEnd })
       .where(eq(apManifestBatches.batchId, batchId));
+  }
+
+  // Product operations
+  async getProduct(id: number): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.id, id));
+    return product;
+  }
+
+  async getProductBySku(sku: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.sku, sku));
+    return product;
+  }
+
+  async getProductByGtin(gtin: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.gtin, gtin));
+    return product;
+  }
+
+  async getProductByUpc(upc: string): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.upc, upc));
+    return product;
+  }
+
+  async getProductByBigCommerceId(bigcommerceId: number): Promise<Product | undefined> {
+    const [product] = await db.select().from(products).where(eq(products.bigcommerceId, bigcommerceId));
+    return product;
+  }
+
+  async searchProducts(query: string): Promise<Product[]> {
+    const searchPattern = `%${query}%`;
+    return db.select().from(products).where(
+      or(
+        ilike(products.name, searchPattern),
+        ilike(products.sku, searchPattern),
+        ilike(products.description, searchPattern)
+      )
+    );
+  }
+
+  async upsertProduct(product: InsertProduct): Promise<Product> {
+    const existingProduct = await this.getProductByBigCommerceId(product.bigcommerceId);
+    
+    if (existingProduct) {
+      // Update existing product
+      const [updated] = await db
+        .update(products)
+        .set({
+          ...product,
+          updatedAt: new Date(),
+          syncVersion: sql`${products.syncVersion} + 1`
+        })
+        .where(eq(products.bigcommerceId, product.bigcommerceId))
+        .returning();
+      return updated;
+    } else {
+      // Insert new product
+      const [inserted] = await db.insert(products).values(product).returning();
+      return inserted;
+    }
+  }
+
+  async upsertProducts(productList: InsertProduct[]): Promise<Product[]> {
+    const results: Product[] = [];
+    
+    // Process in batches to avoid overwhelming the database
+    const batchSize = 50;
+    for (let i = 0; i < productList.length; i += batchSize) {
+      const batch = productList.slice(i, i + batchSize);
+      const batchResults = await Promise.all(
+        batch.map(product => this.upsertProduct(product))
+      );
+      results.push(...batchResults);
+    }
+    
+    return results;
+  }
+
+  async updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product> {
+    const [updated] = await db
+      .update(products)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+        syncVersion: sql`${products.syncVersion} + 1`
+      })
+      .where(eq(products.id, id))
+      .returning();
+    return updated;
+  }
+
+  // Sync status operations
+  async getSyncStatus(syncType: string): Promise<SyncStatus | undefined> {
+    const [status] = await db
+      .select()
+      .from(syncStatus)
+      .where(eq(syncStatus.syncType, syncType))
+      .orderBy(desc(syncStatus.createdAt))
+      .limit(1);
+    return status;
+  }
+
+  async getLatestSyncStatus(syncType: string): Promise<SyncStatus | undefined> {
+    const [status] = await db
+      .select()
+      .from(syncStatus)
+      .where(
+        and(
+          eq(syncStatus.syncType, syncType),
+          eq(syncStatus.status, 'completed')
+        )
+      )
+      .orderBy(desc(syncStatus.completedAt))
+      .limit(1);
+    return status;
+  }
+
+  async createSyncStatus(status: InsertSyncStatus): Promise<SyncStatus> {
+    const [created] = await db.insert(syncStatus).values(status).returning();
+    return created;
+  }
+
+  async updateSyncStatus(id: number, updates: Partial<InsertSyncStatus>): Promise<SyncStatus> {
+    const [updated] = await db
+      .update(syncStatus)
+      .set(updates)
+      .where(eq(syncStatus.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getActiveSyncs(): Promise<SyncStatus[]> {
+    return db
+      .select()
+      .from(syncStatus)
+      .where(eq(syncStatus.status, 'running'))
+      .orderBy(desc(syncStatus.startedAt));
   }
 }
 

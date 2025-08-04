@@ -1339,6 +1339,41 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`User: ${req.user?.email || 'Unknown'}`);
       console.log(`=============================`);
       
+      // First, try to get product from cache
+      const { syncService } = await import('./services/syncService');
+      
+      // Try different identifier types
+      let cachedProduct = await syncService.getProductFromCache(identifier, 'gtin') ||
+                         await syncService.getProductFromCache(identifier, 'upc') ||
+                         await syncService.getProductFromCache(identifier, 'sku');
+      
+      if (cachedProduct) {
+        console.log(`Found product in cache: ${cachedProduct.name} (SKU: ${cachedProduct.sku})`);
+        
+        // Format response to match existing API structure
+        return res.json({
+          id: cachedProduct.bigcommerceId,
+          name: cachedProduct.name,
+          sku: cachedProduct.sku,
+          description: cachedProduct.description,
+          price: parseFloat(cachedProduct.price || '0'),
+          sale_price: cachedProduct.salePrice ? parseFloat(cachedProduct.salePrice) : undefined,
+          inventory_level: cachedProduct.inventoryLevel,
+          upc: cachedProduct.upc,
+          gtin: cachedProduct.gtin,
+          bin_picking_number: cachedProduct.binPickingNumber,
+          images: cachedProduct.images || [],
+          custom_url: cachedProduct.customUrl,
+          variant_options: cachedProduct.variantOptions,
+          fromCache: true,
+          cacheAge: cachedProduct.lastSyncedAt ? 
+            Math.round((Date.now() - new Date(cachedProduct.lastSyncedAt).getTime()) / 1000 / 60) : null // Cache age in minutes
+        });
+      }
+      
+      // If not in cache or requesting variants, fall back to BigCommerce API
+      console.log(`Product not found in cache, falling back to BigCommerce API`);
+      
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
       const apiPath = process.env.BIGCOMMERCE_API_PATH;
@@ -7194,6 +7229,79 @@ ${urls}`
     } catch (error) {
       console.error('Error updating communication status:', error);
       res.status(500).json({ message: "Failed to update communication status" });
+    }
+  });
+
+  // Sync API endpoints
+  
+  // Get sync status
+  app.get('/api/admin/sync/status', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { syncService } = await import('./services/syncService');
+      const status = await syncService.getSyncStatus();
+      res.json(status);
+    } catch (error) {
+      console.error('Error fetching sync status:', error);
+      res.status(500).json({ message: "Failed to fetch sync status" });
+    }
+  });
+
+  // Trigger product sync
+  app.post('/api/admin/sync/products', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { forceFullSync = false } = req.body;
+      const { syncService } = await import('./services/syncService');
+      
+      // Start sync asynchronously
+      syncService.syncProducts(forceFullSync).catch(error => {
+        console.error('Product sync failed:', error);
+      });
+      
+      res.json({ message: `Product sync ${forceFullSync ? '(full)' : '(delta)'} started` });
+    } catch (error) {
+      console.error('Error starting product sync:', error);
+      res.status(500).json({ message: "Failed to start product sync" });
+    }
+  });
+
+  // Trigger order sync
+  app.post('/api/admin/sync/orders', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { forceFullSync = false } = req.body;
+      const { syncService } = await import('./services/syncService');
+      
+      // Start sync asynchronously
+      syncService.syncOrders(forceFullSync).catch(error => {
+        console.error('Order sync failed:', error);
+      });
+      
+      res.json({ message: `Order sync ${forceFullSync ? '(full)' : '(delta)'} started` });
+    } catch (error) {
+      console.error('Error starting order sync:', error);
+      res.status(500).json({ message: "Failed to start order sync" });
+    }
+  });
+
+  // Get cached product by identifier
+  app.get('/api/products/cached/:identifier', isAuthenticated, async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      const { type = 'sku' } = req.query;
+      
+      const { syncService } = await import('./services/syncService');
+      const product = await syncService.getProductFromCache(
+        identifier, 
+        type as 'sku' | 'gtin' | 'upc' | 'id'
+      );
+      
+      if (!product) {
+        return res.status(404).json({ message: "Product not found in cache" });
+      }
+      
+      res.json(product);
+    } catch (error) {
+      console.error('Error fetching cached product:', error);
+      res.status(500).json({ message: "Failed to fetch product from cache" });
     }
   });
 

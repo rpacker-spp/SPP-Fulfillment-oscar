@@ -66,5 +66,48 @@ app.use((req, res, next) => {
     reusePort: true,
   }, () => {
     log(`serving on port ${port}`);
+    
+    // Initialize background sync scheduler
+    initializeBackgroundSync();
   });
 })();
+
+// Background sync scheduler
+async function initializeBackgroundSync() {
+  const { syncService } = await import('./services/syncService');
+  
+  // Initial sync on startup (delayed by 30 seconds to ensure server is ready)
+  setTimeout(async () => {
+    try {
+      console.log('[Sync] Running initial product sync...');
+      await syncService.syncProducts(false);
+      console.log('[Sync] Initial product sync completed');
+    } catch (error) {
+      console.error('[Sync] Initial product sync failed:', error);
+    }
+  }, 30000); // 30 seconds delay
+  
+  // Schedule periodic syncs (every 15 minutes)
+  setInterval(async () => {
+    try {
+      console.log('[Sync] Running scheduled product sync...');
+      await syncService.syncProducts(false);
+      console.log('[Sync] Scheduled product sync completed');
+    } catch (error) {
+      console.error('[Sync] Scheduled product sync failed:', error);
+    }
+  }, 15 * 60 * 1000); // 15 minutes
+  
+  // Schedule periodic order syncs (every 30 minutes)
+  setInterval(async () => {
+    try {
+      console.log('[Sync] Running scheduled order sync...');
+      await syncService.syncOrders(false);
+      console.log('[Sync] Scheduled order sync completed');
+    } catch (error) {
+      console.error('[Sync] Scheduled order sync failed:', error);
+    }
+  }, 30 * 60 * 1000); // 30 minutes
+  
+  console.log('[Sync] Background sync scheduler initialized');
+}
