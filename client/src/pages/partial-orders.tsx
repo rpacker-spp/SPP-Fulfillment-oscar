@@ -1039,21 +1039,23 @@ export default function PartialOrders() {
       {/* Search and Filter Controls - Desktop */}
       <Card className="bg-surface mb-6">
         <CardContent className="p-6">
-          <div className="flex flex-col lg:flex-row gap-4 items-end">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Search Orders</label>
-              <div className="relative">
-                <Input
-                  placeholder="Search by order number, customer name, user, or scan SKU/barcode..."
-                  value={searchQuery}
-                  onChange={(e) => handleSearchChange(e.target.value)}
-                  className="pl-10"
-                />
-                <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
-              </div>
+          {/* Full-width search bar */}
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 mb-2">Search Orders</label>
+            <div className="relative">
+              <Input
+                placeholder="Search by order number, customer name, user, or scan SKU/barcode..."
+                value={searchQuery}
+                onChange={(e) => handleSearchChange(e.target.value)}
+                className="pl-10 w-full"
+              />
+              <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
             </div>
-            
-            <div className="w-full lg:w-64">
+          </div>
+          
+          {/* Filters in a single line */}
+          <div className="flex flex-wrap gap-4 items-end">
+            <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
               <Select value={dateRange} onValueChange={(value: DateRange) => {
                 setDateRange(value);
@@ -1079,8 +1081,7 @@ export default function PartialOrders() {
               </Select>
             </div>
             
-            {/* Filters - Desktop */}
-            <div className="w-full lg:w-48">
+            <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">Shipping Method</label>
               <Select value={shippingMethodFilter} onValueChange={(value) => {
                 setShippingMethodFilter(value);
@@ -1098,7 +1099,7 @@ export default function PartialOrders() {
               </Select>
             </div>
             
-            <div className="w-full lg:w-48">
+            <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">Fulfillment Status</label>
               <Select value={fulfillmentStatusFilter} onValueChange={(value) => {
                 setFulfillmentStatusFilter(value);
@@ -1115,7 +1116,7 @@ export default function PartialOrders() {
               </Select>
             </div>
             
-            <div className="w-full lg:w-48">
+            <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">BC Status</label>
               <Select value={bcStatusFilter} onValueChange={(value) => {
                 setBcStatusFilter(value);
@@ -1143,43 +1144,25 @@ export default function PartialOrders() {
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
-            <div className="flex items-center space-x-4">
-              <div>
-                <i className="fas fa-exclamation-circle mr-1"></i>
-                {filteredPartialOrders.length} partial orders found
-              </div>
-              <Select value={pageSize.toString()} onValueChange={(value) => {
-                setPageSize(Number(value) as PageSize);
-                setCurrentPage(1);
-              }}>
-                <SelectTrigger className="w-32">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="20">20 per page</SelectItem>
-                  <SelectItem value="40">40 per page</SelectItem>
-                  <SelectItem value="60">60 per page</SelectItem>
-                  <SelectItem value="100">100 per page</SelectItem>
-                </SelectContent>
-              </Select>
+            <div>
+              <i className="fas fa-exclamation-circle mr-1"></i>
+              {filteredPartialOrders.length} partial orders found - 
+              Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
             </div>
-            <div className="flex items-center space-x-4">
-              <div>
-                Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
-              </div>
-              <div className="flex items-center">
-                <i className="fas fa-sort mr-1"></i>
-                Sorted by: <span className="font-medium ml-1">
-                  {sortField === 'orderId' && 'Order ID'}
-                  {sortField === 'customerName' && 'Customer'}
-                  {sortField === 'createdAt' && 'BC Created'}
-                  {sortField === 'lastUpdated' && 'Last Updated'}
-                  {sortField === 'progress' && 'Progress'}
-                </span>
-                <span className="text-xs ml-1">
-                  ({sortDirection === 'asc' ? 'ascending' : 'descending'})
-                </span>
-              </div>
+            <div className="flex items-center">
+              <i className="fas fa-sort mr-1"></i>
+              Sorted by: <span className="font-medium ml-1">
+                {sortField === 'orderId' && 'Order ID'}
+                {sortField === 'customerName' && 'Customer'}
+                {sortField === 'createdAt' && 'BC Created'}
+                {sortField === 'lastUpdated' && 'Last Updated'}
+                {sortField === 'progress' && 'Progress'}
+                {sortField === 'bigcommerceStatus' && 'BC Status'}
+                {sortField === 'orderTotal' && 'Order Total'}
+              </span>
+              <span className="text-xs ml-1">
+                ({sortDirection === 'asc' ? 'ascending' : 'descending'})
+              </span>
             </div>
           </div>
         </CardContent>
@@ -1518,56 +1501,71 @@ export default function PartialOrders() {
             </Accordion>
             
             {/* Pagination Controls - Desktop */}
-            {filteredPartialOrders.length > 0 && totalPages > 1 && (
-              <div className="mt-6 flex items-center justify-between px-4">
-                <div className="flex items-center space-x-2">
-                  <Button
-                    onClick={() => setCurrentPage(1)}
-                    disabled={currentPage === 1}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <i className="fas fa-angle-double-left"></i>
-                  </Button>
-                  <Button
-                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                    disabled={currentPage === 1}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <i className="fas fa-chevron-left mr-2"></i>
-                    Previous
-                  </Button>
-                </div>
-                
+            {filteredPartialOrders.length > 0 && (
+              <div className="mt-6 flex items-center justify-between px-4 border-t pt-4">
                 <div className="flex items-center space-x-4">
-                  <span className="text-sm text-gray-600">
-                    Page {currentPage} of {totalPages}
+                  <Select value={pageSize.toString()} onValueChange={(value) => {
+                    setPageSize(Number(value) as PageSize);
+                    setCurrentPage(1);
+                  }}>
+                    <SelectTrigger className="w-32">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="20">20 per page</SelectItem>
+                      <SelectItem value="40">40 per page</SelectItem>
+                      <SelectItem value="60">60 per page</SelectItem>
+                      <SelectItem value="100">100 per page</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <span className="text-sm text-gray-500">
+                    Showing {((currentPage - 1) * pageSize) + 1} - {Math.min(currentPage * pageSize, filteredPartialOrders.length)} of {filteredPartialOrders.length} results
                   </span>
-                  <div className="text-sm text-gray-500">
-                    ({filteredPartialOrders.length} total results)
-                  </div>
                 </div>
                 
-                <div className="flex items-center space-x-2">
-                  <Button
-                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                    disabled={currentPage === totalPages}
-                    variant="outline"
-                    size="sm"
-                  >
-                    Next
-                    <i className="fas fa-chevron-right ml-2"></i>
-                  </Button>
-                  <Button
-                    onClick={() => setCurrentPage(totalPages)}
-                    disabled={currentPage === totalPages}
-                    variant="outline"
-                    size="sm"
-                  >
-                    <i className="fas fa-angle-double-right"></i>
-                  </Button>
-                </div>
+                {totalPages > 1 && (
+                  <div className="flex items-center space-x-2">
+                    <Button
+                      onClick={() => setCurrentPage(1)}
+                      disabled={currentPage === 1}
+                      variant="outline"
+                      size="sm"
+                    >
+                      <i className="fas fa-angle-double-left"></i>
+                    </Button>
+                    <Button
+                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                      disabled={currentPage === 1}
+                      variant="outline"
+                      size="sm"
+                    >
+                      <i className="fas fa-chevron-left mr-2"></i>
+                      Previous
+                    </Button>
+                    
+                    <span className="text-sm text-gray-600 px-4">
+                      Page {currentPage} of {totalPages}
+                    </span>
+                    
+                    <Button
+                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                      disabled={currentPage === totalPages}
+                      variant="outline"
+                      size="sm"
+                    >
+                      Next
+                      <i className="fas fa-chevron-right ml-2"></i>
+                    </Button>
+                    <Button
+                      onClick={() => setCurrentPage(totalPages)}
+                      disabled={currentPage === totalPages}
+                      variant="outline"
+                      size="sm"
+                    >
+                      <i className="fas fa-angle-double-right"></i>
+                    </Button>
+                  </div>
+                )}
               </div>
             )}
           </CardContent>
