@@ -321,6 +321,10 @@ export interface OrderItem {
   name: string;
   quantity: number;
   productId?: string;
+  product_id?: string; // BigCommerce uses product_id
+  base_price?: string;
+  price_inc_tax?: string;
+  price_ex_tax?: string;
 }
 
 export interface FulfillmentItem {
