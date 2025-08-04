@@ -7196,6 +7196,18 @@ ${urls}`
     }
   });
 
+  // Reset sync service state
+  app.post('/api/admin/sync/reset', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { syncService } = await import('./services/syncService');
+      await syncService.resetSyncState();
+      res.json({ message: "Sync service state reset successfully" });
+    } catch (error) {
+      console.error('Error resetting sync state:', error);
+      res.status(500).json({ message: "Failed to reset sync state" });
+    }
+  });
+
   // Get cached product by identifier
   app.get('/api/products/cached/:identifier', isAuthenticated, async (req, res) => {
     try {

@@ -175,8 +175,7 @@ class SyncService {
 
           // Update sync progress
           await storage.updateSyncStatus(syncRecord.id, {
-            recordsSynced: totalSynced,
-            syncDetails: { currentPage: page, lastProductId: bcProducts[bcProducts.length - 1].id }
+            recordsSynced: totalSynced
           });
 
         } catch (error) {
@@ -397,8 +396,7 @@ class SyncService {
 
           // Update sync progress
           await storage.updateSyncStatus(syncRecord.id, {
-            recordsSynced: totalSynced,
-            syncDetails: { currentPage: page }
+            recordsSynced: totalSynced
           });
 
         } catch (error) {
@@ -525,6 +523,29 @@ class SyncService {
       orders: orders || null,
       activeSyncs
     };
+  }
+
+  // Method to reset sync service state (useful when database syncs are cleared)
+  async resetSyncState(): Promise<void> {
+    console.log('[Sync] Resetting sync service state...');
+    this.isRunning = false;
+    this.currentSyncId = null;
+    
+    // Also clear any stuck syncs in database
+    const activeSyncs = await storage.getActiveSyncs();
+    if (activeSyncs.length > 0) {
+      console.log(`[Sync] Found ${activeSyncs.length} stuck syncs, marking as failed...`);
+      // Mark all running syncs as failed
+      await db.execute(sql`
+        UPDATE sync_status 
+        SET status = 'failed', 
+            completed_at = NOW(),
+            error_message = 'Sync process was reset due to stuck state'
+        WHERE status = 'running'
+      `);
+    }
+    
+    console.log('[Sync] Sync service state reset complete');
   }
 }
 

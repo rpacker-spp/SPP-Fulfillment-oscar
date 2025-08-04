@@ -99,7 +99,7 @@ async function initializeBackgroundSync() {
     */
   }, 30000); // 30 seconds delay
   
-  // Schedule periodic syncs (every 60 minutes for products, every 120 minutes for orders)
+  // Schedule periodic syncs (every 4 hours for products, every 120 minutes for orders)
   setInterval(async () => {
     try {
       console.log('[Sync] Running scheduled product sync...');
@@ -108,7 +108,7 @@ async function initializeBackgroundSync() {
     } catch (error) {
       console.error('[Sync] Scheduled product sync failed:', error);
     }
-  }, 60 * 60 * 1000); // 60 minutes
+  }, 4 * 60 * 60 * 1000); // 4 hours
   
   // Schedule periodic order syncs (disabled to prevent rate limiting)
   // Uncomment below to re-enable automatic order syncing
