@@ -990,7 +990,7 @@ export default function PartialOrders() {
                 variant="outline"
                 size="sm"
               >
-                <i className="fas fa-chevron-left mr-1"></i>
+                <i className="fas fa-chevron-left mr-1 text-base"></i>
                 Previous
               </Button>
               <div className="text-sm text-gray-600">
@@ -1003,7 +1003,7 @@ export default function PartialOrders() {
                 size="sm"
               >
                 Next
-                <i className="fas fa-chevron-right ml-1"></i>
+                <i className="fas fa-chevron-right ml-1 text-base"></i>
               </Button>
             </div>
           )}
@@ -1530,8 +1530,10 @@ export default function PartialOrders() {
                       disabled={currentPage === 1}
                       variant="outline"
                       size="sm"
+                      aria-label="First page"
+                      title="First page"
                     >
-                      <i className="fas fa-angle-double-left"></i>
+                      <i className="fas fa-angle-double-left text-base"></i>
                     </Button>
                     <Button
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
@@ -1561,8 +1563,10 @@ export default function PartialOrders() {
                       disabled={currentPage === totalPages}
                       variant="outline"
                       size="sm"
+                      aria-label="Last page"
+                      title="Last page"
                     >
-                      <i className="fas fa-angle-double-right"></i>
+                      <i className="fas fa-angle-double-right text-base"></i>
                     </Button>
                   </div>
                 )}
