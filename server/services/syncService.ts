@@ -121,7 +121,7 @@ class SyncService {
         }
       }
 
-      while (hasMore && page < 20) { // Limit pages to prevent infinite loops and API errors
+      while (hasMore && page < 200) { // Increased limit to handle 6000+ products (200 pages × 50 = 10,000)
         try {
           // Build query params
           const params = new URLSearchParams({
