@@ -28,37 +28,61 @@ class SyncService {
     };
   }
 
-  private async fetchFromBigCommerce(endpoint: string) {
-    const response = await fetch(
-      `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v2/${endpoint}`,
-      {
-        headers: {
-          'X-Auth-Token': this.bigcommerceConfig.accessToken,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
+  private async fetchFromBigCommerce(endpoint: string, retryCount = 0): Promise<any> {
+    const maxRetries = 3;
+    const baseDelay = 1000; // 1 second
+    
+    try {
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v2/${endpoint}`,
+        {
+          headers: {
+            'X-Auth-Token': this.bigcommerceConfig.accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          }
         }
-      }
-    );
+      );
 
-    if (!response.ok) {
-      if (response.status === 404 || response.status === 204) {
-        // No content or not found - return empty array
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 204) {
+          // No content or not found - return empty array
+          return [];
+        }
+        
+        // Handle rate limiting with exponential backoff
+        if (response.status === 429 && retryCount < maxRetries) {
+          const retryAfter = parseInt(response.headers.get('Retry-After') || '30');
+          const delay = Math.min(retryAfter * 1000, baseDelay * Math.pow(2, retryCount));
+          console.log(`Rate limited. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
+          await new Promise(resolve => setTimeout(resolve, delay));
+          return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+        }
+        
+        throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+      }
+
+      const text = await response.text();
+      if (!text || text.trim() === '') {
+        // Empty response - no more data
         return [];
       }
-      throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
-    }
 
-    const text = await response.text();
-    if (!text || text.trim() === '') {
-      // Empty response - no more data
-      return [];
-    }
-
-    try {
-      return JSON.parse(text);
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        console.error('Failed to parse BigCommerce response:', text.substring(0, 100));
+        return [];
+      }
     } catch (error) {
-      console.error('Failed to parse BigCommerce response:', text.substring(0, 100));
-      return [];
+      if (retryCount < maxRetries && (error as Error).message.includes('fetch')) {
+        // Network error - retry with exponential backoff
+        const delay = baseDelay * Math.pow(2, retryCount);
+        console.log(`Network error. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+      }
+      throw error;
     }
   }
 
@@ -253,11 +277,17 @@ class SyncService {
             break;
           }
 
+          // Add delay between requests to respect rate limits
+          await new Promise(resolve => setTimeout(resolve, 200)); // 200ms delay
+
           // Process each order
           for (const bcOrder of bcOrders) {
             try {
-              // Fetch order products
+              // Fetch order products with rate limiting
               const orderProducts = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/products`);
+              
+              // Small delay between order product requests
+              await new Promise(resolve => setTimeout(resolve, 100)); // 100ms delay
               
               // Transform order data
               const orderItems = orderProducts.map((product: any) => ({
