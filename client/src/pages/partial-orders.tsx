@@ -431,12 +431,12 @@ export default function PartialOrders() {
             bValue = bProgress;
             break;
           case 'bigcommerceStatus':
-            aValue = (a.orderData as any)?.bigcommerceData?.orderDetails?.status || '';
-            bValue = (b.orderData as any)?.bigcommerceData?.orderDetails?.status || '';
+            aValue = a.orderData?.orderStatus || '';
+            bValue = b.orderData?.orderStatus || '';
             break;
           case 'orderTotal':
-            aValue = parseFloat((a.orderData as any)?.bigcommerceData?.orderDetails?.total_inc_tax || '0');
-            bValue = parseFloat((b.orderData as any)?.bigcommerceData?.orderDetails?.total_inc_tax || '0');
+            aValue = parseFloat(a.orderData?.orderTotal || '0');
+            bValue = parseFloat(b.orderData?.orderTotal || '0');
             break;
           default:
             aValue = new Date(a.timestamp).getTime();
@@ -747,10 +747,10 @@ export default function PartialOrders() {
                           {format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}
                         </div>
                       )}
-                      {(item.orderData as any)?.bigcommerceData?.orderDetails?.status && (
+                      {item.orderData?.orderStatus && (
                         <div className="flex items-center">
                           <i className="fas fa-shopping-cart mr-2 text-gray-400 w-4"></i>
-                          BC Status: {(item.orderData as any).bigcommerceData.orderDetails.status}
+                          BC Status: {item.orderData.orderStatus}
                         </div>
                       )}
                       <div className="flex items-center">
@@ -770,10 +770,10 @@ export default function PartialOrders() {
                           {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
                         </div>
                       </div>
-                      {(item.orderData as any)?.bigcommerceData?.orderDetails?.total_inc_tax && (
+                      {item.orderData?.orderTotal && (
                         <div className="flex items-center">
                           <i className="fas fa-dollar-sign mr-2 text-gray-400 w-4"></i>
-                          Total: ${parseFloat((item.orderData as any).bigcommerceData.orderDetails.total_inc_tax).toFixed(2)} AUD
+                          Total: ${parseFloat(item.orderData.orderTotal).toFixed(2)} AUD
                         </div>
                       )}
                     </div>
@@ -1011,8 +1011,8 @@ export default function PartialOrders() {
                             : "—"
                           }
                         </div>
-                        <div className="col-span-1 text-gray-600 text-sm truncate" title={(order as any)?.bigcommerceData?.orderDetails?.status || "—"}>
-                          {(order as any)?.bigcommerceData?.orderDetails?.status || "—"}
+                        <div className="col-span-1 text-gray-600 text-sm truncate" title={order.orderData?.orderStatus || "—"}>
+                          {order.orderData?.orderStatus || "—"}
                         </div>
                         <div className="col-span-1 text-center">
                           <Badge className="bg-yellow-100 text-yellow-800 text-xs">
@@ -1041,8 +1041,8 @@ export default function PartialOrders() {
                           </div>
                         </div>
                         <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
-                          {(order as any)?.bigcommerceData?.orderDetails?.total_inc_tax 
-                            ? `$${parseFloat((order as any).bigcommerceData.orderDetails.total_inc_tax).toFixed(2)}` 
+                          {order.orderData?.orderTotal 
+                            ? `$${parseFloat(order.orderData.orderTotal).toFixed(2)}` 
                             : "—"
                           }
                         </div>
