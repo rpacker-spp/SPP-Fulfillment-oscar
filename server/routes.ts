@@ -452,150 +452,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Check if order exists in local storage first
       const existingOrder = await storage.getOrderByBigCommerceId(orderId);
       if (existingOrder) {
-        // For existing orders, we should still validate the current status from BigCommerce
-        // to ensure the order status hasn't changed since it was cached
+        // Use locally synced data - trust the sync process instead of making API calls
+        console.log('Returning locally synced order for', orderId);
         
-        if (clientId && accessToken && apiPath) {
-          try {
-            const statusCheckResponse = await fetch(
-              `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}`,
-              {
-                headers: {
-                  'X-Auth-Client': clientId,
-                  'X-Auth-Token': accessToken,
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-                }
-              }
-            );
-
-            if (statusCheckResponse.ok) {
-              const currentOrderData: BigCommerceOrder = await statusCheckResponse.json();
-              const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
-              const completedStatuses = ['Completed', 'Shipped'];
-              const blockedStatuses = ['Cancelled', 'Refunded', 'Partial Refund', 'Incomplete'];
-              const currentStatus = currentOrderData.status?.trim() || '';
-              
-              // Case-insensitive comparison to handle potential formatting differences
-              const canFulfill = fulfillableStatuses.some(status => 
-                status.toLowerCase() === currentStatus.toLowerCase()
-              );
-              
-              const isCompleted = completedStatuses.some(status => 
-                status.toLowerCase() === currentStatus.toLowerCase()
-              );
-              
-              const isBlocked = blockedStatuses.some(status => 
-                status.toLowerCase() === currentStatus.toLowerCase()
-              );
-              
-              // Allow viewing cancelled/refunded orders but prevent fulfillment
-              if (isBlocked) {
-                // Update existing order with current status and return it for viewing
-                existingOrder.canFulfill = false;
-                existingOrder.canView = true;
-                existingOrder.isBlocked = true;
-                existingOrder.orderStatus = currentStatus;
-                
-                // Update BigCommerce data with current status
-                if (existingOrder.bigcommerceData && existingOrder.bigcommerceData.orderDetails) {
-                  existingOrder.bigcommerceData.orderDetails.status = currentStatus;
-                }
-                
-                return res.json(existingOrder);
-              }
-
-              // Update the existing order with current fulfillment capability and status
-              existingOrder.canFulfill = canFulfill;
-              
-              // Always ensure BigCommerce data structure exists and is up to date
-              // Fetch updated shipping addresses for cached orders
-              try {
-                const shippingResponse = await fetch(
-                  `${apiPath.replace('/v3/', '/v2/')}orders/${orderId}/shipping_addresses`,
-                  {
-                    headers: {
-                      'X-Auth-Client': clientId,
-                      'X-Auth-Token': accessToken,
-                      'Content-Type': 'application/json',
-                      'Accept': 'application/json'
-                    }
-                  }
-                );
-
-                let shippingData = [];
-                if (shippingResponse.ok) {
-                  shippingData = await shippingResponse.json();
-                }
-
-                existingOrder.bigcommerceData = {
-                  orderDetails: {
-                    id: currentOrderData.id,
-                    status: currentOrderData.status,
-                    date_created: (currentOrderData as any).date_created,
-                    date_modified: (currentOrderData as any).date_modified,
-                    date_shipped: (currentOrderData as any).date_shipped,
-                    subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
-                    subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
-                    total_ex_tax: (currentOrderData as any).total_ex_tax,
-                    total_inc_tax: (currentOrderData as any).total_inc_tax,
-                    shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
-                    shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
-                  },
-                  billingAddress: currentOrderData.billing_address,
-                  shippingAddresses: shippingData,
-                  products: currentOrderData.products || []
-                };
-              } catch (shippingError) {
-                console.warn('Failed to fetch shipping addresses for cached order:', shippingError);
-                existingOrder.bigcommerceData = {
-                  orderDetails: {
-                    id: currentOrderData.id,
-                    status: currentOrderData.status,
-                    date_created: (currentOrderData as any).date_created,
-                    date_modified: (currentOrderData as any).date_modified,
-                    date_shipped: (currentOrderData as any).date_shipped,
-                    subtotal_ex_tax: (currentOrderData as any).subtotal_ex_tax,
-                    subtotal_inc_tax: (currentOrderData as any).subtotal_inc_tax,
-                    total_ex_tax: (currentOrderData as any).total_ex_tax,
-                    total_inc_tax: (currentOrderData as any).total_inc_tax,
-                    shipping_cost_ex_tax: (currentOrderData as any).shipping_cost_ex_tax,
-                    shipping_cost_inc_tax: (currentOrderData as any).shipping_cost_inc_tax,
-                  },
-                  billingAddress: currentOrderData.billing_address,
-                  shippingAddresses: currentOrderData.shipping_addresses || [],
-                  products: currentOrderData.products || []
-                };
-              }
-            }
-          } catch (error) {
-            // If status check fails, log but continue with cached order
-            console.warn('Status check failed for existing order:', error);
-          }
-        } else {
-          // No BigCommerce credentials, but ensure basic structure exists
-          if (!existingOrder.bigcommerceData) {
-            existingOrder.bigcommerceData = {
-              orderDetails: {
-                id: parseInt(orderId),
-                status: 'Unknown',
-                date_created: null,
-                date_modified: null
-              },
-              billingAddress: {
-                first_name: existingOrder.customerName?.split(' ')[0] || 'Unknown',
-                last_name: existingOrder.customerName?.split(' ').slice(1).join(' ') || '',
-                email: existingOrder.customerEmail || 'unknown@email.com'
-              },
-              shippingAddresses: [],
-              products: existingOrder.items || []
-            };
-          }
+        // Determine order status capabilities based on synced data
+        const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
+        const completedStatuses = ['Completed', 'Shipped'];
+        const blockedStatuses = ['Cancelled', 'Refunded', 'Partial Refund', 'Incomplete'];
+        const orderStatus = existingOrder.status || 'Unknown';
+        
+        const canFulfill = fulfillableStatuses.some(status => 
+          status.toLowerCase() === orderStatus.toLowerCase()
+        );
+        
+        const isCompleted = completedStatuses.some(status => 
+          status.toLowerCase() === orderStatus.toLowerCase()
+        );
+        
+        const isBlocked = blockedStatuses.some(status => 
+          status.toLowerCase() === orderStatus.toLowerCase()
+        );
+        
+        // Return the locally synced order with status flags
+        const enhancedOrder = {
+          ...existingOrder,
+          canFulfill,
+          canView: true,
+          isBlocked,
+          orderStatus
+        };
+        
+        // Ensure bigcommerceData structure exists
+        if (!enhancedOrder.bigcommerceData) {
+          enhancedOrder.bigcommerceData = {
+            orderDetails: {
+              id: parseInt(orderId),
+              status: orderStatus,
+              date_created: existingOrder.createdAt,
+              date_modified: existingOrder.updatedAt
+            },
+            billingAddress: {
+              first_name: existingOrder.customerName?.split(' ')[0] || 'Unknown',
+              last_name: existingOrder.customerName?.split(' ').slice(1).join(' ') || '',
+              email: existingOrder.customerEmail || 'unknown@email.com'
+            },
+            shippingAddresses: [],
+            products: existingOrder.items || []
+          };
         }
         
-        console.log('Returning cached order for', orderId, 'with BigCommerce data:', !!existingOrder.bigcommerceData);
-        return res.json(existingOrder);
+        return res.json(enhancedOrder);
       }
+      
+
 
       // Fetch from BigCommerce API using environment variables
       if (!clientId || !accessToken || !apiPath) {
