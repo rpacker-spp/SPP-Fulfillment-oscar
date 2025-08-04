@@ -53,8 +53,7 @@ export default function PartialOrders() {
   // Accordion state
   const [openAccordions, setOpenAccordions] = useState<string[]>([]);
   
-  // Product pricing cache
-  const [productPricing, setProductPricing] = useState<{[orderId: string]: any[]}>({});
+
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -514,62 +513,18 @@ export default function PartialOrders() {
     });
   };
 
-  // Fetch BigCommerce product pricing for an order
-  const fetchProductPricing = async (bigcommerceOrderId: string) => {
-    if (productPricing[bigcommerceOrderId]) {
-      return productPricing[bigcommerceOrderId];
-    }
-    
-    try {
-      const response = await fetch(`/api/orders/${bigcommerceOrderId}/products`);
-      if (response.ok) {
-        const products = await response.json();
-        setProductPricing(prev => ({
-          ...prev,
-          [bigcommerceOrderId]: products
-        }));
-        return products;
-      }
-    } catch (error) {
-      console.error('Error fetching product pricing:', error);
-    }
-    
-    return [];
-  };
-
-  // Calculate line item price from BigCommerce API data
+  // Calculate line item price from locally stored order data
   const getLineItemPrice = (orderData: any, sku: string): string => {
-    const bigcommerceOrderId = orderData?.bigcommerceOrderId;
-    
-    // Check if we have cached pricing data
-    if (bigcommerceOrderId && productPricing[bigcommerceOrderId]) {
-      const product = productPricing[bigcommerceOrderId].find((p: any) => p.sku === sku);
-      if (product) {
-        const price = parseFloat(product.price_inc_tax || product.price_ex_tax || "0");
-        return `$${price.toFixed(2)}`;
-      }
-    }
-    
-    // Try BigCommerce products array from cached data
-    if (orderData?.bigcommerceData?.products) {
-      const product = orderData.bigcommerceData.products.find((p: any) => p.sku === sku);
-      if (product) {
-        const price = parseFloat(product.price_inc_tax || product.price_ex_tax || "0");
-        return `$${price.toFixed(2)}`;
-      }
-    }
-    
-    // Try to calculate approximate price from order total and item quantity
-    if (orderData?.bigcommerceData?.orderDetails && orderData?.items) {
+    // Use locally stored order items data
+    if (orderData?.items) {
       const item = orderData.items.find((i: any) => i.sku === sku);
-      const orderTotal = parseFloat(orderData.bigcommerceData.orderDetails.subtotal_inc_tax || "0");
-      const totalItems = orderData.items.reduce((sum: number, i: any) => sum + (i.quantity || 1), 0);
-      
-      if (item && orderTotal > 0 && totalItems > 0) {
-        // Rough estimate: divide order total by total items, then multiply by this item's quantity
-        const avgPrice = orderTotal / totalItems;
-        const itemTotal = avgPrice * (item.quantity || 1);
-        return `~$${itemTotal.toFixed(2)}`;
+      if (item && item.price_inc_tax) {
+        const price = parseFloat(item.price_inc_tax);
+        return `$${price.toFixed(2)}`;
+      }
+      if (item && item.base_price) {
+        const price = parseFloat(item.base_price);
+        return `$${price.toFixed(2)}`;
       }
     }
     
@@ -1027,18 +982,7 @@ export default function PartialOrders() {
             <Accordion 
               type="multiple" 
               value={openAccordions} 
-              onValueChange={(newValue) => {
-                setOpenAccordions(newValue);
-                // Fetch pricing for newly opened accordions
-                newValue.forEach(async (accordionId) => {
-                  if (!openAccordions.includes(accordionId)) {
-                    const item = filteredPartialOrders.find((item: any) => item.id.toString() === accordionId);
-                    if (item?.orderId) {
-                      await fetchProductPricing(item.orderId);
-                    }
-                  }
-                });
-              }}
+              onValueChange={setOpenAccordions}
               className="space-y-2"
             >
               {filteredPartialOrders.map((item: any) => {
