@@ -39,7 +39,7 @@ Preferred communication style: Simple, everyday language.
 - **Roster Management**: Tanda API integration for weekly schedule display with timezone handling.
 - **AP Manifest Correction**: CSV upload for Australia Post weight discrepancy reports.
 - **Refund System**: Individual item and full order refund processing.
-- **Automated Sync System**: Background synchronization of products (950 items) and orders (4,510 items) with BigCommerce API, running automatically every 15-30 minutes.
+- **Automated Sync System**: Background synchronization of products (950 items) with BigCommerce API every 60 minutes. Order sync temporarily disabled to prevent rate limiting - all customer details stored locally.
 
 ### Design Principles
 - **UI/UX**: Clean, responsive design with a superhero theme, intuitive navigation, and visual feedback. Use of blue highlights for key information.

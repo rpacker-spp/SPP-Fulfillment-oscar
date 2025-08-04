@@ -86,7 +86,9 @@ async function initializeBackgroundSync() {
       console.error('[Sync] Initial product sync failed:', error);
     }
     
-    // Also run initial order sync
+    // Initial order sync disabled to prevent rate limiting
+    // Uncomment below to re-enable initial order sync
+    /*
     try {
       console.log('[Sync] Running initial order sync...');
       await syncService.syncOrders(false);
@@ -94,6 +96,7 @@ async function initializeBackgroundSync() {
     } catch (error) {
       console.error('[Sync] Initial order sync failed:', error);
     }
+    */
   }, 30000); // 30 seconds delay
   
   // Schedule periodic syncs (every 60 minutes for products, every 120 minutes for orders)
@@ -107,7 +110,9 @@ async function initializeBackgroundSync() {
     }
   }, 60 * 60 * 1000); // 60 minutes
   
-  // Schedule periodic order syncs (every 2 hours to prevent rate limiting)
+  // Schedule periodic order syncs (disabled to prevent rate limiting)
+  // Uncomment below to re-enable automatic order syncing
+  /*
   setInterval(async () => {
     try {
       console.log('[Sync] Running scheduled order sync...');
@@ -117,6 +122,7 @@ async function initializeBackgroundSync() {
       console.error('[Sync] Scheduled order sync failed:', error);
     }
   }, 120 * 60 * 1000); // 120 minutes
+  */
   
   console.log('[Sync] Background sync scheduler initialized');
 }
