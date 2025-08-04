@@ -63,7 +63,7 @@ export default function PartialOrders() {
   useTitle("Partial Orders");
 
   const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
-    queryKey: ["/api/fulfillment-logs"],
+    queryKey: ["/api/fulfillment-logs?limit=5000"],
     enabled: isAuthenticated,
   });
 
@@ -79,7 +79,7 @@ export default function PartialOrders() {
     },
     onSuccess: () => {
       // Invalidate all relevant queries to ensure UI updates everywhere
-      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       toast({
         title: "Order Marked Complete",
@@ -103,7 +103,7 @@ export default function PartialOrders() {
     },
     onSuccess: () => {
       // Invalidate all relevant queries to ensure UI updates everywhere
-      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       toast({
         title: "Order Deleted",

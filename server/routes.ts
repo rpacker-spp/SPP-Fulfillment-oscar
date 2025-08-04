@@ -948,10 +948,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get fulfillment logs
+  // Dedicated endpoint for partial orders - gets ALL partial/incomplete logs
+  app.get("/api/fulfillment-logs/partial", isAuthenticated, async (req, res) => {
+    try {
+      // Get all logs without limit for partial orders analysis
+      const allLogs = await storage.getFulfillmentLogs();
+      res.json(allLogs);
+    } catch (error) {
+      console.error('Error fetching all fulfillment logs for partial orders:', error);
+      res.status(500).json({ message: "Failed to fetch fulfillment logs" });
+    }
+  });
+
   app.get("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
       const { search, limit = '100' } = req.query;
-      const limitInt = Math.min(parseInt(limit as string) || 100, 500); // Cap at 500 for performance
+      const limitInt = Math.min(parseInt(limit as string) || 100, 10000); // Cap at 10000 for partial orders analysis
       
       let logs;
       if (search && typeof search === 'string') {
