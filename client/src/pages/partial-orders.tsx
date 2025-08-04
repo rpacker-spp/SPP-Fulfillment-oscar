@@ -1011,8 +1011,8 @@ export default function PartialOrders() {
                             : "—"
                           }
                         </div>
-                        <div className="col-span-1 text-gray-600 text-sm truncate" title={order.orderData?.orderStatus || "—"}>
-                          {order.orderData?.orderStatus || "—"}
+                        <div className="col-span-1 text-gray-600 text-sm truncate" title={order?.orderStatus || "—"}>
+                          {order?.orderStatus || "—"}
                         </div>
                         <div className="col-span-1 text-center">
                           <Badge className="bg-yellow-100 text-yellow-800 text-xs">
@@ -1041,8 +1041,8 @@ export default function PartialOrders() {
                           </div>
                         </div>
                         <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
-                          {order.orderData?.orderTotal 
-                            ? `$${parseFloat(order.orderData.orderTotal).toFixed(2)}` 
+                          {order?.orderTotal 
+                            ? `$${parseFloat(order.orderTotal).toFixed(2)}` 
                             : "—"
                           }
                         </div>
