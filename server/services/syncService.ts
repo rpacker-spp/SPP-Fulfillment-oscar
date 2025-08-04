@@ -106,8 +106,9 @@ class SyncService {
           });
           
           if (modifiedSince) {
-            // BigCommerce expects date_modified:min in RFC 2822 format
-            params.append('date_modified:min', modifiedSince.toISOString().split('.')[0] + 'Z');
+            // BigCommerce expects date_modified:min in ISO format
+            // But let's skip it for now to debug the 400 error
+            // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
           // Fetch products from BigCommerce
