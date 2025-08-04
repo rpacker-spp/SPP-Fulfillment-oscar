@@ -31,6 +31,7 @@ export const orders = pgTable("orders", {
   bigcommerceModifiedAt: timestamp("bigcommerce_modified_at"),
   orderStatus: text("order_status"), // Cache BigCommerce order status
   orderTotal: numeric("order_total"), // Cache order total for quick queries
+  shippingMethod: text("shipping_method"), // Cache shipping method from BigCommerce
 }, (table) => ({
   bigcommerceOrderIdIdx: index("orders_bigcommerce_order_id_idx").on(table.bigcommerceOrderId),
   lastSyncedAtIdx: index("orders_last_synced_at_idx").on(table.lastSyncedAt),

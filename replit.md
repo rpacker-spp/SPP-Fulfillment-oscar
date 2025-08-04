@@ -25,7 +25,7 @@ Preferred communication style: Simple, everyday language.
 ### Core Features
 - **Order Management**: Search, BigCommerce integration, local caching with optimized performance (sub-second loading).
 - **Barcode Scanning**: Real-time input, product verification, quantity tracking. Supports keyboard and camera scanning.
-- **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving, partial order management.
+- **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving, partial order management with pagination (20/40/60/100 results per page), comprehensive filtering (shipping method, fulfillment status, BC status), and expanded date ranges.
 - **Data Storage**: PostgreSQL for orders, fulfillment logs, and session storage with high-performance querying.
 - **Authentication**: Replit Auth with email/password fallback and authorized user management.
 - **Mobile Optimization**: Progressive Web App (PWA) with mobile-first UI, responsive design, and install prompt.
@@ -39,7 +39,7 @@ Preferred communication style: Simple, everyday language.
 - **Roster Management**: Tanda API integration for weekly schedule display with timezone handling.
 - **AP Manifest Correction**: CSV upload for Australia Post weight discrepancy reports.
 - **Refund System**: Individual item and full order refund processing.
-- **Automated Sync System**: Background synchronization of products (950 items) with BigCommerce API every 60 minutes. Order sync temporarily disabled to prevent rate limiting - all customer details stored locally.
+- **Automated Sync System**: Background synchronization of products (950 items) with BigCommerce API every 60 minutes. Order sync temporarily disabled to prevent rate limiting - all customer details stored locally. Shipping method now extracted and stored during order sync.
 
 ### Design Principles
 - **UI/UX**: Clean, responsive design with a superhero theme, intuitive navigation, and visual feedback. Use of blue highlights for key information.

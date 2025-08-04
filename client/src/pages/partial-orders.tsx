@@ -22,9 +22,10 @@ import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@
 import type { FulfillmentLog, Order, OrderItem, FulfillmentItem } from "@shared/schema";
 import { useTitle } from "@/hooks/useTitle";
 
-type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
+type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'orderId' | 'customerName' | 'createdAt' | 'lastUpdated' | 'progress' | 'bigcommerceStatus' | 'orderTotal';
 type SortDirection = 'asc' | 'desc';
+type PageSize = 20 | 40 | 60 | 100;
 
 export default function PartialOrders() {
   const [, setLocation] = useLocation();
@@ -35,6 +36,15 @@ export default function PartialOrders() {
   const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
   const [skuSearchOrderIds, setSkuSearchOrderIds] = useState<string[]>([]);
   const searchTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  
+  // Pagination state
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState<PageSize>(20);
+  
+  // Filter states
+  const [shippingMethodFilter, setShippingMethodFilter] = useState<string>('all');
+  const [fulfillmentStatusFilter, setFulfillmentStatusFilter] = useState<string>('all');
+  const [bcStatusFilter, setBcStatusFilter] = useState<string>('all');
   
   // Modal states
   const [noteModalOpen, setNoteModalOpen] = useState(false);
@@ -351,6 +361,19 @@ export default function PartialOrders() {
         return { start: startOfDay(subDays(today, 14)), end: endOfDay(today) };
       case 'last30Days':
         return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
+      case 'lastMonth':
+        const lastMonth = subDays(today, today.getDate());
+        return { start: startOfDay(new Date(lastMonth.getFullYear(), lastMonth.getMonth(), 1)), 
+                 end: endOfDay(new Date(lastMonth.getFullYear(), lastMonth.getMonth() + 1, 0)) };
+      case 'thisMonth':
+        return { start: startOfDay(new Date(today.getFullYear(), today.getMonth(), 1)), 
+                 end: endOfDay(today) };
+      case 'last60Days':
+        return { start: startOfDay(subDays(today, 60)), end: endOfDay(today) };
+      case 'last90Days':
+        return { start: startOfDay(subDays(today, 90)), end: endOfDay(today) };
+      case 'allTime':
+        return { start: new Date(2020, 0, 1), end: endOfDay(today) };
       default:
         return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
     }
@@ -397,6 +420,25 @@ export default function PartialOrders() {
         };
       })
       .filter(item => {
+        // Apply shipping method filter
+        if (shippingMethodFilter !== 'all' && item.orderData?.shippingMethod !== shippingMethodFilter) {
+          return false;
+        }
+        
+        // Apply fulfillment status filter
+        if (fulfillmentStatusFilter !== 'all' && item.status !== fulfillmentStatusFilter) {
+          return false;
+        }
+        
+        // Apply BC status filter
+        if (bcStatusFilter !== 'all') {
+          const orderStatus = bcStatuses[item.orderId] || item.orderData?.orderStatus || '';
+          if (orderStatus !== bcStatusFilter) {
+            return false;
+          }
+        }
+        
+        // Apply search filter
         if (!searchQuery.trim()) return true;
         
         // If we have SKU search results, only show orders that contain the SKU
@@ -465,7 +507,41 @@ export default function PartialOrders() {
       });
 
     return uniqueOrders;
-  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds]);
+  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds, shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, bcStatuses]);
+
+  // Get unique values for filters
+  const uniqueShippingMethods = useMemo(() => {
+    const methods = new Set<string>();
+    orders.forEach(order => {
+      if (order.shippingMethod) {
+        methods.add(order.shippingMethod);
+      }
+    });
+    return Array.from(methods).sort();
+  }, [orders]);
+
+  const uniqueBcStatuses = useMemo(() => {
+    const statuses = new Set<string>();
+    orders.forEach(order => {
+      if (order.orderStatus) {
+        statuses.add(order.orderStatus);
+      }
+    });
+    // Also add statuses from BC status updates
+    Object.values(bcStatuses).forEach(status => {
+      if (status) statuses.add(status);
+    });
+    return Array.from(statuses).sort();
+  }, [orders, bcStatuses]);
+
+  // Paginate the filtered results
+  const paginatedOrders = useMemo(() => {
+    const startIndex = (currentPage - 1) * pageSize;
+    const endIndex = startIndex + pageSize;
+    return filteredPartialOrders.slice(startIndex, endIndex);
+  }, [filteredPartialOrders, currentPage, pageSize]);
+
+  const totalPages = Math.ceil(filteredPartialOrders.length / pageSize);
 
   // Fetch BC status updates after initial load
   useEffect(() => {
@@ -581,6 +657,11 @@ export default function PartialOrders() {
       case 'last7Days': return 'Last 7 Days';
       case 'last14Days': return 'Last 14 Days';
       case 'last30Days': return 'Last 30 Days';
+      case 'lastMonth': return 'Last Month';
+      case 'thisMonth': return 'This Month';
+      case 'last60Days': return 'Last 60 Days';
+      case 'last90Days': return 'Last 90 Days';
+      case 'allTime': return 'All Time';
       default: return 'Last 30 Days';
     }
   };
@@ -619,7 +700,10 @@ export default function PartialOrders() {
               </Button>
             </div>
             
-            <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
+            <Select value={dateRange} onValueChange={(value: DateRange) => {
+              setDateRange(value);
+              setCurrentPage(1);
+            }}>
               <SelectTrigger>
                 <SelectValue placeholder="Select date range" />
               </SelectTrigger>
@@ -631,6 +715,74 @@ export default function PartialOrders() {
                 <SelectItem value="last7Days">Last 7 Days</SelectItem>
                 <SelectItem value="last14Days">Last 14 Days</SelectItem>
                 <SelectItem value="last30Days">Last 30 Days</SelectItem>
+                <SelectItem value="lastMonth">Last Month</SelectItem>
+                <SelectItem value="thisMonth">This Month</SelectItem>
+                <SelectItem value="last60Days">Last 60 Days</SelectItem>
+                <SelectItem value="last90Days">Last 90 Days</SelectItem>
+                <SelectItem value="allTime">All Time</SelectItem>
+              </SelectContent>
+            </Select>
+            
+            {/* Filters */}
+            <div className="grid grid-cols-1 gap-2">
+              <Select value={shippingMethodFilter} onValueChange={(value) => {
+                setShippingMethodFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All shipping methods" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Shipping Methods</SelectItem>
+                  {uniqueShippingMethods.map(method => (
+                    <SelectItem key={method} value={method}>{method}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              
+              <Select value={fulfillmentStatusFilter} onValueChange={(value) => {
+                setFulfillmentStatusFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="partial">Partial</SelectItem>
+                  <SelectItem value="incomplete">Incomplete</SelectItem>
+                </SelectContent>
+              </Select>
+              
+              <Select value={bcStatusFilter} onValueChange={(value) => {
+                setBcStatusFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All BC statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All BC Statuses</SelectItem>
+                  {uniqueBcStatuses.map(status => (
+                    <SelectItem key={status} value={status}>{status}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Page size selector */}
+            <Select value={pageSize.toString()} onValueChange={(value) => {
+              setPageSize(Number(value) as PageSize);
+              setCurrentPage(1);
+            }}>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="20">20 per page</SelectItem>
+                <SelectItem value="40">40 per page</SelectItem>
+                <SelectItem value="60">60 per page</SelectItem>
+                <SelectItem value="100">100 per page</SelectItem>
               </SelectContent>
             </Select>
             
@@ -698,7 +850,7 @@ export default function PartialOrders() {
             </Card>
           ) : (
             <div className="space-y-4">
-              {filteredPartialOrders.map((item: any) => (
+              {paginatedOrders.map((item: any) => (
                 <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2`}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
@@ -828,6 +980,33 @@ export default function PartialOrders() {
               ))}
             </div>
           )}
+          
+          {/* Pagination Controls - Mobile */}
+          {filteredPartialOrders.length > 0 && totalPages > 1 && (
+            <div className="mt-6 flex items-center justify-between">
+              <Button
+                onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                disabled={currentPage === 1}
+                variant="outline"
+                size="sm"
+              >
+                <i className="fas fa-chevron-left mr-1"></i>
+                Previous
+              </Button>
+              <div className="text-sm text-gray-600">
+                Page {currentPage} of {totalPages}
+              </div>
+              <Button
+                onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                disabled={currentPage === totalPages}
+                variant="outline"
+                size="sm"
+              >
+                Next
+                <i className="fas fa-chevron-right ml-1"></i>
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -876,7 +1055,10 @@ export default function PartialOrders() {
             
             <div className="w-full lg:w-64">
               <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
-              <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
+              <Select value={dateRange} onValueChange={(value: DateRange) => {
+                setDateRange(value);
+                setCurrentPage(1);
+              }}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select date range" />
                 </SelectTrigger>
@@ -888,6 +1070,65 @@ export default function PartialOrders() {
                   <SelectItem value="last7Days">Last 7 Days</SelectItem>
                   <SelectItem value="last14Days">Last 14 Days</SelectItem>
                   <SelectItem value="last30Days">Last 30 Days</SelectItem>
+                  <SelectItem value="lastMonth">Last Month</SelectItem>
+                  <SelectItem value="thisMonth">This Month</SelectItem>
+                  <SelectItem value="last60Days">Last 60 Days</SelectItem>
+                  <SelectItem value="last90Days">Last 90 Days</SelectItem>
+                  <SelectItem value="allTime">All Time</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            {/* Filters - Desktop */}
+            <div className="w-full lg:w-48">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Shipping Method</label>
+              <Select value={shippingMethodFilter} onValueChange={(value) => {
+                setShippingMethodFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All shipping methods" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Shipping Methods</SelectItem>
+                  {uniqueShippingMethods.map(method => (
+                    <SelectItem key={method} value={method}>{method}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="w-full lg:w-48">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Fulfillment Status</label>
+              <Select value={fulfillmentStatusFilter} onValueChange={(value) => {
+                setFulfillmentStatusFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="partial">Partial</SelectItem>
+                  <SelectItem value="incomplete">Incomplete</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            
+            <div className="w-full lg:w-48">
+              <label className="block text-sm font-medium text-gray-700 mb-2">BC Status</label>
+              <Select value={bcStatusFilter} onValueChange={(value) => {
+                setBcStatusFilter(value);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger>
+                  <SelectValue placeholder="All BC statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All BC Statuses</SelectItem>
+                  {uniqueBcStatuses.map(status => (
+                    <SelectItem key={status} value={status}>{status}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -902,9 +1143,25 @@ export default function PartialOrders() {
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
-            <div>
-              <i className="fas fa-exclamation-circle mr-1"></i>
-              {filteredPartialOrders.length} partial orders found
+            <div className="flex items-center space-x-4">
+              <div>
+                <i className="fas fa-exclamation-circle mr-1"></i>
+                {filteredPartialOrders.length} partial orders found
+              </div>
+              <Select value={pageSize.toString()} onValueChange={(value) => {
+                setPageSize(Number(value) as PageSize);
+                setCurrentPage(1);
+              }}>
+                <SelectTrigger className="w-32">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="20">20 per page</SelectItem>
+                  <SelectItem value="40">40 per page</SelectItem>
+                  <SelectItem value="60">60 per page</SelectItem>
+                  <SelectItem value="100">100 per page</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div className="flex items-center space-x-4">
               <div>
@@ -1029,7 +1286,7 @@ export default function PartialOrders() {
               onValueChange={setOpenAccordions}
               className="space-y-2"
             >
-              {filteredPartialOrders.map((item: any) => {
+              {paginatedOrders.map((item: any) => {
                 const order = item.orderData;
                 const items = getOrderItemsWithStatus(order, item);
                 
@@ -1259,6 +1516,60 @@ export default function PartialOrders() {
                 );
               })}
             </Accordion>
+            
+            {/* Pagination Controls - Desktop */}
+            {filteredPartialOrders.length > 0 && totalPages > 1 && (
+              <div className="mt-6 flex items-center justify-between px-4">
+                <div className="flex items-center space-x-2">
+                  <Button
+                    onClick={() => setCurrentPage(1)}
+                    disabled={currentPage === 1}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <i className="fas fa-angle-double-left"></i>
+                  </Button>
+                  <Button
+                    onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                    disabled={currentPage === 1}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <i className="fas fa-chevron-left mr-2"></i>
+                    Previous
+                  </Button>
+                </div>
+                
+                <div className="flex items-center space-x-4">
+                  <span className="text-sm text-gray-600">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <div className="text-sm text-gray-500">
+                    ({filteredPartialOrders.length} total results)
+                  </div>
+                </div>
+                
+                <div className="flex items-center space-x-2">
+                  <Button
+                    onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                    disabled={currentPage === totalPages}
+                    variant="outline"
+                    size="sm"
+                  >
+                    Next
+                    <i className="fas fa-chevron-right ml-2"></i>
+                  </Button>
+                  <Button
+                    onClick={() => setCurrentPage(totalPages)}
+                    disabled={currentPage === totalPages}
+                    variant="outline"
+                    size="sm"
+                  >
+                    <i className="fas fa-angle-double-right"></i>
+                  </Button>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

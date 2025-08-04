@@ -322,6 +322,30 @@ class SyncService {
                 price_ex_tax: product.price_ex_tax
               }));
 
+              // Extract shipping method from order (if available)
+              let shippingMethod = '';
+              if (bcOrder.shipping_addresses && bcOrder.shipping_addresses.length > 0) {
+                const shippingAddress = bcOrder.shipping_addresses[0];
+                // Fetch shipping quotes to get the selected shipping method
+                try {
+                  const shippingQuotes = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/shipping_addresses/${shippingAddress.id}/shipping_quotes`);
+                  if (shippingQuotes && shippingQuotes.length > 0) {
+                    shippingMethod = shippingQuotes[0].name || '';
+                  }
+                } catch (error) {
+                  console.log(`Could not fetch shipping quotes for order ${bcOrder.id}`);
+                  // Try to get from the order consignments
+                  try {
+                    const consignments = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/consignments`);
+                    if (consignments && consignments.length > 0) {
+                      shippingMethod = consignments[0].shipping.method || '';
+                    }
+                  } catch (error) {
+                    console.log(`Could not fetch consignments for order ${bcOrder.id}`);
+                  }
+                }
+              }
+
               // Check if order exists
               const existingOrder = await storage.getOrderByBigCommerceId(bcOrder.id.toString());
               
@@ -337,7 +361,8 @@ class SyncService {
                     syncVersion: sql`${orders.syncVersion} + 1`,
                     bigcommerceModifiedAt: new Date(bcOrder.date_modified),
                     orderStatus: bcOrder.status,
-                    orderTotal: bcOrder.total_inc_tax?.toString()
+                    orderTotal: bcOrder.total_inc_tax?.toString(),
+                    shippingMethod: shippingMethod
                   })
                   .where(eq(orders.bigcommerceOrderId, bcOrder.id.toString()));
               } else {
@@ -351,7 +376,8 @@ class SyncService {
                   lastSyncedAt: new Date(),
                   bigcommerceModifiedAt: new Date(bcOrder.date_modified),
                   orderStatus: bcOrder.status,
-                  orderTotal: bcOrder.total_inc_tax?.toString()
+                  orderTotal: bcOrder.total_inc_tax?.toString(),
+                  shippingMethod: shippingMethod
                 });
               }
               
