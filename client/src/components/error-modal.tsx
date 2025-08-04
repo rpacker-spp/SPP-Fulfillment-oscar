@@ -42,7 +42,10 @@ export default function ErrorModal({
               <div>
                 <p className="font-medium text-yellow-800">Manual Entry Required</p>
                 <p className="text-sm text-gray-700 mt-1">
-                  This barcode is not in the current order. You must manually add this item to the order if needed.
+                  <b>Please double-check the barcode or SKU for accuracy.</b><br />
+                  If you are unsure, verify with a team member before proceeding.<br />
+                  If the correct barcode still cannot be scanned, please enter the SKU or barcode manually after confirming it is correct.<br />
+                  This helps ensure our inventory records remain accurate—thank you for your attention to detail.
                 </p>
               </div>
             </div>
