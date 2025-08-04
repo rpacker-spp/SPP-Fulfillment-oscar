@@ -221,6 +221,28 @@ class SyncService {
     }
   }
 
+  // Method to forcefully stop all sync processes
+  async stopAllSyncs(): Promise<void> {
+    console.log('Forcefully stopping all sync processes...');
+    this.isRunning = false;
+    
+    // If there's a current sync, mark it as failed
+    if (this.currentSyncId) {
+      try {
+        await storage.updateSyncStatus(this.currentSyncId, {
+          status: 'failed',
+          completedAt: new Date(),
+          errorMessage: 'Sync stopped manually'
+        });
+      } catch (error) {
+        console.error('Error updating sync status on stop:', error);
+      }
+      this.currentSyncId = null;
+    }
+    
+    console.log('All sync processes stopped');
+  }
+
   async syncOrders(forceFullSync = false): Promise<SyncStatus> {
     if (this.isRunning) {
       throw new Error("Sync already in progress");
