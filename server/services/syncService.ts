@@ -384,6 +384,11 @@ class SyncService {
               }
               
               totalSynced++;
+              
+              // Log progress every 100 orders
+              if (totalSynced % 100 === 0) {
+                console.log(`[Order Sync] Progress: ${totalSynced} orders synced`);
+              }
             } catch (error) {
               console.error(`Error syncing order ${bcOrder.id}:`, error);
               totalFailed++;
@@ -397,10 +402,13 @@ class SyncService {
             page++;
           }
 
-          // Update sync progress
+          // Update sync progress after each page
           await storage.updateSyncStatus(syncRecord.id, {
-            recordsSynced: totalSynced
+            recordsSynced: totalSynced,
+            recordsFailed: totalFailed
           });
+          
+          console.log(`[Order Sync] Page ${page - 1} complete. Total synced: ${totalSynced}`);
 
         } catch (error) {
           console.error(`Error syncing orders page ${page}:`, error);
