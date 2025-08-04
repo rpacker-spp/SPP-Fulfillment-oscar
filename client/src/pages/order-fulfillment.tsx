@@ -229,7 +229,7 @@ export default function OrderFulfillment() {
         
         // Use a shorter delay and ensure navigation happens
         setTimeout(() => {
-          setLocation("/partial-orders");
+          setLocation("/search");
         }, 800);
       } else {
         // For completed orders, show completion modal
