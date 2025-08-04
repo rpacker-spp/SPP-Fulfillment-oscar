@@ -86,7 +86,7 @@ class SyncService {
       let hasMore = true;
       let totalSynced = 0;
       let totalFailed = 0;
-      const limit = 250; // BigCommerce max limit
+      const limit = 50; // Use smaller limit to avoid API issues
       
       // Get last sync time for delta sync
       let modifiedSince: Date | null = null;
@@ -97,17 +97,17 @@ class SyncService {
         }
       }
 
-      while (hasMore && page < 100) { // Limit pages to prevent infinite loops
+      while (hasMore && page < 20) { // Limit pages to prevent infinite loops and API errors
         try {
           // Build query params
           const params = new URLSearchParams({
             limit: limit.toString(),
-            page: page.toString(),
-            include: 'images,custom_fields,variants'
+            page: page.toString()
           });
           
           if (modifiedSince) {
-            params.append('date_modified:min', modifiedSince.toISOString());
+            // BigCommerce expects date_modified:min in RFC 2822 format
+            params.append('date_modified:min', modifiedSince.toISOString().split('.')[0] + 'Z');
           }
 
           // Fetch products from BigCommerce
@@ -236,12 +236,12 @@ class SyncService {
           // Build query params
           const params = new URLSearchParams({
             limit: limit.toString(),
-            page: page.toString(),
-            include: 'products'
+            page: page.toString()
           });
           
           if (modifiedSince) {
-            params.append('min_date_modified', modifiedSince.toISOString());
+            // BigCommerce expects min_date_modified in RFC 2822 format
+            params.append('min_date_modified', modifiedSince.toISOString().split('.')[0] + 'Z');
           }
 
           // Fetch orders from BigCommerce

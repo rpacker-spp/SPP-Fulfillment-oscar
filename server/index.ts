@@ -85,6 +85,15 @@ async function initializeBackgroundSync() {
     } catch (error) {
       console.error('[Sync] Initial product sync failed:', error);
     }
+    
+    // Also run initial order sync
+    try {
+      console.log('[Sync] Running initial order sync...');
+      await syncService.syncOrders(false);
+      console.log('[Sync] Initial order sync completed');
+    } catch (error) {
+      console.error('[Sync] Initial order sync failed:', error);
+    }
   }, 30000); // 30 seconds delay
   
   // Schedule periodic syncs (every 15 minutes)
