@@ -354,22 +354,8 @@ export default function PartialOrders() {
     console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
     console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
     
-    // Find all orders that have ever had partial/incomplete status within the date range
-    const partialOrderIds = new Set<string>();
-    fulfillmentLogs.forEach(log => {
-      if ((log.status === 'partial' || log.status === 'incomplete')) {
-        const logDate = new Date(log.timestamp);
-        if (logDate >= start && logDate <= end) {
-          partialOrderIds.add(log.orderId);
-        }
-      }
-    });
-    
-    console.log(`Orders with partial status in date range: ${partialOrderIds.size}`);
-
-    // Get the most recent log for each partial order (regardless of status)
+    // Get the most recent log for each order first
     const mostRecentLogs = fulfillmentLogs
-      .filter(log => partialOrderIds.has(log.orderId))
       .reduce((acc, log) => {
         const existingLog = acc[log.orderId];
         if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
@@ -378,7 +364,17 @@ export default function PartialOrders() {
         return acc;
       }, {} as Record<string, FulfillmentLog>);
 
-    const filteredLogs = Object.values(mostRecentLogs);
+    // Filter for orders where the most recent status is partial/incomplete AND within date range
+    const filteredLogs = Object.values(mostRecentLogs)
+      .filter(log => {
+        // Only show orders that are CURRENTLY partial or incomplete
+        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
+        
+        const logDate = new Date(log.timestamp);
+        return logDate >= start && logDate <= end;
+      });
+    
+    console.log(`Orders currently partial/incomplete in date range: ${filteredLogs.length}`);
     
     console.log(`Partial orders in date range: ${filteredLogs.length}`);
 
