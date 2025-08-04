@@ -35,9 +35,17 @@ export default function ProductImageModal({ isOpen, onClose, sku, productName }:
   });
 
   const truncateDescription = (description: string, maxLength: number = 200) => {
-    const tempDiv = document.createElement('div');
-    tempDiv.innerHTML = description;
-    const plainText = tempDiv.textContent || tempDiv.innerText || "";
+    // Strip HTML tags safely using regex instead of DOM manipulation
+    // Remove HTML tags while preserving the text content
+    const plainText = description
+      .replace(/<[^>]*>/g, '') // Remove HTML tags
+      .replace(/&nbsp;/g, ' ') // Replace non-breaking spaces
+      .replace(/&amp;/g, '&')  // Decode common HTML entities
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;/g, "'")
+      .trim();
     
     if (plainText.length <= maxLength) return plainText;
     return plainText.substring(0, maxLength) + "...";
