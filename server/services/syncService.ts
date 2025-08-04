@@ -59,6 +59,8 @@ class SyncService {
           return this.fetchFromBigCommerce(endpoint, retryCount + 1);
         }
         
+        const errorText = await response.text();
+        console.error(`BigCommerce API error: ${response.status} ${response.statusText}`, errorText.substring(0, 200));
         throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
       }
 
@@ -290,7 +292,8 @@ class SyncService {
             params.append('min_date_modified', modifiedSince.toISOString().split('.')[0] + 'Z');
           }
 
-          // Fetch orders from BigCommerce
+          // Fetch orders from BigCommerce with detailed logging
+          console.log(`[Order Sync] Fetching orders from: orders?${params}`);
           const bcOrders = await this.fetchFromBigCommerce(`orders?${params}`);
           
           if (!Array.isArray(bcOrders) || bcOrders.length === 0) {
