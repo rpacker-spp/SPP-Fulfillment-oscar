@@ -62,15 +62,24 @@ export default function PartialOrders() {
   
   useTitle("Partial Orders");
 
-  const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
+  const { data: fulfillmentLogs = [], isLoading: logsLoading } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs?limit=5000"],
     enabled: isAuthenticated,
   });
 
-  const { data: orders = [] } = useQuery<Order[]>({
+  const { data: orders = [], isLoading: ordersLoading } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
     enabled: isAuthenticated,
   });
+
+  // Track BC status updates
+  const [bcStatuses, setBcStatuses] = useState<Record<string, string>>({});
+  const [fetchingBcStatus, setFetchingBcStatus] = useState(false);
+  
+  // Combined loading state - only show loading if BOTH are loading initially
+  const isLoading = logsLoading && ordersLoading;
+
+  // We'll move the BC status fetching after filteredPartialOrders is defined
 
   // Mutation for marking an order as complete
   const markCompleteMutation = useMutation({
@@ -458,6 +467,40 @@ export default function PartialOrders() {
     return uniqueOrders;
   }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds]);
 
+  // Fetch BC status updates after initial load
+  useEffect(() => {
+    if (!logsLoading && !ordersLoading && filteredPartialOrders.length > 0) {
+      const fetchBcStatuses = async () => {
+        setFetchingBcStatus(true);
+        try {
+          // Get order IDs from currently displayed partial orders
+          const orderIds = filteredPartialOrders.map(order => order.orderId);
+          
+          const response = await fetch('/api/orders/bc-status', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({ orderIds }),
+          });
+          
+          if (response.ok) {
+            const data = await response.json();
+            setBcStatuses(data.statuses || {});
+          }
+        } catch (error) {
+          console.error('Failed to fetch BC statuses:', error);
+        } finally {
+          setFetchingBcStatus(false);
+        }
+      };
+      
+      // Delay BC status fetch slightly to ensure UI renders first
+      const timer = setTimeout(fetchBcStatuses, 500);
+      return () => clearTimeout(timer);
+    }
+  }, [logsLoading, ordersLoading, filteredPartialOrders.length]);
+
 
 
   const handleOrderClick = (orderId: string) => {
@@ -747,10 +790,13 @@ export default function PartialOrders() {
                           {format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}
                         </div>
                       )}
-                      {item.orderData?.orderStatus && (
+                      {(bcStatuses[item.orderId] || item.orderData?.orderStatus) && (
                         <div className="flex items-center">
                           <i className="fas fa-shopping-cart mr-2 text-gray-400 w-4"></i>
-                          BC Status: {item.orderData.orderStatus}
+                          BC Status: {bcStatuses[item.orderId] || item.orderData?.orderStatus}
+                          {fetchingBcStatus && !bcStatuses[item.orderId] && (
+                            <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
+                          )}
                         </div>
                       )}
                       <div className="flex items-center">
@@ -1011,8 +1057,11 @@ export default function PartialOrders() {
                             : "—"
                           }
                         </div>
-                        <div className="col-span-1 text-gray-600 text-sm truncate" title={order?.orderStatus || "—"}>
-                          {order?.orderStatus || "—"}
+                        <div className="col-span-1 text-gray-600 text-sm truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
+                          {bcStatuses[item.orderId] || order?.orderStatus || "—"}
+                          {fetchingBcStatus && !bcStatuses[item.orderId] && (
+                            <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
+                          )}
                         </div>
                         <div className="col-span-1 text-center">
                           <Badge className="bg-yellow-100 text-yellow-800 text-xs">

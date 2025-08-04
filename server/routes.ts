@@ -716,6 +716,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Fetch BigCommerce status for multiple orders
+  app.post("/api/orders/bc-status", isAuthenticated, async (req, res) => {
+    try {
+      const { orderIds } = req.body;
+      
+      if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ message: "Order IDs array is required" });
+      }
+
+      // Limit to 20 orders at a time to avoid rate limiting
+      const limitedOrderIds = orderIds.slice(0, 20);
+      
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+      
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(200).json({ statuses: {} });
+      }
+
+      const statuses: Record<string, string> = {};
+      
+      // Fetch status for each order with rate limiting
+      for (const orderId of limitedOrderIds) {
+        try {
+          const response = await fetch(`${apiPath.replace('/v3/', '/v2/')}orders/${orderId}`, {
+            headers: {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          });
+
+          if (response.ok) {
+            const orderData = await response.json();
+            statuses[orderId] = orderData.status;
+          }
+          
+          // Small delay to avoid rate limiting
+          await new Promise(resolve => setTimeout(resolve, 50));
+        } catch (error) {
+          console.error(`Failed to fetch BC status for order ${orderId}:`, error);
+        }
+      }
+
+      res.json({ statuses });
+    } catch (error) {
+      console.error('Error fetching BC statuses:', error);
+      res.status(500).json({ message: "Failed to fetch BC statuses" });
+    }
+  });
+
   // Fetch BigCommerce product pricing for an order
   app.get('/api/orders/:bigcommerceOrderId/products', isAuthenticated, async (req, res) => {
     try {
