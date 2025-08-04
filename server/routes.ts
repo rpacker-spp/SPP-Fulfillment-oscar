@@ -13,7 +13,8 @@ import {
   type BigCommerceOrder, 
   type BigCommerceProduct, 
   type BigCommerceProductDetails,
-  type User
+  type User,
+  type AuthorizedUser
 } from "@shared/schema";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
@@ -29,18 +30,11 @@ const openai = new OpenAI({
   apiKey: process.env.OPENAI_API_KEY,
 });
 
-// Extend Request interface to include user property
-interface AuthenticatedUser {
-  id: string;
-  email: string;
-  name?: string;
-  role?: string;
-}
-
+// Use the AuthorizedUser type for authenticated requests
 declare global {
   namespace Express {
     interface Request {
-      user?: AuthenticatedUser;
+      user?: AuthorizedUser;
     }
   }
 }
