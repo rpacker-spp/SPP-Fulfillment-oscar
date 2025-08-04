@@ -950,29 +950,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get fulfillment logs
   app.get("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
-      const { search } = req.query;
+      const { search, limit = '100' } = req.query;
+      const limitInt = Math.min(parseInt(limit as string) || 100, 500); // Cap at 500 for performance
       
       let logs;
       if (search && typeof search === 'string') {
         logs = await storage.searchFulfillmentLogs(search);
       } else {
-        logs = await storage.getFulfillmentLogs();
+        logs = await storage.getFulfillmentLogs(limitInt);
       }
       
-      // Resolve user names for display
-      const logsWithUserNames = await Promise.all(logs.map(async (log) => {
-        let userDisplayName = 'Unknown User';
-        if (log.completedBy) {
-          const user = await storage.getUser(log.completedBy);
-          userDisplayName = user ? (user.firstName && user.lastName ? 
+      // Get all unique user IDs first
+      const userIds = [...new Set(logs.map(log => log.completedBy).filter(Boolean))];
+      
+      // Batch fetch all users at once
+      const users = await Promise.all(userIds.map(id => storage.getUser(id)));
+      const userMap = new Map();
+      userIds.forEach((id, index) => {
+        const user = users[index];
+        if (user) {
+          userMap.set(id, user.firstName && user.lastName ? 
             `${user.firstName} ${user.lastName}` : 
-            user.email || log.completedBy) : log.completedBy;
+            user.email || id);
+        } else {
+          userMap.set(id, id);
         }
-        
-        return {
-          ...log,
-          completedBy: userDisplayName
-        };
+      });
+      
+      // Map user names efficiently
+      const logsWithUserNames = logs.map(log => ({
+        ...log,
+        completedBy: log.completedBy ? (userMap.get(log.completedBy) || 'Unknown User') : 'Unknown User'
       }));
       
       res.json(logsWithUserNames);

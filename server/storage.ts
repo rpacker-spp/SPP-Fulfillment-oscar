@@ -270,8 +270,12 @@ export class DatabaseStorage implements IStorage {
     return log || undefined;
   }
 
-  async getFulfillmentLogs(): Promise<FulfillmentLog[]> {
-    return await db.select().from(fulfillmentLogs).orderBy(desc(fulfillmentLogs.timestamp));
+  async getFulfillmentLogs(limit?: number): Promise<FulfillmentLog[]> {
+    const query = db.select().from(fulfillmentLogs).orderBy(desc(fulfillmentLogs.timestamp));
+    if (limit) {
+      return await query.limit(limit);
+    }
+    return await query;
   }
 
   async getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]> {
