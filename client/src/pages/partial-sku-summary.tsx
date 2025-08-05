@@ -219,6 +219,8 @@ export default function PartialSkuSummary() {
       return [];
     }
     
+    console.log('Starting SKU calculation - data is available');
+    
     // First, get the most recent log for each order regardless of date
     const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
       const existingLog = acc[log.orderId];
