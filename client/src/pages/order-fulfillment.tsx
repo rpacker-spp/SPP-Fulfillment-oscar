@@ -43,6 +43,9 @@ export default function OrderFulfillment() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
+  // Track where the user came from to determine proper redirect after completion
+  const [sourceRoute, setSourceRoute] = useState<string>("/search");
+
   const [scannedItems, setScannedItems] = useState<Record<string, number>>({});
   const [manualQuantities, setManualQuantities] = useState<Record<string, number>>({});
   const [refundedItems, setRefundedItems] = useState<Record<string, boolean>>({});
@@ -99,9 +102,8 @@ export default function OrderFulfillment() {
         variant: "default"
       });
       
-      // Check if this was a partial order to determine redirect destination
-      const wasPartialOrder = existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete');
-      setLocation(wasPartialOrder ? "/partial-orders" : "/search");
+      // Redirect back to the source route where the user came from
+      setLocation(sourceRoute);
     },
     onError: (error) => {
       toast({
@@ -193,9 +195,8 @@ export default function OrderFulfillment() {
         variant: "default"
       });
       
-      // Check if this was a partial order to determine redirect destination
-      const wasPartialOrder = existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete');
-      setLocation(wasPartialOrder ? "/partial-orders" : "/search");
+      // Redirect back to the source route where the user came from
+      setLocation(sourceRoute);
     },
     onError: (error) => {
       toast({
@@ -632,6 +633,23 @@ export default function OrderFulfillment() {
       manualBarcodeRef.current.focus();
     }
   }, [order]);
+
+  // Determine source route based on referrer or URL parameters
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const fromParam = urlParams.get('from');
+    
+    if (fromParam === 'partial') {
+      setSourceRoute("/partial-orders");
+    } else if (fromParam === 'history') {
+      setSourceRoute("/history");
+    } else if (fromParam === 'search') {
+      setSourceRoute("/search");
+    } else {
+      // Default to search, which is the most common entry point
+      setSourceRoute("/search");
+    }
+  }, []);
 
   // Restore previous fulfillment progress for incomplete orders
   useEffect(() => {
@@ -1226,7 +1244,7 @@ export default function OrderFulfillment() {
         isOpen={showCompletionModal}
         onClose={() => setShowCompletionModal(false)}
         orderId={order.bigcommerceOrderId}
-        wasPartialOrder={existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete')}
+        sourceRoute={sourceRoute}
       />
 
       {selectedProduct && (

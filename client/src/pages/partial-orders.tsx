@@ -580,7 +580,7 @@ export default function PartialOrders() {
 
 
   const handleOrderClick = (orderId: string) => {
-    setLocation(`/order/${orderId}`);
+    setLocation(`/order/${orderId}?from=partial`);
   };
 
   const handleSort = (field: SortField) => {

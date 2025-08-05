@@ -7,23 +7,23 @@ interface CompletionModalProps {
   isOpen: boolean;
   onClose: () => void;
   orderId: string;
-  wasPartialOrder?: boolean;
+  sourceRoute?: string;
 }
 
-export default function CompletionModal({ isOpen, onClose, orderId, wasPartialOrder = false }: CompletionModalProps) {
+export default function CompletionModal({ isOpen, onClose, orderId, sourceRoute = "/search" }: CompletionModalProps) {
   const [, setLocation] = useLocation();
 
-  // Auto-redirect - go to partial orders page if it was a partial order
+  // Auto-redirect - go back to source route
   useEffect(() => {
     if (isOpen) {
       const timer = setTimeout(() => {
         onClose();
-        setLocation(wasPartialOrder ? "/partial-orders" : "/search");
+        setLocation(sourceRoute);
       }, 3000);
 
       return () => clearTimeout(timer);
     }
-  }, [isOpen, onClose, setLocation, wasPartialOrder]);
+  }, [isOpen, onClose, setLocation, sourceRoute]);
 
   const handleNewOrder = () => {
     onClose();

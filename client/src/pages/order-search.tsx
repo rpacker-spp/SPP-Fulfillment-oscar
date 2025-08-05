@@ -180,7 +180,7 @@ export default function OrderSearch() {
       }
       
       // Order is not completed, proceed to fulfillment page
-      setLocation(`/order/${order.bigcommerceOrderId}`);
+      setLocation(`/order/${order.bigcommerceOrderId}?from=search`);
     } catch (error) {
       console.error("Error searching order:", error);
       toast({
