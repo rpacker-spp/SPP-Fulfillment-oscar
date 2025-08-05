@@ -37,7 +37,7 @@ export default function PartialSkuSummary() {
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   const { data: fulfillmentLogs = [], isLoading: logsLoading, error: logsError } = useQuery<FulfillmentLog[]>({
-    queryKey: ["/api/fulfillment-logs"],
+    queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
   });
 
   const { data: orders = [], isLoading: ordersLoading, error: ordersError } = useQuery<Order[]>({
