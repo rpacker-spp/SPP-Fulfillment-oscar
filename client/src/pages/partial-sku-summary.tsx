@@ -148,20 +148,29 @@ export default function PartialSkuSummary() {
 
   // Fetch product details for bin picking numbers
   const { data: productDetails = {} } = useQuery({
-    queryKey: ["/api/products/batch-lookup"],
+    queryKey: ["/api/products/batch-lookup", dateRange],
     queryFn: async () => {
-      // Get all unique SKUs from partial orders
-      const { start, end } = getDateRangeBounds(dateRange);
-      const partialLogs = fulfillmentLogs.filter(log => {
-        if (log.status !== 'partial') return false;
-        const logDate = new Date(log.timestamp);
-        return logDate >= start && logDate <= end;
-      });
+      // Get the most recent log for each order
+      const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
+        const existingLog = acc[log.orderId];
+        if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
+          acc[log.orderId] = log;
+        }
+        return acc;
+      }, {} as Record<string, FulfillmentLog>);
+
+      // Get all unique SKUs from currently partial/incomplete orders
+      const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
+        log.status === 'partial' || log.status === 'incomplete'
+      );
 
       const skus = new Set<string>();
-      partialLogs.forEach(log => {
-        if (log.items && Array.isArray(log.items)) {
-          log.items.forEach((item: any) => {
+      
+      // Get SKUs from the order data (what should be in the order)
+      currentPartialOrders.forEach(log => {
+        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        if (orderData?.items) {
+          orderData.items.forEach((item: any) => {
             if (item.sku) skus.add(item.sku);
           });
         }
@@ -191,30 +200,45 @@ export default function PartialSkuSummary() {
   const skuSummary = useMemo(() => {
     const { start, end } = getDateRangeBounds(dateRange);
     
-    // Filter for partial orders within date range
-    const partialLogs = fulfillmentLogs.filter(log => {
-      if (log.status !== 'partial') return false;
-      const logDate = new Date(log.timestamp);
-      return logDate >= start && logDate <= end;
-    });
-
-    // Get the latest entry for each order
-    const latestPartialLogs = partialLogs.reduce((acc, log) => {
-      const existingLogIndex = acc.findIndex(item => item.orderId === log.orderId);
-      if (existingLogIndex === -1) {
-        acc.push(log);
-      } else if (new Date(log.timestamp) > new Date(acc[existingLogIndex].timestamp)) {
-        acc[existingLogIndex] = log;
+    // First, get the most recent log for each order regardless of date
+    const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
+      const existingLog = acc[log.orderId];
+      if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
+        acc[log.orderId] = log;
       }
       return acc;
-    }, [] as FulfillmentLog[]);
+    }, {} as Record<string, FulfillmentLog>);
+
+    // Filter for orders that are CURRENTLY partial or incomplete
+    const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
+      log.status === 'partial' || log.status === 'incomplete'
+    );
+
+    console.log(`Total orders currently partial/incomplete: ${currentPartialOrders.length}`);
+
+    // Optionally filter by order date for display (not by log timestamp)
+    const latestPartialLogs = currentPartialOrders.filter(log => {
+      // Try to get the order date from order data
+      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+      const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
+      return orderDate >= start && orderDate <= end;
+    });
+
+    console.log(`Partial orders in date range: ${latestPartialLogs.length}`);
 
     // Aggregate quantities by SKU
     const skuMap = new Map<string, SkuSummaryItem>();
+    let totalMissingItems = 0;
+    let ordersWithMissingItems = 0;
 
     latestPartialLogs.forEach(log => {
       const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
-      if (!orderData || !orderData.items) return;
+      if (!orderData || !orderData.items) {
+        console.log(`No order data found for order ${log.orderId}`);
+        return;
+      }
+
+      let orderHasMissingItems = false;
 
       // Calculate what's still needed for this order
       orderData.items.forEach((orderItem: any) => {
@@ -233,6 +257,8 @@ export default function PartialSkuSummary() {
         const remainingQty = Math.max(0, expectedQty - fulfilledQty);
         
         if (remainingQty > 0) {
+          orderHasMissingItems = true;
+          totalMissingItems += remainingQty;
           const existing = skuMap.get(sku);
           const productInfo = productDetails[sku];
           
@@ -250,7 +276,15 @@ export default function PartialSkuSummary() {
           }
         }
       });
+      
+      if (orderHasMissingItems) {
+        ordersWithMissingItems++;
+      }
     });
+
+    console.log(`Orders with missing items: ${ordersWithMissingItems}`);
+    console.log(`Total missing items: ${totalMissingItems}`);
+    console.log(`Unique SKUs missing: ${skuMap.size}`);
 
     // Convert to array, filter by search term, and sort
     let summaryArray = Array.from(skuMap.values());
