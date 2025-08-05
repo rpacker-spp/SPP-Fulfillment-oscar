@@ -244,11 +244,20 @@ export default function PartialSkuSummary() {
     let totalMissingItems = 0;
     let ordersWithMissingItems = 0;
 
-    latestPartialLogs.forEach(log => {
+    latestPartialLogs.forEach((log, index) => {
       const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
       if (!orderData || !orderData.items) {
         console.log(`No order data found for order ${log.orderId}`);
         return;
+      }
+
+      // Log first few orders for debugging
+      if (index < 3) {
+        console.log(`Processing order ${log.orderId}:`, {
+          status: log.status,
+          itemCount: orderData.items.length,
+          logItems: log.items ? log.items.length : 0
+        });
       }
 
       let orderHasMissingItems = false;
@@ -260,14 +269,24 @@ export default function PartialSkuSummary() {
         
         // Find how much was already fulfilled from the log
         let fulfilledQty = 0;
+        
+        // For partial/incomplete orders, if log.items exists, check it
+        // If an item is not in log.items at all, it means it hasn't been scanned
         if (log.items && Array.isArray(log.items)) {
           const logItem = log.items.find((item: any) => item.sku === sku);
           if (logItem) {
             fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
           }
+          // If the item is not in the log at all, fulfilledQty remains 0
         }
-
+        
+        // For incomplete orders without items array, nothing has been fulfilled
         const remainingQty = Math.max(0, expectedQty - fulfilledQty);
+        
+        // Log details for first few items
+        if (index < 3 && orderData.items.indexOf(orderItem) < 2) {
+          console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}`);
+        }
         
         if (remainingQty > 0) {
           orderHasMissingItems = true;
