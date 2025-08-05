@@ -264,12 +264,36 @@ export default function PartialSkuSummary() {
     const sampleOrderIds = latestPartialLogs.slice(0, 5).map(log => log.orderId);
     console.log(`Sample order IDs:`, sampleOrderIds);
     
+    // Check if orders are stored as strings vs numbers
+    if (latestPartialLogs.length > 0 && orders.length > 0) {
+      const firstLogOrderId = latestPartialLogs[0].orderId;
+      const firstOrderBigCommerceId = orders[0].bigcommerceOrderId;
+      console.log(`First log orderId type: ${typeof firstLogOrderId}, value: ${firstLogOrderId}`);
+      console.log(`First order bigcommerceOrderId type: ${typeof firstOrderBigCommerceId}, value: ${firstOrderBigCommerceId}`);
+      
+      // Try finding with type conversion
+      const foundWithString = orders.find(o => o.bigcommerceOrderId === String(firstLogOrderId));
+      const foundWithNumber = orders.find(o => Number(o.bigcommerceOrderId) === Number(firstLogOrderId));
+      console.log(`Found with string match: ${foundWithString ? 'YES' : 'NO'}`);
+      console.log(`Found with number match: ${foundWithNumber ? 'YES' : 'NO'}`);
+    }
+    
     latestPartialLogs.forEach((log, index) => {
-      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+      // Try both string and number matching
+      const orderData = orders.find(order => 
+        order.bigcommerceOrderId === log.orderId || 
+        order.bigcommerceOrderId === String(log.orderId) ||
+        Number(order.bigcommerceOrderId) === Number(log.orderId)
+      );
+      
       if (!orderData || !orderData.items) {
-        if (index < 10) {
-          console.log(`No order data found for order ${log.orderId} - checking if order exists in orders array`);
-          const orderExists = orders.some(o => o.bigcommerceOrderId === log.orderId);
+        if (index < 5) {
+          console.log(`No order data found for order ${log.orderId} (type: ${typeof log.orderId})`);
+          const orderExists = orders.some(o => 
+            o.bigcommerceOrderId === log.orderId || 
+            o.bigcommerceOrderId === String(log.orderId) ||
+            Number(o.bigcommerceOrderId) === Number(log.orderId)
+          );
           console.log(`Order ${log.orderId} exists in orders: ${orderExists}`);
         }
         return;
