@@ -47,6 +47,12 @@ export default function PartialSkuSummary() {
   // Log data fetching status
   console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError, 'Count:', fulfillmentLogs.length);
   console.log('Orders loading:', ordersLoading, 'Error:', ordersError, 'Count:', orders.length);
+  
+  // Log sample of orders to check structure
+  if (orders.length > 0 && !ordersLoading) {
+    console.log('Sample order structure:', orders[0]);
+    console.log('Orders with items:', orders.filter(o => o.items && o.items.length > 0).length);
+  }
 
   // Fetch orders containing the selected SKU
   const { data: skuOrders = [], isLoading: skuOrdersLoading } = useQuery({
@@ -244,10 +250,28 @@ export default function PartialSkuSummary() {
     let totalMissingItems = 0;
     let ordersWithMissingItems = 0;
 
+    // Debug: Log total orders to process
+    console.log(`Processing ${latestPartialLogs.length} partial orders for SKU summary`);
+    
+    // Check how many orders have order data
+    const ordersWithData = latestPartialLogs.filter(log => {
+      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+      return orderData && orderData.items;
+    });
+    console.log(`Orders with data: ${ordersWithData.length}`);
+    
+    // Sample some order IDs for debugging
+    const sampleOrderIds = latestPartialLogs.slice(0, 5).map(log => log.orderId);
+    console.log(`Sample order IDs:`, sampleOrderIds);
+    
     latestPartialLogs.forEach((log, index) => {
       const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
       if (!orderData || !orderData.items) {
-        console.log(`No order data found for order ${log.orderId}`);
+        if (index < 10) {
+          console.log(`No order data found for order ${log.orderId} - checking if order exists in orders array`);
+          const orderExists = orders.some(o => o.bigcommerceOrderId === log.orderId);
+          console.log(`Order ${log.orderId} exists in orders: ${orderExists}`);
+        }
         return;
       }
 
@@ -256,7 +280,8 @@ export default function PartialSkuSummary() {
         console.log(`Processing order ${log.orderId}:`, {
           status: log.status,
           itemCount: orderData.items.length,
-          logItems: log.items ? log.items.length : 0
+          logItems: log.items ? log.items.length : 0,
+          firstItem: orderData.items[0]
         });
       }
 
