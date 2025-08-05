@@ -36,13 +36,17 @@ export default function PartialSkuSummary() {
   const [selectedSku, setSelectedSku] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  const { data: fulfillmentLogs = [], isLoading } = useQuery<FulfillmentLog[]>({
+  const { data: fulfillmentLogs = [], isLoading: logsLoading, error: logsError } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs"],
   });
 
-  const { data: orders = [] } = useQuery<Order[]>({
+  const { data: orders = [], isLoading: ordersLoading, error: ordersError } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
   });
+
+  // Log data fetching status
+  console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError, 'Count:', fulfillmentLogs.length);
+  console.log('Orders loading:', ordersLoading, 'Error:', ordersError, 'Count:', orders.length);
 
   // Fetch orders containing the selected SKU
   const { data: skuOrders = [], isLoading: skuOrdersLoading } = useQuery({
@@ -200,6 +204,15 @@ export default function PartialSkuSummary() {
   const skuSummary = useMemo(() => {
     const { start, end } = getDateRangeBounds(dateRange);
     
+    console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
+    console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
+    console.log(`Total orders: ${orders.length}`);
+    
+    if (fulfillmentLogs.length === 0 || orders.length === 0) {
+      console.log('No data available yet');
+      return [];
+    }
+    
     // First, get the most recent log for each order regardless of date
     const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
       const existingLog = acc[log.orderId];
@@ -338,6 +351,8 @@ export default function PartialSkuSummary() {
 
     return summaryArray;
   }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection, searchTerm]);
+  
+  const isLoading = logsLoading || ordersLoading;
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
