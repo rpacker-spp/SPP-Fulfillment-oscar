@@ -386,39 +386,41 @@ export default function PartialOrders() {
     console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
     console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
     
-    // Get the most recent log for each order first
+    // Get the most recent log for each order first, and attach order data
     const mostRecentLogs = fulfillmentLogs
       .reduce((acc, log) => {
         const existingLog = acc[log.orderId];
         if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
-          acc[log.orderId] = log;
+          // Attach order data while we're processing
+          const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+          acc[log.orderId] = {
+            ...log,
+            orderData
+          };
         }
         return acc;
-      }, {} as Record<string, FulfillmentLog>);
+      }, {} as Record<string, FulfillmentLog & { orderData?: any }>);
 
-    // Filter for orders where the most recent status is partial/incomplete AND within date range
-    const filteredLogs = Object.values(mostRecentLogs)
+    // Filter for orders where the most recent status is partial/incomplete
+    const partialLogs = Object.values(mostRecentLogs)
       .filter(log => {
         // Only show orders that are CURRENTLY partial or incomplete
-        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
-        
-        const logDate = new Date(log.timestamp);
-        return logDate >= start && logDate <= end;
+        return log.status === 'partial' || log.status === 'incomplete';
       });
     
-    console.log(`Orders currently partial/incomplete in date range: ${filteredLogs.length}`);
+    console.log(`Orders currently partial/incomplete: ${partialLogs.length}`);
+    
+    // Then filter by order date (not fulfillment log date) for display
+    const filteredLogs = partialLogs.filter(log => {
+      // Use order creation date for filtering, not fulfillment log date
+      const orderDate = log.orderData?.createdAt ? new Date(log.orderData.createdAt) : new Date(log.timestamp);
+      return orderDate >= start && orderDate <= end;
+    });
     
     console.log(`Partial orders in date range: ${filteredLogs.length}`);
 
-    // Merge with order data
+    // The logs already have order data attached, so we can work with them directly
     const uniqueOrders = filteredLogs
-      .map(log => {
-        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
-        return {
-          ...log,
-          orderData
-        };
-      })
       .filter(item => {
         // Apply shipping method filter
         if (shippingMethodFilter !== 'all' && item.orderData?.shippingMethod !== shippingMethodFilter) {
