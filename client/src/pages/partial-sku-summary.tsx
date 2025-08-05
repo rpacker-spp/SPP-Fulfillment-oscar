@@ -38,15 +38,25 @@ export default function PartialSkuSummary() {
 
   const { data: fulfillmentLogs = [], isLoading: logsLoading, error: logsError } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
+    staleTime: 0, // Force fresh data
+    gcTime: 0, // Don't cache
   });
 
   const { data: orders = [], isLoading: ordersLoading, error: ordersError } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
+    staleTime: 0, // Force fresh data
+    gcTime: 0, // Don't cache
   });
 
   // Log data fetching status
   console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError, 'Count:', fulfillmentLogs.length);
   console.log('Orders loading:', ordersLoading, 'Error:', ordersError, 'Count:', orders.length);
+  
+  // Log raw data to check what's being received
+  if (!logsLoading && !ordersLoading) {
+    console.log('Raw fulfillmentLogs data:', fulfillmentLogs);
+    console.log('Raw orders data:', orders);
+  }
   
   // Log sample of orders to check structure
   if (orders.length > 0 && !ordersLoading) {
