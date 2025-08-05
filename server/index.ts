@@ -1,6 +1,7 @@
 import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
+import path from "path";
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -37,6 +38,22 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Serve PWA files with correct MIME types before other middleware
+  app.get('/sw.js', (req, res) => {
+    res.setHeader('Content-Type', 'application/javascript');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.setHeader('Cache-Control', 'no-cache');
+    const swPath = path.resolve(process.cwd(), "public", "sw.js");
+    res.sendFile(swPath);
+  });
+
+  app.get('/manifest.json', (req, res) => {
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Cache-Control', 'no-cache');
+    const manifestPath = path.resolve(process.cwd(), "public", "manifest.json");
+    res.sendFile(manifestPath);
+  });
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
