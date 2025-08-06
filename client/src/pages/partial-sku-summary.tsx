@@ -73,12 +73,12 @@ export default function PartialSkuSummary() {
     if (!logsLoading && fulfillmentLogsRaw === null) {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
-      setTimeout(() => refetchLogs(), 1000);
+      if (refetchLogs) setTimeout(() => refetchLogs(), 1000);
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
-      setTimeout(() => refetchOrders(), 1000);
+      if (refetchOrders) setTimeout(() => refetchOrders(), 1000);
     }
   }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
 
@@ -261,7 +261,7 @@ export default function PartialSkuSummary() {
     
     if (fulfillmentLogs.length === 0 || orders.length === 0) {
       console.log('No data available yet');
-      return [];
+      return { items: [], orderCount: 0 };
     }
     
     console.log('Starting SKU calculation - data is available');
@@ -464,7 +464,16 @@ export default function PartialSkuSummary() {
       }
     });
 
-    return summaryArray;
+    // Get unique order count for displayed items
+    const uniqueOrderIds = new Set<string>();
+    summaryArray.forEach(item => {
+      item.orderIds.forEach(orderId => uniqueOrderIds.add(orderId));
+    });
+    
+    return {
+      items: summaryArray,
+      orderCount: uniqueOrderIds.size
+    };
   }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection, searchTerm]);
   
   const isLoading = logsLoading || ordersLoading;
@@ -534,10 +543,10 @@ export default function PartialSkuSummary() {
           <div class="summary">
             <div class="summary-left">
               <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
-              <p><strong>Total Items:</strong> ${skuSummary.length} unique SKUs</p>
+              <p><strong>Total Items:</strong> ${skuSummary.items.length} unique SKUs from ${skuSummary.orderCount} orders</p>
             </div>
             <div class="summary-right">
-              <p><strong>Total Quantity:</strong> ${skuSummary.reduce((sum, item) => sum + item.quantity, 0)} items</p>
+              <p><strong>Total Quantity:</strong> ${skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
               <p><strong>Generated:</strong> ${format(new Date(), "MMM dd, yyyy 'at' h:mm a")}</p>
             </div>
           </div>
@@ -551,7 +560,7 @@ export default function PartialSkuSummary() {
               </tr>
             </thead>
             <tbody>
-              ${skuSummary.map(item => `
+              ${skuSummary.items.map(item => `
                 <tr>
                   <td>${item.sku}</td>
                   <td>${item.productName}</td>
@@ -616,7 +625,7 @@ export default function PartialSkuSummary() {
             
             <div className="text-sm text-gray-600 text-center">
               <i className="fas fa-info-circle mr-1"></i>
-              {skuSummary.length} unique SKU{skuSummary.length !== 1 ? 's' : ''}, {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
+              {skuSummary.items.length} unique SKU{skuSummary.items.length !== 1 ? 's' : ''} from {skuSummary.orderCount} order{skuSummary.orderCount !== 1 ? 's' : ''}, {skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
               {searchTerm && <span className="block mt-1 text-xs">Filtered by: "{searchTerm}"</span>}
             </div>
           </div>
@@ -628,7 +637,7 @@ export default function PartialSkuSummary() {
                 <p className="text-lg">Loading SKU summary...</p>
               </div>
             </div>
-          ) : skuSummary.length === 0 ? (
+          ) : skuSummary.items.length === 0 ? (
             <Card className="bg-surface">
               <CardContent className="p-8 text-center">
                 <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -638,7 +647,7 @@ export default function PartialSkuSummary() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {skuSummary.map((item) => (
+              {skuSummary.items.map((item) => (
                 <Card key={item.sku} className="p-4 bg-white border border-gray-200 rounded-lg">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -731,7 +740,7 @@ export default function PartialSkuSummary() {
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-list mr-1"></i>
-              {skuSummary.length} unique SKU{skuSummary.length !== 1 ? 's' : ''} requiring {skuSummary.reduce((sum, item) => sum + item.quantity, 0)} total items
+              {skuSummary.items.length} unique SKU{skuSummary.items.length !== 1 ? 's' : ''} from {skuSummary.orderCount} order{skuSummary.orderCount !== 1 ? 's' : ''} requiring {skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} total items
             </div>
             <div>
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
@@ -749,7 +758,7 @@ export default function PartialSkuSummary() {
             <p className="text-lg">Loading SKU summary...</p>
           </div>
         </div>
-      ) : skuSummary.length === 0 ? (
+      ) : skuSummary.items.length === 0 ? (
         <Card className="bg-surface">
           <CardContent className="p-8 text-center">
             <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -799,7 +808,7 @@ export default function PartialSkuSummary() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {skuSummary.map((item) => (
+                {skuSummary.items.map((item) => (
                   <tr key={item.sku} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-gray-900">{item.sku}</span>
