@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -36,26 +36,61 @@ export default function PartialSkuSummary() {
   const [selectedSku, setSelectedSku] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
 
-  const { data: fulfillmentLogs = [], isLoading: logsLoading, error: logsError } = useQuery<FulfillmentLog[]>({
+  const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
     staleTime: 0, // Force fresh data
     gcTime: 0, // Don't cache
+    retry: 3, // Retry on failure
   });
 
-  const { data: orders = [], isLoading: ordersLoading, error: ordersError } = useQuery<Order[]>({
+  const { data: ordersRaw, isLoading: ordersLoading, error: ordersError, refetch: refetchOrders } = useQuery<Order[]>({
     queryKey: ["/api/orders"],
     staleTime: 0, // Force fresh data
     gcTime: 0, // Don't cache
+    retry: 3, // Retry on failure
   });
 
+  // Ensure we have arrays even if data is null/undefined
+  const fulfillmentLogs = fulfillmentLogsRaw || [];
+  const orders = ordersRaw || [];
+
   // Log data fetching status
-  console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError, 'Count:', fulfillmentLogs.length);
-  console.log('Orders loading:', ordersLoading, 'Error:', ordersError, 'Count:', orders.length);
+  console.log('=== PARTIAL SKU SUMMARY DATA FETCH ===');
+  console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError);
+  console.log('Fulfillment logs raw data:', fulfillmentLogsRaw);
+  console.log('Fulfillment logs is null?', fulfillmentLogsRaw === null);
+  console.log('Fulfillment logs is undefined?', fulfillmentLogsRaw === undefined);
+  console.log('Fulfillment logs count:', fulfillmentLogs.length);
+  console.log('Orders loading:', ordersLoading, 'Error:', ordersError);
+  console.log('Orders raw data:', ordersRaw);
+  console.log('Orders is null?', ordersRaw === null);
+  console.log('Orders is undefined?', ordersRaw === undefined);
+  console.log('Orders count:', orders.length);
+  console.log('=====================================');
   
+  // Check for authentication issues
+  useEffect(() => {
+    if (!logsLoading && fulfillmentLogsRaw === null) {
+      console.error('Authentication issue detected - fulfillment logs returned null');
+      console.log('Attempting to refetch logs...');
+      setTimeout(() => refetchLogs(), 1000);
+    }
+    if (!ordersLoading && ordersRaw === null) {
+      console.error('Authentication issue detected - orders returned null');
+      console.log('Attempting to refetch orders...');
+      setTimeout(() => refetchOrders(), 1000);
+    }
+  }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
+
   // Log raw data to check what's being received
   if (!logsLoading && !ordersLoading) {
-    console.log('Raw fulfillmentLogs data:', fulfillmentLogs);
-    console.log('Raw orders data:', orders);
+    console.log('Data loaded - Logs:', fulfillmentLogs?.length, 'Orders:', orders?.length);
+    if (fulfillmentLogs?.length > 0) {
+      console.log('Sample log:', fulfillmentLogs[0]);
+    }
+    if (orders?.length > 0) {
+      console.log('Sample order:', orders[0]);
+    }
   }
   
   // Log sample of orders to check structure
