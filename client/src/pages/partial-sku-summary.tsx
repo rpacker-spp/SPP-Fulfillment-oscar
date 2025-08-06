@@ -493,6 +493,8 @@ export default function PartialSkuSummary() {
       orderCount: uniqueOrderIds.size
     };
     
+    console.log(`FINAL RESULT: ${result.items.length} SKUs, ${result.orderCount} orders, ${result.items.reduce((sum, item) => sum + item.quantity, 0)} total items`);
+    
     console.log('=== SKU SUMMARY RESULT ===');
     console.log('Items count:', result.items.length);
     console.log('Order count:', result.orderCount);
