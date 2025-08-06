@@ -778,7 +778,7 @@ export default function PartialSkuSummary() {
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-exclamation-circle mr-1"></i>
-              {skuSummary?.items?.length || 0} unique SKUs from {skuSummary?.orderCount || 0} partial orders requiring {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items - 
+              {skuSummary.items.length} unique SKUs from {skuSummary.orderCount} partial orders requiring {skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} total items - 
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
             </div>
             <div className="flex items-center">
@@ -806,7 +806,7 @@ export default function PartialSkuSummary() {
             <p className="text-lg">Loading SKU summary...</p>
           </div>
         </div>
-      ) : (skuSummary?.items?.length || 0) === 0 ? (
+      ) : skuSummary.items.length === 0 ? (
         <Card className="bg-surface">
           <CardContent className="p-8 text-center">
             <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -856,7 +856,7 @@ export default function PartialSkuSummary() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {(skuSummary?.items || []).map((item) => (
+                {skuSummary.items.map((item) => (
                   <tr key={item.sku} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-gray-900">{item.sku}</span>
