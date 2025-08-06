@@ -271,6 +271,7 @@ export default function PartialSkuSummary() {
 
   // Calculate SKU summary from partial orders
   const skuSummary = useMemo((): SkuSummaryResult => {
+    console.log('=== RECALCULATING SKU SUMMARY ===');
     const { start, end } = getDateRangeBounds(dateRange);
     
     console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
@@ -514,10 +515,21 @@ export default function PartialSkuSummary() {
     console.log('Result structure:', result);
     console.log('===========================');
     
+    // Force a value to test display
+    if (!result || typeof result.orderCount === 'undefined') {
+      console.error('Result is invalid!', result);
+      return { items: [], orderCount: 0 };
+    }
+    
     return result;
   }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection, searchTerm]);
   
   const isLoading = logsLoading || ordersLoading;
+  
+  // Debug logging for skuSummary
+  console.log('SKU Summary object:', skuSummary);
+  console.log('SKU Summary items:', skuSummary?.items);
+  console.log('SKU Summary orderCount:', skuSummary?.orderCount);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -671,7 +683,7 @@ export default function PartialSkuSummary() {
             
             <div className="text-sm text-gray-600 text-center">
               <i className="fas fa-info-circle mr-1"></i>
-              {skuSummary.items.length} unique SKU{skuSummary.items.length !== 1 ? 's' : ''} from {skuSummary.orderCount} order{skuSummary.orderCount !== 1 ? 's' : ''}, {skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} total items ({getDateRangeLabel(dateRange)})
+              {skuSummary?.items?.length || 0} unique SKU{(skuSummary?.items?.length || 0) !== 1 ? 's' : ''} from {skuSummary?.orderCount || 0} order{(skuSummary?.orderCount || 0) !== 1 ? 's' : ''}, {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items ({getDateRangeLabel(dateRange)})
               {searchTerm && <span className="block mt-1 text-xs">Filtered by: "{searchTerm}"</span>}
             </div>
           </div>
@@ -683,7 +695,7 @@ export default function PartialSkuSummary() {
                 <p className="text-lg">Loading SKU summary...</p>
               </div>
             </div>
-          ) : skuSummary.items.length === 0 ? (
+          ) : (skuSummary?.items?.length || 0) === 0 ? (
             <Card className="bg-surface">
               <CardContent className="p-8 text-center">
                 <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -693,7 +705,7 @@ export default function PartialSkuSummary() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {skuSummary.items.map((item) => (
+              {(skuSummary?.items || []).map((item) => (
                 <Card key={item.sku} className="p-4 bg-white border border-gray-200 rounded-lg">
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
@@ -801,7 +813,7 @@ export default function PartialSkuSummary() {
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-exclamation-circle mr-1"></i>
-              {skuSummary.items.length} unique SKUs from {skuSummary.orderCount} partial orders requiring {skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} total items - 
+              {skuSummary?.items?.length || 0} unique SKUs from {skuSummary?.orderCount || 0} partial orders requiring {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items - 
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
             </div>
             <div className="flex items-center">
@@ -829,7 +841,7 @@ export default function PartialSkuSummary() {
             <p className="text-lg">Loading SKU summary...</p>
           </div>
         </div>
-      ) : skuSummary.items.length === 0 ? (
+      ) : (skuSummary?.items?.length || 0) === 0 ? (
         <Card className="bg-surface">
           <CardContent className="p-8 text-center">
             <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -879,7 +891,7 @@ export default function PartialSkuSummary() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {skuSummary.items.map((item) => (
+                {(skuSummary?.items || []).map((item) => (
                   <tr key={item.sku} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-gray-900">{item.sku}</span>
