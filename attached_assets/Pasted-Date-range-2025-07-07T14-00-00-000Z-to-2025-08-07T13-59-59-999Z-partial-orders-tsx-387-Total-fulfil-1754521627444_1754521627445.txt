@@ -1,0 +1,48 @@
+Date range: 2025-07-07T14:00:00.000Z to 2025-08-07T13:59:59.999Z
+partial-orders.tsx:387 Total fulfillment logs: 5000
+partial-orders.tsx:411 Orders currently partial/incomplete: 199
+partial-orders.tsx:420 Partial orders in date range: 199
+partial-sku-summary.tsx:52 Fulfillment logs loading: true Error: null Count: 0
+partial-sku-summary.tsx:53 Orders loading: false Error: null Count: 7612
+partial-sku-summary.tsx:63 Sample order structure: {id: 7689, bigcommerceOrderId: '471547', customerName: 'Sasha Bennett', customerEmail: 'serenity3313@gmail.com', items: Array(5), …}
+partial-sku-summary.tsx:64 Orders with items: 7612
+partial-sku-summary.tsx:223 Date range: 2025-07-07T14:00:00.000Z to 2025-08-07T13:59:59.999Z
+partial-sku-summary.tsx:224 Total fulfillment logs: 0
+partial-sku-summary.tsx:225 Total orders: 7612
+partial-sku-summary.tsx:228 No data available yet
+partial-sku-summary.tsx:52 Fulfillment logs loading: true Error: null Count: 0
+partial-sku-summary.tsx:53 Orders loading: false Error: null Count: 7612
+partial-sku-summary.tsx:63 Sample order structure: {id: 7689, bigcommerceOrderId: '471547', customerName: 'Sasha Bennett', customerEmail: 'serenity3313@gmail.com', items: Array(5), …}
+partial-sku-summary.tsx:64 Orders with items: 7612
+partial-sku-summary.tsx:223 Date range: 2025-07-07T14:00:00.000Z to 2025-08-07T13:59:59.999Z
+partial-sku-summary.tsx:224 Total fulfillment logs: 0
+partial-sku-summary.tsx:225 Total orders: 7612
+partial-sku-summary.tsx:228 No data available yet
+partial-sku-summary.tsx:52 Fulfillment logs loading: false Error: null Count: 5071
+partial-sku-summary.tsx:53 Orders loading: false Error: null Count: 7612
+partial-sku-summary.tsx:57 Raw fulfillmentLogs data: (5071) [{…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, …]
+partial-sku-summary.tsx:58 Raw orders data: (7612) [{…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, {…}, …]
+partial-sku-summary.tsx:63 Sample order structure: {id: 7689, bigcommerceOrderId: '471547', customerName: 'Sasha Bennett', customerEmail: 'serenity3313@gmail.com', items: Array(5), …}
+partial-sku-summary.tsx:64 Orders with items: 7612
+partial-sku-summary.tsx:223 Date range: 2025-07-07T14:00:00.000Z to 2025-08-07T13:59:59.999Z
+partial-sku-summary.tsx:224 Total fulfillment logs: 5071
+partial-sku-summary.tsx:225 Total orders: 7612
+partial-sku-summary.tsx:232 Starting SKU calculation - data is available
+partial-sku-summary.tsx:248 Total orders currently partial/incomplete: 199
+partial-sku-summary.tsx:258 Partial orders in date range: 199
+partial-sku-summary.tsx:266 Processing 199 partial orders for SKU summary
+partial-sku-summary.tsx:273 Orders with data: 199
+partial-sku-summary.tsx:277 Sample order IDs: (5) ['463675', '465294', '466622', '468377', '468575']
+partial-sku-summary.tsx:283 First log orderId type: string, value: 463675
+partial-sku-summary.tsx:284 First order bigcommerceOrderId type: string, value: 471547
+partial-sku-summary.tsx:289 Found with string match: YES
+partial-sku-summary.tsx:290 Found with number match: YES
+partial-sku-summary.tsx:316 Processing order 463675: {status: 'incomplete', itemCount: 1, logItems: 1, firstItem: {…}}
+partial-sku-summary.tsx:349   Item 21924: expected=1, fulfilled=0, remaining=1
+partial-sku-summary.tsx:316 Processing order 465294: {status: 'partial', itemCount: 1, logItems: 1, firstItem: {…}}
+partial-sku-summary.tsx:349   Item 8744: expected=16, fulfilled=4, remaining=12
+partial-sku-summary.tsx:316 Processing order 466622: {status: 'incomplete', itemCount: 1, logItems: 1, firstItem: {…}}
+partial-sku-summary.tsx:349   Item 5136: expected=2, fulfilled=0, remaining=2
+partial-sku-summary.tsx:378 Orders with missing items: 199
+partial-sku-summary.tsx:379 Total missing items: 544
+partial-sku-summary.tsx:380 Unique SKUs missing: 150
