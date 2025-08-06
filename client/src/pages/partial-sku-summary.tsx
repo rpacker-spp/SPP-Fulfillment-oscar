@@ -730,8 +730,23 @@ export default function PartialSkuSummary() {
       {/* Controls */}
       <Card className="bg-surface mb-6">
         <CardContent className="p-6">
-          <div className="flex flex-col lg:flex-row gap-4 items-end">
-            <div className="w-full lg:w-64">
+          {/* Search bar */}
+          <div className="mb-4">
+            <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
+            <div className="relative">
+              <Input
+                placeholder="Search by SKU, product name, or bin number..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                className="pl-10 w-full"
+              />
+              <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+            </div>
+          </div>
+          
+          {/* Filters */}
+          <div className="flex flex-wrap gap-4 items-end">
+            <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
               <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
                 <SelectTrigger>
@@ -748,29 +763,34 @@ export default function PartialSkuSummary() {
                 </SelectContent>
               </Select>
             </div>
-            <div className="w-full lg:w-96">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
-              <div className="relative">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
-                <Input
-                  type="text"
-                  placeholder="Search by SKU, product name, or bin number..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-            </div>
+            
+            <Button
+              onClick={() => setSearchTerm("")}
+              variant="outline"
+              className="whitespace-nowrap"
+            >
+              <i className="fas fa-times mr-2"></i>Clear Search
+            </Button>
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
-              <i className="fas fa-list mr-1"></i>
-              {`${skuSummary?.items?.length || 0} unique SKU${(skuSummary?.items?.length || 0) !== 1 ? 's' : ''} from ${skuSummary?.orderCount || 0} order${(skuSummary?.orderCount || 0) !== 1 ? 's' : ''} requiring ${skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items`}
-            </div>
-            <div>
+              <i className="fas fa-exclamation-circle mr-1"></i>
+              {skuSummary?.items?.length || 0} unique SKUs from {skuSummary?.orderCount || 0} partial orders requiring {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items - 
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
-              {searchTerm && <div className="text-xs text-blue-600 mt-1">Filtered by: "{searchTerm}"</div>}
+            </div>
+            <div className="flex items-center">
+              <i className="fas fa-sort mr-1"></i>
+              Sorted by: <span className="font-medium ml-1">
+                {sortField === 'sku' && 'SKU'}
+                {sortField === 'productName' && 'Product Name'}
+                {sortField === 'quantity' && 'Quantity'}
+                {sortField === 'binPickingNumber' && 'Bin Number'}
+                {sortField === 'orderCount' && 'Order Count'}
+              </span>
+              <span className="text-xs ml-1">
+                ({sortDirection === 'asc' ? 'ascending' : 'descending'})
+              </span>
             </div>
           </div>
         </CardContent>
