@@ -792,7 +792,7 @@ export default function PartialSkuSummary() {
             <p className="text-lg">Loading SKU summary...</p>
           </div>
         </div>
-      ) : skuSummary.items.length === 0 ? (
+      ) : (skuSummary?.items?.length || 0) === 0 ? (
         <Card className="bg-surface">
           <CardContent className="p-8 text-center">
             <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
@@ -842,7 +842,7 @@ export default function PartialSkuSummary() {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {skuSummary.items.map((item) => (
+                {(skuSummary?.items || []).map((item) => (
                   <tr key={item.sku} className="hover:bg-gray-50">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-gray-900">{item.sku}</span>
