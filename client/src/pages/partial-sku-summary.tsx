@@ -78,12 +78,12 @@ export default function PartialSkuSummary() {
     if (!logsLoading && fulfillmentLogsRaw === null) {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
-      if (refetchLogs) setTimeout(() => refetchLogs(), 1000);
+      setTimeout(() => refetchLogs?.(), 1000);
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
-      if (refetchOrders) setTimeout(() => refetchOrders(), 1000);
+      setTimeout(() => refetchOrders?.(), 1000);
     }
   }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
 
@@ -766,7 +766,15 @@ export default function PartialSkuSummary() {
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-list mr-1"></i>
-              {skuSummary?.items?.length || 0} unique SKU{(skuSummary?.items?.length || 0) !== 1 ? 's' : ''} from {skuSummary?.orderCount || 0} order{(skuSummary?.orderCount || 0) !== 1 ? 's' : ''} requiring {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items
+              {(() => {
+                console.log('RENDER DEBUG - skuSummary:', skuSummary);
+                console.log('RENDER DEBUG - orderCount:', skuSummary?.orderCount);
+                console.log('RENDER DEBUG - items length:', skuSummary?.items?.length);
+                const itemCount = skuSummary?.items?.length || 0;
+                const orderCount = skuSummary?.orderCount || 0;
+                const totalItems = skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
+                return `${itemCount} unique SKU${itemCount !== 1 ? 's' : ''} from ${orderCount} order${orderCount !== 1 ? 's' : ''} requiring ${totalItems} total items`;
+              })()}
             </div>
             <div>
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
