@@ -766,15 +766,7 @@ export default function PartialSkuSummary() {
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
               <i className="fas fa-list mr-1"></i>
-              {(() => {
-                console.log('RENDER DEBUG - skuSummary:', skuSummary);
-                console.log('RENDER DEBUG - orderCount:', skuSummary?.orderCount);
-                console.log('RENDER DEBUG - items length:', skuSummary?.items?.length);
-                const itemCount = skuSummary?.items?.length || 0;
-                const orderCount = skuSummary?.orderCount || 0;
-                const totalItems = skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
-                return `${itemCount} unique SKU${itemCount !== 1 ? 's' : ''} from ${orderCount} order${orderCount !== 1 ? 's' : ''} requiring ${totalItems} total items`;
-              })()}
+              {`${skuSummary?.items?.length || 0} unique SKU${(skuSummary?.items?.length || 0) !== 1 ? 's' : ''} from ${skuSummary?.orderCount || 0} order${(skuSummary?.orderCount || 0) !== 1 ? 's' : ''} requiring ${skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items`}
             </div>
             <div>
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
