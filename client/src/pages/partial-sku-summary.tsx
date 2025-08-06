@@ -14,7 +14,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { Eye, Package, Search } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
-type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days';
+type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'sku' | 'productName' | 'quantity' | 'binPickingNumber' | 'orderCount';
 type SortDirection = 'asc' | 'desc';
 
@@ -201,6 +201,19 @@ export default function PartialSkuSummary() {
         return { start: startOfDay(subDays(today, 14)), end: endOfDay(today) };
       case 'last30Days':
         return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
+      case 'lastMonth':
+        const lastMonth = subDays(today, today.getDate());
+        return { start: startOfDay(new Date(lastMonth.getFullYear(), lastMonth.getMonth(), 1)), 
+                 end: endOfDay(new Date(lastMonth.getFullYear(), lastMonth.getMonth() + 1, 0)) };
+      case 'thisMonth':
+        return { start: startOfDay(new Date(today.getFullYear(), today.getMonth(), 1)), 
+                 end: endOfDay(today) };
+      case 'last60Days':
+        return { start: startOfDay(subDays(today, 60)), end: endOfDay(today) };
+      case 'last90Days':
+        return { start: startOfDay(subDays(today, 90)), end: endOfDay(today) };
+      case 'allTime':
+        return { start: new Date(2020, 0, 1), end: endOfDay(today) };
       default:
         return { start: startOfDay(subDays(today, 30)), end: endOfDay(today) };
     }
@@ -538,6 +551,11 @@ export default function PartialSkuSummary() {
       case 'last7Days': return 'Last 7 Days';
       case 'last14Days': return 'Last 14 Days';
       case 'last30Days': return 'Last 30 Days';
+      case 'lastMonth': return 'Last Month';
+      case 'thisMonth': return 'This Month';
+      case 'last60Days': return 'Last 60 Days';
+      case 'last90Days': return 'Last 90 Days';
+      case 'allTime': return 'All Time';
       default: return 'Last 30 Days';
     }
   };
@@ -729,12 +747,12 @@ export default function PartialSkuSummary() {
         </div>
       </div>
 
-      {/* Controls */}
+      {/* Search and Filter Controls - Exact copy from partial-orders */}
       <Card className="bg-surface mb-6">
         <CardContent className="p-6">
-          {/* Search bar */}
+          {/* Full-width search bar */}
           <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
+            <label className="block text-sm font-medium text-gray-700 mb-2">Search Items</label>
             <div className="relative">
               <Input
                 placeholder="Search by SKU, product name, or bin number..."
@@ -746,7 +764,7 @@ export default function PartialSkuSummary() {
             </div>
           </div>
           
-          {/* Filters */}
+          {/* Filters in a single line */}
           <div className="flex flex-wrap gap-4 items-end">
             <div className="flex-1 min-w-[150px]">
               <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
@@ -762,6 +780,11 @@ export default function PartialSkuSummary() {
                   <SelectItem value="last7Days">Last 7 Days</SelectItem>
                   <SelectItem value="last14Days">Last 14 Days</SelectItem>
                   <SelectItem value="last30Days">Last 30 Days</SelectItem>
+                  <SelectItem value="lastMonth">Last Month</SelectItem>
+                  <SelectItem value="thisMonth">This Month</SelectItem>
+                  <SelectItem value="last60Days">Last 60 Days</SelectItem>
+                  <SelectItem value="last90Days">Last 90 Days</SelectItem>
+                  <SelectItem value="allTime">All Time</SelectItem>
                 </SelectContent>
               </Select>
             </div>
