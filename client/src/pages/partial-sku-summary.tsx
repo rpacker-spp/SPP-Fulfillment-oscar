@@ -291,6 +291,9 @@ export default function PartialSkuSummary() {
     });
 
     console.log(`Partial orders in date range: ${latestPartialLogs.length}`);
+    
+    // Track unique orders that will have items displayed
+    const ordersWithItems = new Set<string>();
 
     // Aggregate quantities by SKU
     const skuMap = new Map<string, SkuSummaryItem>();
@@ -407,6 +410,7 @@ export default function PartialSkuSummary() {
       
       if (orderHasMissingItems) {
         ordersWithMissingItems++;
+        ordersWithItems.add(log.orderId); // Track this order has items to display
       }
     });
 
@@ -465,10 +469,19 @@ export default function PartialSkuSummary() {
     });
 
     // Get unique order count for displayed items
+    // Only count orders that are currently partial/incomplete (not shipped or refunded)
     const uniqueOrderIds = new Set<string>();
     summaryArray.forEach(item => {
-      item.orderIds.forEach(orderId => uniqueOrderIds.add(orderId));
+      item.orderIds.forEach(orderId => {
+        // Verify this order is still partial/incomplete
+        const latestLog = mostRecentLogs[orderId];
+        if (latestLog && (latestLog.status === 'partial' || latestLog.status === 'incomplete')) {
+          uniqueOrderIds.add(orderId);
+        }
+      });
     });
+    
+    console.log(`Unique partial/incomplete orders with displayed items: ${uniqueOrderIds.size}`);
     
     return {
       items: summaryArray,
