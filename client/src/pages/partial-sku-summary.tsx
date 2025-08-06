@@ -746,8 +746,8 @@ export default function PartialSkuSummary() {
     <div className="max-w-7xl mx-auto p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-secondary">Partial SKU Summary</h1>
-          <p className="text-gray-600 mt-2">Outstanding items across all partial orders</p>
+          <h1 className="text-3xl font-bold text-secondary bg-yellow-300 p-2">Partial SKU Summary - VERSION 2.0 WITH ORDER COUNTS</h1>
+          <p className="text-gray-600 mt-2 text-xl">Outstanding items across all partial orders - UPDATED {new Date().toLocaleString()}</p>
         </div>
         <div className="flex space-x-3">
           <Button onClick={handlePrint} variant="outline">
