@@ -1,7 +1,8 @@
 // Service Worker for Enhanced PWA Functionality
-const CACHE_NAME = 'oscar-spp-v2';
-const STATIC_CACHE = 'oscar-static-v2';
-const DYNAMIC_CACHE = 'oscar-dynamic-v2';
+// FORCE UPDATE: 2025-08-06 23:53
+const CACHE_NAME = 'oscar-spp-v3-updated';
+const STATIC_CACHE = 'oscar-static-v3-updated';
+const DYNAMIC_CACHE = 'oscar-dynamic-v3-updated';
 
 // Resources to cache immediately
 const STATIC_ASSETS = [
@@ -247,4 +248,4 @@ self.addEventListener('notificationclick', event => {
       clients.openWindow('/')
     );
   }
-});
+});// Updated: Wed Aug  6 11:53:46 PM UTC 2025

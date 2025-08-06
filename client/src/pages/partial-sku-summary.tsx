@@ -78,12 +78,16 @@ export default function PartialSkuSummary() {
     if (!logsLoading && fulfillmentLogsRaw === null) {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
-      setTimeout(() => refetchLogs?.(), 1000);
+      if (typeof refetchLogs === 'function') {
+        setTimeout(() => refetchLogs(), 1000);
+      }
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
-      setTimeout(() => refetchOrders?.(), 1000);
+      if (typeof refetchOrders === 'function') {
+        setTimeout(() => refetchOrders(), 1000);
+      }
     }
   }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
 
