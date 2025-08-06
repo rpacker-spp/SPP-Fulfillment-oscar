@@ -26,6 +26,11 @@ interface SkuSummaryItem {
   orderIds: string[];
 }
 
+interface SkuSummaryResult {
+  items: SkuSummaryItem[];
+  orderCount: number;
+}
+
 export default function PartialSkuSummary() {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
@@ -252,7 +257,7 @@ export default function PartialSkuSummary() {
   });
 
   // Calculate SKU summary from partial orders
-  const skuSummary = useMemo(() => {
+  const skuSummary = useMemo((): SkuSummaryResult => {
     const { start, end } = getDateRangeBounds(dateRange);
     
     console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
