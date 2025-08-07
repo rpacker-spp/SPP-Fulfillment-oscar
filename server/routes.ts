@@ -2397,21 +2397,51 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Fetching Geat2Go orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
       
-      // Fetch orders from BigCommerce with the specific email
-      const orderSearchUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?customer_email=geat2go2@superpharmacyplus.com.au&limit=250&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}`;
+      // Get BigCommerce credentials  
+      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!ACCESS_TOKEN || !STORE_HASH) {
+        console.error("BigCommerce credentials missing");
+        throw new Error("BigCommerce API credentials not configured");
+      }
+      
+      // Fetch orders from BigCommerce with the specific email (use 'email' not 'customer_email')
+      const orderSearchUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&limit=250&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}`;
+      
+      console.log(`Fetching orders from: ${orderSearchUrl}`);
       
       const response = await fetch(orderSearchUrl, {
         headers: {
-          "X-Auth-Token": process.env.BC_ACCESS_TOKEN!,
+          "X-Auth-Token": ACCESS_TOKEN,
           "Content-Type": "application/json",
+          "Accept": "application/json",
         },
       });
       
       if (!response.ok) {
+        const errorText = await response.text();
+        console.error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+        console.error('Response:', errorText);
         throw new Error(`Failed to fetch orders: ${response.status}`);
       }
       
-      const orders = await response.json();
+      const responseText = await response.text();
+      
+      // Check if response is empty
+      let orders: any[] = [];
+      if (!responseText || responseText.trim() === '') {
+        console.log('Empty response from BigCommerce API - no orders found');
+        orders = [];
+      } else {
+        try {
+          orders = JSON.parse(responseText);
+        } catch (parseError) {
+          console.error('Failed to parse BigCommerce response:', responseText.substring(0, 500));
+          throw new Error('Invalid response from BigCommerce API');
+        }
+      }
+      
       console.log(`Found ${orders.length} BigCommerce orders for geat2go2@superpharmacyplus.com.au in date range`);
       
       // Create a map of orders with their shipment dates
@@ -2419,13 +2449,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Fetch shipment data for each order
       for (const order of orders) {
-        const shipmentUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders/${order.id}/shipments`;
+        const shipmentUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipments`;
         
         try {
           const shipmentResponse = await fetch(shipmentUrl, {
             headers: {
-              "X-Auth-Token": process.env.BC_ACCESS_TOKEN!,
+              "X-Auth-Token": ACCESS_TOKEN,
               "Content-Type": "application/json",
+              "Accept": "application/json",
             },
           });
           
