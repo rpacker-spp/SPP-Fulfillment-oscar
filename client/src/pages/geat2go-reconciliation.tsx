@@ -600,41 +600,43 @@ export default function Geat2GoReconciliation() {
             <Accordion type="single" collapsible className="w-full">
               {statements.map((statement) => (
                 <AccordionItem key={statement.id} value={`statement-${statement.id}`}>
-                  <AccordionTrigger
-                    onClick={() => setSelectedStatementId(statement.id)}
-                    className="hover:no-underline"
-                  >
-                    <div className="flex items-center justify-between w-full pr-4">
-                      <div className="flex items-center gap-4">
-                        <FileSpreadsheet className="h-4 w-4" />
-                        <div>
-                          <p className="font-medium">{statement.fileName}</p>
-                          <p className="text-sm text-gray-500">
-                            Uploaded: {format(new Date(statement.uploadDate), "dd/MM/yyyy HH:mm")}
-                          </p>
+                  <div className="flex items-center">
+                    <AccordionTrigger
+                      onClick={() => setSelectedStatementId(statement.id)}
+                      className="hover:no-underline flex-1"
+                    >
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="flex items-center gap-4">
+                          <FileSpreadsheet className="h-4 w-4" />
+                          <div>
+                            <p className="font-medium">{statement.fileName}</p>
+                            <p className="text-sm text-gray-500">
+                              Uploaded: {format(new Date(statement.uploadDate), "dd/MM/yyyy HH:mm")}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          {statement.totalAmount && (
+                            <span className="font-medium">
+                              ${parseFloat(statement.totalAmount).toFixed(2)}
+                            </span>
+                          )}
+                          {getStatusBadge(statement.status)}
                         </div>
                       </div>
-                      <div className="flex items-center gap-4">
-                        {statement.totalAmount && (
-                          <span className="font-medium">
-                            ${parseFloat(statement.totalAmount).toFixed(2)}
-                          </span>
-                        )}
-                        {getStatusBadge(statement.status)}
-                        <Button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setDeleteStatementId(statement.id);
-                          }}
-                          variant="ghost"
-                          size="sm"
-                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    </div>
-                  </AccordionTrigger>
+                    </AccordionTrigger>
+                    <Button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeleteStatementId(statement.id);
+                      }}
+                      variant="ghost"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700 hover:bg-red-50 mr-4"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  </div>
                   <AccordionContent>
                     <div className="pt-4">
                       {/* Statement Details */}
