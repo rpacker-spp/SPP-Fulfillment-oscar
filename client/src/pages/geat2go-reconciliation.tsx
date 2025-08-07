@@ -37,7 +37,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package, Download, DollarSign, Trash2 } from "lucide-react";
+import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package, Download, DollarSign, Trash2, Info } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
@@ -422,8 +422,8 @@ export default function Geat2GoReconciliation() {
   };
 
   const getBigCommerceOrderUrl = (orderId: string) => {
-    // Using environment variable for store hash
-    const storeHash = import.meta.env.VITE_BC_STORE_HASH || '';
+    // Using the correct store hash for BigCommerce
+    const storeHash = 'js3ghti4c3'; // Store hash from server environment
     return `https://store-${storeHash}.mybigcommerce.com/manage/orders/${orderId}`;
   };
 
@@ -720,7 +720,7 @@ export default function Geat2GoReconciliation() {
                       <div className="mb-4 space-y-4">
                         {/* Auto-fetch information */}
                         <div className="p-3 bg-blue-50 rounded-lg flex items-start gap-2">
-                          <InfoIcon className="h-4 w-4 text-blue-600 mt-0.5" />
+                          <Info className="h-4 w-4 text-blue-600 mt-0.5" />
                           <div className="text-sm text-blue-900">
                             <p className="font-medium">Automatic Order Fetching</p>
                             <p className="text-blue-700 mt-1">
