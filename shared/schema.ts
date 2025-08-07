@@ -215,6 +215,69 @@ export const pickListItems = pgTable("pick_list_items", {
   addedAt: timestamp("added_at").defaultNow().notNull(),
 });
 
+// Geat2Go reconciliation tables
+export const geat2goUploads = pgTable("geat2go_uploads", {
+  id: serial("id").primaryKey(),
+  fileName: text("file_name").notNull(),
+  uploadedBy: text("uploaded_by").notNull(),
+  uploadedAt: timestamp("uploaded_at").defaultNow().notNull(),
+  dateRangeStart: date("date_range_start"),
+  dateRangeEnd: date("date_range_end"),
+  totalRows: integer("total_rows").notNull(),
+  matchedCount: integer("matched_count").notNull().default(0),
+  unmatchedCount: integer("unmatched_count").notNull().default(0),
+  totalCsvAmount: numeric("total_csv_amount"),
+  totalMatchedAmount: numeric("total_matched_amount"),
+  totalUnmatchedAmount: numeric("total_unmatched_amount"),
+  status: text("status").notNull().default("pending"), // 'pending', 'processing', 'completed', 'error'
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  uploadedAtIdx: index("geat2go_uploads_uploaded_at_idx").on(table.uploadedAt),
+  statusIdx: index("geat2go_uploads_status_idx").on(table.status),
+}));
+
+export const geat2goCsvRows = pgTable("geat2go_csv_rows", {
+  id: serial("id").primaryKey(),
+  uploadId: integer("upload_id").notNull().references(() => geat2goUploads.id),
+  supplierDate: date("supplier_date"),
+  supplierReference: text("supplier_reference"),
+  supplierNote: text("supplier_note"),
+  supplierInvoiceNumber: text("supplier_invoice_number"), // This is the Order ID for matching
+  paymentMethod: text("payment_method"),
+  debitAmount: numeric("debit_amount"),
+  creditAmount: numeric("credit_amount"),
+  netAmount: numeric("net_amount"),
+  originalRowNumber: integer("original_row_number"),
+  rawData: jsonb("raw_data"), // Store the complete raw CSV row data
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  uploadIdIdx: index("geat2go_csv_rows_upload_id_idx").on(table.uploadId),
+  supplierInvoiceNumberIdx: index("geat2go_csv_rows_supplier_invoice_number_idx").on(table.supplierInvoiceNumber),
+}));
+
+export const geat2goUnmatchedOrders = pgTable("geat2go_unmatched_orders", {
+  id: serial("id").primaryKey(),
+  uploadId: integer("upload_id").notNull().references(() => geat2goUploads.id),
+  bigcommerceOrderId: text("bigcommerce_order_id").notNull(),
+  orderDate: timestamp("order_date"),
+  shipmentDate: timestamp("shipment_date"),
+  customerEmail: text("customer_email"),
+  customerName: text("customer_name"),
+  status: text("status"),
+  totalIncTax: numeric("total_inc_tax"),
+  subtotalIncTax: numeric("subtotal_inc_tax"),
+  shippingCostIncTax: numeric("shipping_cost_inc_tax"),
+  totalTax: numeric("total_tax"),
+  trackingNumber: text("tracking_number"),
+  orderData: jsonb("order_data"), // Store complete order data
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  uploadIdIdx: index("geat2go_unmatched_orders_upload_id_idx").on(table.uploadId),
+  bigcommerceOrderIdIdx: index("geat2go_unmatched_orders_order_id_idx").on(table.bigcommerceOrderId),
+  orderDateIdx: index("geat2go_unmatched_orders_order_date_idx").on(table.orderDate),
+}));
+
 // Session storage table for Replit Auth
 export const sessions = pgTable(
   "sessions",

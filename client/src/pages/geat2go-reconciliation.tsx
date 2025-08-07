@@ -86,11 +86,36 @@ export default function Geat2GoReconciliation() {
   const [isUploading, setIsUploading] = useState(false);
   const [dateRange, setDateRange] = useState<string>("lastMonth");
   const [matchResults, setMatchResults] = useState<any>(null);
+  const [csvRows, setCsvRows] = useState<any[]>([]);
+  const [historicalData, setHistoricalData] = useState<any>(null);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
     return null;
   }
+
+  // Fetch historical unmatched orders on mount
+  React.useEffect(() => {
+    const fetchHistoricalData = async () => {
+      setIsLoadingHistory(true);
+      try {
+        const response = await fetch('/api/admin/geat2go/historical-unmatched', {
+          credentials: 'include'
+        });
+        if (response.ok) {
+          const data = await response.json();
+          setHistoricalData(data);
+        }
+      } catch (error) {
+        console.error('Failed to fetch historical data:', error);
+      } finally {
+        setIsLoadingHistory(false);
+      }
+    };
+    
+    fetchHistoricalData();
+  }, []);
 
   // Fetch statements
   const { data: statements = [], isLoading: statementsLoading } = useQuery<Geat2goStatement[]>({
@@ -111,6 +136,31 @@ export default function Geat2GoReconciliation() {
         reader.onload = (e) => resolve(e.target?.result as string);
         reader.readAsText(file);
       });
+
+      // Parse CSV to extract rows for later use
+      const lines = csvContent.split('\n');
+      const parsedRows: any[] = [];
+      
+      for (let i = 1; i < lines.length; i++) { // Skip header
+        const line = lines[i].trim();
+        if (line) {
+          const cols = line.split(',').map(col => col.trim().replace(/^"|"$/g, ''));
+          if (cols.length >= 8) {
+            parsedRows.push({
+              supplierDate: cols[0] || null,
+              supplierReference: cols[1] || null,
+              supplierNote: cols[2] || null,
+              supplierInvoiceNumber: cols[3] || null, // Order ID for matching
+              paymentMethod: cols[4] || null,
+              debitAmount: parseFloat(cols[5]) || null,
+              creditAmount: parseFloat(cols[6]) || null,
+              netAmount: parseFloat(cols[7]) || null
+            });
+          }
+        }
+      }
+      
+      setCsvRows(parsedRows);
 
       return apiRequest("POST", "/api/admin/geat2go/upload", { 
         csvContent,
@@ -139,7 +189,9 @@ export default function Geat2GoReconciliation() {
     mutationFn: async (statementId: number) => {
       return apiRequest("POST", "/api/admin/geat2go/match-orders", { 
         statementId,
-        dateRange 
+        dateRange,
+        csvRows,
+        fileName: selectedFile?.name || 'geat2go_upload.csv'
       });
     },
     onSuccess: async (response) => {
@@ -672,6 +724,99 @@ export default function Geat2GoReconciliation() {
                                   </AccordionItem>
                                 ))}
                               </Accordion>
+                            </div>
+                          )}
+                        </div>
+                      )}
+
+                      {/* Historical Unmatched Orders Section */}
+                      {historicalData && historicalData.unmatchedOrders && historicalData.unmatchedOrders.length > 0 && (
+                        <div className="mt-8">
+                          <div className="bg-blue-50 p-4 rounded-lg mb-4">
+                            <h3 className="text-lg font-semibold text-blue-900 mb-2">
+                              📊 Historical Unmatched Orders
+                            </h3>
+                            <p className="text-sm text-blue-700">
+                              These orders were not found in previous CSV uploads across all date ranges.
+                            </p>
+                          </div>
+                          
+                          <div className="bg-white rounded-lg border">
+                            <Accordion type="single" collapsible className="w-full">
+                              {historicalData.unmatchedOrders.map((order: any, idx: number) => (
+                                <AccordionItem key={`historical-${idx}`} value={`historical-${idx}`}>
+                                  <AccordionTrigger className="px-4 hover:no-underline">
+                                    <div className="flex justify-between items-center w-full pr-4">
+                                      <div className="flex items-center gap-3">
+                                        <Package className="h-4 w-4 text-blue-500" />
+                                        <span className="font-medium">Order #{order.bigcommerceOrderId}</span>
+                                        <span className="text-sm text-gray-500">
+                                          {order.orderDate ? format(new Date(order.orderDate), "dd/MM/yyyy") : "N/A"}
+                                        </span>
+                                      </div>
+                                      <div className="flex items-center gap-3">
+                                        <div className="flex items-center gap-1 bg-blue-100 px-2 py-1 rounded">
+                                          <DollarSign className="h-4 w-4 text-blue-700" />
+                                          <span className="font-bold text-blue-700">{order.totalIncTax || "0.00"}</span>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </AccordionTrigger>
+                                  <AccordionContent className="px-4">
+                                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                      <div>
+                                        <span className="text-gray-600">Customer:</span>
+                                        <p className="font-medium">{order.customerName || "N/A"}</p>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-600">Email:</span>
+                                        <p className="font-medium">{order.customerEmail || "N/A"}</p>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-600">Status:</span>
+                                        <p className="font-medium">{order.status || "N/A"}</p>
+                                      </div>
+                                      <div>
+                                        <span className="text-gray-600">Upload Date:</span>
+                                        <p className="font-medium">
+                                          {format(new Date(order.createdAt), "dd/MM/yyyy HH:mm")}
+                                        </p>
+                                      </div>
+                                      {order.trackingNumber && (
+                                        <div>
+                                          <span className="text-gray-600">Tracking:</span>
+                                          <p className="font-medium">{order.trackingNumber}</p>
+                                        </div>
+                                      )}
+                                    </div>
+                                    <div className="mt-3 p-3 bg-blue-50 rounded">
+                                      <p className="text-sm text-blue-800">
+                                        This order was not matched in a previous CSV upload and may need investigation.
+                                      </p>
+                                    </div>
+                                  </AccordionContent>
+                                </AccordionItem>
+                              ))}
+                            </Accordion>
+                          </div>
+                          
+                          {/* Upload History Summary */}
+                          {historicalData.uploadHistory && historicalData.uploadHistory.length > 0 && (
+                            <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                              <h4 className="font-medium text-gray-700 mb-2">Recent Upload History</h4>
+                              <div className="space-y-2">
+                                {historicalData.uploadHistory.slice(0, 5).map((upload: any, idx: number) => (
+                                  <div key={idx} className="text-sm flex justify-between">
+                                    <span className="text-gray-600">
+                                      {upload.fileName} - {format(new Date(upload.uploadedAt), "dd/MM/yyyy HH:mm")}
+                                    </span>
+                                    <span className="text-gray-700">
+                                      Matched: <span className="font-medium text-green-600">{upload.matchedCount}</span> | 
+                                      Unmatched: <span className="font-medium text-orange-600">{upload.unmatchedCount}</span>
+                                    </span>
+                                  </div>
+                                ))}
+                              </div>
                             </div>
                           )}
                         </div>

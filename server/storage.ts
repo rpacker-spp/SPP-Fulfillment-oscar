@@ -13,6 +13,9 @@ import {
   apManifestBatches,
   geat2goStatements,
   geat2goTransactions,
+  geat2goUploads,
+  geat2goCsvRows,
+  geat2goUnmatchedOrders,
   products,
   syncStatus,
   type Order, 
@@ -90,6 +93,15 @@ export interface IStorage {
   getGeat2goTransactions(statementId?: number): Promise<Geat2goTransaction[]>;
   createGeat2goTransactions(transactions: InsertGeat2goTransaction[]): Promise<Geat2goTransaction[]>;
   updateGeat2goTransaction(id: number, updates: Partial<InsertGeat2goTransaction>): Promise<Geat2goTransaction>;
+  
+  // New Geat2Go database operations
+  createGeat2goUpload(upload: any): Promise<any>;
+  updateGeat2goUpload(id: number, updates: any): Promise<any>;
+  createGeat2goCsvRows(rows: any[]): Promise<any[]>;
+  createGeat2goUnmatchedOrders(orders: any[]): Promise<any[]>;
+  getGeat2goHistoricalUnmatched(limit?: number): Promise<any[]>;
+  getGeat2goUploadHistory(): Promise<any[]>;
+  
   setPasswordResetToken(email: string, token: string, expiresAt: Date): Promise<void>;
   verifyPasswordResetToken(token: string): Promise<AuthorizedUser | null>;
   updatePassword(email: string, hashedPassword: string): Promise<void>;
@@ -675,6 +687,46 @@ export class DatabaseStorage implements IStorage {
       .where(eq(geat2goTransactions.id, id))
       .returning();
     return updated;
+  }
+
+  // New Geat2Go database operations
+  async createGeat2goUpload(upload: any): Promise<any> {
+    const [newUpload] = await db.insert(geat2goUploads).values(upload).returning();
+    return newUpload;
+  }
+
+  async updateGeat2goUpload(id: number, updates: any): Promise<any> {
+    const [updated] = await db
+      .update(geat2goUploads)
+      .set(updates)
+      .where(eq(geat2goUploads.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createGeat2goCsvRows(rows: any[]): Promise<any[]> {
+    if (rows.length === 0) return [];
+    return await db.insert(geat2goCsvRows).values(rows).returning();
+  }
+
+  async createGeat2goUnmatchedOrders(orders: any[]): Promise<any[]> {
+    if (orders.length === 0) return [];
+    return await db.insert(geat2goUnmatchedOrders).values(orders).returning();
+  }
+
+  async getGeat2goHistoricalUnmatched(limit: number = 100): Promise<any[]> {
+    return await db
+      .select()
+      .from(geat2goUnmatchedOrders)
+      .orderBy(desc(geat2goUnmatchedOrders.createdAt))
+      .limit(limit);
+  }
+
+  async getGeat2goUploadHistory(): Promise<any[]> {
+    return await db
+      .select()
+      .from(geat2goUploads)
+      .orderBy(desc(geat2goUploads.uploadedAt));
   }
 
   async isEmailAuthorized(email: string): Promise<boolean> {

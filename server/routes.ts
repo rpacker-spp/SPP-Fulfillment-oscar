@@ -2170,7 +2170,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Admin access required" });
       }
 
-      const { statementId, dateRange } = req.body;
+      const { statementId, dateRange, csvRows, fileName } = req.body;
+      
+      // Create a new upload record in the database
+      const uploadRecord = await storage.createGeat2goUpload({
+        fileName: fileName || 'geat2go_upload.csv',
+        uploadedBy: currentUserEmail,
+        totalRows: csvRows ? csvRows.length : 0,
+        status: 'processing'
+      });
+      
+      // Save CSV rows to database if provided
+      if (csvRows && csvRows.length > 0) {
+        const csvRowsToSave = csvRows.map((row: any, index: number) => ({
+          uploadId: uploadRecord.id,
+          supplierDate: row.supplierDate || null,
+          supplierReference: row.supplierReference || null,
+          supplierNote: row.supplierNote || null,
+          supplierInvoiceNumber: row.supplierInvoiceNumber || null,
+          paymentMethod: row.paymentMethod || null,
+          debitAmount: row.debitAmount || null,
+          creditAmount: row.creditAmount || null,
+          netAmount: row.netAmount || null,
+          originalRowNumber: index + 1,
+          rawData: row
+        }));
+        
+        await storage.createGeat2goCsvRows(csvRowsToSave);
+      }
       
       // Get all transactions for this statement
       const transactions = await storage.getGeat2goTransactions(statementId);
@@ -2293,6 +2320,39 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const matchedOrderIds = matchedOrders.map(m => m.order.id.toString());
       unmatchedOrders = ordersWithShipments.filter(order => !matchedOrderIds.includes(order.id.toString()));
       
+      // Save unmatched orders to database for historical tracking
+      if (unmatchedOrders.length > 0) {
+        const unmatchedOrdersToSave = unmatchedOrders.map(order => ({
+          uploadId: uploadRecord.id,
+          bigcommerceOrderId: order.id.toString(),
+          orderDate: order.date_created ? new Date(order.date_created) : null,
+          shipmentDate: order.shipmentDate ? new Date(order.shipmentDate) : null,
+          customerEmail: order.billing_address?.email || null,
+          customerName: order.billing_address ? 
+            `${order.billing_address.first_name} ${order.billing_address.last_name}` : null,
+          status: order.status,
+          totalIncTax: order.total_inc_tax,
+          subtotalIncTax: order.subtotal_inc_tax,
+          shippingCostIncTax: order.shipping_cost_inc_tax,
+          totalTax: order.total_tax,
+          trackingNumber: order.shipments?.[0]?.tracking_number || null,
+          orderData: order
+        }));
+        
+        await storage.createGeat2goUnmatchedOrders(unmatchedOrdersToSave);
+      }
+      
+      // Update upload record with final counts
+      await storage.updateGeat2goUpload(uploadRecord.id, {
+        matchedCount: matchedCount,
+        unmatchedCount: unmatchedOrders.length,
+        totalMatchedAmount: matchedOrders.reduce((sum, m) => sum + parseFloat(m.order.total_inc_tax), 0).toFixed(2),
+        totalUnmatchedAmount: unmatchedOrders.reduce((sum, o) => sum + parseFloat(o.total_inc_tax), 0).toFixed(2),
+        status: 'completed',
+        dateRangeStart: startDate.toISOString().split('T')[0],
+        dateRangeEnd: endDate.toISOString().split('T')[0]
+      });
+      
       // Update statement status
       await storage.updateGeat2goStatement(statementId, {
         status: "processed",
@@ -2334,6 +2394,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating transaction:", error);
       res.status(500).json({ error: "Failed to update transaction" });
+    }
+  });
+
+  // Get historical unmatched orders
+  app.get("/api/admin/geat2go/historical-unmatched", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 100;
+      const historicalUnmatched = await storage.getGeat2goHistoricalUnmatched(limit);
+      const uploadHistory = await storage.getGeat2goUploadHistory();
+      
+      res.json({ 
+        unmatchedOrders: historicalUnmatched,
+        uploadHistory: uploadHistory 
+      });
+    } catch (error) {
+      console.error("Error fetching historical unmatched orders:", error);
+      res.status(500).json({ error: "Failed to fetch historical data" });
     }
   });
 
