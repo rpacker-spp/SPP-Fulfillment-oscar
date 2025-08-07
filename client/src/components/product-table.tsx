@@ -27,26 +27,12 @@ interface ProductTableProps {
   bigcommerceProducts?: BigCommerceProduct[];
   refundedItems?: Record<string, boolean>;
   onItemRefund?: (sku: string) => void;
+  productDetails?: Record<string, any>; // Add product details to avoid individual API calls
 }
 
-// Component to fetch and display product variants
-const ProductVariants = ({ sku }: { sku: string }) => {
-  const { data: product } = useQuery({
-    queryKey: [`/api/products/lookup/${sku}/variants`],
-    queryFn: async () => {
-      try {
-        const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`, {
-          headers: { 'Content-Type': 'application/json' },
-        });
-        if (!response.ok) return null;
-        return response.json();
-      } catch {
-        return null;
-      }
-    },
-    retry: false,
-    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
-  });
+// Component to display product variants (uses passed data instead of individual API calls)
+const ProductVariants = ({ sku, productDetails }: { sku: string; productDetails?: Record<string, any> }) => {
+  const product = productDetails?.[sku];
 
   if (!product?.variant_options || product.variant_options.length === 0) {
     return null;
@@ -73,7 +59,8 @@ export default function ProductTable({
   onScannedQuantityClick,
   bigcommerceProducts = [],
   refundedItems = {},
-  onItemRefund
+  onItemRefund,
+  productDetails = {}
 }: ProductTableProps) {
   // Ensure bigcommerceProducts is always an array to prevent runtime errors
   const safeProducts = Array.isArray(bigcommerceProducts) ? bigcommerceProducts : [];
@@ -99,25 +86,9 @@ export default function ProductTable({
     setModalOpen(true);
   };
 
-  // Component to fetch and display product image
-  const ProductImage = ({ sku, name }: { sku: string; name: string }) => {
-    const { data: product } = useQuery({
-      queryKey: [`/api/products/lookup/${sku}/image`],
-      queryFn: async () => {
-        try {
-          const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`, {
-            headers: { 'Content-Type': 'application/json' },
-          });
-          if (!response.ok) return null;
-          return response.json();
-        } catch {
-          return null;
-        }
-      },
-      retry: false,
-      staleTime: 5 * 60 * 1000, // Cache for 5 minutes
-    });
-
+  // Component to display product image (uses passed data instead of individual API calls)
+  const ProductImage = ({ sku, name, productDetails }: { sku: string; name: string; productDetails?: Record<string, any> }) => {
+    const product = productDetails?.[sku];
     const imageUrl = product?.images?.[0]?.thumbnail_url || product?.images?.[0]?.image_url;
 
     return (
@@ -254,11 +225,11 @@ export default function ProductTable({
                     <tr key={item.sku} className={`transition-all duration-300 hover:shadow-sm ${isComplete ? 'bg-green-50' : isOverscanned ? 'bg-red-50' : 'hover:bg-gray-50'}`}>
                       <td className="px-4 py-4">
                         <div className="flex items-center space-x-3 overflow-hidden">
-                          <ProductImage sku={item.sku} name={item.name} />
+                          <ProductImage sku={item.sku} name={item.name} productDetails={productDetails} />
                           <div className="min-w-0 flex-1">
                             <div className="text-sm font-medium text-gray-900 truncate" title={item.name}>{item.name}</div>
                             <div className="text-sm text-gray-500">SKU: {item.sku}</div>
-                            <ProductVariants sku={item.sku} />
+                            <ProductVariants sku={item.sku} productDetails={productDetails} />
                             <AnimatedProgressBar 
                               progress={progress} 
                               className="mt-2 h-1" 
@@ -380,11 +351,11 @@ export default function ProductTable({
               <div className="space-y-3">
                 {/* Header with image and product info */}
                 <div className="flex items-start space-x-3">
-                  <ProductImage sku={item.sku} name={item.name} />
+                  <ProductImage sku={item.sku} name={item.name} productDetails={productDetails} />
                   <div className="flex-1 min-w-0">
                     <h4 className="text-sm font-medium text-gray-900 break-words">{item.name}</h4>
                     <p className="text-sm text-gray-500">SKU: {item.sku}</p>
-                    <ProductVariants sku={item.sku} />
+                    <ProductVariants sku={item.sku} productDetails={productDetails} />
                   </div>
                   <div className="flex-shrink-0">
                     {getStatusBadge(item)}

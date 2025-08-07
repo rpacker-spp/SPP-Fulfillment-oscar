@@ -84,6 +84,37 @@ export default function OrderFulfillment() {
     enabled: !!orderId,
   });
 
+  // Batch lookup for product details to avoid individual API calls
+  const { data: productDetails = {} } = useQuery({
+    queryKey: [`/api/products/batch-lookup`, orderId],
+    queryFn: async () => {
+      if (!order?.items || order.items.length === 0) return {};
+      
+      const skus = order.items.map(item => item.sku);
+      
+      try {
+        const response = await fetch('/api/products/batch-lookup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ skus }),
+        });
+
+        if (response.ok) {
+          return await response.json();
+        } else {
+          console.error('Batch lookup failed:', response.status);
+          return {};
+        }
+      } catch (error) {
+        console.error('Error in batch lookup:', error);
+        return {};
+      }
+    },
+    enabled: !!order?.items && order.items.length > 0,
+  });
+
   // Mark order as complete mutation
   const markCompleteMutation = useMutation({
     mutationFn: async () => {
@@ -1069,6 +1100,7 @@ export default function OrderFulfillment() {
         bigcommerceProducts={order.bigcommerceData?.products || []}
         refundedItems={refundedItems}
         onItemRefund={isBlocked ? undefined : handleItemRefund}
+        productDetails={productDetails}
       />
 
       {/* Notes Section */}
