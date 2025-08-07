@@ -2096,20 +2096,65 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let periodStart: Date | null = null;
       let periodEnd: Date | null = null;
 
-      // Helper function to parse and validate dates in dd/mm/yyyy or d/m/yyyy format
+      // Helper function to parse and validate dates - intelligently handles both dd/mm/yyyy and mm/dd/yyyy formats
       const parseDate = (dateStr: string): Date | null => {
         if (!dateStr || dateStr.trim() === '') return null;
         
         const cleanDateStr = dateStr.trim();
         
-        // Check if it's in d/m/yyyy or dd/mm/yyyy format
-        const ddmmyyyyPattern = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
-        const match = cleanDateStr.match(ddmmyyyyPattern);
+        // Check if it's in d/m/yyyy or dd/mm/yyyy or mm/dd/yyyy format
+        const datePattern = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+        const match = cleanDateStr.match(datePattern);
         
         if (match) {
-          const day = parseInt(match[1], 10);
-          const month = parseInt(match[2], 10) - 1; // JavaScript months are 0-indexed
+          const first = parseInt(match[1], 10);
+          const second = parseInt(match[2], 10);
           const year = parseInt(match[3], 10);
+          
+          // Try to intelligently determine the format
+          // If first number > 12, it must be day (dd/mm/yyyy)
+          // If second number > 12, it must be day (mm/dd/yyyy)
+          // Otherwise, prefer dd/mm/yyyy format (Australian standard)
+          
+          let day, month;
+          
+          if (first > 12 && second <= 12) {
+            // First is day (dd/mm/yyyy format)
+            day = first;
+            month = second - 1; // JavaScript months are 0-indexed
+          } else if (second > 12 && first <= 12) {
+            // Second is day (mm/dd/yyyy format)
+            day = second;
+            month = first - 1; // JavaScript months are 0-indexed
+            console.log(`Date "${dateStr}" detected as MM/DD/YYYY format`);
+          } else {
+            // Both could be valid, default to dd/mm/yyyy (Australian format)
+            // But check if it makes a valid date first
+            const ddmmDate = new Date(year, second - 1, first);
+            const mmddDate = new Date(year, first - 1, second);
+            
+            // Check which interpretation makes a valid date
+            const ddmmValid = ddmmDate.getFullYear() === year && 
+                              ddmmDate.getMonth() === second - 1 && 
+                              ddmmDate.getDate() === first;
+            const mmddValid = mmddDate.getFullYear() === year && 
+                              mmddDate.getMonth() === first - 1 && 
+                              mmddDate.getDate() === second;
+            
+            if (ddmmValid && !mmddValid) {
+              // Only dd/mm/yyyy is valid
+              day = first;
+              month = second - 1;
+            } else if (!ddmmValid && mmddValid) {
+              // Only mm/dd/yyyy is valid
+              day = second;
+              month = first - 1;
+            } else {
+              // Both are valid or both are invalid, default to dd/mm/yyyy (Australian)
+              day = first;
+              month = second - 1;
+            }
+          }
           
           const date = new Date(year, month, day);
           
