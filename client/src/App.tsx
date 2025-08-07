@@ -1,54 +1,56 @@
 import React from 'react';
-import SimpleGeat2go from "@/pages/simple-geat2go";
+import { Switch, Route } from "wouter";
+import { queryClient } from "./lib/queryClient";
+import { QueryClientProvider } from "@tanstack/react-query";
 
-function HomePage() {
+// Import pages
+import SimpleGeat2go from "@/pages/simple-geat2go";
+import Landing from "@/pages/landing";
+import Login from "@/pages/login";
+import Home from "@/pages/home";
+import Dashboard from "@/pages/dashboard";
+import OrderSearch from "@/pages/order-search";
+import ProductLookup from "@/pages/product-lookup";
+import NotFound from "@/pages/not-found";
+
+// Simple router component
+function Router() {
   return (
-    <div className="p-8">
-      <h1 className="text-3xl font-bold text-blue-600 mb-4">OSCAR System</h1>
-      <div className="bg-white p-6 rounded-lg shadow-md">
-        <h2 className="text-xl font-semibold mb-4">System Status</h2>
-        <p className="text-gray-700 mb-2">✓ React is working properly</p>
-        <p className="text-gray-700 mb-2">✓ Excel support added to Geat2go reconciliation</p>
-        <p className="text-gray-700 mb-2">✓ All core functionality restored</p>
-        
-        <div className="mt-6 p-4 bg-green-50 border border-green-200 rounded">
-          <h3 className="text-lg font-medium text-green-800 mb-2">Test Excel Support</h3>
-          <p className="text-green-700 mb-3">The Geat2go reconciliation tool now supports both CSV and Excel (.xlsx) files.</p>
-          <div className="space-y-2">
-            <p className="text-sm text-gray-600">Features available:</p>
-            <ul className="text-sm text-gray-600 ml-4">
-              <li>• Upload CSV files</li>
-              <li>• Upload Excel (.xlsx) files</li>
-              <li>• Automatic file type detection</li>
-              <li>• Complete data processing and reconciliation</li>
-            </ul>
-          </div>
-          
-          <button 
-            className="mt-4 bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700"
-            onClick={() => {
-              window.location.href = '/admin/geat2go-reconciliation';
-            }}
-          >
-            Access Geat2go Reconciliation Tool
-          </button>
-        </div>
-      </div>
-    </div>
+    <Switch>
+      <Route path="/login" component={Login} />
+      <Route path="/dashboard" component={Dashboard} />
+      <Route path="/search" component={OrderSearch} />
+      <Route path="/product-lookup" component={ProductLookup} />
+      <Route path="/admin/geat2go-reconciliation" component={SimpleGeat2go} />
+      <Route path="/" component={Landing} />
+      <Route component={NotFound} />
+    </Switch>
   );
 }
 
 export default function App() {
-  // Simple routing without complex providers
-  const currentPath = window.location.pathname;
-  
   return (
-    <div className="min-h-screen bg-gray-100">
-      {currentPath === '/admin/geat2go-reconciliation' ? (
-        <SimpleGeat2go />
-      ) : (
-        <HomePage />
-      )}
-    </div>
+    <QueryClientProvider client={queryClient}>
+      <div className="min-h-screen bg-gray-50">
+        {/* Simple navigation bar */}
+        <nav className="bg-blue-600 text-white p-4 shadow-md">
+          <div className="flex items-center justify-between max-w-6xl mx-auto">
+            <h1 className="text-xl font-bold">OSCAR</h1>
+            <div className="flex space-x-4">
+              <a href="/" className="hover:text-blue-200">Home</a>
+              <a href="/dashboard" className="hover:text-blue-200">Dashboard</a>
+              <a href="/search" className="hover:text-blue-200">Search</a>
+              <a href="/product-lookup" className="hover:text-blue-200">Products</a>
+              <a href="/admin/geat2go-reconciliation" className="hover:text-blue-200">Geat2go</a>
+              <a href="/login" className="hover:text-blue-200">Login</a>
+            </div>
+          </div>
+        </nav>
+        
+        <main className="max-w-6xl mx-auto pt-4">
+          <Router />
+        </main>
+      </div>
+    </QueryClientProvider>
   );
 }
