@@ -212,7 +212,7 @@ export default function BigCommerceOrders() {
     // Apply BigCommerce status filter
     let matchesBigCommerceStatus = true;
     if (bigCommerceStatusFilter !== "all") {
-      matchesBigCommerceStatus = order.status.toLowerCase().includes(bigCommerceStatusFilter.toLowerCase());
+      matchesBigCommerceStatus = order.status && order.status.toLowerCase().includes(bigCommerceStatusFilter.toLowerCase());
     }
     
     return matchesSearch && matchesScanStatus && matchesBigCommerceStatus;

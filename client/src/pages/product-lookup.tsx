@@ -116,7 +116,9 @@ export default function ProductLookup() {
     });
   };
 
-  const truncateDescription = (description: string, maxLength: number = 200) => {
+  const truncateDescription = (description: string | null | undefined, maxLength: number = 200) => {
+    if (!description) return '';
+    
     // Strip HTML tags safely using regex instead of DOM manipulation
     // Remove HTML tags while preserving the text content
     const plainText = description

@@ -33,8 +33,8 @@ export default function PWAInstallPrompt() {
   useEffect(() => {
     // Detect device and browser information
     const detectDevice = (): DeviceInfo => {
-      const userAgent = navigator.userAgent.toLowerCase();
-      const platform = navigator.platform.toLowerCase();
+      const userAgent = (navigator?.userAgent || '').toLowerCase();
+      const platform = (navigator?.platform || '').toLowerCase();
       
       return {
         isAndroid: userAgent.includes('android'),
