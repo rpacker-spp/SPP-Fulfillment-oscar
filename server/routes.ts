@@ -2201,9 +2201,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let hasMore = true;
       
       while (hasMore) {
-        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?customer_id=0&email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}&limit=${limit}&page=${page}`;
+        // Remove customer_id=0 as it may interfere with email search
+        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}&limit=${limit}&page=${page}`;
         
         console.log(`Fetching page ${page} for Geat2Go orders...`);
+        console.log(`URL: ${url}`);
         
         const response = await fetch(url, {
           headers: {
@@ -2220,13 +2222,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throw new Error(`BigCommerce API error: ${response.status}`);
         }
         
-        const orders = await response.json();
+        const responseText = await response.text();
+        
+        // Check if response is empty
+        if (!responseText || responseText.trim() === '') {
+          console.log('Empty response from BigCommerce API - no more orders');
+          hasMore = false;
+          continue;
+        }
+        
+        let orders;
+        try {
+          orders = JSON.parse(responseText);
+        } catch (parseError) {
+          console.error('Failed to parse BigCommerce response:', responseText.substring(0, 500));
+          throw new Error('Invalid response from BigCommerce API');
+        }
         
         if (Array.isArray(orders) && orders.length > 0) {
+          console.log(`Page ${page}: Found ${orders.length} orders`);
           allOrders = allOrders.concat(orders);
           page++;
           hasMore = orders.length === limit;
         } else {
+          console.log('No more orders found');
           hasMore = false;
         }
       }
@@ -2246,17 +2265,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
           });
           
           if (shipmentResponse.ok) {
-            const shipments = await shipmentResponse.json();
-            order.shipments = shipments;
-            
-            // Get the earliest shipment date
-            if (shipments && shipments.length > 0) {
-              const shipmentDates = shipments
-                .map((s: any) => s.date_created)
-                .filter((d: any) => d)
-                .sort();
-              order.shipmentDate = shipmentDates[0] || null;
+            const shipmentText = await shipmentResponse.text();
+            if (shipmentText && shipmentText.trim() !== '') {
+              try {
+                const shipments = JSON.parse(shipmentText);
+                order.shipments = shipments;
+                
+                // Get the earliest shipment date
+                if (shipments && shipments.length > 0) {
+                  const shipmentDates = shipments
+                    .map((s: any) => s.date_created)
+                    .filter((d: any) => d)
+                    .sort();
+                  order.shipmentDate = shipmentDates[0] || null;
+                } else {
+                  order.shipmentDate = null;
+                }
+              } catch (e) {
+                console.error(`Failed to parse shipment response for order ${order.id}`);
+                order.shipments = [];
+                order.shipmentDate = null;
+              }
             } else {
+              order.shipments = [];
               order.shipmentDate = null;
             }
           } else {
