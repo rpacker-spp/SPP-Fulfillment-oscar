@@ -750,8 +750,8 @@ export default function PartialSkuSummary() {
     <div className="max-w-7xl mx-auto p-6">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-3xl font-bold text-secondary bg-yellow-300 p-2">Partial SKU Summary - VERSION 2.0 WITH ORDER COUNTS</h1>
-          <p className="text-gray-600 mt-2 text-xl">Outstanding items across all partial orders - UPDATED {new Date().toLocaleString()}</p>
+          <h1 className="text-3xl font-bold text-secondary">Partial SKU Summary</h1>
+          <p className="text-gray-600 mt-2">Outstanding items across all partial orders</p>
         </div>
         <div className="flex space-x-3">
           <Button onClick={handlePrint} variant="outline">
@@ -804,6 +804,31 @@ export default function PartialSkuSummary() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Sort By</label>
+              <Select value={sortField} onValueChange={(value: any) => setSortField(value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Sort by..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="sku">SKU</SelectItem>
+                  <SelectItem value="productName">Product Name</SelectItem>
+                  <SelectItem value="quantity">Quantity</SelectItem>
+                  <SelectItem value="binPickingNumber">Bin Number</SelectItem>
+                  <SelectItem value="orderCount">Order Count</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <Button
+              onClick={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
+              variant="outline"
+              className="whitespace-nowrap"
+            >
+              <i className={`fas fa-sort-${sortDirection === 'asc' ? 'up' : 'down'} mr-2`}></i>
+              {sortDirection === 'asc' ? 'A-Z' : 'Z-A'}
+            </Button>
             
             <Button
               onClick={() => setSearchTerm("")}
