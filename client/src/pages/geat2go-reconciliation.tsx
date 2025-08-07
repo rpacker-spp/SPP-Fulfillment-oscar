@@ -63,7 +63,7 @@ export default function Geat2GoReconciliation() {
   const [selectedStatementId, setSelectedStatementId] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  if (!isAuthenticated || user?.role !== 'admin') {
+  if (!isAuthenticated) {
     window.location.href = '/';
     return null;
   }
@@ -83,17 +83,18 @@ export default function Geat2GoReconciliation() {
   const uploadMutation = useMutation({
     mutationFn: async (file: File) => {
       const reader = new FileReader();
-      const csvContent = await new Promise<string>((resolve) => {
+      const content = await new Promise<string>((resolve) => {
         reader.onload = (e) => resolve(e.target?.result as string);
-        reader.readAsText(file);
+        if (file.name.endsWith('.xlsx') || file.name.endsWith('.xls')) {
+          reader.readAsDataURL(file); // For Excel files, read as base64
+        } else {
+          reader.readAsText(file); // For CSV files, read as text
+        }
       });
 
-      return apiRequest("/api/admin/geat2go/upload", {
-        method: "POST",
-        body: JSON.stringify({ 
-          csvContent,
-          fileName: file.name
-        }),
+      return apiRequest("POST", "/api/admin/geat2go/upload", { 
+        csvContent: content,
+        fileName: file.name
       });
     },
     onSuccess: () => {
@@ -116,15 +117,12 @@ export default function Geat2GoReconciliation() {
   // Match orders mutation
   const matchOrdersMutation = useMutation({
     mutationFn: async (statementId: number) => {
-      return apiRequest("/api/admin/geat2go/match-orders", {
-        method: "POST",
-        body: JSON.stringify({ statementId }),
-      });
+      return apiRequest("POST", "/api/admin/geat2go/match-orders", { statementId });
     },
-    onSuccess: (data) => {
+    onSuccess: (data: any) => {
       toast({
         title: "Matching Complete",
-        description: `Matched ${data.matchedCount} out of ${data.totalTransactions} transactions`,
+        description: `Matched ${data.matchedCount || 0} out of ${data.totalTransactions || 0} transactions`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
       queryClient.invalidateQueries({ queryKey: [`/api/admin/geat2go/transactions/${selectedStatementId}`] });
@@ -141,10 +139,7 @@ export default function Geat2GoReconciliation() {
   // Update transaction mutation
   const updateTransactionMutation = useMutation({
     mutationFn: async ({ id, updates }: { id: number; updates: any }) => {
-      return apiRequest(`/api/admin/geat2go/transaction/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(updates),
-      });
+      return apiRequest("PUT", `/api/admin/geat2go/transaction/${id}`, updates);
     },
     onSuccess: () => {
       toast({
@@ -183,16 +178,7 @@ export default function Geat2GoReconciliation() {
     if (selectedFile) {
       setIsUploading(true);
       
-      // If it's an Excel file, we'll need to handle it differently in the backend
-      if (selectedFile.name.endsWith('.xlsx') || selectedFile.name.endsWith('.xls')) {
-        toast({
-          title: "Excel Support Coming Soon",
-          description: "Currently only CSV files are supported. Please export your Excel file as CSV.",
-          variant: "destructive",
-        });
-        setIsUploading(false);
-        return;
-      }
+      // Excel files are now supported - they will be handled on the server side
       
       uploadMutation.mutate(selectedFile);
       setIsUploading(false);
@@ -229,7 +215,7 @@ export default function Geat2GoReconciliation() {
       <Card className="mb-8">
         <CardHeader>
           <CardTitle>Upload Payment Statement</CardTitle>
-          <CardDescription>Upload a CSV file containing Geat2Go payment transactions</CardDescription>
+          <CardDescription>Upload a CSV or Excel file containing Geat2Go payment transactions</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="flex gap-4 items-end">
