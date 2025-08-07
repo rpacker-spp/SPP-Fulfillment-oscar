@@ -90,6 +90,11 @@ export default function Geat2GoReconciliation() {
   const [historicalData, setHistoricalData] = useState<any>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
   const [fetchedOrders, setFetchedOrders] = useState<any>(null);
+  
+  // Date filtering for matching (dispatch date filtering)
+  const [filterStartDate, setFilterStartDate] = useState<string>("");
+  const [filterEndDate, setFilterEndDate] = useState<string>("");
+  const [useCustomDateFilter, setUseCustomDateFilter] = useState(false);
 
   if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
@@ -192,16 +197,25 @@ export default function Geat2GoReconciliation() {
         statementId,
         dateRange,
         csvRows,
-        fileName: selectedFile?.name || 'geat2go_upload.csv'
+        fileName: selectedFile?.name || 'geat2go_upload.csv',
+        filterStartDate: useCustomDateFilter ? filterStartDate : null,
+        filterEndDate: useCustomDateFilter ? filterEndDate : null
       });
     },
     onSuccess: async (response) => {
       const data = await response.json();
       setMatchResults(data);
       const totalGeat2GoOrders = data.orders ? data.orders.length : 0;
+      const csvNotInBc = data.csvOrdersNotInBigcommerce || 0;
+      
+      let description = `Found ${totalGeat2GoOrders} Geat2Go orders in BigCommerce. ${data.matchedCount} orders were in the CSV, ${data.unmatchedOrders} orders were NOT in the CSV.`;
+      if (csvNotInBc > 0) {
+        description += ` Also found ${csvNotInBc} CSV orders not in BigCommerce.`;
+      }
+      
       toast({
         title: "Matching Complete",
-        description: `Found ${totalGeat2GoOrders} Geat2Go orders in BigCommerce. ${data.matchedCount} orders were in the CSV, ${data.unmatchedOrders} orders were NOT in the CSV.`,
+        description,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
       queryClient.invalidateQueries({ queryKey: [`/api/admin/geat2go/transactions/${selectedStatementId}`] });
@@ -572,29 +586,78 @@ export default function Geat2GoReconciliation() {
                       </div>
 
                       {/* Date Range and Action Buttons */}
-                      <div className="mb-4 flex flex-col sm:flex-row gap-4">
-                        <div className="flex items-center gap-2">
-                          <Label htmlFor="date-range">Date Range:</Label>
-                          <Select value={dateRange} onValueChange={setDateRange}>
-                            <SelectTrigger id="date-range" className="w-[180px]">
-                              <SelectValue placeholder="Select date range" />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="lastMonth">Last Month</SelectItem>
-                              <SelectItem value="last3Months">Last 3 Months</SelectItem>
-                            </SelectContent>
-                          </Select>
+                      <div className="mb-4 space-y-4">
+                        <div className="flex flex-col sm:flex-row gap-4">
+                          <div className="flex items-center gap-2">
+                            <Label htmlFor="date-range">Date Range:</Label>
+                            <Select value={dateRange} onValueChange={setDateRange}>
+                              <SelectTrigger id="date-range" className="w-[180px]">
+                                <SelectValue placeholder="Select date range" />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="lastMonth">Last Month</SelectItem>
+                                <SelectItem value="last3Months">Last 3 Months</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <Button
+                            onClick={() => handleMatchOrders(statement.id)}
+                            disabled={matchOrdersMutation.isPending}
+                            variant="outline"
+                            size="sm"
+                            className="flex items-center gap-2"
+                          >
+                            <RefreshCw className={`h-4 w-4 ${matchOrdersMutation.isPending ? "animate-spin" : ""}`} />
+                            Match Orders with BigCommerce
+                          </Button>
                         </div>
-                        <Button
-                          onClick={() => handleMatchOrders(statement.id)}
-                          disabled={matchOrdersMutation.isPending}
-                          variant="outline"
-                          size="sm"
-                          className="flex items-center gap-2"
-                        >
-                          <RefreshCw className={`h-4 w-4 ${matchOrdersMutation.isPending ? "animate-spin" : ""}`} />
-                          Match Orders with BigCommerce
-                        </Button>
+                        
+                        {/* Custom Date Filtering for Dispatch Dates */}
+                        <div className="p-4 bg-gray-50 rounded-lg space-y-3">
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              id="use-custom-filter"
+                              checked={useCustomDateFilter}
+                              onChange={(e) => setUseCustomDateFilter(e.target.checked)}
+                              className="h-4 w-4"
+                            />
+                            <Label htmlFor="use-custom-filter" className="cursor-pointer">
+                              Use custom dispatch date filter (only match orders dispatched in specific date range)
+                            </Label>
+                          </div>
+                          
+                          {useCustomDateFilter && (
+                            <div className="flex flex-col sm:flex-row gap-4 mt-3">
+                              <div className="flex-1">
+                                <Label htmlFor="filter-start">Dispatch Start Date</Label>
+                                <Input
+                                  type="date"
+                                  id="filter-start"
+                                  value={filterStartDate}
+                                  onChange={(e) => setFilterStartDate(e.target.value)}
+                                  className="mt-1"
+                                />
+                              </div>
+                              <div className="flex-1">
+                                <Label htmlFor="filter-end">Dispatch End Date</Label>
+                                <Input
+                                  type="date"
+                                  id="filter-end"
+                                  value={filterEndDate}
+                                  onChange={(e) => setFilterEndDate(e.target.value)}
+                                  className="mt-1"
+                                />
+                              </div>
+                            </div>
+                          )}
+                          
+                          {useCustomDateFilter && filterStartDate && filterEndDate && (
+                            <p className="text-sm text-blue-600 mt-2">
+                              Will only match orders dispatched between {format(new Date(filterStartDate), "dd/MM/yyyy")} and {format(new Date(filterEndDate), "dd/MM/yyyy")}
+                            </p>
+                          )}
+                        </div>
                       </div>
 
                       {/* Match Results Display */}
@@ -619,7 +682,7 @@ export default function Geat2GoReconciliation() {
                                 </Button>
                               )}
                             </div>
-                            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
+                            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 text-sm">
                               <div>
                                 <span className="text-gray-600">Geat2Go Orders in BC:</span>
                                 <p className="font-medium text-lg">{matchResults.orders?.length || 0}</p>
@@ -633,7 +696,11 @@ export default function Geat2GoReconciliation() {
                                 <p className="font-medium text-orange-600 text-lg">{matchResults.unmatchedOrders}</p>
                               </div>
                               <div>
-                                <span className="text-gray-600">CSV Rows Uploaded:</span>
+                                <span className="text-gray-600">CSV not in BC:</span>
+                                <p className="font-medium text-red-600 text-lg">{matchResults.csvOrdersNotInBigcommerce || 0}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">CSV Rows:</span>
                                 <p className="font-medium">{matchResults.totalTransactions}</p>
                               </div>
                               <div>
@@ -826,6 +893,95 @@ export default function Geat2GoReconciliation() {
                                           ⚠️ This order was not found in the uploaded CSV file. 
                                           Please verify if it should be included in the Geat2Go statement.
                                         </p>
+                                      </div>
+                                    </AccordionContent>
+                                  </AccordionItem>
+                                ))}
+                              </Accordion>
+                            </div>
+                          )}
+
+                          {/* CSV Orders NOT in BigCommerce (Reverse Matching) */}
+                          {matchResults.csvNotInBigcommerceList && matchResults.csvNotInBigcommerceList.length > 0 && (
+                            <div>
+                              <h4 className="font-semibold mb-2 flex items-center gap-2">
+                                <AlertCircle className="h-4 w-4 text-red-500" />
+                                CSV Orders NOT in BigCommerce ({matchResults.csvNotInBigcommerceList.length})
+                              </h4>
+                              <div className="p-4 bg-red-50 rounded-lg mb-2">
+                                <p className="text-sm text-red-700">
+                                  These orders appear in the Geat2Go CSV statement but were NOT found in BigCommerce. 
+                                  This could indicate orders that were deleted, cancelled, or entered incorrectly.
+                                </p>
+                              </div>
+                              <Accordion type="single" collapsible className="w-full border rounded-lg">
+                                {matchResults.csvNotInBigcommerceList.map((csvOrder: any, idx: number) => (
+                                  <AccordionItem key={idx} value={`csv-not-in-bc-${idx}`}>
+                                    <AccordionTrigger className="px-4 hover:no-underline">
+                                      <div className="flex justify-between items-center w-full pr-4">
+                                        <div className="flex items-center gap-3">
+                                          <XCircle className="h-4 w-4 text-red-500" />
+                                          <span className="font-medium">CSV Order #{csvOrder.csvOrderId || "Unknown"}</span>
+                                          <span className="text-sm text-gray-500">
+                                            {csvOrder.supplierDate || "No date"}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                          <div className="flex items-center gap-1 bg-red-100 px-2 py-1 rounded">
+                                            <DollarSign className="h-4 w-4 text-red-700" />
+                                            <span className="font-bold text-red-700">
+                                              {csvOrder.netAmount || csvOrder.creditAmount || csvOrder.debitAmount || "0.00"}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </AccordionTrigger>
+                                    <AccordionContent className="px-4">
+                                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                        <div className="col-span-2 md:col-span-3 p-3 bg-red-50 rounded mb-2">
+                                          <div className="flex items-center justify-between">
+                                            <span className="text-gray-700 font-medium">CSV Amount:</span>
+                                            <span className="text-xl font-bold text-red-700">
+                                              ${csvOrder.netAmount || csvOrder.creditAmount || csvOrder.debitAmount || "0.00"}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        {csvOrder.supplierDate && (
+                                          <div>
+                                            <span className="text-gray-600">Supplier Date:</span>
+                                            <p className="font-medium">{csvOrder.supplierDate}</p>
+                                          </div>
+                                        )}
+                                        {csvOrder.supplierReference && (
+                                          <div>
+                                            <span className="text-gray-600">Reference:</span>
+                                            <p className="font-medium">{csvOrder.supplierReference}</p>
+                                          </div>
+                                        )}
+                                        {csvOrder.supplierNote && (
+                                          <div>
+                                            <span className="text-gray-600">Note:</span>
+                                            <p className="font-medium">{csvOrder.supplierNote}</p>
+                                          </div>
+                                        )}
+                                        {csvOrder.paymentMethod && (
+                                          <div>
+                                            <span className="text-gray-600">Payment Method:</span>
+                                            <p className="font-medium">{csvOrder.paymentMethod}</p>
+                                          </div>
+                                        )}
+                                        {csvOrder.debitAmount && (
+                                          <div>
+                                            <span className="text-gray-600">Debit:</span>
+                                            <p className="font-medium">${csvOrder.debitAmount}</p>
+                                          </div>
+                                        )}
+                                        {csvOrder.creditAmount && (
+                                          <div>
+                                            <span className="text-gray-600">Credit:</span>
+                                            <p className="font-medium">${csvOrder.creditAmount}</p>
+                                          </div>
+                                        )}
                                       </div>
                                     </AccordionContent>
                                   </AccordionItem>

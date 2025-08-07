@@ -2303,6 +2303,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return order;
       }));
       
+      // Save orders to local cache
+      const ordersToCache = ordersWithShipments.map((order: any) => ({
+        orderId: order.id.toString(),
+        orderNumber: order.customer_id?.toString() || null,
+        status: order.status,
+        dateCreated: order.date_created ? new Date(order.date_created) : null,
+        dateModified: order.date_modified ? new Date(order.date_modified) : null,
+        dateShipped: order.shipmentDate ? new Date(order.shipmentDate) : null,
+        customerEmail: order.billing_address?.email || 'geat2go2@superpharmacyplus.com.au',
+        customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
+        totalIncTax: order.total_inc_tax?.toString() || '0',
+        totalExTax: order.total_ex_tax?.toString() || '0',
+        shippingCostIncTax: order.shipping_cost_inc_tax?.toString() || '0',
+        shippingMethod: order.shipping_addresses?.[0]?.shipping_method || null,
+        shippingCarrier: order.shipments?.[0]?.shipping_provider || null,
+        trackingNumber: order.shipments?.[0]?.tracking_number || null,
+        products: order.products || [],
+        shippingAddress: order.shipping_addresses?.[0] || null,
+        billingAddress: order.billing_address || null
+      }));
+      
+      try {
+        await storage.saveBigcommerceOrders(ordersToCache);
+        console.log(`Saved ${ordersToCache.length} orders to local cache`);
+      } catch (cacheError) {
+        console.error('Error saving orders to cache:', cacheError);
+        // Continue even if caching fails
+      }
+      
       res.json({
         success: true,
         orders: ordersWithShipments,
@@ -2310,7 +2339,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dateRange: {
           start: startDate.toISOString(),
           end: endDate.toISOString()
-        }
+        },
+        cached: true
       });
       
     } catch (error) {
@@ -2331,7 +2361,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Admin access required" });
       }
 
-      const { statementId, dateRange, csvRows, fileName } = req.body;
+      const { statementId, dateRange, csvRows, fileName, filterStartDate, filterEndDate } = req.body;
       
       // Create a new upload record in the database
       const uploadRecord = await storage.createGeat2goUpload({
@@ -2395,106 +2425,37 @@ export async function registerRoutes(app: Express): Promise<Server> {
         startDate.setMonth(startDate.getMonth() - 3);
       }
       
-      console.log(`Fetching Geat2Go orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+      // Use filter dates if provided, otherwise use general date range
+      const matchStartDate = filterStartDate ? new Date(filterStartDate) : startDate;
+      const matchEndDate = filterEndDate ? new Date(filterEndDate) : endDate;
       
-      // Get BigCommerce credentials  
-      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
-      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      console.log(`Matching orders from ${matchStartDate.toISOString()} to ${matchEndDate.toISOString()}`);
       
-      if (!ACCESS_TOKEN || !STORE_HASH) {
-        console.error("BigCommerce credentials missing");
-        throw new Error("BigCommerce API credentials not configured");
+      // Get orders from local cache based on dispatch date (dateShipped)
+      let orders = [];
+      try {
+        orders = await storage.getBigcommerceOrdersInDateRange(matchStartDate, matchEndDate);
+        console.log(`Found ${orders.length} BigCommerce orders in local cache for date range`);
+      } catch (dbError) {
+        console.error('Error fetching orders from cache:', dbError);
+        // If cache fails, return error
+        throw new Error('Failed to fetch orders from cache. Please run "Fetch Geat2Go Orders" first.');
       }
       
-      // Fetch orders from BigCommerce with the specific email (use 'email' not 'customer_email')
-      const orderSearchUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&limit=250&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}`;
-      
-      console.log(`Fetching orders from: ${orderSearchUrl}`);
-      
-      const response = await fetch(orderSearchUrl, {
-        headers: {
-          "X-Auth-Token": ACCESS_TOKEN,
-          "Content-Type": "application/json",
-          "Accept": "application/json",
-        },
-      });
-      
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`BigCommerce API error: ${response.status} ${response.statusText}`);
-        console.error('Response:', errorText);
-        throw new Error(`Failed to fetch orders: ${response.status}`);
-      }
-      
-      const responseText = await response.text();
-      
-      // Check if response is empty
-      let orders: any[] = [];
-      if (!responseText || responseText.trim() === '') {
-        console.log('Empty response from BigCommerce API - no orders found');
-        orders = [];
-      } else {
-        try {
-          orders = JSON.parse(responseText);
-        } catch (parseError) {
-          console.error('Failed to parse BigCommerce response:', responseText.substring(0, 500));
-          throw new Error('Invalid response from BigCommerce API');
-        }
-      }
-      
-      console.log(`Found ${orders.length} BigCommerce orders for geat2go2@superpharmacyplus.com.au in date range`);
-      
-      // Create a map of orders with their shipment dates
-      const ordersWithShipments: any[] = [];
-      
-      // Fetch shipment data for each order
-      for (const order of orders) {
-        const shipmentUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipments`;
-        
-        try {
-          const shipmentResponse = await fetch(shipmentUrl, {
-            headers: {
-              "X-Auth-Token": ACCESS_TOKEN,
-              "Content-Type": "application/json",
-              "Accept": "application/json",
-            },
-          });
-          
-          if (shipmentResponse.ok) {
-            const shipments = await shipmentResponse.json();
-            
-            // Get the earliest shipment date for this order
-            let shipmentDate = null;
-            if (shipments && shipments.length > 0) {
-              // Find the earliest shipment date
-              shipmentDate = shipments.reduce((earliest: Date | null, shipment: any) => {
-                const date = new Date(shipment.date_created);
-                return !earliest || date < earliest ? date : earliest;
-              }, null);
-            }
-            
-            ordersWithShipments.push({
-              ...order,
-              shipmentDate: shipmentDate ? shipmentDate.toISOString() : null,
-              shipments: shipments
-            });
-          } else {
-            // If no shipments, still include the order
-            ordersWithShipments.push({
-              ...order,
-              shipmentDate: null,
-              shipments: []
-            });
-          }
-        } catch (error) {
-          console.error(`Error fetching shipments for order ${order.id}:`, error);
-          ordersWithShipments.push({
-            ...order,
-            shipmentDate: null,
-            shipments: []
-          });
-        }
-      }
+      // Use cached orders directly - they already have shipment dates
+      const ordersWithShipments = orders.map((order: any) => ({
+        id: parseInt(order.orderId),
+        total_inc_tax: order.totalIncTax,
+        date_created: order.dateCreated?.toISOString(),
+        date_modified: order.dateModified?.toISOString(),
+        shipmentDate: order.dateShipped?.toISOString() || null,
+        billing_address: order.billingAddress,
+        shipping_addresses: order.shippingAddress ? [order.shippingAddress] : [],
+        status: order.status,
+        products: order.products || [],
+        trackingNumber: order.trackingNumber,
+        shippingMethod: order.shippingMethod
+      }));
       
       // Now match BigCommerce orders with CSV transactions
       // START with BigCommerce orders and check if they exist in the CSV
@@ -2555,15 +2516,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.createGeat2goUnmatchedOrders(unmatchedOrdersToSave);
       }
       
+      // REVERSE MATCHING: Find CSV transactions that are NOT in BigCommerce
+      const csvOrdersNotInBigcommerce = [];
+      const bigcommerceOrderIds = new Set(ordersWithShipments.map(o => o.id.toString()));
+      
+      if (csvRows && csvRows.length > 0) {
+        for (const csvRow of csvRows) {
+          // Extract order ID from CSV row (usually in supplierReference or supplierNote)
+          let csvOrderId = null;
+          
+          // Try to extract order number from supplierReference or supplierNote
+          if (csvRow.supplierReference) {
+            const orderMatch = csvRow.supplierReference.toString().match(/\d+/);
+            if (orderMatch) {
+              csvOrderId = orderMatch[0];
+            }
+          }
+          
+          if (!csvOrderId && csvRow.supplierNote) {
+            const orderMatch = csvRow.supplierNote.toString().match(/\d+/);
+            if (orderMatch) {
+              csvOrderId = orderMatch[0];
+            }
+          }
+          
+          // Check if this order ID exists in BigCommerce orders
+          if (csvOrderId && !bigcommerceOrderIds.has(csvOrderId)) {
+            csvOrdersNotInBigcommerce.push({
+              csvOrderId,
+              supplierDate: csvRow.supplierDate,
+              supplierReference: csvRow.supplierReference,
+              supplierNote: csvRow.supplierNote,
+              debitAmount: csvRow.debitAmount,
+              creditAmount: csvRow.creditAmount,
+              netAmount: csvRow.netAmount,
+              paymentMethod: csvRow.paymentMethod,
+              rawData: csvRow
+            });
+          }
+        }
+      }
+      
+      console.log(`Found ${csvOrdersNotInBigcommerce.length} CSV orders not in BigCommerce`);
+      
       // Update upload record with final counts
       await storage.updateGeat2goUpload(uploadRecord.id, {
         matchedCount: matchedCount,
         unmatchedCount: unmatchedOrders.length,
+        csvNotInBigcommerce: csvOrdersNotInBigcommerce.length,
         totalMatchedAmount: matchedOrders.reduce((sum, m) => sum + parseFloat(m.order.total_inc_tax), 0).toFixed(2),
         totalUnmatchedAmount: unmatchedOrders.reduce((sum, o) => sum + parseFloat(o.total_inc_tax), 0).toFixed(2),
         status: 'completed',
-        dateRangeStart: startDate.toISOString().split('T')[0],
-        dateRangeEnd: endDate.toISOString().split('T')[0]
+        dateRangeStart: matchStartDate.toISOString().split('T')[0],
+        dateRangeEnd: matchEndDate.toISOString().split('T')[0]
       });
       
       // Update statement status
@@ -2577,9 +2582,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         matchedCount, 
         totalTransactions: transactions.length,
         unmatchedOrders: unmatchedOrders.length,
+        csvOrdersNotInBigcommerce: csvOrdersNotInBigcommerce.length,
         orders: ordersWithShipments,
         matchedOrders,
-        unmatchedOrdersList: unmatchedOrders
+        unmatchedOrdersList: unmatchedOrders,
+        csvNotInBigcommerceList: csvOrdersNotInBigcommerce,
+        dateRange: {
+          matchStart: matchStartDate.toISOString(),
+          matchEnd: matchEndDate.toISOString()
+        }
       });
     } catch (error) {
       console.error("Error matching orders:", error);

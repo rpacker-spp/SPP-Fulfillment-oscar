@@ -16,6 +16,7 @@ import {
   geat2goUploads,
   geat2goCsvRows,
   geat2goUnmatchedOrders,
+  bigcommerceOrdersCache,
   products,
   syncStatus,
   type Order, 
@@ -46,6 +47,8 @@ import {
   type InsertGeat2goStatement,
   type Geat2goTransaction,
   type InsertGeat2goTransaction,
+  type BigcommerceOrdersCache,
+  type InsertBigcommerceOrdersCache,
   type Product,
   type InsertProduct,
   type SyncStatus,
@@ -727,6 +730,48 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(geat2goUploads)
       .orderBy(desc(geat2goUploads.uploadedAt));
+  }
+
+  // BigCommerce Orders Cache operations
+  async saveBigcommerceOrders(orders: InsertBigcommerceOrdersCache[]): Promise<void> {
+    if (orders.length === 0) return;
+    
+    // Upsert orders (update if exists, insert if not)
+    for (const order of orders) {
+      await db
+        .insert(bigcommerceOrdersCache)
+        .values(order)
+        .onConflictDoUpdate({
+          target: bigcommerceOrdersCache.orderId,
+          set: {
+            ...order,
+            lastUpdated: sql`CURRENT_TIMESTAMP`
+          }
+        });
+    }
+  }
+
+  async getBigcommerceOrdersInDateRange(startDate: Date, endDate: Date): Promise<BigcommerceOrdersCache[]> {
+    return await db
+      .select()
+      .from(bigcommerceOrdersCache)
+      .where(
+        and(
+          gte(bigcommerceOrdersCache.dateShipped, startDate),
+          lte(bigcommerceOrdersCache.dateShipped, endDate)
+        )
+      );
+  }
+
+  async getAllBigcommerceOrders(): Promise<BigcommerceOrdersCache[]> {
+    return await db
+      .select()
+      .from(bigcommerceOrdersCache)
+      .orderBy(desc(bigcommerceOrdersCache.dateCreated));
+  }
+
+  async clearBigcommerceOrdersCache(): Promise<void> {
+    await db.delete(bigcommerceOrdersCache);
   }
 
   async isEmailAuthorized(email: string): Promise<boolean> {

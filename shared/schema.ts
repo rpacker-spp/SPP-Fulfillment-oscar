@@ -687,6 +687,30 @@ export const geat2goTransactions = pgTable("geat2go_transactions", {
   notes: text("notes")
 });
 
+// BigCommerce Orders Cache - stores orders locally for matching
+export const bigcommerceOrdersCache = pgTable("bigcommerce_orders_cache", {
+  id: serial("id").primaryKey(),
+  orderId: varchar("order_id", { length: 100 }).notNull().unique(),
+  orderNumber: varchar("order_number", { length: 100 }),
+  status: varchar("status", { length: 50 }),
+  dateCreated: timestamp("date_created"),
+  dateModified: timestamp("date_modified"),
+  dateShipped: timestamp("date_shipped"), // Dispatch date
+  customerEmail: varchar("customer_email", { length: 255 }),
+  customerName: varchar("customer_name", { length: 255 }),
+  totalIncTax: numeric("total_inc_tax", { precision: 10, scale: 2 }),
+  totalExTax: numeric("total_ex_tax", { precision: 10, scale: 2 }),
+  shippingCostIncTax: numeric("shipping_cost_inc_tax", { precision: 10, scale: 2 }),
+  shippingMethod: varchar("shipping_method", { length: 255 }),
+  shippingCarrier: varchar("shipping_carrier", { length: 255 }),
+  trackingNumber: varchar("tracking_number", { length: 255 }),
+  products: json("products"),
+  shippingAddress: json("shipping_address"),
+  billingAddress: json("billing_address"),
+  fetchedAt: timestamp("fetched_at").defaultNow(),
+  lastUpdated: timestamp("last_updated").defaultNow()
+});
+
 // Types for B2B quotes
 export interface ExtractedQuoteData {
   items: Array<{
@@ -756,6 +780,12 @@ export const insertGeat2goTransactionSchema = createInsertSchema(geat2goTransact
   id: true
 });
 
+export const insertBigcommerceOrdersCacheSchema = createInsertSchema(bigcommerceOrdersCache).omit({
+  id: true,
+  fetchedAt: true,
+  lastUpdated: true
+});
+
 export type B2bQuote = typeof b2bQuotes.$inferSelect;
 export type InsertB2bQuote = z.infer<typeof insertB2bQuoteSchema>;
 export type B2bQuoteItem = typeof b2bQuoteItems.$inferSelect;
@@ -766,6 +796,8 @@ export type Geat2goStatement = typeof geat2goStatements.$inferSelect;
 export type InsertGeat2goStatement = z.infer<typeof insertGeat2goStatementSchema>;
 export type Geat2goTransaction = typeof geat2goTransactions.$inferSelect;
 export type InsertGeat2goTransaction = z.infer<typeof insertGeat2goTransactionSchema>;
+export type BigcommerceOrdersCache = typeof bigcommerceOrdersCache.$inferSelect;
+export type InsertBigcommerceOrdersCache = z.infer<typeof insertBigcommerceOrdersCacheSchema>;
 
 // B2B Address interface for frontend
 export interface B2BAddress {
