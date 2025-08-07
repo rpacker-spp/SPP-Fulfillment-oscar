@@ -63,7 +63,7 @@ export default function Geat2GoReconciliation() {
   const [selectedStatementId, setSelectedStatementId] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
 
-  if (!isAuthenticated || user?.role !== 'admin') {
+  if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
     return null;
   }

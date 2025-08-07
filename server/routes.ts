@@ -1998,45 +1998,84 @@ export async function registerRoutes(app: Express): Promise<Server> {
         csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
       }
 
-      const lines = csvText.trim().split("\n");
+      const lines = csvText.trim().split("\n").filter(line => line.trim() !== '');
       
+      if (lines.length < 2) {
+        return res.status(400).json({ error: "CSV file must contain at least a header and one data row" });
+      }
+
       // Parse CSV to extract transactions
       const transactions: any[] = [];
-      const headers = lines[0].toLowerCase().split(",").map(h => h.trim());
+      const headers = lines[0].toLowerCase().split(",").map(h => h.trim().replace(/"/g, ''));
       
-      // Find column indices
-      const dateIdx = headers.findIndex(h => h.includes("date"));
-      const orderIdx = headers.findIndex(h => h.includes("order") || h.includes("reference"));
-      const amountIdx = headers.findIndex(h => h.includes("amount"));
-      const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
-      const descriptionIdx = headers.findIndex(h => h.includes("description") || h.includes("detail"));
+      // Find column indices - look for common column names
+      const dateIdx = headers.findIndex(h => 
+        h.includes("date") || h.includes("time") || h.includes("transaction")
+      );
+      const orderIdx = headers.findIndex(h => 
+        h.includes("order") || h.includes("reference") || h.includes("ref") || h.includes("id")
+      );
+      const amountIdx = headers.findIndex(h => 
+        h.includes("amount") || h.includes("total") || h.includes("value") || h.includes("$")
+      );
+      const customerIdx = headers.findIndex(h => 
+        h.includes("customer") || h.includes("name") || h.includes("client")
+      );
+      const descriptionIdx = headers.findIndex(h => 
+        h.includes("description") || h.includes("detail") || h.includes("note") || h.includes("memo")
+      );
+
+      console.log('CSV Headers:', headers);
+      console.log('Column indices:', {
+        date: dateIdx,
+        order: orderIdx,
+        amount: amountIdx,
+        customer: customerIdx,
+        description: descriptionIdx
+      });
 
       let totalAmount = 0;
       let periodStart: Date | null = null;
       let periodEnd: Date | null = null;
 
+      // Helper function to parse and validate dates
+      const parseDate = (dateStr: string): Date | null => {
+        if (!dateStr || dateStr.trim() === '') return null;
+        
+        const date = new Date(dateStr.trim());
+        // Check if date is valid
+        if (isNaN(date.getTime())) return null;
+        
+        return date;
+      };
+
       // Process data rows
       for (let i = 1; i < lines.length; i++) {
-        const row = lines[i].split(",").map(cell => cell.trim());
+        const row = lines[i].split(",").map(cell => cell.trim().replace(/"/g, ''));
         if (row.length < headers.length) continue;
 
         const amount = parseFloat(row[amountIdx]?.replace(/[^0-9.-]/g, "") || "0");
         totalAmount += amount;
 
         const dateStr = row[dateIdx];
-        const transactionDate = new Date(dateStr);
+        const transactionDate = parseDate(dateStr);
         
-        if (!periodStart || transactionDate < periodStart) periodStart = transactionDate;
-        if (!periodEnd || transactionDate > periodEnd) periodEnd = transactionDate;
+        // Only include transactions with valid dates
+        if (transactionDate) {
+          if (!periodStart || transactionDate < periodStart) periodStart = transactionDate;
+          if (!periodEnd || transactionDate > periodEnd) periodEnd = transactionDate;
 
-        transactions.push({
-          transactionDate: dateStr,
-          orderId: row[orderIdx] || null,
-          customerName: row[customerIdx] || null,
-          amount: amount.toFixed(2),
-          description: row[descriptionIdx] || null,
-          reference: row[orderIdx] || null,
-        });
+          transactions.push({
+            transactionDate: transactionDate.toISOString().split('T')[0], // Store as YYYY-MM-DD format
+            orderId: row[orderIdx] || null,
+            customerName: row[customerIdx] || null,
+            amount: amount.toFixed(2),
+            description: row[descriptionIdx] || null,
+            reference: row[orderIdx] || null,
+          });
+        } else {
+          console.warn(`Skipping row ${i} due to invalid date: "${dateStr}"`);
+        }
       }
 
       // Create the statement
@@ -2058,6 +2097,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await storage.createGeat2goTransactions(transactionData);
 
+      console.log(`Successfully processed ${transactions.length} transactions for statement ${statement.id}`);
       res.json({ success: true, statement, transactionCount: transactions.length });
     } catch (error) {
       console.error("Error processing Geat2Go CSV:", error);
