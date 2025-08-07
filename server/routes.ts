@@ -2038,15 +2038,38 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let periodStart: Date | null = null;
       let periodEnd: Date | null = null;
 
-      // Helper function to parse and validate dates
+      // Helper function to parse and validate dates in dd/mm/yyyy format
       const parseDate = (dateStr: string): Date | null => {
         if (!dateStr || dateStr.trim() === '') return null;
         
-        const date = new Date(dateStr.trim());
-        // Check if date is valid
-        if (isNaN(date.getTime())) return null;
+        const cleanDateStr = dateStr.trim();
         
-        return date;
+        // Check if it's in dd/mm/yyyy format
+        const ddmmyyyyPattern = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
+        const match = cleanDateStr.match(ddmmyyyyPattern);
+        
+        if (match) {
+          const day = parseInt(match[1], 10);
+          const month = parseInt(match[2], 10) - 1; // JavaScript months are 0-indexed
+          const year = parseInt(match[3], 10);
+          
+          const date = new Date(year, month, day);
+          
+          // Validate the date (check if it's a real date)
+          if (date.getFullYear() === year && 
+              date.getMonth() === month && 
+              date.getDate() === day) {
+            return date;
+          }
+        }
+        
+        // If dd/mm/yyyy doesn't work, try standard date parsing as fallback
+        const date = new Date(cleanDateStr);
+        if (!isNaN(date.getTime())) {
+          return date;
+        }
+        
+        return null;
       };
 
       // Process data rows
