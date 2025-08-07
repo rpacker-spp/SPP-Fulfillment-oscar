@@ -223,7 +223,7 @@ export default function PartialSkuSummary() {
     }
   };
 
-  // Fetch product details for bin picking numbers
+  // Fetch product details for bin picking numbers using batch lookup
   const { data: productDetails = {} } = useQuery({
     queryKey: ["/api/products/batch-lookup", dateRange],
     queryFn: async () => {
@@ -253,22 +253,31 @@ export default function PartialSkuSummary() {
         }
       });
 
-      // Fetch product details for each SKU
-      const productMap: Record<string, any> = {};
-      const fetchPromises = Array.from(skus).map(async (sku) => {
-        try {
-          const response = await fetch(`/api/products/lookup/${encodeURIComponent(sku)}`);
-          if (response.ok) {
-            const product = await response.json();
-            productMap[sku] = product;
-          }
-        } catch (error) {
-          console.error(`Error fetching product details for SKU ${sku}:`, error);
-        }
-      });
+      // Use batch lookup for better performance
+      const skuArray = Array.from(skus);
+      if (skuArray.length === 0) return {};
 
-      await Promise.all(fetchPromises);
-      return productMap;
+      try {
+        const response = await fetch('/api/products/batch-lookup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ skus: skuArray }),
+        });
+
+        if (response.ok) {
+          const productMap = await response.json();
+          console.log('Batch lookup successful, products:', productMap);
+          return productMap;
+        } else {
+          console.error('Batch lookup failed:', response.status);
+          return {};
+        }
+      } catch (error) {
+        console.error('Error in batch lookup:', error);
+        return {};
+      }
     },
     enabled: fulfillmentLogs.length > 0,
   });

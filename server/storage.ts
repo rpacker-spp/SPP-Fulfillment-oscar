@@ -944,6 +944,13 @@ export class DatabaseStorage implements IStorage {
 
   async getProductBySku(sku: string): Promise<Product | undefined> {
     const [product] = await db.select().from(products).where(eq(products.sku, sku));
+    
+    // Map database field to match API expectations
+    if (product) {
+      // Ensure both camelCase and snake_case versions are available
+      (product as any).binPickingNumber = product.bin_picking_number || '';
+    }
+    
     return product;
   }
 
