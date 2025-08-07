@@ -88,12 +88,9 @@ export default function Geat2GoReconciliation() {
         reader.readAsText(file);
       });
 
-      return apiRequest("/api/admin/geat2go/upload", {
-        method: "POST",
-        body: JSON.stringify({ 
-          csvContent,
-          fileName: file.name
-        }),
+      return apiRequest("POST", "/api/admin/geat2go/upload", { 
+        csvContent,
+        fileName: file.name
       });
     },
     onSuccess: () => {
@@ -116,12 +113,10 @@ export default function Geat2GoReconciliation() {
   // Match orders mutation
   const matchOrdersMutation = useMutation({
     mutationFn: async (statementId: number) => {
-      return apiRequest("/api/admin/geat2go/match-orders", {
-        method: "POST",
-        body: JSON.stringify({ statementId }),
-      });
+      return apiRequest("POST", "/api/admin/geat2go/match-orders", { statementId });
     },
-    onSuccess: (data) => {
+    onSuccess: async (response) => {
+      const data = await response.json();
       toast({
         title: "Matching Complete",
         description: `Matched ${data.matchedCount} out of ${data.totalTransactions} transactions`,
@@ -141,10 +136,7 @@ export default function Geat2GoReconciliation() {
   // Update transaction mutation
   const updateTransactionMutation = useMutation({
     mutationFn: async ({ id, updates }: { id: number; updates: any }) => {
-      return apiRequest(`/api/admin/geat2go/transaction/${id}`, {
-        method: "PUT",
-        body: JSON.stringify(updates),
-      });
+      return apiRequest("PUT", `/api/admin/geat2go/transaction/${id}`, updates);
     },
     onSuccess: () => {
       toast({
