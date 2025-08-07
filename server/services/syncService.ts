@@ -313,7 +313,7 @@ class SyncService {
               // Small delay between order product requests
               await new Promise(resolve => setTimeout(resolve, 100)); // 100ms delay
               
-              // Transform order data
+              // Transform order data with all pricing details
               const orderItems = orderProducts.map((product: any) => ({
                 product_id: product.product_id,
                 name: product.name,
@@ -321,38 +321,44 @@ class SyncService {
                 quantity: product.quantity,
                 base_price: product.base_price,
                 price_inc_tax: product.price_inc_tax,
-                price_ex_tax: product.price_ex_tax
+                price_ex_tax: product.price_ex_tax,
+                total_inc_tax: product.total_inc_tax,
+                total_ex_tax: product.total_ex_tax
               }));
 
-              // Extract shipping method from order (if available)
+              // Extract shipping method and fetch additional order data
               let shippingMethod = '';
-              if (bcOrder.shipping_addresses && bcOrder.shipping_addresses.length > 0) {
-                const shippingAddress = bcOrder.shipping_addresses[0];
-                // Fetch shipping quotes to get the selected shipping method
+              let shippingAddresses: any[] = [];
+              let shipments: any[] = [];
+              
+              // Fetch shipping addresses
+              try {
+                shippingAddresses = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/shipping_addresses`);
+                if (shippingAddresses && shippingAddresses.length > 0) {
+                  shippingMethod = shippingAddresses[0].shipping_method || '';
+                }
+              } catch (error) {
+                console.log(`Could not fetch shipping addresses for order ${bcOrder.id}`);
+              }
+              
+              // Fetch shipments for tracking info
+              if (['Completed', 'Shipped'].includes(bcOrder.status)) {
                 try {
-                  const shippingQuotes = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/shipping_addresses/${shippingAddress.id}/shipping_quotes`);
-                  if (shippingQuotes && shippingQuotes.length > 0) {
-                    shippingMethod = shippingQuotes[0].name || '';
-                  }
+                  shipments = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/shipments`);
                 } catch (error) {
-                  console.log(`Could not fetch shipping quotes for order ${bcOrder.id}`);
-                  // Try to get from the order consignments
-                  try {
-                    const consignments = await this.fetchFromBigCommerce(`orders/${bcOrder.id}/consignments`);
-                    if (consignments && consignments.length > 0) {
-                      shippingMethod = consignments[0].shipping.method || '';
-                    }
-                  } catch (error) {
-                    console.log(`Could not fetch consignments for order ${bcOrder.id}`);
-                  }
+                  console.log(`Could not fetch shipments for order ${bcOrder.id}`);
                 }
               }
+              
+              // Get primary shipping and shipment data
+              const primaryShipping = shippingAddresses.length > 0 ? shippingAddresses[0] : null;
+              const firstShipment = shipments.length > 0 ? shipments[0] : null;
 
               // Check if order exists
               const existingOrder = await storage.getOrderByBigCommerceId(bcOrder.id.toString());
               
               if (existingOrder) {
-                // Update existing order with sync metadata
+                // Update existing order with all comprehensive details
                 await db
                   .update(orders)
                   .set({
@@ -364,11 +370,47 @@ class SyncService {
                     bigcommerceModifiedAt: new Date(bcOrder.date_modified),
                     orderStatus: bcOrder.status,
                     orderTotal: bcOrder.total_inc_tax?.toString(),
-                    shippingMethod: shippingMethod
+                    shippingMethod: shippingMethod,
+                    // Financial details
+                    subtotalExTax: bcOrder.subtotal_ex_tax?.toString(),
+                    subtotalIncTax: bcOrder.subtotal_inc_tax?.toString(),
+                    totalExTax: bcOrder.total_ex_tax?.toString(),
+                    totalIncTax: bcOrder.total_inc_tax?.toString(),
+                    shippingCostExTax: bcOrder.shipping_cost_ex_tax?.toString(),
+                    shippingCostIncTax: bcOrder.shipping_cost_inc_tax?.toString(),
+                    // Billing address
+                    billingFirstName: bcOrder.billing_address?.first_name || null,
+                    billingLastName: bcOrder.billing_address?.last_name || null,
+                    billingCompany: bcOrder.billing_address?.company || null,
+                    billingStreet1: bcOrder.billing_address?.street_1 || null,
+                    billingStreet2: bcOrder.billing_address?.street_2 || null,
+                    billingCity: bcOrder.billing_address?.city || null,
+                    billingState: bcOrder.billing_address?.state || null,
+                    billingZip: bcOrder.billing_address?.zip || null,
+                    billingCountry: bcOrder.billing_address?.country || null,
+                    billingPhone: bcOrder.billing_address?.phone || null,
+                    // Shipping address
+                    shippingFirstName: primaryShipping?.first_name || null,
+                    shippingLastName: primaryShipping?.last_name || null,
+                    shippingCompany: primaryShipping?.company || null,
+                    shippingStreet1: primaryShipping?.street_1 || null,
+                    shippingStreet2: primaryShipping?.street_2 || null,
+                    shippingCity: primaryShipping?.city || null,
+                    shippingState: primaryShipping?.state || null,
+                    shippingZip: primaryShipping?.zip || null,
+                    shippingCountry: primaryShipping?.country || null,
+                    shippingPhone: primaryShipping?.phone || null,
+                    // Tracking info
+                    trackingNumber: firstShipment?.tracking_number || null,
+                    carrier: firstShipment?.shipping_provider || null,
+                    dateShipped: firstShipment?.date_created ? new Date(firstShipment.date_created) : null,
+                    // Order dates
+                    dateCreated: bcOrder.date_created ? new Date(bcOrder.date_created) : null,
+                    dateModified: bcOrder.date_modified ? new Date(bcOrder.date_modified) : null
                   })
                   .where(eq(orders.bigcommerceOrderId, bcOrder.id.toString()));
               } else {
-                // Create new order
+                // Create new order with all comprehensive details
                 await storage.createOrder({
                   bigcommerceOrderId: bcOrder.id.toString(),
                   customerName: `${bcOrder.billing_address.first_name} ${bcOrder.billing_address.last_name}`,
@@ -379,7 +421,43 @@ class SyncService {
                   bigcommerceModifiedAt: new Date(bcOrder.date_modified),
                   orderStatus: bcOrder.status,
                   orderTotal: bcOrder.total_inc_tax?.toString(),
-                  shippingMethod: shippingMethod
+                  shippingMethod: shippingMethod,
+                  // Financial details
+                  subtotalExTax: bcOrder.subtotal_ex_tax?.toString(),
+                  subtotalIncTax: bcOrder.subtotal_inc_tax?.toString(),
+                  totalExTax: bcOrder.total_ex_tax?.toString(),
+                  totalIncTax: bcOrder.total_inc_tax?.toString(),
+                  shippingCostExTax: bcOrder.shipping_cost_ex_tax?.toString(),
+                  shippingCostIncTax: bcOrder.shipping_cost_inc_tax?.toString(),
+                  // Billing address
+                  billingFirstName: bcOrder.billing_address?.first_name || null,
+                  billingLastName: bcOrder.billing_address?.last_name || null,
+                  billingCompany: bcOrder.billing_address?.company || null,
+                  billingStreet1: bcOrder.billing_address?.street_1 || null,
+                  billingStreet2: bcOrder.billing_address?.street_2 || null,
+                  billingCity: bcOrder.billing_address?.city || null,
+                  billingState: bcOrder.billing_address?.state || null,
+                  billingZip: bcOrder.billing_address?.zip || null,
+                  billingCountry: bcOrder.billing_address?.country || null,
+                  billingPhone: bcOrder.billing_address?.phone || null,
+                  // Shipping address
+                  shippingFirstName: primaryShipping?.first_name || null,
+                  shippingLastName: primaryShipping?.last_name || null,
+                  shippingCompany: primaryShipping?.company || null,
+                  shippingStreet1: primaryShipping?.street_1 || null,
+                  shippingStreet2: primaryShipping?.street_2 || null,
+                  shippingCity: primaryShipping?.city || null,
+                  shippingState: primaryShipping?.state || null,
+                  shippingZip: primaryShipping?.zip || null,
+                  shippingCountry: primaryShipping?.country || null,
+                  shippingPhone: primaryShipping?.phone || null,
+                  // Tracking info
+                  trackingNumber: firstShipment?.tracking_number || null,
+                  carrier: firstShipment?.shipping_provider || null,
+                  dateShipped: firstShipment?.date_created ? new Date(firstShipment.date_created) : null,
+                  // Order dates
+                  dateCreated: bcOrder.date_created ? new Date(bcOrder.date_created) : null,
+                  dateModified: bcOrder.date_modified ? new Date(bcOrder.date_modified) : null
                 });
               }
               

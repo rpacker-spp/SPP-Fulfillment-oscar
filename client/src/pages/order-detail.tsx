@@ -349,31 +349,68 @@ export default function OrderDetail() {
           </div>
 
           {/* Compact Order Details */}
-          {orderData?.bigcommerceData && (
+          {(orderData?.bigcommerceData || orderData) && (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4 text-sm text-gray-600 border-t pt-3">
-              {orderData.bigcommerceData.orderDetails?.date_created && (
+              {(orderData.bigcommerceData?.orderDetails?.date_created || orderData.dateCreated) && (
                 <div className="flex items-center">
                   <i className="fas fa-calendar-alt text-gray-500 mr-2 w-4"></i>
                   <span>
-                    {format(new Date(orderData.bigcommerceData.orderDetails.date_created), "MMM dd, yyyy")}
+                    {format(new Date(orderData.bigcommerceData?.orderDetails?.date_created || orderData.dateCreated), "MMM dd, yyyy")}
                   </span>
                 </div>
               )}
-              {orderData.bigcommerceData.orderDetails?.status && (
+              {(orderData.bigcommerceData?.orderDetails?.status || orderData.orderStatus) && (
                 <div className="flex items-center">
                   <i className="fas fa-info-circle text-gray-500 mr-2 w-4"></i>
-                  <span>{orderData.bigcommerceData.orderDetails.status}</span>
+                  <span>{orderData.bigcommerceData?.orderDetails?.status || orderData.orderStatus}</span>
                 </div>
               )}
               <div className="flex items-center">
                 <i className="fas fa-truck text-gray-500 mr-2 w-4"></i>
                 <span>
-                  {orderData.bigcommerceData.shippingAddresses?.[0]?.shipping_method || 
-                   orderData.bigcommerceData.shipments?.[0]?.shipping_provider || 
-                   orderData.bigcommerceData.shipments?.[0]?.shipping_method || 
+                  {orderData.shippingMethod ||
+                   orderData.bigcommerceData?.shippingAddresses?.[0]?.shipping_method || 
+                   orderData.bigcommerceData?.shipments?.[0]?.shipping_provider || 
+                   orderData.bigcommerceData?.shipments?.[0]?.shipping_method || 
                    'Not specified'}
                 </span>
               </div>
+            </div>
+          )}
+          
+          {/* Address Details */}
+          {(orderData?.shippingFirstName || orderData?.billingFirstName) && (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-gray-600 border-t pt-3">
+              {orderData?.shippingFirstName && (
+                <div>
+                  <div className="font-semibold text-gray-700 mb-1">
+                    <i className="fas fa-shipping-fast text-gray-500 mr-2"></i>Shipping Address
+                  </div>
+                  <div className="text-xs">
+                    {orderData.shippingFirstName} {orderData.shippingLastName}<br />
+                    {orderData.shippingCompany && <>{orderData.shippingCompany}<br /></>}
+                    {orderData.shippingStreet1}<br />
+                    {orderData.shippingStreet2 && <>{orderData.shippingStreet2}<br /></>}
+                    {orderData.shippingCity}, {orderData.shippingState} {orderData.shippingZip}<br />
+                    {orderData.shippingCountry}
+                  </div>
+                </div>
+              )}
+              {orderData?.billingFirstName && (
+                <div>
+                  <div className="font-semibold text-gray-700 mb-1">
+                    <i className="fas fa-credit-card text-gray-500 mr-2"></i>Billing Address
+                  </div>
+                  <div className="text-xs">
+                    {orderData.billingFirstName} {orderData.billingLastName}<br />
+                    {orderData.billingCompany && <>{orderData.billingCompany}<br /></>}
+                    {orderData.billingStreet1}<br />
+                    {orderData.billingStreet2 && <>{orderData.billingStreet2}<br /></>}
+                    {orderData.billingCity}, {orderData.billingState} {orderData.billingZip}<br />
+                    {orderData.billingCountry}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

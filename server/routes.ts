@@ -453,7 +453,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const fulfillableStatuses = ['Order Confirmed', 'Awaiting Shipment', 'Awaiting Fulfillment'];
         const completedStatuses = ['Completed', 'Shipped'];
         const blockedStatuses = ['Cancelled', 'Refunded', 'Partial Refund', 'Incomplete'];
-        const orderStatus = existingOrder.status || 'Unknown';
+        const orderStatus = existingOrder.orderStatus || 'Unknown';
         
         const canFulfill = fulfillableStatuses.some(status => 
           status.toLowerCase() === orderStatus.toLowerCase()
@@ -467,30 +467,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
           status.toLowerCase() === orderStatus.toLowerCase()
         );
         
-        // Return the locally synced order with status flags
+        // Return the locally synced order with status flags and all saved details
         const enhancedOrder = {
           ...existingOrder,
           canFulfill,
           canView: true,
           isBlocked,
-          orderStatus
+          orderStatus: existingOrder.orderStatus || orderStatus
         };
         
-        // Ensure bigcommerceData structure exists
+        // Ensure bigcommerceData structure exists for backward compatibility
         if (!enhancedOrder.bigcommerceData) {
           enhancedOrder.bigcommerceData = {
             orderDetails: {
               id: parseInt(orderId),
-              status: orderStatus,
-              date_created: existingOrder.createdAt,
-              date_modified: existingOrder.updatedAt
+              status: existingOrder.orderStatus || orderStatus,
+              date_created: existingOrder.dateCreated || existingOrder.createdAt,
+              date_modified: existingOrder.dateModified || existingOrder.updatedAt,
+              subtotal_ex_tax: existingOrder.subtotalExTax,
+              subtotal_inc_tax: existingOrder.subtotalIncTax,
+              total_ex_tax: existingOrder.totalExTax,
+              total_inc_tax: existingOrder.totalIncTax,
+              shipping_cost_ex_tax: existingOrder.shippingCostExTax,
+              shipping_cost_inc_tax: existingOrder.shippingCostIncTax
             },
             billingAddress: {
-              first_name: existingOrder.customerName?.split(' ')[0] || 'Unknown',
-              last_name: existingOrder.customerName?.split(' ').slice(1).join(' ') || '',
-              email: existingOrder.customerEmail || 'unknown@email.com'
+              first_name: existingOrder.billingFirstName || existingOrder.customerName?.split(' ')[0] || 'Unknown',
+              last_name: existingOrder.billingLastName || existingOrder.customerName?.split(' ').slice(1).join(' ') || '',
+              email: existingOrder.customerEmail || 'unknown@email.com',
+              company: existingOrder.billingCompany,
+              street_1: existingOrder.billingStreet1,
+              street_2: existingOrder.billingStreet2,
+              city: existingOrder.billingCity,
+              state: existingOrder.billingState,
+              zip: existingOrder.billingZip,
+              country: existingOrder.billingCountry,
+              phone: existingOrder.billingPhone
             },
-            shippingAddresses: [],
+            shippingAddresses: existingOrder.shippingFirstName ? [{
+              first_name: existingOrder.shippingFirstName,
+              last_name: existingOrder.shippingLastName,
+              company: existingOrder.shippingCompany,
+              street_1: existingOrder.shippingStreet1,
+              street_2: existingOrder.shippingStreet2,
+              city: existingOrder.shippingCity,
+              state: existingOrder.shippingState,
+              zip: existingOrder.shippingZip,
+              country: existingOrder.shippingCountry,
+              phone: existingOrder.shippingPhone,
+              shipping_method: existingOrder.shippingMethod
+            }] : [],
+            shipments: existingOrder.trackingNumber ? [{
+              tracking_number: existingOrder.trackingNumber,
+              shipping_provider: existingOrder.carrier,
+              date_created: existingOrder.dateShipped
+            }] : [],
             products: existingOrder.items || []
           };
         }
@@ -624,7 +655,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
-      // Create local order record
+      // Create local order record with all comprehensive details
+      const primaryShipping = shippingData && shippingData.length > 0 ? shippingData[0] : null;
+      const firstShipment = shipmentData && shipmentData.length > 0 ? shipmentData[0] : null;
+      
       const orderToInsert = insertOrderSchema.parse({
         bigcommerceOrderId: orderId,
         customerName: `${orderData.billing_address.first_name} ${orderData.billing_address.last_name}`,
@@ -633,8 +667,52 @@ export async function registerRoutes(app: Express): Promise<Server> {
           sku: product.sku,
           name: product.name,
           quantity: product.quantity,
-          productId: product.product_id.toString()
-        }))
+          productId: product.product_id.toString(),
+          product_id: product.product_id.toString(),
+          price_inc_tax: product.price_inc_tax,
+          price_ex_tax: product.price_ex_tax,
+          total_inc_tax: product.total_inc_tax,
+          total_ex_tax: product.total_ex_tax
+        })),
+        orderStatus: orderData.status,
+        orderTotal: (orderData as any).total_inc_tax,
+        shippingMethod: primaryShipping?.shipping_method || null,
+        // Financial details
+        subtotalExTax: (orderData as any).subtotal_ex_tax,
+        subtotalIncTax: (orderData as any).subtotal_inc_tax,
+        totalExTax: (orderData as any).total_ex_tax,
+        totalIncTax: (orderData as any).total_inc_tax,
+        shippingCostExTax: (orderData as any).shipping_cost_ex_tax,
+        shippingCostIncTax: (orderData as any).shipping_cost_inc_tax,
+        // Billing address
+        billingFirstName: orderData.billing_address?.first_name || null,
+        billingLastName: orderData.billing_address?.last_name || null,
+        billingCompany: orderData.billing_address?.company || null,
+        billingStreet1: orderData.billing_address?.street_1 || null,
+        billingStreet2: orderData.billing_address?.street_2 || null,
+        billingCity: orderData.billing_address?.city || null,
+        billingState: orderData.billing_address?.state || null,
+        billingZip: orderData.billing_address?.zip || null,
+        billingCountry: orderData.billing_address?.country || null,
+        billingPhone: orderData.billing_address?.phone || null,
+        // Shipping address
+        shippingFirstName: primaryShipping?.first_name || null,
+        shippingLastName: primaryShipping?.last_name || null,
+        shippingCompany: primaryShipping?.company || null,
+        shippingStreet1: primaryShipping?.street_1 || null,
+        shippingStreet2: primaryShipping?.street_2 || null,
+        shippingCity: primaryShipping?.city || null,
+        shippingState: primaryShipping?.state || null,
+        shippingZip: primaryShipping?.zip || null,
+        shippingCountry: primaryShipping?.country || null,
+        shippingPhone: primaryShipping?.phone || null,
+        // Tracking info
+        trackingNumber: firstShipment?.tracking_number || null,
+        carrier: firstShipment?.shipping_provider || null,
+        dateShipped: firstShipment?.date_created ? new Date(firstShipment.date_created) : null,
+        // Order dates
+        dateCreated: (orderData as any).date_created ? new Date((orderData as any).date_created) : null,
+        dateModified: (orderData as any).date_modified ? new Date((orderData as any).date_modified) : null
       });
 
       const savedOrder = await storage.createOrder(orderToInsert);

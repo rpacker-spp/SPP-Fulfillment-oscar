@@ -32,6 +32,42 @@ export const orders = pgTable("orders", {
   orderStatus: text("order_status"), // Cache BigCommerce order status
   orderTotal: numeric("order_total"), // Cache order total for quick queries
   shippingMethod: text("shipping_method"), // Cache shipping method from BigCommerce
+  // Order financial details
+  subtotalExTax: numeric("subtotal_ex_tax"),
+  subtotalIncTax: numeric("subtotal_inc_tax"),
+  totalExTax: numeric("total_ex_tax"),
+  totalIncTax: numeric("total_inc_tax"),
+  shippingCostExTax: numeric("shipping_cost_ex_tax"),
+  shippingCostIncTax: numeric("shipping_cost_inc_tax"),
+  // Billing address
+  billingFirstName: text("billing_first_name"),
+  billingLastName: text("billing_last_name"),
+  billingCompany: text("billing_company"),
+  billingStreet1: text("billing_street_1"),
+  billingStreet2: text("billing_street_2"),
+  billingCity: text("billing_city"),
+  billingState: text("billing_state"),
+  billingZip: text("billing_zip"),
+  billingCountry: text("billing_country"),
+  billingPhone: text("billing_phone"),
+  // Shipping address (primary)
+  shippingFirstName: text("shipping_first_name"),
+  shippingLastName: text("shipping_last_name"),
+  shippingCompany: text("shipping_company"),
+  shippingStreet1: text("shipping_street_1"),
+  shippingStreet2: text("shipping_street_2"),
+  shippingCity: text("shipping_city"),
+  shippingState: text("shipping_state"),
+  shippingZip: text("shipping_zip"),
+  shippingCountry: text("shipping_country"),
+  shippingPhone: text("shipping_phone"),
+  // Shipment tracking
+  trackingNumber: text("tracking_number"),
+  carrier: text("carrier"),
+  dateShipped: timestamp("date_shipped"),
+  // Order dates
+  dateCreated: timestamp("date_created"),
+  dateModified: timestamp("date_modified"),
 }, (table) => ({
   bigcommerceOrderIdIdx: index("orders_bigcommerce_order_id_idx").on(table.bigcommerceOrderId),
   lastSyncedAtIdx: index("orders_last_synced_at_idx").on(table.lastSyncedAt),
@@ -325,6 +361,9 @@ export interface OrderItem {
   base_price?: string;
   price_inc_tax?: string;
   price_ex_tax?: string;
+  total_inc_tax?: string;
+  total_ex_tax?: string;
+  binPickingNumber?: string;
 }
 
 export interface FulfillmentItem {
