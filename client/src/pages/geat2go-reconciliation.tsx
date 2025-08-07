@@ -89,6 +89,7 @@ export default function Geat2GoReconciliation() {
   const [csvRows, setCsvRows] = useState<any[]>([]);
   const [historicalData, setHistoricalData] = useState<any>(null);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const [fetchedOrders, setFetchedOrders] = useState<any>(null);
 
   if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
@@ -209,6 +210,30 @@ export default function Geat2GoReconciliation() {
       toast({
         title: "Error",
         description: error.message || "Failed to match orders",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Fetch Geat2Go orders mutation
+  const fetchOrdersMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("POST", "/api/admin/geat2go/fetch-orders", { 
+        dateRange
+      });
+    },
+    onSuccess: async (response) => {
+      const data = await response.json();
+      setFetchedOrders(data);
+      toast({
+        title: "Orders Fetched",
+        description: `Found ${data.totalOrders} Geat2Go orders from BigCommerce`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to fetch Geat2Go orders",
         variant: "destructive",
       });
     },
@@ -348,10 +373,91 @@ export default function Geat2GoReconciliation() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">Geat2Go Reconciliation</h1>
         <p className="text-gray-600">
-          Upload Geat2Go CSV files to reconcile orders for geat2go2@superpharmacyplus.com.au. 
-          Orders are matched by Supplier Invoice # (Column D) to BigCommerce Order ID only.
+          Fetch orders from BigCommerce for geat2go2@superpharmacyplus.com.au and upload Geat2Go CSV files to identify orders missing from their statements.
         </p>
       </div>
+
+      {/* Fetch Orders Section */}
+      <Card className="mb-8">
+        <CardHeader>
+          <CardTitle>Fetch Geat2Go Orders</CardTitle>
+          <CardDescription>Retrieve all orders from BigCommerce for geat2go2@superpharmacyplus.com.au</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-4">
+            <div className="flex gap-4 items-end">
+              <div className="flex items-center gap-2">
+                <Label htmlFor="fetch-date-range">Date Range:</Label>
+                <Select value={dateRange} onValueChange={setDateRange}>
+                  <SelectTrigger id="fetch-date-range" className="w-[180px]">
+                    <SelectValue placeholder="Select date range" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="lastMonth">Last Month</SelectItem>
+                    <SelectItem value="last3Months">Last 3 Months</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <Button
+                onClick={() => fetchOrdersMutation.mutate()}
+                disabled={fetchOrdersMutation.isPending}
+                className="flex items-center gap-2"
+              >
+                {fetchOrdersMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4" />
+                )}
+                Fetch Geat2Go Orders
+              </Button>
+            </div>
+            
+            {/* Display fetched orders */}
+            {fetchedOrders && fetchedOrders.orders && (
+              <div className="mt-4 p-4 bg-blue-50 rounded-lg">
+                <div className="flex items-center gap-2 mb-3">
+                  <Package className="h-5 w-5 text-blue-600" />
+                  <h3 className="font-semibold text-blue-900">Fetched Orders</h3>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                  <div>
+                    <span className="text-gray-600">Total Orders:</span>
+                    <p className="font-medium text-lg">{fetchedOrders.totalOrders}</p>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Date Range:</span>
+                    <p className="font-medium">
+                      {fetchedOrders.dateRange && 
+                        `${format(new Date(fetchedOrders.dateRange.start), "dd/MM/yyyy")} - 
+                         ${format(new Date(fetchedOrders.dateRange.end), "dd/MM/yyyy")}`
+                      }
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Total Value:</span>
+                    <p className="font-medium text-lg">
+                      ${fetchedOrders.orders
+                        .reduce((sum: number, order: any) => sum + parseFloat(order.total_inc_tax || 0), 0)
+                        .toFixed(2)}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="text-gray-600">Ready to Match:</span>
+                    <p className="font-medium text-green-600">✓ Upload CSV to reconcile</p>
+                  </div>
+                </div>
+                {fetchedOrders.orders.length > 0 && (
+                  <div className="mt-4">
+                    <p className="text-sm text-gray-600">
+                      Orders fetched successfully. Now upload a Geat2Go CSV statement to identify which orders are missing from their records.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Upload Section */}
       <Card className="mb-8">

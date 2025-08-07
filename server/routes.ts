@@ -2158,6 +2158,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Fetch Geat2Go orders directly from BigCommerce
+  app.post("/api/admin/geat2go/fetch-orders", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { dateRange = 'last3Months' } = req.body;
+      
+      // Calculate date range
+      const endDate = new Date();
+      const startDate = new Date();
+      
+      if (dateRange === 'lastMonth') {
+        startDate.setMonth(startDate.getMonth() - 1);
+      } else {
+        startDate.setMonth(startDate.getMonth() - 3);
+      }
+      
+      console.log(`Fetching Geat2Go orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+      
+      // Get BigCommerce credentials
+      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!ACCESS_TOKEN || !STORE_HASH) {
+        console.error("BigCommerce credentials missing");
+        return res.status(500).json({ error: "BigCommerce API credentials not configured" });
+      }
+      
+      // Fetch orders from BigCommerce for geat2go2@superpharmacyplus.com.au
+      let allOrders: any[] = [];
+      let page = 1;
+      const limit = 250;
+      let hasMore = true;
+      
+      while (hasMore) {
+        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?customer_id=0&email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}&limit=${limit}&page=${page}`;
+        
+        console.log(`Fetching page ${page} for Geat2Go orders...`);
+        
+        const response = await fetch(url, {
+          headers: {
+            'X-Auth-Token': ACCESS_TOKEN,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        if (!response.ok) {
+          console.error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+          const errorText = await response.text();
+          console.error('Response:', errorText);
+          throw new Error(`BigCommerce API error: ${response.status}`);
+        }
+        
+        const orders = await response.json();
+        
+        if (Array.isArray(orders) && orders.length > 0) {
+          allOrders = allOrders.concat(orders);
+          page++;
+          hasMore = orders.length === limit;
+        } else {
+          hasMore = false;
+        }
+      }
+      
+      console.log(`Found ${allOrders.length} Geat2Go orders in BigCommerce`);
+      
+      // Fetch shipment data for each order
+      const ordersWithShipments = await Promise.all(allOrders.map(async (order) => {
+        try {
+          const shipmentUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipments`;
+          const shipmentResponse = await fetch(shipmentUrl, {
+            headers: {
+              'X-Auth-Token': ACCESS_TOKEN,
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          if (shipmentResponse.ok) {
+            const shipments = await shipmentResponse.json();
+            order.shipments = shipments;
+            
+            // Get the earliest shipment date
+            if (shipments && shipments.length > 0) {
+              const shipmentDates = shipments
+                .map((s: any) => s.date_created)
+                .filter((d: any) => d)
+                .sort();
+              order.shipmentDate = shipmentDates[0] || null;
+            } else {
+              order.shipmentDate = null;
+            }
+          } else {
+            order.shipments = [];
+            order.shipmentDate = null;
+          }
+        } catch (error) {
+          console.error(`Error fetching shipments for order ${order.id}:`, error);
+          order.shipments = [];
+          order.shipmentDate = null;
+        }
+        
+        return order;
+      }));
+      
+      res.json({
+        success: true,
+        orders: ordersWithShipments,
+        totalOrders: ordersWithShipments.length,
+        dateRange: {
+          start: startDate.toISOString(),
+          end: endDate.toISOString()
+        }
+      });
+      
+    } catch (error) {
+      console.error("Error fetching Geat2Go orders:", error);
+      res.status(500).json({ error: "Failed to fetch Geat2Go orders" });
+    }
+  });
+
   app.post("/api/admin/geat2go/match-orders", isAuthenticated, async (req, res) => {
     try {
       const currentUserEmail = req.user?.email;
