@@ -1665,7 +1665,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
         
         const batchPromises = batchSkus.map(async (sku: string) => {
           try {
-            // Search by SKU first
+            // First check local database for bin picking number
+            const localProduct = await storage.getProductBySku(sku);
+            if (localProduct) {
+              productMap[sku] = {
+                id: localProduct.id,
+                name: localProduct.name,
+                sku: localProduct.sku,
+                binPickingNumber: localProduct.binPickingNumber || '',
+                bin_picking_number: localProduct.binPickingNumber || '', // Support both property names
+                price: localProduct.price || 0
+              };
+              return;
+            }
+            
+            // Fall back to BigCommerce API if not in local DB
             const skuResponse = await fetch(
               `${apiPath}catalog/products?sku=${encodeURIComponent(sku)}`,
               {
@@ -1688,7 +1702,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   id: product.id,
                   name: product.name,
                   sku: product.sku,
-                  bin_picking_number: product.bin_picking_number || '',
+                  binPickingNumber: '',
+                  bin_picking_number: '', // Support both property names
                   price: parseFloat(product.price || '0')
                 };
                 return;

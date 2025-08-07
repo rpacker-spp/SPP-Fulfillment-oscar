@@ -424,7 +424,7 @@ export default function PartialSkuSummary() {
               sku,
               productName: orderItem.name || productInfo?.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
-              binPickingNumber: productInfo?.bin_picking_number || '',
+              binPickingNumber: orderItem.binPickingNumber || productInfo?.binPickingNumber || productInfo?.bin_picking_number || '',
               orderIds: [log.orderId]
             });
           }
