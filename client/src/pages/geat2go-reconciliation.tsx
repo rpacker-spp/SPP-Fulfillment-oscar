@@ -374,6 +374,36 @@ export default function Geat2GoReconciliation() {
     matchOrdersMutation.mutate(statementId);
   };
 
+  const handleFetchOrders = (statementId: number) => {
+    setFetchedOrders(null); // Clear previous results
+    
+    // For July orders, set a specific date range
+    const julyStart = new Date('2025-07-01');
+    const julyEnd = new Date('2025-07-31');
+    
+    // Call the API to fetch orders directly from BigCommerce and sync to local cache
+    apiRequest("POST", "/api/admin/geat2go/sync-orders-range", {
+      startDate: julyStart.toISOString(),
+      endDate: julyEnd.toISOString(),
+      forceSync: true // Force fetching all orders, not just modified ones
+    }).then((response) => {
+      return response.json();
+    }).then((data) => {
+      toast({
+        title: "July Orders Synced",
+        description: `Synced ${data.totalOrders || 0} orders from BigCommerce for July 2025. Now run "Match Orders" again.`,
+      });
+      // After sync, run the match again
+      handleMatchOrders(statementId);
+    }).catch((error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to sync July orders",
+        variant: "destructive",
+      });
+    });
+  };
+
   const getBigCommerceOrderUrl = (orderId: string) => {
     // Using environment variable for store hash
     const storeHash = import.meta.env.VITE_BC_STORE_HASH || '';
@@ -693,6 +723,16 @@ export default function Geat2GoReconciliation() {
                           >
                             <RefreshCw className={`h-4 w-4 ${matchOrdersMutation.isPending ? "animate-spin" : ""}`} />
                             Match Orders with BigCommerce
+                          </Button>
+                          <Button
+                            onClick={() => handleFetchOrders(statement.id)}
+                            disabled={fetchOrdersMutation.isPending}
+                            variant="outline"
+                            size="sm"
+                            className="flex items-center gap-2"
+                          >
+                            <Download className={`h-4 w-4 ${fetchOrdersMutation.isPending ? "animate-spin" : ""}`} />
+                            Sync July 2025 Orders
                           </Button>
                         </div>
                         

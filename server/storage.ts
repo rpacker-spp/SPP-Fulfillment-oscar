@@ -796,6 +796,53 @@ export class DatabaseStorage implements IStorage {
       );
   }
 
+  async upsertBigcommerceOrder(orderData: {
+    orderId: string;
+    orderNumber?: string;
+    status?: string;
+    dateCreated?: Date;
+    dateModified?: Date;
+    dateShipped?: Date | null;
+    customerEmail?: string;
+    customerName?: string;
+    totalIncTax?: number;
+    totalExTax?: number;
+    shippingCostIncTax?: number;
+    shippingMethod?: string;
+    shippingCarrier?: string;
+    trackingNumber?: string;
+    products?: any;
+    shippingAddress?: any;
+    billingAddress?: any;
+  }): Promise<void> {
+    const existingOrder = await db
+      .select()
+      .from(bigcommerceOrdersCache)
+      .where(eq(bigcommerceOrdersCache.orderId, orderData.orderId))
+      .limit(1);
+
+    const dataToSave = {
+      ...orderData,
+      lastUpdated: new Date()
+    };
+
+    if (existingOrder.length > 0) {
+      // Update existing order
+      await db
+        .update(bigcommerceOrdersCache)
+        .set(dataToSave)
+        .where(eq(bigcommerceOrdersCache.orderId, orderData.orderId));
+    } else {
+      // Insert new order
+      await db
+        .insert(bigcommerceOrdersCache)
+        .values({
+          ...dataToSave,
+          fetchedAt: new Date()
+        });
+    }
+  }
+
   async getAllBigcommerceOrders(): Promise<BigcommerceOrdersCache[]> {
     return await db
       .select()

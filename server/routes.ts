@@ -2250,6 +2250,163 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Sync specific date range of orders from BigCommerce to local cache
+  app.post("/api/admin/geat2go/sync-orders-range", isAuthenticated, async (req, res) => {
+    try {
+      const { startDate, endDate, forceSync } = req.body;
+      const currentUserEmail = req.user?.email || 'unknown';
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: 'Start date and end date are required' });
+      }
+      
+      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH;
+      
+      if (!ACCESS_TOKEN || !STORE_HASH) {
+        return res.status(500).json({ error: 'BigCommerce configuration missing' });
+      }
+      
+      console.log(`Syncing orders from ${startDate} to ${endDate}`);
+      
+      // Fetch ALL Geat2Go orders in the date range
+      let allOrders = [];
+      let page = 1;
+      let hasMore = true;
+      const limit = 250;
+      
+      while (hasMore) {
+        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate}&max_date_created=${endDate}&limit=${limit}&page=${page}`;
+        
+        console.log(`Fetching page ${page} for date range sync...`);
+        
+        const response = await fetch(url, {
+          headers: {
+            'X-Auth-Token': ACCESS_TOKEN,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        if (!response.ok) {
+          console.error(`BigCommerce API error: ${response.status}`);
+          throw new Error(`BigCommerce API error: ${response.status}`);
+        }
+        
+        const orders = await response.json();
+        
+        if (Array.isArray(orders) && orders.length > 0) {
+          console.log(`Page ${page}: Found ${orders.length} orders`);
+          
+          // Process and save each order to local cache
+          for (const order of orders) {
+            try {
+              // Fetch order products
+              const productsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/products`;
+              const productsResponse = await fetch(productsUrl, {
+                headers: {
+                  'X-Auth-Token': ACCESS_TOKEN,
+                  'Accept': 'application/json'
+                }
+              });
+              
+              let products = [];
+              if (productsResponse.ok) {
+                products = await productsResponse.json();
+              }
+              
+              // Fetch shipping addresses for shipping method
+              let shippingMethod = '';
+              try {
+                const shippingUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipping_addresses`;
+                const shippingResponse = await fetch(shippingUrl, {
+                  headers: {
+                    'X-Auth-Token': ACCESS_TOKEN,
+                    'Accept': 'application/json'
+                  }
+                });
+                
+                if (shippingResponse.ok) {
+                  const shippingAddresses = await shippingResponse.json();
+                  if (shippingAddresses && shippingAddresses.length > 0) {
+                    shippingMethod = shippingAddresses[0].shipping_method || '';
+                  }
+                }
+              } catch (error) {
+                console.log(`Could not fetch shipping for order ${order.id}`);
+              }
+              
+              // Get tracking info if order is shipped
+              let trackingNumber = '';
+              if (['Completed', 'Shipped'].includes(order.status)) {
+                try {
+                  const shipmentsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipments`;
+                  const shipmentsResponse = await fetch(shipmentsUrl, {
+                    headers: {
+                      'X-Auth-Token': ACCESS_TOKEN,
+                      'Accept': 'application/json'
+                    }
+                  });
+                  
+                  if (shipmentsResponse.ok) {
+                    const shipments = await shipmentsResponse.json();
+                    if (shipments && shipments.length > 0) {
+                      trackingNumber = shipments[0].tracking_number || '';
+                    }
+                  }
+                } catch (error) {
+                  console.log(`Could not fetch shipments for order ${order.id}`);
+                }
+              }
+              
+              // Save order to cache with correct field names
+              const orderData = {
+                orderId: order.id.toString(),
+                orderNumber: order.id.toString(),
+                status: order.status,
+                dateCreated: new Date(order.date_created),
+                dateModified: new Date(order.date_modified),
+                dateShipped: order.date_shipped ? new Date(order.date_shipped) : null,
+                customerEmail: order.billing_address?.email || '',
+                customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
+                totalIncTax: parseFloat(order.total_inc_tax) || 0,
+                totalExTax: parseFloat(order.total_ex_tax) || 0,
+                shippingCostIncTax: parseFloat(order.shipping_cost_inc_tax) || 0,
+                shippingMethod: shippingMethod,
+                trackingNumber: trackingNumber,
+                products: products,
+                shippingAddress: order.shipping_addresses?.[0] || null,
+                billingAddress: order.billing_address
+              };
+              
+              await storage.upsertBigcommerceOrder(orderData);
+            } catch (error) {
+              console.error(`Error saving order ${order.id}:`, error);
+            }
+          }
+          
+          allOrders = allOrders.concat(orders);
+          page++;
+          hasMore = orders.length === limit;
+        } else {
+          hasMore = false;
+        }
+      }
+      
+      console.log(`Total orders synced: ${allOrders.length}`);
+      
+      res.json({
+        success: true,
+        totalOrders: allOrders.length,
+        message: `Successfully synced ${allOrders.length} orders from ${startDate} to ${endDate}`
+      });
+      
+    } catch (error) {
+      console.error('Error syncing orders range:', error);
+      res.status(500).json({ error: 'Failed to sync orders range' });
+    }
+  });
+
   // Fetch Geat2Go orders directly from BigCommerce
   app.post("/api/admin/geat2go/fetch-orders", isAuthenticated, async (req, res) => {
     try {
