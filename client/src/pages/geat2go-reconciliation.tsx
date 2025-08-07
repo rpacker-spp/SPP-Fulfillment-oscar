@@ -377,28 +377,45 @@ export default function Geat2GoReconciliation() {
   const handleFetchOrders = (statementId: number) => {
     setFetchedOrders(null); // Clear previous results
     
-    // For July orders, set a specific date range
-    const julyStart = new Date('2025-07-01');
-    const julyEnd = new Date('2025-07-31');
+    // Use the selected date range or filter dates
+    let startDate: Date;
+    let endDate: Date;
+    
+    if (useCustomDateFilter && filterStartDate && filterEndDate) {
+      // Use custom filter dates if set
+      startDate = new Date(filterStartDate);
+      endDate = new Date(filterEndDate);
+    } else {
+      // Use the general date range
+      endDate = new Date();
+      startDate = new Date();
+      
+      if (dateRange === 'lastMonth') {
+        startDate.setMonth(startDate.getMonth() - 1);
+      } else {
+        // Default to last 3 months
+        startDate.setMonth(startDate.getMonth() - 3);
+      }
+    }
     
     // Call the API to fetch orders directly from BigCommerce and sync to local cache
     apiRequest("POST", "/api/admin/geat2go/sync-orders-range", {
-      startDate: julyStart.toISOString(),
-      endDate: julyEnd.toISOString(),
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
       forceSync: true // Force fetching all orders, not just modified ones
     }).then((response) => {
       return response.json();
     }).then((data) => {
       toast({
-        title: "July Orders Synced",
-        description: `Synced ${data.totalOrders || 0} orders from BigCommerce for July 2025. Now run "Match Orders" again.`,
+        title: "Orders Cache Refreshed",
+        description: `Force synced ${data.totalOrders || 0} Geat2Go orders from BigCommerce. Cache is now up to date.`,
       });
       // After sync, run the match again
       handleMatchOrders(statementId);
     }).catch((error) => {
       toast({
         title: "Error",
-        description: error.message || "Failed to sync July orders",
+        description: error.message || "Failed to refresh cache",
         variant: "destructive",
       });
     });
@@ -701,6 +718,18 @@ export default function Geat2GoReconciliation() {
 
                       {/* Date Range and Action Buttons */}
                       <div className="mb-4 space-y-4">
+                        {/* Auto-fetch information */}
+                        <div className="p-3 bg-blue-50 rounded-lg flex items-start gap-2">
+                          <InfoIcon className="h-4 w-4 text-blue-600 mt-0.5" />
+                          <div className="text-sm text-blue-900">
+                            <p className="font-medium">Automatic Order Fetching</p>
+                            <p className="text-blue-700 mt-1">
+                              Orders are automatically fetched from BigCommerce and cached locally when you click "Match Orders". 
+                              Use "Force Refresh Cache" only if you need to refresh existing cached orders.
+                            </p>
+                          </div>
+                        </div>
+                        
                         <div className="flex flex-col sm:flex-row gap-4">
                           <div className="flex items-center gap-2">
                             <Label htmlFor="date-range">Date Range:</Label>
@@ -731,8 +760,8 @@ export default function Geat2GoReconciliation() {
                             size="sm"
                             className="flex items-center gap-2"
                           >
-                            <Download className={`h-4 w-4 ${fetchOrdersMutation.isPending ? "animate-spin" : ""}`} />
-                            Sync July 2025 Orders
+                            <RefreshCw className={`h-4 w-4 ${fetchOrdersMutation.isPending ? "animate-spin" : ""}`} />
+                            Force Refresh Cache
                           </Button>
                         </div>
                         
