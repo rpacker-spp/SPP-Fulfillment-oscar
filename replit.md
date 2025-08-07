@@ -3,12 +3,6 @@
 ## Overview
 OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application. Its primary purpose is to streamline order verification and fulfillment operations by integrating with the BigCommerce API. Key capabilities include order search, barcode scanning for product verification, fulfillment tracking, and robust data storage for orders and logs. The project aims to enhance efficiency and accuracy in warehouse management, providing a complete workflow from order search to completion confirmation with superhero-themed branding.
 
-**Recent Updates (January 2025):**
-- Excel (.xlsx) file support successfully added to Geat2go reconciliation tool
-- Resolved React hook violations by simplifying component structure
-- Application now uses stable routing without complex providers that caused conflicts
-- Full Excel processing capability integrated with existing CSV functionality
-
 ## User Preferences
 Preferred communication style: Simple, everyday language.
 

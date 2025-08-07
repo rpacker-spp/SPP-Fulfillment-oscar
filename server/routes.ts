@@ -1988,108 +1988,56 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { csvContent, fileName } = req.body;
       
       if (!csvContent) {
-        return res.status(400).json({ error: "No file content provided" });
+        return res.status(400).json({ error: "No CSV content provided" });
       }
 
-      let transactions: any[] = [];
-      let headers: string[] = [];
-
-      // Check if it's an Excel file based on filename or detect from content
-      const isExcelFile = fileName && (fileName.endsWith('.xlsx') || fileName.endsWith('.xls'));
-      
-      if (isExcelFile && csvContent.includes('base64,')) {
-        // Handle Excel file
-        const xlsx = require('xlsx');
+      // If csvContent is base64, decode it
+      let csvText = csvContent;
+      if (csvContent.includes('base64,')) {
         const base64Data = csvContent.split('base64,')[1];
-        const buffer = Buffer.from(base64Data, 'base64');
-        
-        // Parse Excel file
-        const workbook = xlsx.read(buffer, { type: 'buffer' });
-        const sheetName = workbook.SheetNames[0];
-        const worksheet = workbook.Sheets[sheetName];
-        
-        // Convert to array of arrays
-        const data = xlsx.utils.sheet_to_json(worksheet, { header: 1 });
-        
-        if (data.length === 0) {
-          return res.status(400).json({ error: "Excel file appears to be empty" });
-        }
-        
-        headers = (data[0] as string[]).map(h => (h || '').toString().toLowerCase().trim());
-        
-        // Process Excel data rows (skip header row)
-        for (let i = 1; i < data.length; i++) {
-          const row = data[i] as any[];
-          if (!row || row.length === 0) continue;
-          
-          // Find column indices
-          const dateIdx = headers.findIndex(h => h.includes("date"));
-          const orderIdx = headers.findIndex(h => h.includes("order") || h.includes("reference"));
-          const amountIdx = headers.findIndex(h => h.includes("amount"));
-          const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
-          const descriptionIdx = headers.findIndex(h => h.includes("description") || h.includes("detail"));
-          
-          const amount = parseFloat(String(row[amountIdx] || "0").replace(/[^0-9.-]/g, "") || "0");
-          const dateStr = row[dateIdx] ? String(row[dateIdx]) : '';
-          
-          transactions.push({
-            transactionDate: dateStr,
-            orderId: row[orderIdx] ? String(row[orderIdx]) : null,
-            customerName: row[customerIdx] ? String(row[customerIdx]) : null,
-            amount: amount.toFixed(2),
-            description: row[descriptionIdx] ? String(row[descriptionIdx]) : null,
-            reference: row[orderIdx] ? String(row[orderIdx]) : null,
-          });
-        }
-      } else {
-        // Handle CSV file (existing logic)
-        let csvText = csvContent;
-        if (csvContent.includes('base64,')) {
-          const base64Data = csvContent.split('base64,')[1];
-          csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
-        }
-
-        const lines = csvText.trim().split("\n");
-        headers = lines[0].toLowerCase().split(",").map(h => h.trim());
-        
-        // Find column indices for CSV
-        const dateIdx = headers.findIndex(h => h.includes("date"));
-        const orderIdx = headers.findIndex(h => h.includes("order") || h.includes("reference"));
-        const amountIdx = headers.findIndex(h => h.includes("amount"));
-        const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
-        const descriptionIdx = headers.findIndex(h => h.includes("description") || h.includes("detail"));
-
-        // Process CSV data rows
-        for (let i = 1; i < lines.length; i++) {
-          const row = lines[i].split(",").map(cell => cell.trim());
-          if (row.length < headers.length) continue;
-
-          const amount = parseFloat(row[amountIdx]?.replace(/[^0-9.-]/g, "") || "0");
-          
-          transactions.push({
-            transactionDate: row[dateIdx],
-            orderId: row[orderIdx] || null,
-            customerName: row[customerIdx] || null,
-            amount: amount.toFixed(2),
-            description: row[descriptionIdx] || null,
-            reference: row[orderIdx] || null,
-          });
-        }
+        csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
       }
 
-      // Calculate totals and date ranges from transactions
+      const lines = csvText.trim().split("\n");
+      
+      // Parse CSV to extract transactions
+      const transactions: any[] = [];
+      const headers = lines[0].toLowerCase().split(",").map(h => h.trim());
+      
+      // Find column indices
+      const dateIdx = headers.findIndex(h => h.includes("date"));
+      const orderIdx = headers.findIndex(h => h.includes("order") || h.includes("reference"));
+      const amountIdx = headers.findIndex(h => h.includes("amount"));
+      const customerIdx = headers.findIndex(h => h.includes("customer") || h.includes("name"));
+      const descriptionIdx = headers.findIndex(h => h.includes("description") || h.includes("detail"));
+
       let totalAmount = 0;
       let periodStart: Date | null = null;
       let periodEnd: Date | null = null;
 
-      transactions.forEach(transaction => {
-        const amount = parseFloat(transaction.amount || "0");
+      // Process data rows
+      for (let i = 1; i < lines.length; i++) {
+        const row = lines[i].split(",").map(cell => cell.trim());
+        if (row.length < headers.length) continue;
+
+        const amount = parseFloat(row[amountIdx]?.replace(/[^0-9.-]/g, "") || "0");
         totalAmount += amount;
 
-        const transactionDate = new Date(transaction.transactionDate);
+        const dateStr = row[dateIdx];
+        const transactionDate = new Date(dateStr);
+        
         if (!periodStart || transactionDate < periodStart) periodStart = transactionDate;
         if (!periodEnd || transactionDate > periodEnd) periodEnd = transactionDate;
-      });
+
+        transactions.push({
+          transactionDate: dateStr,
+          orderId: row[orderIdx] || null,
+          customerName: row[customerIdx] || null,
+          amount: amount.toFixed(2),
+          description: row[descriptionIdx] || null,
+          reference: row[orderIdx] || null,
+        });
+      }
 
       // Create the statement
       const statement = await storage.createGeat2goStatement({
@@ -2112,8 +2060,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json({ success: true, statement, transactionCount: transactions.length });
     } catch (error) {
-      console.error("Error processing Geat2Go file:", error);
-      res.status(500).json({ error: "Failed to process file" });
+      console.error("Error processing Geat2Go CSV:", error);
+      res.status(500).json({ error: "Failed to process CSV file" });
     }
   });
 

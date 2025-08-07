@@ -1,54 +1,173 @@
-import React from 'react';
 import { Switch, Route } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider } from "@tanstack/react-query";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+import { useAuth } from "@/hooks/useAuth";
+import { useIsMobile } from "@/hooks/use-mobile";
+import { ProtectedRoute } from "@/components/ProtectedRoute";
+import Landing from "@/pages/landing";
+import Login from "@/pages/login";
+import Home from "@/pages/home";
+import Dashboard from "@/pages/dashboard";
+import Profile from "@/pages/profile";
+import OrderSearch from "@/pages/order-search";
+import OrderFulfillment from "@/pages/order-fulfillment";
+import OrderHistory from "@/pages/order-history";
+import OrderDetail from "@/pages/order-detail";
+import BigCommerceOrders from "@/pages/bigcommerce-orders";
+import ProductLookup from "@/pages/product-lookup";
+import PickList from "@/pages/pick-list";
+import PickListDetail from "@/pages/pick-list-detail";
+import PartialOrders from "@/pages/partial-orders";
+import PartialSkuSummary from "@/pages/partial-sku-summary";
+import BigCommercePerformance from "@/pages/bigcommerce-performance";
 
-// Import simplified pages that work
-import SimpleGeat2go from "@/pages/simple-geat2go";
-import SimpleLanding from "@/pages/simple-landing";
-import SimpleLogin from "@/pages/simple-login";
+import Roster from "@/pages/roster";
+import NotFound from "@/pages/not-found";
+import ApiTest from "@/pages/api-test";
+import AdminUsers from "@/pages/admin-users";
+import ResetPassword from "@/pages/reset-password";
+import B2BQuotes from "@/pages/b2b-quotes";
+import B2BQuoteRules from "@/pages/b2b-quote-rules";
+import ErrorDemo from "@/pages/error-demo";
+import AdminTools from "@/pages/admin-tools";
+import BigCommerceAI from "@/pages/bigcommerce-ai";
+import APManifestCorrection from "@/pages/ap-manifest-correction";
+import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
+import GscRedirects from "@/pages/gsc-redirects";
+import SyncMonitor from "@/pages/sync-monitor";
+import PWAInstallPrompt from "@/components/pwa-install-prompt";
+import OfflineIndicator from "@/components/offline-indicator";
+import AppUpdatePrompt from "@/components/app-update-prompt";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { GlobalErrorHandler } from "@/components/global-error-handler";
+import { HeaderNavigation } from "@/components/header-navigation";
 
-// Simple router component
 function Router() {
+  const { isAuthenticated, isLoading } = useAuth();
+
   return (
     <Switch>
-      <Route path="/login" component={SimpleLogin} />
-      <Route path="/admin/geat2go-reconciliation" component={SimpleGeat2go} />
-      <Route path="/" component={SimpleLanding} />
-      <Route path="*">
-        <div className="max-w-2xl mx-auto p-6 text-center">
-          <h1 className="text-2xl font-bold text-gray-800 mb-4">Page Not Found</h1>
-          <p className="text-gray-600 mb-4">The page you're looking for doesn't exist or is temporarily unavailable.</p>
-          <div className="space-x-4">
-            <a href="/" className="text-blue-600 hover:text-blue-800">Go Home</a>
-            <a href="/admin/geat2go-reconciliation" className="text-blue-600 hover:text-blue-800">Geat2go Tool</a>
-          </div>
-        </div>
+      {/* Public routes available without authentication */}
+      <Route path="/reset-password" component={ResetPassword} />
+      <Route path="/login" component={Login} />
+      <Route path="/login-simple" component={Login} />
+      
+      {/* Show landing page for root if not authenticated */}
+      <Route path="/">
+        {isAuthenticated ? <Home /> : <Landing />}
       </Route>
+      
+      {/* All protected routes */}
+      <Route path="/dashboard">
+        <ProtectedRoute><Dashboard /></ProtectedRoute>
+      </Route>
+      <Route path="/profile">
+        <ProtectedRoute><Profile /></ProtectedRoute>
+      </Route>
+      <Route path="/search">
+        <ProtectedRoute><OrderSearch /></ProtectedRoute>
+      </Route>
+      <Route path="/order/:orderId">
+        <ProtectedRoute><OrderFulfillment /></ProtectedRoute>
+      </Route>
+      <Route path="/history">
+        <ProtectedRoute><OrderHistory /></ProtectedRoute>
+      </Route>
+      <Route path="/history/:orderId">
+        <ProtectedRoute><OrderDetail /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-orders">
+        <ProtectedRoute><BigCommerceOrders /></ProtectedRoute>
+      </Route>
+      <Route path="/lookup">
+        <ProtectedRoute><ProductLookup /></ProtectedRoute>
+      </Route>
+      <Route path="/pick-lists">
+        <ProtectedRoute><PickList /></ProtectedRoute>
+      </Route>
+      <Route path="/pick-list/:id">
+        <ProtectedRoute><PickListDetail /></ProtectedRoute>
+      </Route>
+      <Route path="/partial-orders">
+        <ProtectedRoute><PartialOrders /></ProtectedRoute>
+      </Route>
+      <Route path="/partial-sku-summary">
+        <ProtectedRoute><PartialSkuSummary /></ProtectedRoute>
+      </Route>
+      <Route path="/roster">
+        <ProtectedRoute><Roster /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-performance">
+        <ProtectedRoute><BigCommercePerformance /></ProtectedRoute>
+      </Route>
+
+      <Route path="/admin/users">
+        <ProtectedRoute><AdminUsers /></ProtectedRoute>
+      </Route>
+      <Route path="/api-test">
+        <ProtectedRoute><ApiTest /></ProtectedRoute>
+      </Route>
+      <Route path="/b2b-quotes">
+        <ProtectedRoute><B2BQuotes /></ProtectedRoute>
+      </Route>
+      <Route path="/b2b-quote-rules">
+        <ProtectedRoute><B2BQuoteRules /></ProtectedRoute>
+      </Route>
+      <Route path="/error-demo">
+        <ProtectedRoute><ErrorDemo /></ProtectedRoute>
+      </Route>
+      <Route path="/admin-tools">
+        <ProtectedRoute><AdminTools /></ProtectedRoute>
+      </Route>
+      <Route path="/bigcommerce-ai">
+        <ProtectedRoute><BigCommerceAI /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/ap-manifest-correction">
+        <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
+      </Route>
+      <Route path="/ap-manifest-correction">
+        <ProtectedRoute><APManifestCorrection /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/geat2go-reconciliation">
+        <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/gsc-redirects">
+        <ProtectedRoute><GscRedirects /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/sync-monitor">
+        <ProtectedRoute><SyncMonitor /></ProtectedRoute>
+      </Route>
+      
+      {/* Fallback to 404 */}
+      <Route component={NotFound} />
     </Switch>
   );
 }
 
-export default function App() {
+function App() {
   return (
-    <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen bg-gray-50">
-        {/* Simple navigation bar */}
-        <nav className="bg-blue-600 text-white p-4 shadow-md">
-          <div className="flex items-center justify-between max-w-6xl mx-auto">
-            <h1 className="text-xl font-bold">OSCAR</h1>
-            <div className="flex space-x-4">
-              <a href="/" className="hover:text-blue-200">Home</a>
-              <a href="/admin/geat2go-reconciliation" className="hover:text-blue-200 bg-green-600 px-2 py-1 rounded">Excel Tool</a>
-              <a href="/login" className="hover:text-blue-200">Login</a>
-            </div>
+    <ErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <TooltipProvider>
+          <div className="min-h-screen bg-gray-50">
+            <HeaderNavigation />
+            <main className="container mx-auto px-4 py-6">
+              <ErrorBoundary>
+                <Router />
+              </ErrorBoundary>
+            </main>
+            <PWAInstallPrompt />
+            <OfflineIndicator />
+            <AppUpdatePrompt />
+            <GlobalErrorHandler />
           </div>
-        </nav>
-        
-        <main className="max-w-6xl mx-auto pt-4">
-          <Router />
-        </main>
-      </div>
-    </QueryClientProvider>
+          <Toaster />
+        </TooltipProvider>
+      </QueryClientProvider>
+    </ErrorBoundary>
   );
 }
+
+export default App;
