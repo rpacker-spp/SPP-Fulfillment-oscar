@@ -2182,19 +2182,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Save CSV rows to database if provided
       if (csvRows && csvRows.length > 0) {
-        const csvRowsToSave = csvRows.map((row: any, index: number) => ({
-          uploadId: uploadRecord.id,
-          supplierDate: row.supplierDate || null,
-          supplierReference: row.supplierReference || null,
-          supplierNote: row.supplierNote || null,
-          supplierInvoiceNumber: row.supplierInvoiceNumber || null,
-          paymentMethod: row.paymentMethod || null,
-          debitAmount: row.debitAmount || null,
-          creditAmount: row.creditAmount || null,
-          netAmount: row.netAmount || null,
-          originalRowNumber: index + 1,
-          rawData: row
-        }));
+        const csvRowsToSave = csvRows.map((row: any, index: number) => {
+          // Parse the date properly - handle various date formats
+          let supplierDate = null;
+          if (row.supplierDate) {
+            try {
+              // Check if it's a valid date string
+              const dateStr = row.supplierDate.toString().trim();
+              if (dateStr && !isNaN(Date.parse(dateStr))) {
+                supplierDate = new Date(dateStr).toISOString();
+              }
+            } catch (e) {
+              console.log(`Could not parse date for row ${index + 1}: ${row.supplierDate}`);
+            }
+          }
+          
+          return {
+            uploadId: uploadRecord.id,
+            supplierDate: supplierDate,
+            supplierReference: row.supplierReference || null,
+            supplierNote: row.supplierNote || null,
+            supplierInvoiceNumber: row.supplierInvoiceNumber || null,
+            paymentMethod: row.paymentMethod || null,
+            debitAmount: row.debitAmount || null,
+            creditAmount: row.creditAmount || null,
+            netAmount: row.netAmount || null,
+            originalRowNumber: index + 1,
+            rawData: row
+          };
+        });
         
         await storage.createGeat2goCsvRows(csvRowsToSave);
       }
@@ -2235,7 +2251,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       const orders = await response.json();
-      console.log(`Found ${orders.length} orders for geat2go2@superpharmacyplus.com.au`);
+      console.log(`Found ${orders.length} BigCommerce orders for geat2go2@superpharmacyplus.com.au in date range`);
       
       // Create a map of orders with their shipment dates
       const ordersWithShipments: any[] = [];
@@ -2288,37 +2304,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      // Now match transactions with orders based on Supplier Invoice # (order ID) ONLY
+      // Now match BigCommerce orders with CSV transactions
+      // START with BigCommerce orders and check if they exist in the CSV
       let matchedCount = 0;
       let unmatchedOrders: any[] = [];
       const matchedOrders: any[] = [];
       
+      // Create a map of transactions by order ID for faster lookup
+      const transactionsByOrderId = new Map();
       for (const transaction of transactions) {
-        if (!transaction.orderId) continue;
+        if (transaction.orderId) {
+          transactionsByOrderId.set(transaction.orderId, transaction);
+        }
+      }
+      
+      // Check each BigCommerce order to see if it's in the CSV
+      for (const order of ordersWithShipments) {
+        const orderIdStr = order.id.toString();
+        const matchingTransaction = transactionsByOrderId.get(orderIdStr);
         
-        // Find matching order by ID only - no date matching
-        const matchedOrder = ordersWithShipments.find((order: any) => {
-          return order.id.toString() === transaction.orderId;
-        });
-        
-        if (matchedOrder) {
-          // Match found - no date checking, just match by order ID
-          await storage.updateGeat2goTransaction(transaction.id, {
-            bigcommerceOrderId: matchedOrder.id.toString(),
+        if (matchingTransaction) {
+          // Order IS in the CSV - it's matched
+          await storage.updateGeat2goTransaction(matchingTransaction.id, {
+            bigcommerceOrderId: orderIdStr,
             matched: true,
             matchedAt: new Date(),
           });
           matchedCount++;
           matchedOrders.push({
-            transaction,
-            order: matchedOrder
+            transaction: matchingTransaction,
+            order: order
           });
+        } else {
+          // Order is NOT in the CSV - it's unmatched
+          unmatchedOrders.push(order);
         }
       }
-      
-      // Find orders that weren't matched (these are missing from the uploaded file)
-      const matchedOrderIds = matchedOrders.map(m => m.order.id.toString());
-      unmatchedOrders = ordersWithShipments.filter(order => !matchedOrderIds.includes(order.id.toString()));
       
       // Save unmatched orders to database for historical tracking
       if (unmatchedOrders.length > 0) {

@@ -197,9 +197,10 @@ export default function Geat2GoReconciliation() {
     onSuccess: async (response) => {
       const data = await response.json();
       setMatchResults(data);
+      const totalGeat2GoOrders = data.orders ? data.orders.length : 0;
       toast({
         title: "Matching Complete",
-        description: `Matched ${data.matchedCount} out of ${data.totalTransactions} transactions. Found ${data.unmatchedOrders} orders not in the uploaded file.`,
+        description: `Found ${totalGeat2GoOrders} Geat2Go orders in BigCommerce. ${data.matchedCount} orders were in the CSV, ${data.unmatchedOrders} orders were NOT in the CSV.`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
       queryClient.invalidateQueries({ queryKey: [`/api/admin/geat2go/transactions/${selectedStatementId}`] });
@@ -498,7 +499,7 @@ export default function Geat2GoReconciliation() {
                             <div className="flex items-center justify-between mb-2">
                               <div className="flex items-center gap-2">
                                 <AlertCircle className="h-5 w-5 text-blue-600" />
-                                <h3 className="font-semibold text-blue-900">Match Results Summary</h3>
+                                <h3 className="font-semibold text-blue-900">Geat2Go Order Reconciliation Results</h3>
                               </div>
                               {matchResults.unmatchedOrdersList && matchResults.unmatchedOrdersList.length > 0 && (
                                 <Button
@@ -514,20 +515,20 @@ export default function Geat2GoReconciliation() {
                             </div>
                             <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
                               <div>
-                                <span className="text-gray-600">Total CSV Rows:</span>
+                                <span className="text-gray-600">Geat2Go Orders in BC:</span>
+                                <p className="font-medium text-lg">{matchResults.orders?.length || 0}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">✓ Found in CSV:</span>
+                                <p className="font-medium text-green-600 text-lg">{matchResults.matchedCount}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">✗ NOT in CSV:</span>
+                                <p className="font-medium text-orange-600 text-lg">{matchResults.unmatchedOrders}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">CSV Rows Uploaded:</span>
                                 <p className="font-medium">{matchResults.totalTransactions}</p>
-                              </div>
-                              <div>
-                                <span className="text-gray-600">Matched Orders:</span>
-                                <p className="font-medium text-green-600">{matchResults.matchedCount}</p>
-                              </div>
-                              <div>
-                                <span className="text-gray-600">Missing from CSV:</span>
-                                <p className="font-medium text-orange-600">{matchResults.unmatchedOrders}</p>
-                              </div>
-                              <div>
-                                <span className="text-gray-600">Total BC Orders:</span>
-                                <p className="font-medium">{matchResults.orders?.length || 0}</p>
                               </div>
                               <div>
                                 <span className="text-gray-600">Total Value:</span>
