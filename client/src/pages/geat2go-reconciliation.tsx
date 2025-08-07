@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
@@ -96,7 +96,7 @@ export default function Geat2GoReconciliation() {
   }
 
   // Fetch historical unmatched orders on mount
-  React.useEffect(() => {
+  useEffect(() => {
     const fetchHistoricalData = async () => {
       setIsLoadingHistory(true);
       try {
