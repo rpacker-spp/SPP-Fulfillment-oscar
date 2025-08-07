@@ -480,6 +480,9 @@ export default function OrderDetail() {
                     Product (SKU)
                   </th>
                   <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Bin Location
+                  </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Expected
                   </th>
                   <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -503,10 +506,19 @@ export default function OrderDetail() {
                   const isPartial = total > 0 && total < item.expected;
                   const hasManual = item.manual > 0;
 
+                  // Find bin location from order items
+                  const orderItem = orderData?.items?.find((oi: any) => oi.sku === item.sku);
+                  const binLocation = orderItem?.binPickingNumber || '';
+                  
                   return (
                     <tr key={item.sku} className="hover:bg-gray-50">
                       <td className="px-4 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">{item.sku}</div>
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <span className="text-sm font-semibold text-purple-600">
+                          {binLocation || '-'}
+                        </span>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-center">
                         <span className="text-sm font-semibold text-secondary">{item.expected}</span>

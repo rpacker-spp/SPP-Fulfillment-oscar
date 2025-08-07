@@ -137,8 +137,8 @@ class SyncService {
             // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
-          // Fetch products from BigCommerce
-          const bcProducts = await this.fetchFromBigCommerce(`products?${params}`);
+          // Fetch products from BigCommerce with custom fields
+          const bcProducts = await this.fetchFromBigCommerce(`products?${params}&include=custom_fields`);
           
           if (!Array.isArray(bcProducts) || bcProducts.length === 0) {
             hasMore = false;
@@ -146,24 +146,41 @@ class SyncService {
           }
 
           // Transform and upsert products
-          const productsToUpsert: InsertProduct[] = bcProducts.map(product => ({
-            bigcommerceId: product.id,
-            name: product.name,
-            sku: product.sku,
-            description: product.description || '',
-            price: product.price?.toString() || '0',
-            salePrice: product.sale_price?.toString(),
-            inventoryLevel: product.inventory_level || 0,
-            upc: product.upc || null,
-            gtin: product.gtin || null,
-            binPickingNumber: product.bin_picking_number || null,
-            images: product.images || [],
-            customUrl: product.custom_url || null,
-            variantOptions: product.variant_options || [],
-            lastSyncedAt: new Date(),
-            bigcommerceModifiedAt: product.date_modified ? new Date(product.date_modified) : null,
-            isActive: product.is_visible
-          }));
+          const productsToUpsert: InsertProduct[] = bcProducts.map(product => {
+            // Extract bin picking number from custom fields
+            let binPickingNumber = null;
+            if (product.custom_fields && Array.isArray(product.custom_fields)) {
+              const binField = product.custom_fields.find((field: any) => 
+                field.name && (
+                  field.name.toLowerCase().includes('bin') || 
+                  field.name.toLowerCase().includes('location') ||
+                  field.name.toLowerCase().includes('picking')
+                )
+              );
+              if (binField) {
+                binPickingNumber = binField.value;
+              }
+            }
+            
+            return {
+              bigcommerceId: product.id,
+              name: product.name,
+              sku: product.sku,
+              description: product.description || '',
+              price: product.price?.toString() || '0',
+              salePrice: product.sale_price?.toString(),
+              inventoryLevel: product.inventory_level || 0,
+              upc: product.upc || null,
+              gtin: product.gtin || null,
+              binPickingNumber: binPickingNumber,
+              images: product.images || [],
+              customUrl: product.custom_url || null,
+              variantOptions: product.variant_options || [],
+              lastSyncedAt: new Date(),
+              bigcommerceModifiedAt: product.date_modified ? new Date(product.date_modified) : null,
+              isActive: product.is_visible
+            };
+          });
 
           await storage.upsertProducts(productsToUpsert);
           totalSynced += productsToUpsert.length;
@@ -313,17 +330,27 @@ class SyncService {
               // Small delay between order product requests
               await new Promise(resolve => setTimeout(resolve, 100)); // 100ms delay
               
-              // Transform order data with all pricing details
-              const orderItems = orderProducts.map((product: any) => ({
-                product_id: product.product_id,
-                name: product.name,
-                sku: product.sku,
-                quantity: product.quantity,
-                base_price: product.base_price,
-                price_inc_tax: product.price_inc_tax,
-                price_ex_tax: product.price_ex_tax,
-                total_inc_tax: product.total_inc_tax,
-                total_ex_tax: product.total_ex_tax
+              // Transform order data with all pricing details and bin picking numbers
+              const orderItems = await Promise.all(orderProducts.map(async (product: any) => {
+                // Look up bin picking number from our products table
+                let binPickingNumber = null;
+                const localProduct = await storage.getProductBySku(product.sku);
+                if (localProduct) {
+                  binPickingNumber = localProduct.binPickingNumber;
+                }
+                
+                return {
+                  product_id: product.product_id,
+                  name: product.name,
+                  sku: product.sku,
+                  quantity: product.quantity,
+                  base_price: product.base_price,
+                  price_inc_tax: product.price_inc_tax,
+                  price_ex_tax: product.price_ex_tax,
+                  total_inc_tax: product.total_inc_tax,
+                  total_ex_tax: product.total_ex_tax,
+                  binPickingNumber: binPickingNumber
+                };
               }));
 
               // Extract shipping method and fetch additional order data

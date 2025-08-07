@@ -23,7 +23,7 @@ Preferred communication style: Simple, everyday language.
 - **Build**: esbuild
 
 ### Core Features
-- **Order Management**: Search, BigCommerce integration, local caching with optimized performance (sub-second loading).
+- **Order Management**: Search, BigCommerce integration, local caching with optimized performance (sub-second loading), bin picking numbers display.
 - **Barcode Scanning**: Real-time input, product verification, quantity tracking. Supports keyboard and camera scanning.
 - **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving, partial order management with pagination (20/40/60/100 results per page), comprehensive filtering (shipping method, fulfillment status, BC status), and expanded date ranges.
 - **Data Storage**: PostgreSQL for orders, fulfillment logs, and session storage with high-performance querying.

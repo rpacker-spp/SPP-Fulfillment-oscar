@@ -663,16 +663,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         bigcommerceOrderId: orderId,
         customerName: `${orderData.billing_address.first_name} ${orderData.billing_address.last_name}`,
         customerEmail: orderData.billing_address.email,
-        items: productsData.map(product => ({
-          sku: product.sku,
-          name: product.name,
-          quantity: product.quantity,
-          productId: product.product_id.toString(),
-          product_id: product.product_id.toString(),
-          price_inc_tax: product.price_inc_tax,
-          price_ex_tax: product.price_ex_tax,
-          total_inc_tax: product.total_inc_tax,
-          total_ex_tax: product.total_ex_tax
+        items: await Promise.all(productsData.map(async product => {
+          // Look up bin picking number from our products table
+          let binPickingNumber = null;
+          const localProduct = await storage.getProductBySku(product.sku);
+          if (localProduct) {
+            binPickingNumber = localProduct.binPickingNumber;
+          }
+          
+          return {
+            sku: product.sku,
+            name: product.name,
+            quantity: product.quantity,
+            productId: product.product_id.toString(),
+            product_id: product.product_id.toString(),
+            price_inc_tax: product.price_inc_tax,
+            price_ex_tax: product.price_ex_tax,
+            total_inc_tax: product.total_inc_tax,
+            total_ex_tax: product.total_ex_tax,
+            binPickingNumber: binPickingNumber
+          };
         })),
         orderStatus: orderData.status,
         orderTotal: (orderData as any).total_inc_tax,
