@@ -27,7 +27,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package, Download, DollarSign } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package, Download, DollarSign, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
@@ -95,6 +105,10 @@ export default function Geat2GoReconciliation() {
   const [filterStartDate, setFilterStartDate] = useState<string>("");
   const [filterEndDate, setFilterEndDate] = useState<string>("");
   const [useCustomDateFilter, setUseCustomDateFilter] = useState(false);
+  
+  // Delete confirmation state
+  const [deleteStatementId, setDeleteStatementId] = useState<number | null>(null);
+  const [showDeleteAllDialog, setShowDeleteAllDialog] = useState(false);
 
   if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
@@ -269,6 +283,50 @@ export default function Geat2GoReconciliation() {
       toast({
         title: "Error",
         description: error.message || "Failed to update transaction",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete individual statement mutation
+  const deleteStatementMutation = useMutation({
+    mutationFn: async (statementId: number) => {
+      return apiRequest("DELETE", `/api/admin/geat2go/statement/${statementId}`);
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "Statement deleted successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
+      setDeleteStatementId(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete statement",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete all statements mutation
+  const deleteAllStatementsMutation = useMutation({
+    mutationFn: async () => {
+      return apiRequest("DELETE", "/api/admin/geat2go/statements/all");
+    },
+    onSuccess: () => {
+      toast({
+        title: "Success",
+        description: "All statements deleted successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
+      setShowDeleteAllDialog(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete all statements",
         variant: "destructive",
       });
     },
@@ -514,9 +572,22 @@ export default function Geat2GoReconciliation() {
 
       {/* Statements List */}
       <Card>
-        <CardHeader>
-          <CardTitle>Payment Statements</CardTitle>
-          <CardDescription>View and process uploaded payment statements</CardDescription>
+        <CardHeader className="flex flex-row items-center justify-between">
+          <div>
+            <CardTitle>Payment Statements</CardTitle>
+            <CardDescription>View and process uploaded payment statements</CardDescription>
+          </div>
+          {statements && statements.length > 0 && (
+            <Button
+              onClick={() => setShowDeleteAllDialog(true)}
+              variant="destructive"
+              size="sm"
+              className="flex items-center gap-2"
+            >
+              <Trash2 className="h-4 w-4" />
+              Clear All
+            </Button>
+          )}
         </CardHeader>
         <CardContent>
           {statementsLoading ? (
@@ -550,6 +621,17 @@ export default function Geat2GoReconciliation() {
                           </span>
                         )}
                         {getStatusBadge(statement.status)}
+                        <Button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setDeleteStatementId(statement.id);
+                          }}
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
                       </div>
                     </div>
                   </AccordionTrigger>
@@ -1146,6 +1228,47 @@ export default function Geat2GoReconciliation() {
           <Button variant="ghost">← Back to Admin Tools</Button>
         </Link>
       </div>
+
+      {/* Delete Confirmation Dialogs */}
+      <AlertDialog open={deleteStatementId !== null} onOpenChange={() => setDeleteStatementId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Are you sure?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete this statement and all associated transactions. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteStatementId && deleteStatementMutation.mutate(deleteStatementId)}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={showDeleteAllDialog} onOpenChange={setShowDeleteAllDialog}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete All Statements?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently delete ALL Geat2Go statements and their associated data. This action cannot be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteAllStatementsMutation.mutate()}
+              className="bg-red-600 hover:bg-red-700"
+            >
+              Delete All
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

@@ -664,6 +664,39 @@ export class DatabaseStorage implements IStorage {
     return updated;
   }
 
+  async deleteGeat2goStatement(id: number): Promise<void> {
+    // Delete related data first
+    await db.delete(geat2goTransactions).where(eq(geat2goTransactions.statementId, id));
+    
+    // Delete uploads associated with this statement
+    const uploads = await db
+      .select()
+      .from(geat2goUploads)
+      .where(eq(geat2goUploads.statementId, id));
+    
+    for (const upload of uploads) {
+      // Delete CSV rows associated with each upload
+      await db.delete(geat2goCsvRows).where(eq(geat2goCsvRows.uploadId, upload.id));
+      // Delete unmatched orders associated with each upload
+      await db.delete(geat2goUnmatchedOrders).where(eq(geat2goUnmatchedOrders.uploadId, upload.id));
+    }
+    
+    // Delete uploads
+    await db.delete(geat2goUploads).where(eq(geat2goUploads.statementId, id));
+    
+    // Finally delete the statement itself
+    await db.delete(geat2goStatements).where(eq(geat2goStatements.id, id));
+  }
+
+  async deleteAllGeat2goStatements(): Promise<void> {
+    // Delete all related data in order
+    await db.delete(geat2goCsvRows);
+    await db.delete(geat2goUnmatchedOrders);
+    await db.delete(geat2goTransactions);
+    await db.delete(geat2goUploads);
+    await db.delete(geat2goStatements);
+  }
+
   async getGeat2goTransactions(statementId?: number): Promise<Geat2goTransaction[]> {
     if (statementId) {
       return await db

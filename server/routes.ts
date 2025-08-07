@@ -1973,6 +1973,53 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Delete individual Geat2Go statement
+  app.delete("/api/admin/geat2go/statement/:id", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const statementId = parseInt(req.params.id, 10);
+      if (isNaN(statementId)) {
+        return res.status(400).json({ error: "Invalid statement ID" });
+      }
+
+      await storage.deleteGeat2goStatement(statementId);
+      res.json({ success: true, message: "Statement deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting Geat2Go statement:", error);
+      res.status(500).json({ error: "Failed to delete statement" });
+    }
+  });
+
+  // Delete all Geat2Go statements
+  app.delete("/api/admin/geat2go/statements/all", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      await storage.deleteAllGeat2goStatements();
+      res.json({ success: true, message: "All statements deleted successfully" });
+    } catch (error) {
+      console.error("Error deleting all Geat2Go statements:", error);
+      res.status(500).json({ error: "Failed to delete all statements" });
+    }
+  });
+
   app.post("/api/admin/geat2go/upload", isAuthenticated, async (req, res) => {
     try {
       const currentUserEmail = req.user?.email;
