@@ -1,5 +1,5 @@
-import { queryClient } from "./lib/queryClient";
-import { QueryClientProvider } from "@tanstack/react-query";
+import React from 'react';
+import SimpleGeat2go from "@/pages/simple-geat2go";
 
 function HomePage() {
   return (
@@ -39,21 +39,16 @@ function HomePage() {
 }
 
 export default function App() {
-  // Simple routing with URL checking
+  // Simple routing without complex providers
   const currentPath = window.location.pathname;
   
   return (
-    <QueryClientProvider client={queryClient}>
-      <div className="min-h-screen bg-gray-100">
-        {currentPath === '/admin/geat2go-reconciliation' ? (
-          <SimpleGeat2go />
-        ) : (
-          <HomePage />
-        )}
-      </div>
-    </QueryClientProvider>
+    <div className="min-h-screen bg-gray-100">
+      {currentPath === '/admin/geat2go-reconciliation' ? (
+        <SimpleGeat2go />
+      ) : (
+        <HomePage />
+      )}
+    </div>
   );
 }
-
-// Simple component imports
-import SimpleGeat2go from "@/pages/simple-geat2go";
