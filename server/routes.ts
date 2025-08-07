@@ -2852,31 +2852,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let unmatchedOrders: any[] = [];
       const matchedOrders: any[] = [];
       
-      // Create a map of transactions by order ID for faster lookup
+      // Create a map of transactions by order ID for faster lookup (supporting multiple items per order)
       const transactionsByOrderId = new Map();
       for (const transaction of transactions) {
         if (transaction.orderId) {
-          transactionsByOrderId.set(transaction.orderId, transaction);
+          if (!transactionsByOrderId.has(transaction.orderId)) {
+            transactionsByOrderId.set(transaction.orderId, []);
+          }
+          transactionsByOrderId.get(transaction.orderId).push(transaction);
         }
       }
       
       // Check each BigCommerce order to see if it's in the CSV
       for (const order of ordersWithShipments) {
         const orderIdStr = order.id.toString();
-        const matchingTransaction = transactionsByOrderId.get(orderIdStr);
+        const matchingTransactions = transactionsByOrderId.get(orderIdStr);
         
-        if (matchingTransaction) {
-          // Order IS in the CSV - it's matched
-          await storage.updateGeat2goTransaction(matchingTransaction.id, {
-            bigcommerceOrderId: orderIdStr,
-            matched: true,
-            matchedAt: new Date(),
-          });
-          matchedCount++;
-          matchedOrders.push({
-            transaction: matchingTransaction,
-            order: order
-          });
+        if (matchingTransactions && matchingTransactions.length > 0) {
+          // Order IS in the CSV - match ALL line items for this order
+          for (const transaction of matchingTransactions) {
+            await storage.updateGeat2goTransaction(transaction.id, {
+              bigcommerceOrderId: orderIdStr,
+              matched: true,
+              matchedAt: new Date(),
+            });
+            matchedCount++;
+            matchedOrders.push({
+              transaction: transaction,
+              order: order
+            });
+          }
         } else {
           // Order is NOT in the CSV - it's unmatched
           unmatchedOrders.push(order);

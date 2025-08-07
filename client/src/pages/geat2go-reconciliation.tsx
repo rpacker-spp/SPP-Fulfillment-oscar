@@ -842,7 +842,15 @@ export default function Geat2GoReconciliation() {
                               </div>
                               <div>
                                 <span className="text-gray-600">✓ Found in CSV:</span>
-                                <p className="font-medium text-green-600 text-lg">{matchResults.matchedCount}</p>
+                                <p className="font-medium text-green-600 text-lg">
+                                  {matchResults.matchedCount} items ({(() => {
+                                    if (matchResults.matchedOrders) {
+                                      const uniqueOrders = new Set(matchResults.matchedOrders.map((m: any) => m.order.id.toString()));
+                                      return uniqueOrders.size;
+                                    }
+                                    return 0;
+                                  })()} orders)
+                                </p>
                               </div>
                               <div>
                                 <span className="text-gray-600">✗ NOT in CSV:</span>
@@ -867,87 +875,127 @@ export default function Geat2GoReconciliation() {
                           </div>
 
                           {/* Matched Orders */}
-                          {matchResults.matchedOrders && matchResults.matchedOrders.length > 0 && (
-                            <div>
-                              <h4 className="font-semibold mb-2 flex items-center gap-2">
-                                <CheckCircle className="h-4 w-4 text-green-500" />
-                                Matched Orders ({matchResults.matchedOrders.length})
-                              </h4>
-                              <Accordion type="single" collapsible className="w-full border rounded-lg">
-                                {matchResults.matchedOrders.map((match: any, idx: number) => (
-                                  <AccordionItem key={idx} value={`matched-${idx}`}>
-                                    <AccordionTrigger className="px-4 hover:no-underline">
-                                      <div className="flex justify-between items-center w-full pr-4">
-                                        <div className="flex items-center gap-3">
-                                          <Package className="h-4 w-4 text-green-500" />
-                                          <span className="font-medium">Order #{match.order.id}</span>
-                                          <span className="text-sm text-gray-500">
-                                            {format(new Date(match.order.date_created), "dd/MM/yyyy")}
-                                          </span>
-                                        </div>
-                                        <div className="flex items-center gap-3">
-                                          <div className="flex items-center gap-1 bg-green-100 px-2 py-1 rounded">
-                                            <DollarSign className="h-4 w-4 text-green-700" />
-                                            <span className="font-bold text-green-700">{match.order.total_inc_tax}</span>
+                          {matchResults.matchedOrders && matchResults.matchedOrders.length > 0 && (() => {
+                            // Group matched orders by BigCommerce order ID to show multiple line items together
+                            const groupedOrders = new Map();
+                            matchResults.matchedOrders.forEach((match: any) => {
+                              const orderId = match.order.id.toString();
+                              if (!groupedOrders.has(orderId)) {
+                                groupedOrders.set(orderId, {
+                                  order: match.order,
+                                  transactions: []
+                                });
+                              }
+                              groupedOrders.get(orderId).transactions.push(match.transaction);
+                            });
+                            
+                            return (
+                              <div>
+                                <h4 className="font-semibold mb-2 flex items-center gap-2">
+                                  <CheckCircle className="h-4 w-4 text-green-500" />
+                                  Matched Orders ({groupedOrders.size}) - {matchResults.matchedOrders.length} Line Items
+                                </h4>
+                                <Accordion type="single" collapsible className="w-full border rounded-lg">
+                                  {Array.from(groupedOrders.entries()).map(([orderId, group]: [string, any], idx: number) => {
+                                    const totalCsvAmount = group.transactions.reduce((sum: number, t: any) => sum + parseFloat(t.amount || 0), 0);
+                                    return (
+                                      <AccordionItem key={idx} value={`matched-${idx}`}>
+                                        <AccordionTrigger className="px-4 hover:no-underline">
+                                          <div className="flex justify-between items-center w-full pr-4">
+                                            <div className="flex items-center gap-3">
+                                              <Package className="h-4 w-4 text-green-500" />
+                                              <span className="font-medium">Order #{orderId}</span>
+                                              <span className="text-sm text-gray-500">
+                                                {format(new Date(group.order.date_created), "dd/MM/yyyy")}
+                                              </span>
+                                              {group.transactions.length > 1 && (
+                                                <Badge variant="secondary" className="text-xs">
+                                                  {group.transactions.length} items
+                                                </Badge>
+                                              )}
+                                            </div>
+                                            <div className="flex items-center gap-3">
+                                              <div className="flex items-center gap-1 bg-green-100 px-2 py-1 rounded">
+                                                <DollarSign className="h-4 w-4 text-green-700" />
+                                                <span className="font-bold text-green-700">${group.order.total_inc_tax}</span>
+                                              </div>
+                                              <a
+                                                href={getBigCommerceOrderUrl(orderId)}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                onClick={(e) => e.stopPropagation()}
+                                                className="text-blue-600 hover:underline flex items-center gap-1"
+                                              >
+                                                View in BC
+                                                <ExternalLink className="h-3 w-3" />
+                                              </a>
+                                            </div>
                                           </div>
-                                          <a
-                                            href={getBigCommerceOrderUrl(match.order.id.toString())}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            onClick={(e) => e.stopPropagation()}
-                                            className="text-blue-600 hover:underline flex items-center gap-1"
-                                          >
-                                            View in BC
-                                            <ExternalLink className="h-3 w-3" />
-                                          </a>
-                                        </div>
-                                      </div>
-                                    </AccordionTrigger>
-                                    <AccordionContent className="px-4">
-                                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
-                                        <div className="col-span-2 md:col-span-3 p-3 bg-green-50 rounded mb-2">
-                                          <div className="flex items-center justify-between">
-                                            <span className="text-gray-700 font-medium">Total Order Value:</span>
-                                            <span className="text-xl font-bold text-green-700">${match.order.total_inc_tax}</span>
+                                        </AccordionTrigger>
+                                        <AccordionContent className="px-4">
+                                          <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm mb-4">
+                                            <div className="col-span-2 md:col-span-3 p-3 bg-green-50 rounded mb-2">
+                                              <div className="flex items-center justify-between">
+                                                <span className="text-gray-700 font-medium">Total Order Value:</span>
+                                                <span className="text-xl font-bold text-green-700">${group.order.total_inc_tax}</span>
+                                              </div>
+                                              <div className="flex items-center justify-between mt-1">
+                                                <span className="text-gray-700 text-sm">Total CSV Amount:</span>
+                                                <span className="text-lg font-semibold text-green-600">${totalCsvAmount.toFixed(2)}</span>
+                                              </div>
+                                            </div>
+                                            <div>
+                                              <span className="text-gray-600">Order Date:</span>
+                                              <p className="font-medium">
+                                                {format(new Date(group.order.date_created), "dd/MM/yyyy")}
+                                              </p>
+                                            </div>
+                                            <div>
+                                              <span className="text-gray-600">Shipment Date:</span>
+                                              <p className="font-medium">
+                                                {group.order.shipmentDate 
+                                                  ? format(new Date(group.order.shipmentDate), "dd/MM/yyyy")
+                                                  : "No shipment"}
+                                              </p>
+                                            </div>
+                                            <div>
+                                              <span className="text-gray-600">Status:</span>
+                                              <p className="font-medium">{group.order.status}</p>
+                                            </div>
                                           </div>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">Order Date:</span>
-                                          <p className="font-medium">
-                                            {format(new Date(match.order.date_created), "dd/MM/yyyy")}
-                                          </p>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">Shipment Date:</span>
-                                          <p className="font-medium">
-                                            {match.order.shipmentDate 
-                                              ? format(new Date(match.order.shipmentDate), "dd/MM/yyyy")
-                                              : "No shipment"}
-                                          </p>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">CSV Amount:</span>
-                                          <p className="font-medium">${match.transaction.amount}</p>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">Status:</span>
-                                          <p className="font-medium">{match.order.status}</p>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">Customer:</span>
-                                          <p className="font-medium">{match.transaction.customerName || "-"}</p>
-                                        </div>
-                                        <div>
-                                          <span className="text-gray-600">Product:</span>
-                                          <p className="font-medium">{match.transaction.description || "-"}</p>
-                                        </div>
-                                      </div>
-                                    </AccordionContent>
-                                  </AccordionItem>
-                                ))}
-                              </Accordion>
-                            </div>
-                          )}
+
+                                          {/* CSV Line Items */}
+                                          <div className="mt-4">
+                                            <h5 className="font-medium text-gray-800 mb-2">CSV Line Items ({group.transactions.length}):</h5>
+                                            <div className="space-y-2">
+                                              {group.transactions.map((transaction: any, transIdx: number) => (
+                                                <div key={transIdx} className="p-3 bg-gray-50 rounded border-l-4 border-green-500">
+                                                  <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm">
+                                                    <div>
+                                                      <span className="text-gray-600">Product:</span>
+                                                      <p className="font-medium">{transaction.description || "-"}</p>
+                                                    </div>
+                                                    <div>
+                                                      <span className="text-gray-600">Customer:</span>
+                                                      <p className="font-medium">{transaction.customerName || "-"}</p>
+                                                    </div>
+                                                    <div>
+                                                      <span className="text-gray-600">Line Amount:</span>
+                                                      <p className="font-medium text-green-700">${transaction.amount}</p>
+                                                    </div>
+                                                  </div>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          </div>
+                                        </AccordionContent>
+                                      </AccordionItem>
+                                    );
+                                  })}
+                                </Accordion>
+                              </div>
+                            );
+                          })()}
 
                           {/* Unmatched Orders (Missing from Upload) */}
                           {matchResults.unmatchedOrdersList && matchResults.unmatchedOrdersList.length > 0 && (
