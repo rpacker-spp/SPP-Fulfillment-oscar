@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package } from "lucide-react";
+import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package, Download, DollarSign } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
@@ -230,6 +230,53 @@ export default function Geat2GoReconciliation() {
     return `https://store-${storeHash}.mybigcommerce.com/manage/orders/${orderId}`;
   };
 
+  const handleExportUnmatched = async () => {
+    if (!matchResults?.unmatchedOrdersList || matchResults.unmatchedOrdersList.length === 0) {
+      toast({
+        title: "No Data",
+        description: "No unmatched orders to export",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    try {
+      const response = await fetch("/api/admin/geat2go/export-unmatched", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ unmatchedOrders: matchResults.unmatchedOrdersList }),
+      });
+
+      if (response.ok) {
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `unmatched_geat2go_orders_${new Date().toISOString().split('T')[0]}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        window.URL.revokeObjectURL(url);
+        document.body.removeChild(a);
+        
+        toast({
+          title: "Export Successful",
+          description: `Exported ${matchResults.unmatchedOrdersList.length} unmatched orders`,
+        });
+      } else {
+        throw new Error("Export failed");
+      }
+    } catch (error) {
+      console.error("Export error:", error);
+      toast({
+        title: "Export Failed",
+        description: "Failed to export unmatched orders",
+        variant: "destructive",
+      });
+    }
+  };
+
   const getStatusBadge = (status: string | null) => {
     switch (status) {
       case "processed":
@@ -248,7 +295,8 @@ export default function Geat2GoReconciliation() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">Geat2Go Reconciliation</h1>
         <p className="text-gray-600">
-          Upload payment statements to reconcile Geat2Go orders for geat2go2@superpharmacyplus.com.au
+          Upload Geat2Go CSV files to reconcile orders for geat2go2@superpharmacyplus.com.au. 
+          Orders are matched by Supplier Invoice # (Column D) to BigCommerce Order ID only.
         </p>
       </div>
 
@@ -395,13 +443,26 @@ export default function Geat2GoReconciliation() {
                         <div className="mb-4 space-y-4">
                           {/* Summary */}
                           <div className="p-4 bg-blue-50 rounded-lg">
-                            <div className="flex items-center gap-2 mb-2">
-                              <AlertCircle className="h-5 w-5 text-blue-600" />
-                              <h3 className="font-semibold text-blue-900">Match Results Summary</h3>
+                            <div className="flex items-center justify-between mb-2">
+                              <div className="flex items-center gap-2">
+                                <AlertCircle className="h-5 w-5 text-blue-600" />
+                                <h3 className="font-semibold text-blue-900">Match Results Summary</h3>
+                              </div>
+                              {matchResults.unmatchedOrdersList && matchResults.unmatchedOrdersList.length > 0 && (
+                                <Button
+                                  onClick={handleExportUnmatched}
+                                  variant="outline"
+                                  size="sm"
+                                  className="flex items-center gap-2"
+                                >
+                                  <Download className="h-4 w-4" />
+                                  Export Unmatched ({matchResults.unmatchedOrdersList.length})
+                                </Button>
+                              )}
                             </div>
-                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                            <div className="grid grid-cols-2 md:grid-cols-5 gap-4 text-sm">
                               <div>
-                                <span className="text-gray-600">Total Transactions:</span>
+                                <span className="text-gray-600">Total CSV Rows:</span>
                                 <p className="font-medium">{matchResults.totalTransactions}</p>
                               </div>
                               <div>
@@ -409,12 +470,19 @@ export default function Geat2GoReconciliation() {
                                 <p className="font-medium text-green-600">{matchResults.matchedCount}</p>
                               </div>
                               <div>
-                                <span className="text-gray-600">Missing from Upload:</span>
+                                <span className="text-gray-600">Missing from CSV:</span>
                                 <p className="font-medium text-orange-600">{matchResults.unmatchedOrders}</p>
                               </div>
                               <div>
                                 <span className="text-gray-600">Total BC Orders:</span>
                                 <p className="font-medium">{matchResults.orders?.length || 0}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Total Value:</span>
+                                <p className="font-bold text-lg">
+                                  ${matchResults.orders?.reduce((sum: number, order: any) => 
+                                    sum + parseFloat(order.total_inc_tax || 0), 0).toFixed(2) || "0.00"}
+                                </p>
                               </div>
                             </div>
                           </div>
@@ -439,7 +507,10 @@ export default function Geat2GoReconciliation() {
                                           </span>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                          <span className="font-medium">${match.order.total_inc_tax}</span>
+                                          <div className="flex items-center gap-1 bg-green-100 px-2 py-1 rounded">
+                                            <DollarSign className="h-4 w-4 text-green-700" />
+                                            <span className="font-bold text-green-700">{match.order.total_inc_tax}</span>
+                                          </div>
                                           <a
                                             href={getBigCommerceOrderUrl(match.order.id.toString())}
                                             target="_blank"
@@ -455,10 +526,16 @@ export default function Geat2GoReconciliation() {
                                     </AccordionTrigger>
                                     <AccordionContent className="px-4">
                                       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                        <div className="col-span-2 md:col-span-3 p-3 bg-green-50 rounded mb-2">
+                                          <div className="flex items-center justify-between">
+                                            <span className="text-gray-700 font-medium">Total Order Value:</span>
+                                            <span className="text-xl font-bold text-green-700">${match.order.total_inc_tax}</span>
+                                          </div>
+                                        </div>
                                         <div>
-                                          <span className="text-gray-600">CSV Date:</span>
+                                          <span className="text-gray-600">Order Date:</span>
                                           <p className="font-medium">
-                                            {format(new Date(match.transaction.transactionDate), "dd/MM/yyyy")}
+                                            {format(new Date(match.order.date_created), "dd/MM/yyyy")}
                                           </p>
                                         </div>
                                         <div>
@@ -513,7 +590,10 @@ export default function Geat2GoReconciliation() {
                                           </span>
                                         </div>
                                         <div className="flex items-center gap-3">
-                                          <span className="font-medium">${order.total_inc_tax}</span>
+                                          <div className="flex items-center gap-1 bg-orange-100 px-2 py-1 rounded">
+                                            <DollarSign className="h-4 w-4 text-orange-700" />
+                                            <span className="font-bold text-orange-700">{order.total_inc_tax}</span>
+                                          </div>
                                           <a
                                             href={getBigCommerceOrderUrl(order.id.toString())}
                                             target="_blank"
@@ -529,6 +609,12 @@ export default function Geat2GoReconciliation() {
                                     </AccordionTrigger>
                                     <AccordionContent className="px-4">
                                       <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                        <div className="col-span-2 md:col-span-3 p-3 bg-orange-50 rounded mb-2">
+                                          <div className="flex items-center justify-between">
+                                            <span className="text-gray-700 font-medium">Total Order Value:</span>
+                                            <span className="text-xl font-bold text-orange-700">${order.total_inc_tax}</span>
+                                          </div>
+                                        </div>
                                         <div>
                                           <span className="text-gray-600">Order Date:</span>
                                           <p className="font-medium">
@@ -548,8 +634,16 @@ export default function Geat2GoReconciliation() {
                                           <p className="font-medium">{order.status}</p>
                                         </div>
                                         <div>
-                                          <span className="text-gray-600">Total Amount:</span>
-                                          <p className="font-medium">${order.total_inc_tax}</p>
+                                          <span className="text-gray-600">Subtotal:</span>
+                                          <p className="font-medium">${order.subtotal_inc_tax}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Shipping:</span>
+                                          <p className="font-medium">${order.shipping_cost_inc_tax}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Tax:</span>
+                                          <p className="font-medium">${order.total_tax}</p>
                                         </div>
                                         {order.billing_address && (
                                           <div>
@@ -568,10 +662,10 @@ export default function Geat2GoReconciliation() {
                                           </div>
                                         )}
                                       </div>
-                                      <div className="mt-3 p-3 bg-orange-50 rounded">
-                                        <p className="text-sm text-orange-800">
-                                          This order was not found in the uploaded CSV file. 
-                                          Please check if it should be included in the Geat2Go statement.
+                                      <div className="mt-3 p-3 bg-orange-100 rounded">
+                                        <p className="text-sm text-orange-800 font-medium">
+                                          ⚠️ This order was not found in the uploaded CSV file. 
+                                          Please verify if it should be included in the Geat2Go statement.
                                         </p>
                                       </div>
                                     </AccordionContent>

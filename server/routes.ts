@@ -2261,7 +2261,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      // Now match transactions with orders based on Supplier Invoice # (order ID)
+      // Now match transactions with orders based on Supplier Invoice # (order ID) ONLY
       let matchedCount = 0;
       let unmatchedOrders: any[] = [];
       const matchedOrders: any[] = [];
@@ -2269,31 +2269,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       for (const transaction of transactions) {
         if (!transaction.orderId) continue;
         
-        // Find matching order by ID
+        // Find matching order by ID only - no date matching
         const matchedOrder = ordersWithShipments.find((order: any) => {
           return order.id.toString() === transaction.orderId;
         });
         
         if (matchedOrder) {
-          // Check if shipment date matches the transaction date (within a few days tolerance)
-          const transDate = new Date(transaction.transactionDate);
-          const shipDate = matchedOrder.shipmentDate ? new Date(matchedOrder.shipmentDate) : null;
-          
-          // Allow 7 days tolerance for date matching
-          const dateDiff = shipDate ? Math.abs(transDate.getTime() - shipDate.getTime()) / (1000 * 60 * 60 * 24) : 999;
-          
-          if (!shipDate || dateDiff <= 7) {
-            await storage.updateGeat2goTransaction(transaction.id, {
-              bigcommerceOrderId: matchedOrder.id.toString(),
-              matched: true,
-              matchedAt: new Date(),
-            });
-            matchedCount++;
-            matchedOrders.push({
-              transaction,
-              order: matchedOrder
-            });
-          }
+          // Match found - no date checking, just match by order ID
+          await storage.updateGeat2goTransaction(transaction.id, {
+            bigcommerceOrderId: matchedOrder.id.toString(),
+            matched: true,
+            matchedAt: new Date(),
+          });
+          matchedCount++;
+          matchedOrders.push({
+            transaction,
+            order: matchedOrder
+          });
         }
       }
       
@@ -2342,6 +2334,85 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error updating transaction:", error);
       res.status(500).json({ error: "Failed to update transaction" });
+    }
+  });
+
+  app.post("/api/admin/geat2go/export-unmatched", isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { unmatchedOrders } = req.body;
+      
+      if (!unmatchedOrders || !Array.isArray(unmatchedOrders)) {
+        return res.status(400).json({ error: "Invalid data" });
+      }
+
+      // Create CSV content
+      const headers = [
+        "Order ID",
+        "Order Date",
+        "Shipment Date", 
+        "Status",
+        "Customer Name",
+        "Customer Email",
+        "Total (inc tax)",
+        "Subtotal",
+        "Shipping Cost",
+        "Tax",
+        "Tracking Number",
+        "Billing Address",
+        "Shipping Address"
+      ];
+
+      const rows = unmatchedOrders.map((order: any) => {
+        const billingName = order.billing_address ? 
+          `${order.billing_address.first_name} ${order.billing_address.last_name}` : "";
+        const billingAddress = order.billing_address ?
+          `${order.billing_address.street_1}, ${order.billing_address.city}, ${order.billing_address.state}, ${order.billing_address.zip}` : "";
+        
+        const shippingAddress = order.shipping_addresses && order.shipping_addresses[0] ?
+          `${order.shipping_addresses[0].street_1}, ${order.shipping_addresses[0].city}, ${order.shipping_addresses[0].state}, ${order.shipping_addresses[0].zip}` : "";
+        
+        const trackingNumber = order.shipments && order.shipments[0] ? 
+          order.shipments[0].tracking_number || "" : "";
+
+        return [
+          order.id,
+          order.date_created ? new Date(order.date_created).toLocaleDateString('en-AU') : "",
+          order.shipmentDate ? new Date(order.shipmentDate).toLocaleDateString('en-AU') : "",
+          order.status,
+          billingName,
+          order.customer_email || "",
+          order.total_inc_tax,
+          order.subtotal_inc_tax,
+          order.shipping_cost_inc_tax,
+          order.total_tax,
+          trackingNumber,
+          billingAddress,
+          shippingAddress
+        ];
+      });
+
+      // Convert to CSV string
+      const csvContent = [
+        headers.join(","),
+        ...rows.map(row => row.map(cell => `"${cell}"`).join(","))
+      ].join("\n");
+
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="unmatched_geat2go_orders_${new Date().toISOString().split('T')[0]}.csv"`);
+      res.send(csvContent);
+    } catch (error) {
+      console.error("Error exporting unmatched orders:", error);
+      res.status(500).json({ error: "Failed to export orders" });
     }
   });
 
