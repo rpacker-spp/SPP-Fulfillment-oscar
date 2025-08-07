@@ -20,7 +20,14 @@ import {
   TableHeader, 
   TableRow 
 } from "@/components/ui/table";
-import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Upload, FileSpreadsheet, RefreshCw, CheckCircle, XCircle, AlertCircle, Loader2, ExternalLink, Package } from "lucide-react";
 import { format } from "date-fns";
 import { apiRequest } from "@/lib/queryClient";
 import { useAuth } from "@/hooks/useAuth";
@@ -55,6 +62,21 @@ interface Geat2goTransaction {
   notes: string | null;
 }
 
+interface BigCommerceOrder {
+  id: number;
+  date_created: string;
+  date_modified: string;
+  customer_id: number;
+  billing_address: any;
+  shipping_addresses: any[];
+  products: any;
+  total_inc_tax: string;
+  status: string;
+  status_id: number;
+  shipmentDate: string | null;
+  shipments: any[];
+}
+
 export default function Geat2GoReconciliation() {
   const { user, isAuthenticated } = useAuth();
   const { toast } = useToast();
@@ -62,6 +84,8 @@ export default function Geat2GoReconciliation() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [selectedStatementId, setSelectedStatementId] = useState<number | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const [dateRange, setDateRange] = useState<string>("lastMonth");
+  const [matchResults, setMatchResults] = useState<any>(null);
 
   if (!isAuthenticated || (user as any)?.role !== 'admin') {
     window.location.href = '/';
@@ -113,13 +137,17 @@ export default function Geat2GoReconciliation() {
   // Match orders mutation
   const matchOrdersMutation = useMutation({
     mutationFn: async (statementId: number) => {
-      return apiRequest("POST", "/api/admin/geat2go/match-orders", { statementId });
+      return apiRequest("POST", "/api/admin/geat2go/match-orders", { 
+        statementId,
+        dateRange 
+      });
     },
     onSuccess: async (response) => {
       const data = await response.json();
+      setMatchResults(data);
       toast({
         title: "Matching Complete",
-        description: `Matched ${data.matchedCount} out of ${data.totalTransactions} transactions`,
+        description: `Matched ${data.matchedCount} out of ${data.totalTransactions} transactions. Found ${data.unmatchedOrders} orders not in the uploaded file.`,
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/geat2go/statements"] });
       queryClient.invalidateQueries({ queryKey: [`/api/admin/geat2go/transactions/${selectedStatementId}`] });
@@ -192,7 +220,14 @@ export default function Geat2GoReconciliation() {
   };
 
   const handleMatchOrders = (statementId: number) => {
+    setMatchResults(null); // Clear previous results
     matchOrdersMutation.mutate(statementId);
+  };
+
+  const getBigCommerceOrderUrl = (orderId: string) => {
+    // Using environment variable for store hash
+    const storeHash = import.meta.env.VITE_BC_STORE_HASH || '';
+    return `https://store-${storeHash}.mybigcommerce.com/manage/orders/${orderId}`;
   };
 
   const getStatusBadge = (status: string | null) => {
@@ -329,99 +364,271 @@ export default function Geat2GoReconciliation() {
                         </div>
                       </div>
 
-                      {/* Action Buttons */}
-                      <div className="mb-4 flex gap-2">
+                      {/* Date Range and Action Buttons */}
+                      <div className="mb-4 flex flex-col sm:flex-row gap-4">
+                        <div className="flex items-center gap-2">
+                          <Label htmlFor="date-range">Date Range:</Label>
+                          <Select value={dateRange} onValueChange={setDateRange}>
+                            <SelectTrigger id="date-range" className="w-[180px]">
+                              <SelectValue placeholder="Select date range" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="lastMonth">Last Month</SelectItem>
+                              <SelectItem value="last3Months">Last 3 Months</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
                         <Button
                           onClick={() => handleMatchOrders(statement.id)}
-                          disabled={statement.status === "processed" || matchOrdersMutation.isPending}
+                          disabled={matchOrdersMutation.isPending}
                           variant="outline"
                           size="sm"
                           className="flex items-center gap-2"
                         >
                           <RefreshCw className={`h-4 w-4 ${matchOrdersMutation.isPending ? "animate-spin" : ""}`} />
-                          Match Orders
+                          Match Orders with BigCommerce
                         </Button>
                       </div>
 
-                      {/* Transactions Table */}
-                      {transactionsLoading ? (
-                        <div className="text-center py-4">Loading transactions...</div>
-                      ) : transactions.length === 0 ? (
-                        <div className="text-center py-4 text-gray-500">No transactions found</div>
-                      ) : (
-                        <div className="overflow-x-auto">
-                          <Table>
-                            <TableHeader>
-                              <TableRow>
-                                <TableHead>Date</TableHead>
-                                <TableHead>Reference/Order</TableHead>
-                                <TableHead>Customer</TableHead>
-                                <TableHead>Amount</TableHead>
-                                <TableHead>BigCommerce Order</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead>Actions</TableHead>
-                              </TableRow>
-                            </TableHeader>
-                            <TableBody>
-                              {transactions.map((transaction) => (
-                                <TableRow key={transaction.id}>
-                                  <TableCell>
-                                    {format(new Date(transaction.transactionDate), "dd/MM/yyyy")}
-                                  </TableCell>
-                                  <TableCell>{transaction.orderId || transaction.reference || "-"}</TableCell>
-                                  <TableCell>{transaction.customerName || "-"}</TableCell>
-                                  <TableCell className="font-medium">
-                                    ${parseFloat(transaction.amount).toFixed(2)}
-                                  </TableCell>
-                                  <TableCell>
-                                    {transaction.bigcommerceOrderId ? (
-                                      <a
-                                        href={`/order/${transaction.bigcommerceOrderId}`}
-                                        className="text-blue-600 hover:underline"
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                      >
-                                        #{transaction.bigcommerceOrderId}
-                                      </a>
-                                    ) : (
-                                      "-"
-                                    )}
-                                  </TableCell>
-                                  <TableCell>
-                                    {transaction.matched ? (
-                                      <CheckCircle className="h-4 w-4 text-green-500" />
-                                    ) : (
-                                      <XCircle className="h-4 w-4 text-red-500" />
-                                    )}
-                                  </TableCell>
-                                  <TableCell>
-                                    {!transaction.matched && (
-                                      <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => {
-                                          const orderId = prompt("Enter BigCommerce Order ID:");
-                                          if (orderId) {
-                                            updateTransactionMutation.mutate({
-                                              id: transaction.id,
-                                              updates: {
-                                                bigcommerceOrderId: orderId,
-                                                matched: true,
-                                                matchedAt: new Date(),
-                                              },
-                                            });
-                                          }
-                                        }}
-                                      >
-                                        Link Order
-                                      </Button>
-                                    )}
-                                  </TableCell>
-                                </TableRow>
-                              ))}
-                            </TableBody>
-                          </Table>
+                      {/* Match Results Display */}
+                      {matchResults && (
+                        <div className="mb-4 space-y-4">
+                          {/* Summary */}
+                          <div className="p-4 bg-blue-50 rounded-lg">
+                            <div className="flex items-center gap-2 mb-2">
+                              <AlertCircle className="h-5 w-5 text-blue-600" />
+                              <h3 className="font-semibold text-blue-900">Match Results Summary</h3>
+                            </div>
+                            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                              <div>
+                                <span className="text-gray-600">Total Transactions:</span>
+                                <p className="font-medium">{matchResults.totalTransactions}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Matched Orders:</span>
+                                <p className="font-medium text-green-600">{matchResults.matchedCount}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Missing from Upload:</span>
+                                <p className="font-medium text-orange-600">{matchResults.unmatchedOrders}</p>
+                              </div>
+                              <div>
+                                <span className="text-gray-600">Total BC Orders:</span>
+                                <p className="font-medium">{matchResults.orders?.length || 0}</p>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Matched Orders */}
+                          {matchResults.matchedOrders && matchResults.matchedOrders.length > 0 && (
+                            <div>
+                              <h4 className="font-semibold mb-2 flex items-center gap-2">
+                                <CheckCircle className="h-4 w-4 text-green-500" />
+                                Matched Orders ({matchResults.matchedOrders.length})
+                              </h4>
+                              <Accordion type="single" collapsible className="w-full border rounded-lg">
+                                {matchResults.matchedOrders.map((match: any, idx: number) => (
+                                  <AccordionItem key={idx} value={`matched-${idx}`}>
+                                    <AccordionTrigger className="px-4 hover:no-underline">
+                                      <div className="flex justify-between items-center w-full pr-4">
+                                        <div className="flex items-center gap-3">
+                                          <Package className="h-4 w-4 text-green-500" />
+                                          <span className="font-medium">Order #{match.order.id}</span>
+                                          <span className="text-sm text-gray-500">
+                                            {format(new Date(match.order.date_created), "dd/MM/yyyy")}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                          <span className="font-medium">${match.order.total_inc_tax}</span>
+                                          <a
+                                            href={getBigCommerceOrderUrl(match.order.id.toString())}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="text-blue-600 hover:underline flex items-center gap-1"
+                                          >
+                                            View in BC
+                                            <ExternalLink className="h-3 w-3" />
+                                          </a>
+                                        </div>
+                                      </div>
+                                    </AccordionTrigger>
+                                    <AccordionContent className="px-4">
+                                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                        <div>
+                                          <span className="text-gray-600">CSV Date:</span>
+                                          <p className="font-medium">
+                                            {format(new Date(match.transaction.transactionDate), "dd/MM/yyyy")}
+                                          </p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Shipment Date:</span>
+                                          <p className="font-medium">
+                                            {match.order.shipmentDate 
+                                              ? format(new Date(match.order.shipmentDate), "dd/MM/yyyy")
+                                              : "No shipment"}
+                                          </p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">CSV Amount:</span>
+                                          <p className="font-medium">${match.transaction.amount}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Status:</span>
+                                          <p className="font-medium">{match.order.status}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Customer:</span>
+                                          <p className="font-medium">{match.transaction.customerName || "-"}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Product:</span>
+                                          <p className="font-medium">{match.transaction.description || "-"}</p>
+                                        </div>
+                                      </div>
+                                    </AccordionContent>
+                                  </AccordionItem>
+                                ))}
+                              </Accordion>
+                            </div>
+                          )}
+
+                          {/* Unmatched Orders (Missing from Upload) */}
+                          {matchResults.unmatchedOrdersList && matchResults.unmatchedOrdersList.length > 0 && (
+                            <div>
+                              <h4 className="font-semibold mb-2 flex items-center gap-2">
+                                <XCircle className="h-4 w-4 text-orange-500" />
+                                Orders Missing from Upload ({matchResults.unmatchedOrdersList.length})
+                              </h4>
+                              <Accordion type="single" collapsible className="w-full border rounded-lg">
+                                {matchResults.unmatchedOrdersList.map((order: any, idx: number) => (
+                                  <AccordionItem key={idx} value={`unmatched-${idx}`}>
+                                    <AccordionTrigger className="px-4 hover:no-underline">
+                                      <div className="flex justify-between items-center w-full pr-4">
+                                        <div className="flex items-center gap-3">
+                                          <Package className="h-4 w-4 text-orange-500" />
+                                          <span className="font-medium">Order #{order.id}</span>
+                                          <span className="text-sm text-gray-500">
+                                            {format(new Date(order.date_created), "dd/MM/yyyy")}
+                                          </span>
+                                        </div>
+                                        <div className="flex items-center gap-3">
+                                          <span className="font-medium">${order.total_inc_tax}</span>
+                                          <a
+                                            href={getBigCommerceOrderUrl(order.id.toString())}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => e.stopPropagation()}
+                                            className="text-blue-600 hover:underline flex items-center gap-1"
+                                          >
+                                            View in BC
+                                            <ExternalLink className="h-3 w-3" />
+                                          </a>
+                                        </div>
+                                      </div>
+                                    </AccordionTrigger>
+                                    <AccordionContent className="px-4">
+                                      <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm">
+                                        <div>
+                                          <span className="text-gray-600">Order Date:</span>
+                                          <p className="font-medium">
+                                            {format(new Date(order.date_created), "dd/MM/yyyy")}
+                                          </p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Shipment Date:</span>
+                                          <p className="font-medium">
+                                            {order.shipmentDate 
+                                              ? format(new Date(order.shipmentDate), "dd/MM/yyyy")
+                                              : "No shipment"}
+                                          </p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Status:</span>
+                                          <p className="font-medium">{order.status}</p>
+                                        </div>
+                                        <div>
+                                          <span className="text-gray-600">Total Amount:</span>
+                                          <p className="font-medium">${order.total_inc_tax}</p>
+                                        </div>
+                                        {order.billing_address && (
+                                          <div>
+                                            <span className="text-gray-600">Customer:</span>
+                                            <p className="font-medium">
+                                              {order.billing_address.first_name} {order.billing_address.last_name}
+                                            </p>
+                                          </div>
+                                        )}
+                                        {order.shipments && order.shipments.length > 0 && (
+                                          <div>
+                                            <span className="text-gray-600">Tracking:</span>
+                                            <p className="font-medium">
+                                              {order.shipments[0].tracking_number || "No tracking"}
+                                            </p>
+                                          </div>
+                                        )}
+                                      </div>
+                                      <div className="mt-3 p-3 bg-orange-50 rounded">
+                                        <p className="text-sm text-orange-800">
+                                          This order was not found in the uploaded CSV file. 
+                                          Please check if it should be included in the Geat2Go statement.
+                                        </p>
+                                      </div>
+                                    </AccordionContent>
+                                  </AccordionItem>
+                                ))}
+                              </Accordion>
+                            </div>
+                          )}
                         </div>
+                      )}
+
+                      {/* Original Transactions Table (shown when no match results) */}
+                      {!matchResults && (
+                        transactionsLoading ? (
+                          <div className="text-center py-4">Loading transactions...</div>
+                        ) : transactions.length === 0 ? (
+                          <div className="text-center py-4 text-gray-500">No transactions found</div>
+                        ) : (
+                          <div className="overflow-x-auto">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Dispatch Date</TableHead>
+                                  <TableHead>Supplier Invoice #</TableHead>
+                                  <TableHead>Customer</TableHead>
+                                  <TableHead>Product</TableHead>
+                                  <TableHead>Amount</TableHead>
+                                  <TableHead>Status</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {transactions.map((transaction) => (
+                                  <TableRow key={transaction.id}>
+                                    <TableCell>
+                                      {format(new Date(transaction.transactionDate), "dd/MM/yyyy")}
+                                    </TableCell>
+                                    <TableCell className="font-medium">
+                                      {transaction.orderId || "-"}
+                                    </TableCell>
+                                    <TableCell>{transaction.customerName || "-"}</TableCell>
+                                    <TableCell>{transaction.description || "-"}</TableCell>
+                                    <TableCell className="font-medium">
+                                      ${parseFloat(transaction.amount).toFixed(2)}
+                                    </TableCell>
+                                    <TableCell>
+                                      {transaction.matched ? (
+                                        <Badge className="bg-green-500 text-white">Matched</Badge>
+                                      ) : (
+                                        <Badge className="bg-gray-400 text-white">Unmatched</Badge>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        )
                       )}
                     </div>
                   </AccordionContent>

@@ -2004,47 +2004,58 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "CSV file must contain at least a header and one data row" });
       }
 
-      // Parse CSV to extract transactions
+      // Parse CSV to extract transactions - Updated for Geat2Go format
       const transactions: any[] = [];
-      const headers = lines[0].toLowerCase().split(",").map(h => h.trim().replace(/"/g, ''));
+      const headers = lines[0].split(",").map(h => h.trim().replace(/"/g, ''));
       
-      // Find column indices - look for common column names
-      const dateIdx = headers.findIndex(h => 
-        h.includes("date") || h.includes("time") || h.includes("transaction")
+      // Find column indices based on Geat2Go CSV format
+      // Column D (index 3) = Supplier Invoice # (BigCommerce Order ID)
+      // Column E (index 4) = Dispatch Date (Shipment Date in dd/mm/yyyy format)
+      // Column F (index 5) = Customer
+      // Column L (index 11) = Total Price (inc GST)
+      const supplierInvoiceIdx = headers.findIndex(h => 
+        h.toLowerCase().includes("supplier invoice")
       );
-      const orderIdx = headers.findIndex(h => 
-        h.includes("order") || h.includes("reference") || h.includes("ref") || h.includes("id")
-      );
-      const amountIdx = headers.findIndex(h => 
-        h.includes("amount") || h.includes("total") || h.includes("value") || h.includes("$")
+      const dispatchDateIdx = headers.findIndex(h => 
+        h.toLowerCase().includes("dispatch date")
       );
       const customerIdx = headers.findIndex(h => 
-        h.includes("customer") || h.includes("name") || h.includes("client")
+        h.toLowerCase() === "customer"
       );
-      const descriptionIdx = headers.findIndex(h => 
-        h.includes("description") || h.includes("detail") || h.includes("note") || h.includes("memo")
+      const totalPriceIdx = headers.findIndex(h => 
+        h.toLowerCase().includes("total price (inc gst)")
+      );
+      const productIdx = headers.findIndex(h => 
+        h.toLowerCase() === "product"
       );
 
-      console.log('CSV Headers:', headers);
+      // If headers not found by name, use hardcoded positions based on sample
+      const orderIdx = supplierInvoiceIdx >= 0 ? supplierInvoiceIdx : 3; // Column D
+      const dateIdx = dispatchDateIdx >= 0 ? dispatchDateIdx : 4; // Column E
+      const custIdx = customerIdx >= 0 ? customerIdx : 5; // Column F
+      const amountIdx = totalPriceIdx >= 0 ? totalPriceIdx : 11; // Column L
+      const prodIdx = productIdx >= 0 ? productIdx : 6; // Column G
+
+      console.log('Geat2Go CSV Headers:', headers);
       console.log('Column indices:', {
-        date: dateIdx,
-        order: orderIdx,
-        amount: amountIdx,
-        customer: customerIdx,
-        description: descriptionIdx
+        supplierInvoice: orderIdx,
+        dispatchDate: dateIdx,
+        customer: custIdx,
+        totalPrice: amountIdx,
+        product: prodIdx
       });
 
       let totalAmount = 0;
       let periodStart: Date | null = null;
       let periodEnd: Date | null = null;
 
-      // Helper function to parse and validate dates in dd/mm/yyyy format
+      // Helper function to parse and validate dates in dd/mm/yyyy or d/m/yyyy format
       const parseDate = (dateStr: string): Date | null => {
         if (!dateStr || dateStr.trim() === '') return null;
         
         const cleanDateStr = dateStr.trim();
         
-        // Check if it's in dd/mm/yyyy format
+        // Check if it's in d/m/yyyy or dd/mm/yyyy format
         const ddmmyyyyPattern = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
         const match = cleanDateStr.match(ddmmyyyyPattern);
         
@@ -2063,12 +2074,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
-        // If dd/mm/yyyy doesn't work, try standard date parsing as fallback
-        const date = new Date(cleanDateStr);
-        if (!isNaN(date.getTime())) {
-          return date;
-        }
-        
         return null;
       };
 
@@ -2077,24 +2082,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const row = lines[i].split(",").map(cell => cell.trim().replace(/"/g, ''));
         if (row.length < headers.length) continue;
 
+        // Get the Supplier Invoice # (BigCommerce Order ID)
+        const supplierInvoice = row[orderIdx];
+        if (!supplierInvoice || supplierInvoice === '') continue; // Skip rows without order IDs
+
         const amount = parseFloat(row[amountIdx]?.replace(/[^0-9.-]/g, "") || "0");
         totalAmount += amount;
 
         const dateStr = row[dateIdx];
-        const transactionDate = parseDate(dateStr);
+        const dispatchDate = parseDate(dateStr);
         
         // Only include transactions with valid dates
-        if (transactionDate) {
-          if (!periodStart || transactionDate < periodStart) periodStart = transactionDate;
-          if (!periodEnd || transactionDate > periodEnd) periodEnd = transactionDate;
+        if (dispatchDate) {
+          if (!periodStart || dispatchDate < periodStart) periodStart = dispatchDate;
+          if (!periodEnd || dispatchDate > periodEnd) periodEnd = dispatchDate;
 
           transactions.push({
-            transactionDate: transactionDate.toISOString().split('T')[0], // Store as YYYY-MM-DD format
-            orderId: row[orderIdx] || null,
-            customerName: row[customerIdx] || null,
+            transactionDate: dispatchDate.toISOString().split('T')[0], // Store as YYYY-MM-DD format
+            orderId: supplierInvoice, // This is the BigCommerce Order ID
+            customerName: row[custIdx] || null,
             amount: amount.toFixed(2),
-            description: row[descriptionIdx] || null,
-            reference: row[orderIdx] || null,
+            description: row[prodIdx] || null, // Product name
+            reference: supplierInvoice,
           });
         } else {
           console.warn(`Skipping row ${i} due to invalid date: "${dateStr}"`);
@@ -2120,7 +2129,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       await storage.createGeat2goTransactions(transactionData);
 
-      console.log(`Successfully processed ${transactions.length} transactions for statement ${statement.id}`);
+      console.log(`Successfully processed ${transactions.length} Geat2Go transactions for statement ${statement.id}`);
       res.json({ success: true, statement, transactionCount: transactions.length });
     } catch (error) {
       console.error("Error processing Geat2Go CSV:", error);
@@ -2161,52 +2170,136 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ message: "Admin access required" });
       }
 
-      const { statementId } = req.body;
+      const { statementId, dateRange } = req.body;
       
-      // Get all unmatched transactions for this statement
+      // Get all transactions for this statement
       const transactions = await storage.getGeat2goTransactions(statementId);
-      const unmatchedTransactions = transactions.filter(t => !t.matched);
       
-      let matchedCount = 0;
+      // Calculate date range (default to last 3 months if not specified)
+      const endDate = new Date();
+      const startDate = new Date();
       
-      // Process each unmatched transaction
-      for (const transaction of unmatchedTransactions) {
-        if (!transaction.orderId) continue;
-        
-        // Search BigCommerce for orders with geat2go2@superpharmacyplus.com.au
-        const orderSearchUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?customer_email=geat2go2@superpharmacyplus.com.au&limit=250`;
+      if (dateRange === 'lastMonth') {
+        startDate.setMonth(startDate.getMonth() - 1);
+      } else if (dateRange === 'last3Months') {
+        startDate.setMonth(startDate.getMonth() - 3);
+      } else if (dateRange === 'custom' && req.body.startDate && req.body.endDate) {
+        startDate.setTime(new Date(req.body.startDate).getTime());
+        endDate.setTime(new Date(req.body.endDate).getTime());
+      } else {
+        // Default to last 3 months
+        startDate.setMonth(startDate.getMonth() - 3);
+      }
+      
+      console.log(`Fetching Geat2Go orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+      
+      // Fetch orders from BigCommerce with the specific email
+      const orderSearchUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders?customer_email=geat2go2@superpharmacyplus.com.au&limit=250&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}`;
+      
+      const response = await fetch(orderSearchUrl, {
+        headers: {
+          "X-Auth-Token": process.env.BC_ACCESS_TOKEN!,
+          "Content-Type": "application/json",
+        },
+      });
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch orders: ${response.status}`);
+      }
+      
+      const orders = await response.json();
+      console.log(`Found ${orders.length} orders for geat2go2@superpharmacyplus.com.au`);
+      
+      // Create a map of orders with their shipment dates
+      const ordersWithShipments: any[] = [];
+      
+      // Fetch shipment data for each order
+      for (const order of orders) {
+        const shipmentUrl = `https://api.bigcommerce.com/stores/${process.env.BC_STORE_HASH}/v2/orders/${order.id}/shipments`;
         
         try {
-          const response = await fetch(orderSearchUrl, {
+          const shipmentResponse = await fetch(shipmentUrl, {
             headers: {
               "X-Auth-Token": process.env.BC_ACCESS_TOKEN!,
               "Content-Type": "application/json",
             },
           });
           
-          if (response.ok) {
-            const orders = await response.json();
+          if (shipmentResponse.ok) {
+            const shipments = await shipmentResponse.json();
             
-            // Try to match by order ID or reference
-            const matchedOrder = orders.find((order: any) => {
-              return order.id.toString() === transaction.orderId ||
-                     order.customer_message?.includes(transaction.orderId!) ||
-                     order.staff_notes?.includes(transaction.orderId!);
-            });
-            
-            if (matchedOrder) {
-              await storage.updateGeat2goTransaction(transaction.id, {
-                bigcommerceOrderId: matchedOrder.id.toString(),
-                matched: true,
-                matchedAt: new Date(),
-              });
-              matchedCount++;
+            // Get the earliest shipment date for this order
+            let shipmentDate = null;
+            if (shipments && shipments.length > 0) {
+              // Find the earliest shipment date
+              shipmentDate = shipments.reduce((earliest: Date | null, shipment: any) => {
+                const date = new Date(shipment.date_created);
+                return !earliest || date < earliest ? date : earliest;
+              }, null);
             }
+            
+            ordersWithShipments.push({
+              ...order,
+              shipmentDate: shipmentDate ? shipmentDate.toISOString() : null,
+              shipments: shipments
+            });
+          } else {
+            // If no shipments, still include the order
+            ordersWithShipments.push({
+              ...order,
+              shipmentDate: null,
+              shipments: []
+            });
           }
         } catch (error) {
-          console.error(`Error matching transaction ${transaction.id}:`, error);
+          console.error(`Error fetching shipments for order ${order.id}:`, error);
+          ordersWithShipments.push({
+            ...order,
+            shipmentDate: null,
+            shipments: []
+          });
         }
       }
+      
+      // Now match transactions with orders based on Supplier Invoice # (order ID)
+      let matchedCount = 0;
+      let unmatchedOrders: any[] = [];
+      const matchedOrders: any[] = [];
+      
+      for (const transaction of transactions) {
+        if (!transaction.orderId) continue;
+        
+        // Find matching order by ID
+        const matchedOrder = ordersWithShipments.find((order: any) => {
+          return order.id.toString() === transaction.orderId;
+        });
+        
+        if (matchedOrder) {
+          // Check if shipment date matches the transaction date (within a few days tolerance)
+          const transDate = new Date(transaction.transactionDate);
+          const shipDate = matchedOrder.shipmentDate ? new Date(matchedOrder.shipmentDate) : null;
+          
+          // Allow 7 days tolerance for date matching
+          const dateDiff = shipDate ? Math.abs(transDate.getTime() - shipDate.getTime()) / (1000 * 60 * 60 * 24) : 999;
+          
+          if (!shipDate || dateDiff <= 7) {
+            await storage.updateGeat2goTransaction(transaction.id, {
+              bigcommerceOrderId: matchedOrder.id.toString(),
+              matched: true,
+              matchedAt: new Date(),
+            });
+            matchedCount++;
+            matchedOrders.push({
+              transaction,
+              order: matchedOrder
+            });
+          }
+        }
+      }
+      
+      // Find orders that weren't matched (these are missing from the uploaded file)
+      const matchedOrderIds = matchedOrders.map(m => m.order.id.toString());
+      unmatchedOrders = ordersWithShipments.filter(order => !matchedOrderIds.includes(order.id.toString()));
       
       // Update statement status
       await storage.updateGeat2goStatement(statementId, {
@@ -2214,7 +2307,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         processedAt: new Date(),
       });
       
-      res.json({ success: true, matchedCount, totalTransactions: unmatchedTransactions.length });
+      res.json({ 
+        success: true, 
+        matchedCount, 
+        totalTransactions: transactions.length,
+        unmatchedOrders: unmatchedOrders.length,
+        orders: ordersWithShipments,
+        matchedOrders,
+        unmatchedOrdersList: unmatchedOrders
+      });
     } catch (error) {
       console.error("Error matching orders:", error);
       res.status(500).json({ error: "Failed to match orders" });
