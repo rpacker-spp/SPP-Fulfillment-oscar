@@ -1,8 +1,9 @@
 // Service Worker for Enhanced PWA Functionality
-// FORCE UPDATE: 2025-08-06 23:53
-const CACHE_NAME = 'oscar-spp-v3-updated';
-const STATIC_CACHE = 'oscar-static-v3-updated';
-const DYNAMIC_CACHE = 'oscar-dynamic-v3-updated';
+// Version will be updated on each build
+const CACHE_VERSION = new Date().getTime(); // Use timestamp for automatic versioning
+const CACHE_NAME = `oscar-spp-v${CACHE_VERSION}`;
+const STATIC_CACHE = `oscar-static-v${CACHE_VERSION}`;
+const DYNAMIC_CACHE = `oscar-dynamic-v${CACHE_VERSION}`;
 
 // Resources to cache immediately
 const STATIC_ASSETS = [
@@ -46,17 +47,51 @@ self.addEventListener('activate', event => {
     caches.keys().then(cacheNames => {
       return Promise.all(
         cacheNames.map(cacheName => {
-          if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE) {
+          // Delete ALL caches that don't match current version
+          if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE && cacheName !== CACHE_NAME) {
             console.log('[SW] Deleting old cache:', cacheName);
             return caches.delete(cacheName);
           }
         })
       );
     }).then(() => {
-      console.log('[SW] Service worker activated');
+      console.log('[SW] Service worker activated with version:', CACHE_VERSION);
+      // Notify all clients about the update
+      return self.clients.matchAll().then(clients => {
+        clients.forEach(client => {
+          client.postMessage({
+            type: 'SERVICE_WORKER_UPDATED',
+            version: CACHE_VERSION
+          });
+        });
+      });
+    }).then(() => {
       return self.clients.claim(); // Take control immediately
     })
   );
+});
+
+// Listen for messages from clients
+self.addEventListener('message', event => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+  
+  if (event.data && event.data.type === 'CLEAR_CACHE') {
+    event.waitUntil(
+      caches.keys().then(cacheNames => {
+        return Promise.all(
+          cacheNames.map(cacheName => {
+            console.log('[SW] Clearing cache:', cacheName);
+            return caches.delete(cacheName);
+          })
+        );
+      }).then(() => {
+        // Notify client that cache is cleared
+        event.ports[0].postMessage({ type: 'CACHE_CLEARED' });
+      })
+    );
+  }
 });
 
 // Fetch event - network first with cache fallback
@@ -76,6 +111,14 @@ self.addEventListener('fetch', event => {
 
   // Skip cross-origin requests that we shouldn't cache
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // In development, always use network-first for better update experience
+  if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
+    event.respondWith(
+      fetch(request).catch(() => caches.match(request))
+    );
     return;
   }
 

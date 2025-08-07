@@ -40,6 +40,7 @@ import SyncMonitor from "@/pages/sync-monitor";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
 import AppUpdatePrompt from "@/components/app-update-prompt";
+import { ServiceWorkerUpdater } from "@/components/ServiceWorkerUpdater";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
 import { HeaderNavigation } from "@/components/header-navigation";
@@ -161,6 +162,7 @@ function App() {
             <PWAInstallPrompt />
             <OfflineIndicator />
             <AppUpdatePrompt />
+            <ServiceWorkerUpdater />
             <GlobalErrorHandler />
           </div>
           <Toaster />
