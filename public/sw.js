@@ -69,6 +69,16 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Skip unsupported schemes (chrome-extension, moz-extension, etc.)
+  if (!url.protocol.startsWith('http')) {
+    return;
+  }
+
+  // Skip cross-origin requests that we shouldn't cache
+  if (url.origin !== self.location.origin) {
+    return;
+  }
+
   // Handle API requests
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(handleApiRequest(request));
@@ -169,6 +179,14 @@ async function handleNavigationRequest(request) {
 
 // Handle static asset requests
 async function handleStaticRequest(request) {
+  const url = new URL(request.url);
+  
+  // Additional safety check for cacheable schemes
+  if (!url.protocol.startsWith('http')) {
+    console.log('[SW] Skipping unsupported scheme:', url.protocol);
+    return fetch(request);
+  }
+
   // Try cache first for static assets
   const cachedResponse = await caches.match(request);
   if (cachedResponse) {
@@ -179,9 +197,14 @@ async function handleStaticRequest(request) {
     // Fetch from network and cache
     const networkResponse = await fetch(request);
     
-    if (networkResponse.ok) {
+    if (networkResponse.ok && url.origin === self.location.origin) {
       const cache = await caches.open(STATIC_CACHE);
-      cache.put(request, networkResponse.clone());
+      // Additional try-catch for cache.put to handle any remaining edge cases
+      try {
+        cache.put(request, networkResponse.clone());
+      } catch (cacheError) {
+        console.log('[SW] Failed to cache request:', request.url, cacheError.message);
+      }
     }
     
     return networkResponse;
