@@ -53,7 +53,7 @@ import {
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, or, ilike, sql, and } from "drizzle-orm";
+import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
 
 export interface IStorage {
   // User operations (required for Replit Auth)
@@ -919,6 +919,21 @@ export class DatabaseStorage implements IStorage {
       .update(apManifestBatches)
       .set({ dateRangeStart, dateRangeEnd })
       .where(eq(apManifestBatches.batchId, batchId));
+  }
+
+  // Get unique shipping methods from orders
+  async getUniqueShippingMethods(): Promise<string[]> {
+    const result = await db
+      .selectDistinct({ shippingMethod: orders.shippingMethod })
+      .from(orders)
+      .where(and(
+        isNotNull(orders.shippingMethod),
+        ne(orders.shippingMethod, ''),
+        ne(orders.shippingMethod, 'null')
+      ))
+      .orderBy(orders.shippingMethod);
+    
+    return result.map(row => row.shippingMethod!).filter(Boolean);
   }
 
   // Product operations

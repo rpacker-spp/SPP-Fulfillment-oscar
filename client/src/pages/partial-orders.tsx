@@ -511,16 +511,11 @@ export default function PartialOrders() {
     return uniqueOrders;
   }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds, shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, bcStatuses]);
 
-  // Get unique values for filters
-  const uniqueShippingMethods = useMemo(() => {
-    const methods = new Set<string>();
-    orders.forEach(order => {
-      if (order.shippingMethod) {
-        methods.add(order.shippingMethod);
-      }
-    });
-    return Array.from(methods).sort();
-  }, [orders]);
+  // Fetch shipping methods from API
+  const { data: uniqueShippingMethods = [] } = useQuery({
+    queryKey: ["/api/shipping-methods"],
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+  });
 
   const uniqueBcStatuses = useMemo(() => {
     const statuses = new Set<string>();

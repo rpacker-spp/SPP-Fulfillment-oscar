@@ -7243,6 +7243,20 @@ ${urls}`
     }
   });
 
+  // Get unique shipping methods from orders
+  app.get("/api/shipping-methods", isAuthenticated, async (req, res) => {
+    try {
+      const shippingMethods = await storage.getUniqueShippingMethods();
+      res.json(shippingMethods);
+    } catch (error) {
+      console.error('Error fetching shipping methods:', error);
+      res.status(500).json({ 
+        message: "Failed to fetch shipping methods",
+        error: error instanceof Error ? error.message : String(error)
+      });
+    }
+  });
+
   // Sync API endpoints
   
   // Get sync status
