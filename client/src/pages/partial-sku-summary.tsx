@@ -78,12 +78,20 @@ export default function PartialSkuSummary() {
     if (!logsLoading && fulfillmentLogsRaw === null) {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
-      setTimeout(() => refetchLogs(), 1000);
+      setTimeout(() => {
+        if (refetchLogs && typeof refetchLogs === 'function') {
+          refetchLogs();
+        }
+      }, 1000);
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
-      setTimeout(() => refetchOrders(), 1000);
+      setTimeout(() => {
+        if (refetchOrders && typeof refetchOrders === 'function') {
+          refetchOrders();
+        }
+      }, 1000);
     }
   }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
 
@@ -259,6 +267,7 @@ export default function PartialSkuSummary() {
           headers: {
             'Content-Type': 'application/json',
           },
+          credentials: 'include', // Ensure cookies are sent
           body: JSON.stringify({ skus: skuArray }),
         });
 
@@ -283,7 +292,7 @@ export default function PartialSkuSummary() {
     },
     enabled: fulfillmentLogs.length > 0,
     staleTime: 0, // Always fetch fresh data for bin picking numbers
-    cacheTime: 0, // Don't cache the response
+    gcTime: 0, // Don't cache the response (v5 uses gcTime instead of cacheTime)
   });
 
   // Calculate SKU summary from partial orders
@@ -437,7 +446,7 @@ export default function PartialSkuSummary() {
               sku,
               productName: orderItem.name || productInfo?.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
-              binPickingNumber: orderItem.binPickingNumber || productInfo?.binPickingNumber || productInfo?.bin_picking_number || '',
+              binPickingNumber: productInfo?.bin_picking_number || productInfo?.binPickingNumber || orderItem.binPickingNumber || '',
               orderIds: [log.orderId]
             });
           }

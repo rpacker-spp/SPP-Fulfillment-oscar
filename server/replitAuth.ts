@@ -136,17 +136,39 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
+  // Check if user is authenticated via passport OR has a valid session
+  const isPassportAuth = req.isAuthenticated && req.isAuthenticated();
+  const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
+  
   console.log('AUTH MIDDLEWARE DEBUG:', {
     hasIsAuthenticated: !!req.isAuthenticated,
-    isAuthenticated: req.isAuthenticated ? req.isAuthenticated() : false,
+    isAuthenticated: isPassportAuth,
     hasUser: !!req.user,
     userId: req.user?.id,
     sessionId: req.sessionID,
-    sessionExists: !!req.session
+    sessionExists: !!req.session,
+    hasSessionUser: !!hasSessionUser,
+    sessionPassport: req.session?.passport
   });
   
-  if (req.isAuthenticated && req.isAuthenticated() && req.user) {
+  // If user is authenticated via passport, allow
+  if (isPassportAuth && req.user) {
     return next();
+  }
+  
+  // If user has a session but passport didn't populate req.user, try to load it
+  if (hasSessionUser && !req.user) {
+    try {
+      const userId = req.session.passport.user;
+      const users = await storage.getAuthorizedUsers();
+      const user = users.find(u => u.id === userId);
+      if (user) {
+        req.user = user;
+        return next();
+      }
+    } catch (error) {
+      console.error('Error loading user from session:', error);
+    }
   }
   
   res.status(401).json({ message: "Unauthorized" });

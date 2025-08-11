@@ -1668,6 +1668,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // First check local database for bin picking number
             const localProduct = await storage.getProductBySku(sku);
             if (localProduct) {
+              console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${localProduct.bin_picking_number}", type=${typeof localProduct.bin_picking_number}, JSON=${JSON.stringify(localProduct.bin_picking_number)}`);
               console.log(`Found local product for SKU ${sku}:`, {
                 id: localProduct.id,
                 name: localProduct.name,
