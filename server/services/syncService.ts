@@ -133,7 +133,7 @@ class SyncService {
         }
       }
 
-      while (hasMore && page < 200) { // Increased limit to handle 6000+ products (200 pages × 50 = 10,000)
+      while (hasMore && page < 300) { // Increased limit to handle 7000+ products (300 pages × 50 = 15,000)
         try {
           // Build query params
           const params = new URLSearchParams({
