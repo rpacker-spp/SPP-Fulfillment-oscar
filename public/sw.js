@@ -1,6 +1,6 @@
 // Service Worker for Enhanced PWA Functionality
 // Version will be updated on each build
-const CACHE_VERSION = new Date().getTime(); // Use timestamp for automatic versioning
+const CACHE_VERSION = new Date().getTime() + Math.random(); // Force cache refresh for bin picking numbers
 const CACHE_NAME = `oscar-spp-v${CACHE_VERSION}`;
 const STATIC_CACHE = `oscar-static-v${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `oscar-dynamic-v${CACHE_VERSION}`;

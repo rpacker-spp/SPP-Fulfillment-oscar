@@ -221,7 +221,7 @@ export default function PartialSkuSummary() {
 
   // Fetch product details for bin picking numbers using batch lookup
   const { data: productDetails = {} } = useQuery({
-    queryKey: ["/api/products/batch-lookup", dateRange],
+    queryKey: ["/api/products/batch-lookup", dateRange, Date.now()],
     queryFn: async () => {
       // Get the most recent log for each order
       const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
@@ -264,7 +264,13 @@ export default function PartialSkuSummary() {
 
         if (response.ok) {
           const productMap = await response.json();
-          console.log('Batch lookup successful, products:', productMap);
+          console.log('Batch lookup successful, total products:', Object.keys(productMap).length);
+          console.log('Sample products with bin numbers:', Object.entries(productMap).slice(0, 5).map(([sku, product]: [string, any]) => ({
+            sku,
+            name: product.name?.substring(0, 50) + '...',
+            binPickingNumber: product.binPickingNumber,
+            bin_picking_number: product.bin_picking_number
+          })));
           return productMap;
         } else {
           console.error('Batch lookup failed:', response.status);
@@ -276,6 +282,8 @@ export default function PartialSkuSummary() {
       }
     },
     enabled: fulfillmentLogs.length > 0,
+    staleTime: 0, // Always fetch fresh data for bin picking numbers
+    cacheTime: 0, // Don't cache the response
   });
 
   // Calculate SKU summary from partial orders
