@@ -1668,6 +1668,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // First check local database for bin picking number
             const localProduct = await storage.getProductBySku(sku);
             if (localProduct) {
+              console.log(`Found local product for SKU ${sku}:`, {
+                id: localProduct.id,
+                name: localProduct.name,
+                bin_picking_number: localProduct.bin_picking_number
+              });
               productMap[sku] = {
                 id: localProduct.id,
                 name: localProduct.name,
@@ -1677,6 +1682,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 price: localProduct.price || 0
               };
               return;
+            } else {
+              console.log(`No local product found for SKU: ${sku}`);
             }
             
             // Fall back to BigCommerce API if not in local DB
@@ -1776,7 +1783,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      console.log(`Batch lookup completed. Found ${Object.keys(productMap).length}/${skus.length} products`);
+      console.log(`=== Batch Lookup Results ===`);
+      console.log(`Found ${Object.keys(productMap).length}/${skus.length} products`);
+      Object.entries(productMap).slice(0, 5).forEach(([sku, product]) => {
+        console.log(`${sku}: binPickingNumber="${product.binPickingNumber}", bin_picking_number="${product.bin_picking_number}"`);
+      });
+      console.log(`===========================`);
+      
       res.json(productMap);
       
     } catch (error) {
