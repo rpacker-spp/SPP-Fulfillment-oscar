@@ -1124,7 +1124,7 @@ export class DatabaseStorage implements IStorage {
     
     // Map database field to match API expectations
     if (product) {
-      console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${product.bin_picking_number}"`);
+      console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${product.bin_picking_number}", type=${typeof product.bin_picking_number}, JSON=${JSON.stringify(product.bin_picking_number)}`);
       // Ensure both camelCase and snake_case versions are available
       (product as any).binPickingNumber = product.bin_picking_number || '';
     }

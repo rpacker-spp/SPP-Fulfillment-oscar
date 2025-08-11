@@ -154,7 +154,7 @@ export const products = pgTable("products", {
   inventoryLevel: integer("inventory_level"),
   upc: text("upc"),
   gtin: text("gtin"),
-  binPickingNumber: text("bin_picking_number"),
+  bin_picking_number: text("bin_picking_number"),
   images: json("images").$type<BigCommerceProductImage[]>(),
   customUrl: json("custom_url").$type<{ url: string; is_customized: boolean }>(),
   variantOptions: json("variant_options").$type<Array<{ option_name: string; option_value: string }>>(),
@@ -207,7 +207,7 @@ export const pickListItems = pgTable("pick_list_items", {
   pickListId: integer("pick_list_id").notNull(),
   sku: text("sku").notNull(),
   productName: text("product_name").notNull(),
-  binPickingNumber: text("bin_picking_number"),
+  bin_picking_number: text("bin_picking_number"),
   variantOptions: jsonb("variant_options"), // Store variant options as JSON
   quantityNeeded: integer("quantity_needed").notNull(),
   quantityPicked: integer("quantity_picked").notNull().default(0),
