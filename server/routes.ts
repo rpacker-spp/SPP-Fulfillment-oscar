@@ -1672,8 +1672,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 id: localProduct.id,
                 name: localProduct.name,
                 sku: localProduct.sku,
-                binPickingNumber: localProduct.binPickingNumber || '',
-                bin_picking_number: localProduct.binPickingNumber || '', // Support both property names
+                binPickingNumber: localProduct.bin_picking_number || '',
+                bin_picking_number: localProduct.bin_picking_number || '', // Support both property names
                 price: localProduct.price || 0
               };
               return;
