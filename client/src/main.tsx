@@ -22,4 +22,9 @@ if ('serviceWorker' in navigator) {
   }
 }
 
+// Clear browser cache and force reload to eliminate cached authentication issues
+if (window.location.search.includes('clear-cache')) {
+  window.location.replace(window.location.origin);
+}
+
 createRoot(document.getElementById("root")!).render(<App />);

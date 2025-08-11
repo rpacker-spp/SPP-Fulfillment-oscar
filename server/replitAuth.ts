@@ -23,8 +23,9 @@ export function getSession() {
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: false, // Disable secure for development
       maxAge: sessionTtl,
+      sameSite: 'lax'
     },
   });
 }
@@ -135,6 +136,15 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
+  console.log('AUTH MIDDLEWARE DEBUG:', {
+    hasIsAuthenticated: !!req.isAuthenticated,
+    isAuthenticated: req.isAuthenticated ? req.isAuthenticated() : false,
+    hasUser: !!req.user,
+    userId: req.user?.id,
+    sessionId: req.sessionID,
+    sessionExists: !!req.session
+  });
+  
   if (req.isAuthenticated && req.isAuthenticated() && req.user) {
     return next();
   }
