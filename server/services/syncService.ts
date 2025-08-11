@@ -28,20 +28,30 @@ class SyncService {
     };
   }
 
-  private async fetchFromBigCommerce(endpoint: string, retryCount = 0): Promise<any> {
+  private async fetchFromBigCommerce(endpoint: string, retryCount = 0, useV3 = false): Promise<any> {
     const maxRetries = 3;
     const baseDelay = 1000; // 1 second
     
     try {
+      const apiVersion = useV3 ? 'v3/catalog' : 'v2';
+      const authHeader = useV3 ? 'X-Auth-Client' : 'X-Auth-Token';
+      const authValue = useV3 ? process.env.BIGCOMMERCE_CLIENT_ID : this.bigcommerceConfig.accessToken;
+      
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      };
+      
+      if (useV3) {
+        headers['X-Auth-Client'] = process.env.BIGCOMMERCE_CLIENT_ID || '';
+        headers['X-Auth-Token'] = this.bigcommerceConfig.accessToken;
+      } else {
+        headers['X-Auth-Token'] = this.bigcommerceConfig.accessToken;
+      }
+      
       const response = await fetch(
-        `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v2/${endpoint}`,
-        {
-          headers: {
-            'X-Auth-Token': this.bigcommerceConfig.accessToken,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          }
-        }
+        `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/${apiVersion}/${endpoint}`,
+        { headers }
       );
 
       if (!response.ok) {
@@ -56,7 +66,7 @@ class SyncService {
           const delay = Math.min(retryAfter * 1000, baseDelay * Math.pow(2, retryCount));
           console.log(`Rate limited. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
           await new Promise(resolve => setTimeout(resolve, delay));
-          return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+          return this.fetchFromBigCommerce(endpoint, retryCount + 1, useV3);
         }
         
         const errorText = await response.text();
@@ -82,7 +92,7 @@ class SyncService {
         const delay = baseDelay * Math.pow(2, retryCount);
         console.log(`Network error. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
         await new Promise(resolve => setTimeout(resolve, delay));
-        return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+        return this.fetchFromBigCommerce(endpoint, retryCount + 1, useV3);
       }
       throw error;
     }
@@ -137,8 +147,9 @@ class SyncService {
             // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
-          // Fetch products from BigCommerce with custom fields
-          const bcProducts = await this.fetchFromBigCommerce(`products?${params}&include=custom_fields`);
+          // Fetch products from BigCommerce using V3 API (bin picking numbers are included by default)
+          const response = await this.fetchFromBigCommerce(`products?${params}`, 0, true);
+          const bcProducts = response?.data || [];
           
           if (!Array.isArray(bcProducts) || bcProducts.length === 0) {
             hasMore = false;
@@ -147,20 +158,8 @@ class SyncService {
 
           // Transform and upsert products
           const productsToUpsert: InsertProduct[] = bcProducts.map(product => {
-            // Extract bin picking number from custom fields
-            let binPickingNumber = null;
-            if (product.custom_fields && Array.isArray(product.custom_fields)) {
-              const binField = product.custom_fields.find((field: any) => 
-                field.name && (
-                  field.name.toLowerCase().includes('bin') || 
-                  field.name.toLowerCase().includes('location') ||
-                  field.name.toLowerCase().includes('picking')
-                )
-              );
-              if (binField) {
-                binPickingNumber = binField.value;
-              }
-            }
+            // Extract bin picking number directly from product (V3 API includes it by default)
+            const binPickingNumber = product.bin_picking_number || null;
             
             return {
               bigcommerceId: product.id,
@@ -594,9 +593,13 @@ class SyncService {
 
   private async syncSingleProduct(bigcommerceId: number): Promise<void> {
     try {
-      const bcProduct = await this.fetchFromBigCommerce(`products/${bigcommerceId}`);
+      const response = await this.fetchFromBigCommerce(`products/${bigcommerceId}`, 0, true);
+      const bcProduct = response?.data;
       
       if (bcProduct) {
+        // Extract bin picking number directly from product (V3 API includes it by default)
+        const binPickingNumber = bcProduct.bin_picking_number || null;
+        
         const productData: InsertProduct = {
           bigcommerceId: bcProduct.id,
           name: bcProduct.name,
@@ -607,7 +610,7 @@ class SyncService {
           inventoryLevel: bcProduct.inventory_level || 0,
           upc: bcProduct.upc || null,
           gtin: bcProduct.gtin || null,
-          binPickingNumber: bcProduct.bin_picking_number || null,
+          binPickingNumber: binPickingNumber,
           images: bcProduct.images || [],
           customUrl: bcProduct.custom_url || null,
           variantOptions: bcProduct.variant_options || [],
