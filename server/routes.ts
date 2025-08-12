@@ -1672,13 +1672,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
               console.log(`Found local product for SKU ${sku}:`, {
                 id: localProduct.id,
                 name: localProduct.name,
-                bin_picking_number: localProduct.bin_picking_number
+                binPickingNumber: localProduct.binPickingNumber,
+                bin_picking_number: (localProduct as any).bin_picking_number
               });
+              
+              // Check both field names for bin picking number
+              const binNumber = localProduct.binPickingNumber || (localProduct as any).bin_picking_number || '';
+              
               productMap[sku] = {
                 id: localProduct.id,
                 name: localProduct.name,
                 sku: localProduct.sku,
-                binPickingNumber: localProduct.bin_picking_number || '',
+                binPickingNumber: binNumber,
                 bin_picking_number: localProduct.bin_picking_number || '', // Support both property names
                 price: localProduct.price || 0
               };

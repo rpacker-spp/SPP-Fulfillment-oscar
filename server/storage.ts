@@ -1122,11 +1122,9 @@ export class DatabaseStorage implements IStorage {
   async getProductBySku(sku: string): Promise<Product | undefined> {
     const [product] = await db.select().from(products).where(eq(products.sku, sku));
     
-    // Map database field to match API expectations
     if (product) {
-      console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${product.bin_picking_number}", type=${typeof product.bin_picking_number}, JSON=${JSON.stringify(product.bin_picking_number)}`);
-      // Ensure both camelCase and snake_case versions are available
-      (product as any).binPickingNumber = product.bin_picking_number || '';
+      console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${product.binPickingNumber}", database_field_exists=${product.binPickingNumber !== undefined}`);
+      console.log(`Storage DEBUG - All product fields:`, Object.keys(product));
     }
     
     return product;
