@@ -1,0 +1,53 @@
+Console.js:61 Warning: validateDOMNesting(...): <button> cannot appear as a descendant of <button>.
+    at button
+    at div
+    at div
+    at button
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-AXMZZQ2X.js?v=7734776f:42:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…pace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:90:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-2K77HOHX.js?v=7734776f:79:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-2K77HOHX.js?v=7734776f:56:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-TPYHSINA.js?v=7734776f:51:15
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:421:13
+    at h3
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-AXMZZQ2X.js?v=7734776f:42:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:402:13
+    at _c3 (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/accordion.tsx:45:12)
+    at div
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-AXMZZQ2X.js?v=7734776f:42:13
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…space/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:53:7
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:361:13
+    at _c (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/accordion.tsx:23:11)
+    at div
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-AXMZZQ2X.js?v=7734776f:42:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-2K77HOHX.js?v=7734776f:79:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-2K77HOHX.js?v=7734776f:56:13
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-TPYHSINA.js?v=7734776f:39:15
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:265:13
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:232:12
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at CollectionProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-TPYHSINA.js?v=7734776f:29:13)
+    at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…ace/node_modules/.vite/deps/@radix-ui_react-accordion.js?v=7734776f:191:13
+    at div
+    at _c9 (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/card.tsx:114:12)
+    at div
+    at _c (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/card.tsx:20:11)
+    at div
+    at PartialOrders (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/pages/partial-orders.tsx:42:27)
+    at ProtectedRoute (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ProtectedRoute.tsx:19:34)
+    at Route (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:323:16)
+    at Switch (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:379:17)
+    at Router (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/App.tsx?v=3rF78xfruSbI_UHhFFLq1:64:42)
+    at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+    at main
+    at div
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…unner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at TooltipProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…rkspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=7734776f:62:5)
+    at QueryClientProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.repli…rkspace/node_modules/.vite/deps/@tanstack_react-query.js?v=7734776f:2805:3)
+    at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+    at App

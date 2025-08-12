@@ -512,7 +512,7 @@ export default function PartialOrders() {
   }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds, shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, bcStatuses]);
 
   // Fetch shipping methods from API
-  const { data: uniqueShippingMethods = [] } = useQuery({
+  const { data: uniqueShippingMethods = [] } = useQuery<string[]>({
     queryKey: ["/api/shipping-methods"],
     staleTime: 5 * 60 * 1000, // Cache for 5 minutes
   });
@@ -1272,142 +1272,142 @@ export default function PartialOrders() {
                 
                 return (
                   <AccordionItem key={item.id} value={item.id.toString()}>
-                    <AccordionTrigger className={`px-4 py-3 hover:bg-gray-50 ${getCommunicationStatusColor(order?.communicationStatus || "Not Contacted")}`}>
-                      <div className="grid grid-cols-11 gap-3 w-full text-left items-center" style={{paddingRight: '40px'}}>
-                        <div className="col-span-1">
-                          <span
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOrderClick(item.orderId);
-                            }}
-                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                          >
-                            #{item.orderId}
-                          </span>
-                        </div>
-                        <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
-                          {order?.customerName || "—"}
-                        </div>
-                        <div className="col-span-1 text-gray-600 text-sm">
-                          {order?.createdAt 
-                            ? format(new Date(order.createdAt), "MMM dd, yyyy")
-                            : "—"
-                          }
-                        </div>
-                        <div className="col-span-1 text-gray-600 text-sm truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
-                          {bcStatuses[item.orderId] || order?.orderStatus || "—"}
-                          {fetchingBcStatus && !bcStatuses[item.orderId] && (
-                            <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
-                          )}
-                        </div>
-                        <div className="col-span-1 text-center">
-                          <Badge className="bg-yellow-100 text-yellow-800 text-xs">
-                            Partial
-                          </Badge>
-                        </div>
-                        <div className="col-span-1 text-gray-600 text-sm">
-                          {format(new Date(item.timestamp), "MMM dd, h:mm a")}
-                        </div>
-                        <div className="col-span-1">
-                          <div className="flex items-center justify-center space-x-1">
-                            <span className="text-xs text-gray-600">
-                              {getTotalItems(item)}/{getExpectedItems(item)}
+                    <div className={`relative hover:bg-gray-50 ${getCommunicationStatusColor(order?.communicationStatus || "Not Contacted")}`}>
+                      <AccordionTrigger className="px-4 py-3 pr-12">
+                        <div className="grid grid-cols-9 gap-3 w-full text-left items-center">
+                          <div className="col-span-1">
+                            <span
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOrderClick(item.orderId);
+                              }}
+                              className="font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                            >
+                              #{item.orderId}
                             </span>
-                            <div className="w-8 bg-gray-200 rounded-full h-1.5">
-                              <div 
-                                className="bg-yellow-500 h-1.5 rounded-full" 
-                                style={{
-                                  width: `${Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%`
-                                }}
-                              ></div>
+                          </div>
+                          <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
+                            {order?.customerName || "—"}
+                          </div>
+                          <div className="col-span-1 text-gray-600 text-sm">
+                            {order?.createdAt 
+                              ? format(new Date(order.createdAt), "MMM dd, yyyy")
+                              : "—"
+                            }
+                          </div>
+                          <div className="col-span-1 text-gray-600 text-sm truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
+                            {bcStatuses[item.orderId] || order?.orderStatus || "—"}
+                            {fetchingBcStatus && !bcStatuses[item.orderId] && (
+                              <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
+                            )}
+                          </div>
+                          <div className="col-span-1 text-center">
+                            <Badge className="bg-yellow-100 text-yellow-800 text-xs">
+                              Partial
+                            </Badge>
+                          </div>
+                          <div className="col-span-1 text-gray-600 text-sm">
+                            {format(new Date(item.timestamp), "MMM dd, h:mm a")}
+                          </div>
+                          <div className="col-span-1">
+                            <div className="flex items-center justify-center space-x-1">
+                              <span className="text-xs text-gray-600">
+                                {getTotalItems(item)}/{getExpectedItems(item)}
+                              </span>
+                              <div className="w-8 bg-gray-200 rounded-full h-1.5">
+                                <div 
+                                  className="bg-yellow-500 h-1.5 rounded-full" 
+                                  style={{
+                                    width: `${Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%`
+                                  }}
+                                ></div>
+                              </div>
+                              <span className="text-xs text-gray-500">
+                                {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
+                              </span>
                             </div>
-                            <span className="text-xs text-gray-500">
-                              {Math.round((getTotalItems(item) / getExpectedItems(item)) * 100)}%
+                          </div>
+                          <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
+                            {order?.orderTotal 
+                              ? `$${parseFloat(order.orderTotal).toFixed(2)}` 
+                              : "—"
+                            }
+                          </div>
+                          <div className="col-span-1 text-center">
+                            <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
+                              {getUserInitials(item.completedBy)}
                             </span>
                           </div>
                         </div>
-                        <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
-                          {order?.orderTotal 
-                            ? `$${parseFloat(order.orderTotal).toFixed(2)}` 
-                            : "—"
-                          }
-                        </div>
-                        <div className="col-span-1 text-center">
-                          <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
-                            {getUserInitials(item.completedBy)}
+                      </AccordionTrigger>
+                      <div className="absolute right-4 top-0 h-full flex items-center gap-2">
+                        {item.notes && item.notes.trim() ? (
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openNoteModal(item);
+                            }}
+                            className="text-blue-600 hover:text-blue-800 transition-colors p-1"
+                            title="View order notes"
+                          >
+                            <StickyNote size={16} className="fill-current" />
+                          </button>
+                        ) : (
+                          <span className="text-gray-300 p-1">
+                            <StickyNote size={16} />
                           </span>
-                        </div>
-                        <div className="col-span-1 text-center">
-                          {item.notes && item.notes.trim() ? (
-                            <button
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                openNoteModal(item);
-                              }}
-                              className="text-blue-600 hover:text-blue-800 transition-colors p-1"
-                              title="View order notes"
+                        )}
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button 
+                              variant="ghost" 
+                              className="h-7 w-7 p-0 text-gray-600 hover:text-gray-900"
+                              onClick={(e) => e.stopPropagation()}
                             >
-                              <StickyNote size={16} className="fill-current" />
-                            </button>
-                          ) : (
-                            <span className="text-gray-300 p-1">
-                              <StickyNote size={16} />
-                            </span>
-                          )}
-                        </div>
-                        <div className="col-span-1 text-center">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button 
-                                variant="ghost" 
-                                className="h-7 w-7 p-0 text-gray-600 hover:text-gray-900"
-                                onClick={(e) => e.stopPropagation()}
-                              >
-                                <span className="sr-only">Open menu</span>
-                                <MoreVertical size={14} />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() => handleMarkComplete(item.orderId)}
-                                disabled={markCompleteMutation.isPending}
-                              >
-                                <Check size={16} className="mr-2" />
-                                Mark Complete
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openCommunicationModal(item)}
-                              >
-                                <MessageSquare size={16} className="mr-2" />
-                                Update Communication Status
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => openNoteModal(item)}
-                              >
-                                <Edit size={16} className="mr-2" />
-                                Edit Note
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleMarkRefunded(item.orderId)}
-                                disabled={markRefundedMutation.isPending}
-                                className="text-orange-600"
-                              >
-                                <DollarSign size={16} className="mr-2" />
-                                Mark as Refunded
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() => handleDeleteOrder(item.orderId)}
-                                disabled={deleteOrderMutation.isPending}
-                                className="text-red-600"
-                              >
-                                <Trash2 size={16} className="mr-2" />
-                                Delete Order
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
+                              <span className="sr-only">Open menu</span>
+                              <MoreVertical size={14} />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            <DropdownMenuItem
+                              onClick={() => handleMarkComplete(item.orderId)}
+                              disabled={markCompleteMutation.isPending}
+                            >
+                              <Check size={16} className="mr-2" />
+                              Mark Complete
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openCommunicationModal(item)}
+                            >
+                              <MessageSquare size={16} className="mr-2" />
+                              Update Communication Status
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => openNoteModal(item)}
+                            >
+                              <Edit size={16} className="mr-2" />
+                              Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleMarkRefunded(item.orderId)}
+                              disabled={markRefundedMutation.isPending}
+                              className="text-orange-600"
+                            >
+                              <DollarSign size={16} className="mr-2" />
+                              Mark as Refunded
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => handleDeleteOrder(item.orderId)}
+                              disabled={deleteOrderMutation.isPending}
+                              className="text-red-600"
+                            >
+                              <Trash2 size={16} className="mr-2" />
+                              Delete Order
+                            </DropdownMenuItem>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
                       </div>
-                    </AccordionTrigger>
+                    </div>
                     <AccordionContent>
                       <div className="px-4 pb-4">
                         <div className="overflow-x-auto">
