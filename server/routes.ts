@@ -1671,7 +1671,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               let binNumber = localProduct.binPickingNumber || '';
               
               // If bin picking number is missing or 'null', fetch from BigCommerce
-              if (!binNumber || binNumber === 'null' || binNumber === '') {
+              if (!binNumber || binNumber === 'null' || binNumber === '' || binNumber.trim() === '') {
                 console.log(`Bin picking number missing for SKU ${sku}, fetching from BigCommerce...`);
                 
                 try {
