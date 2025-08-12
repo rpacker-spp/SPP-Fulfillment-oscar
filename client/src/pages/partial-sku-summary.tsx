@@ -277,9 +277,9 @@ export default function PartialSkuSummary() {
           console.log('Sample products with bin numbers:', Object.entries(productMap).slice(0, 5).map(([sku, product]: [string, any]) => ({
             sku,
             name: product.name?.substring(0, 50) + '...',
-            binPickingNumber: product.binPickingNumber,
-            bin_picking_number: product.bin_picking_number
+            binPickingNumber: product.binPickingNumber
           })));
+          console.log('FULL productMap sample:', Object.entries(productMap).slice(0, 2));
           return productMap;
         } else {
           console.error('Batch lookup failed:', response.status);

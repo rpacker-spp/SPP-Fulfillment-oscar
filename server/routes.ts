@@ -1792,7 +1792,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`=== Batch Lookup Results ===`);
       console.log(`Found ${Object.keys(productMap).length}/${skus.length} products`);
       Object.entries(productMap).slice(0, 5).forEach(([sku, product]) => {
-        console.log(`${sku}: binPickingNumber="${product.binPickingNumber}", bin_picking_number="${product.bin_picking_number}"`);
+        console.log(`${sku}: binPickingNumber="${product.binPickingNumber}"`);
       });
       console.log(`===========================`);
       
