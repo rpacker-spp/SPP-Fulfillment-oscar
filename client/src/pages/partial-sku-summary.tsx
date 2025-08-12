@@ -24,7 +24,6 @@ interface SkuSummaryItem {
   quantity: number;
   orderIds: string[];
   binPickingNumber?: string;
-  binPickingNumber?: string;
 }
 
 interface SkuSummaryResult {

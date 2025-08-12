@@ -1670,9 +1670,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
               // Use the correct camelCase field name from TypeScript interface
               let binNumber = localProduct.binPickingNumber || '';
               
+              // Debug logging for specific SKUs to understand the issue
+              if (['430163', '16903', '8744', '12249', '14600', '15768'].includes(sku)) {
+                console.log(`[DEBUG] SKU ${sku}: binPickingNumber="${binNumber}", length=${binNumber.length}, type=${typeof binNumber}, rawValue:`, JSON.stringify(binNumber));
+                console.log(`[DEBUG] Product object keys:`, Object.keys(localProduct));
+                console.log(`[DEBUG] Full localProduct bin data:`, {
+                  binPickingNumber: localProduct.binPickingNumber,
+                  bin_picking_number: localProduct.bin_picking_number || 'undefined'
+                });
+              }
+              
               // If bin picking number is missing or 'null', fetch from BigCommerce
               if (!binNumber || binNumber === 'null' || binNumber === '' || binNumber.trim() === '') {
-                console.log(`Bin picking number missing for SKU ${sku}, fetching from BigCommerce...`);
+                // Skip logging for our test SKUs since we know they have bin numbers
+                if (!['430163', '16903', '8744', '12249', '14600', '15768'].includes(sku)) {
+                  console.log(`Bin picking number missing for SKU ${sku}, fetching from BigCommerce...`);
+                } else {
+                  console.log(`[ERROR] SKU ${sku} should have bin but detected as missing!`);
+                }
                 
                 try {
                   const bcResponse = await fetch(
