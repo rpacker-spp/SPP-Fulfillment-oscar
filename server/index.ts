@@ -93,7 +93,9 @@ app.use((req, res, next) => {
 async function initializeBackgroundSync() {
   const { syncService } = await import('./services/syncService');
   
-  // Initial sync on startup (delayed by 30 seconds to ensure server is ready)
+  // Initial sync on startup DISABLED to prevent constant updates during development
+  // Uncomment the block below if you need to run an initial sync
+  /*
   setTimeout(async () => {
     try {
       console.log('[Sync] Running initial product sync...');
@@ -105,7 +107,6 @@ async function initializeBackgroundSync() {
     
     // Initial order sync disabled to prevent rate limiting
     // Uncomment below to re-enable initial order sync
-    /*
     try {
       console.log('[Sync] Running initial order sync...');
       await syncService.syncOrders(false);
@@ -113,8 +114,8 @@ async function initializeBackgroundSync() {
     } catch (error) {
       console.error('[Sync] Initial order sync failed:', error);
     }
-    */
   }, 30000); // 30 seconds delay
+  */
   
   // Schedule periodic syncs (every 4 hours for products, every 120 minutes for orders)
   setInterval(async () => {
