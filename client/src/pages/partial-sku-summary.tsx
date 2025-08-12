@@ -486,11 +486,23 @@ export default function PartialSkuSummary() {
     // Apply search filter
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase().trim();
-      summaryArray = summaryArray.filter(item => 
-        item.sku.toLowerCase().includes(searchLower) ||
-        item.productName.toLowerCase().includes(searchLower) ||
-        (item.binPickingNumber && item.binPickingNumber !== null && typeof item.binPickingNumber === 'string' && item.binPickingNumber.toLowerCase().includes(searchLower))
-      );
+      summaryArray = summaryArray.filter(item => {
+        // Safely check SKU
+        if (item.sku && item.sku.toLowerCase().includes(searchLower)) return true;
+        
+        // Safely check product name
+        if (item.productName && item.productName.toLowerCase().includes(searchLower)) return true;
+        
+        // Safely check bin picking number
+        if (item.binPickingNumber && 
+            typeof item.binPickingNumber === 'string' && 
+            item.binPickingNumber !== 'null' &&
+            item.binPickingNumber.toLowerCase().includes(searchLower)) {
+          return true;
+        }
+        
+        return false;
+      });
     }
     
     // Sort the filtered results

@@ -1677,14 +1677,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
               });
               
               // Check both field names for bin picking number
-              const binNumber = localProduct.binPickingNumber || (localProduct as any).bin_picking_number || '';
+              let binNumber = localProduct.binPickingNumber || (localProduct as any).bin_picking_number || '';
+              
+              // If bin picking number is missing or 'null', fetch from BigCommerce
+              if (!binNumber || binNumber === 'null' || binNumber === '') {
+                console.log(`Bin picking number missing for SKU ${sku}, fetching from BigCommerce...`);
+                
+                try {
+                  const bcResponse = await fetch(
+                    `${apiPath}catalog/products?sku=${encodeURIComponent(sku)}&include=custom_fields`,
+                    {
+                      headers: {
+                        'X-Auth-Client': clientId,
+                        'X-Auth-Token': accessToken,
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json'
+                      }
+                    }
+                  );
+                  
+                  if (bcResponse.ok) {
+                    const bcData = await bcResponse.json();
+                    const bcProducts = bcData.data || [];
+                    
+                    if (bcProducts.length > 0) {
+                      const bcProduct = bcProducts[0];
+                      
+                      // Extract bin picking number from custom fields
+                      if (bcProduct.custom_fields && Array.isArray(bcProduct.custom_fields)) {
+                        const binField = bcProduct.custom_fields.find((field: any) => 
+                          field.name?.toLowerCase().includes('bin') || 
+                          field.name?.toLowerCase().includes('picking') ||
+                          field.name?.toLowerCase() === 'location'
+                        );
+                        if (binField && binField.value) {
+                          binNumber = binField.value;
+                          console.log(`Found bin picking number for SKU ${sku} from BigCommerce: ${binNumber}`);
+                          
+                          // Update the local product with the fetched bin picking number
+                          await storage.updateProduct(localProduct.id, { binPickingNumber: binNumber });
+                          console.log(`Updated local database with bin picking number for SKU ${sku}`);
+                        }
+                      }
+                    }
+                  }
+                } catch (bcError) {
+                  console.error(`Failed to fetch bin picking number from BigCommerce for SKU ${sku}:`, bcError);
+                }
+              }
               
               productMap[sku] = {
                 id: localProduct.id,
                 name: localProduct.name,
                 sku: localProduct.sku,
                 binPickingNumber: binNumber,
-                bin_picking_number: localProduct.bin_picking_number || '', // Support both property names
+                bin_picking_number: binNumber, // Support both property names
                 price: localProduct.price || 0
               };
               return;
@@ -1692,9 +1739,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
               console.log(`No local product found for SKU: ${sku}`);
             }
             
-            // Fall back to BigCommerce API if not in local DB
+            // Fall back to BigCommerce API if not in local DB or if bin picking number is missing
             const skuResponse = await fetch(
-              `${apiPath}catalog/products?sku=${encodeURIComponent(sku)}`,
+              `${apiPath}catalog/products?sku=${encodeURIComponent(sku)}&include=custom_fields`,
               {
                 headers: {
                   'X-Auth-Client': clientId,
@@ -1711,14 +1758,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               if (products.length > 0) {
                 const product = products[0];
+                
+                // Extract bin picking number from custom fields
+                let binPickingNumber = '';
+                if (product.custom_fields && Array.isArray(product.custom_fields)) {
+                  const binField = product.custom_fields.find((field: any) => 
+                    field.name?.toLowerCase().includes('bin') || 
+                    field.name?.toLowerCase().includes('picking') ||
+                    field.name?.toLowerCase() === 'location'
+                  );
+                  if (binField && binField.value) {
+                    binPickingNumber = binField.value;
+                    console.log(`Found bin picking number for SKU ${sku} from BigCommerce: ${binPickingNumber}`);
+                  }
+                }
+                
                 productMap[sku] = {
                   id: product.id,
                   name: product.name,
                   sku: product.sku,
-                  binPickingNumber: '',
-                  bin_picking_number: '', // Support both property names
+                  binPickingNumber: binPickingNumber,
+                  bin_picking_number: binPickingNumber, // Support both property names
                   price: parseFloat(product.price || '0')
                 };
+                
+                // Update the local database with the fetched bin picking number if we have one
+                if (binPickingNumber) {
+                  try {
+                    await storage.upsertProduct({
+                      bigcommerceId: product.id,
+                      name: product.name,
+                      sku: product.sku,
+                      binPickingNumber: binPickingNumber,
+                      price: product.price || '0',
+                      inventoryLevel: product.inventory_level || 0
+                    });
+                    console.log(`Updated local database with bin picking number for SKU ${sku}`);
+                  } catch (updateError) {
+                    console.error(`Failed to update local database for SKU ${sku}:`, updateError);
+                  }
+                }
+                
                 return;
               }
             }
