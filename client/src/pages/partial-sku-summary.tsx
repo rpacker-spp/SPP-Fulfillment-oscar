@@ -403,11 +403,11 @@ export default function PartialSkuSummary() {
     if (searchTerm.trim()) {
       const searchLower = searchTerm.toLowerCase().trim();
       summaryArray = summaryArray.filter(item => {
-        // Safely check SKU
-        if (item.sku && item.sku.toLowerCase().includes(searchLower)) return true;
+        // Safely check SKU with null protection
+        if (item.sku && typeof item.sku === 'string' && item.sku.toLowerCase().includes(searchLower)) return true;
         
-        // Safely check product name
-        if (item.productName && item.productName.toLowerCase().includes(searchLower)) return true;
+        // Safely check product name with null protection
+        if (item.productName && typeof item.productName === 'string' && item.productName.toLowerCase().includes(searchLower)) return true;
         
         return false;
       });
@@ -489,22 +489,31 @@ export default function PartialSkuSummary() {
   console.log('SKU Summary object:', skuSummary);
   console.log('SKU Summary items:', skuSummary?.items);
   console.log('SKU Summary orderCount:', skuSummary?.orderCount);
+  console.log('Current bin picking numbers state:', binPickingNumbers);
+  console.log('Bin picking numbers count:', Object.keys(binPickingNumbers).length);
 
   // Fetch bin picking numbers when SKU summary changes
   useEffect(() => {
     const fetchBinPickingNumbers = async () => {
       if (!skuSummary?.items || skuSummary.items.length === 0) return;
       
-      const skus = skuSummary.items.map(item => item.sku);
-      console.log('Fetching bin picking numbers for SKUs:', skus);
+      // Filter out any null/undefined SKUs and ensure we have valid SKUs
+      const validSkus = skuSummary.items
+        .map(item => item.sku)
+        .filter(sku => sku && typeof sku === 'string' && sku.trim() !== '');
+      
+      if (validSkus.length === 0) return;
+      
+      console.log('Fetching bin picking numbers for SKUs:', validSkus);
       
       try {
         const response = await fetch('/api/products/batch-lookup', {
           method: 'POST',
           headers: {
-            'Content-Type': 'application/json'
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-cache'
           },
-          body: JSON.stringify({ skus })
+          body: JSON.stringify({ skus: validSkus })
         });
         
         if (response.ok) {
@@ -513,15 +522,17 @@ export default function PartialSkuSummary() {
           
           // The API returns products directly, not nested under "products"
           Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
-            if (product?.binPickingNumber) {
+            if (product?.binPickingNumber && typeof product.binPickingNumber === 'string') {
               binNumbers[sku] = product.binPickingNumber;
             }
           });
           
           console.log('Fetched bin picking numbers:', binNumbers);
-          setBinPickingNumbers(binNumbers);
+          console.log('Number of bin picking numbers received:', Object.keys(binNumbers).length);
+          console.log('Sample bin picking numbers:', Object.entries(binNumbers).slice(0, 3));
+          setBinPickingNumbers(binNumbers); // Replace completely to force re-render
         } else {
-          console.error('Failed to fetch bin picking numbers:', response.status);
+          console.error('Failed to fetch bin picking numbers:', response.status, response.statusText);
         }
       } catch (error) {
         console.error('Error fetching bin picking numbers:', error);
@@ -622,7 +633,7 @@ export default function PartialSkuSummary() {
                 <tr>
                   <td>${item.sku}</td>
                   <td>${item.productName}</td>
-                  <td>${binPickingNumbers[item.sku] || '-'}</td>
+                  <td>${binPickingNumbers[item.sku] || (item.sku ? 'Loading...' : '-')}</td>
                   <td class="qty">${item.quantity}</td>
                 </tr>
               `).join('')}
