@@ -1,6 +1,7 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
+import { db } from "./db";
 import { sendPickListToSlack } from "./slack";
 import { 
   insertOrderSchema, 
@@ -17,6 +18,7 @@ import {
   type AuthorizedUser,
   products
 } from "@shared/schema";
+import { sql } from "drizzle-orm";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
