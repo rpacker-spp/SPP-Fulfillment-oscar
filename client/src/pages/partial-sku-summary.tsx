@@ -509,7 +509,9 @@ export default function PartialSkuSummary() {
       
       if (validSkus.length === 0) return;
       
-      console.log('Fetching bin picking numbers for SKUs:', validSkus);
+      // Limit to first 50 SKUs to avoid performance issues
+      const limitedSkus = validSkus.slice(0, 50);
+      console.log(`Fetching bin picking numbers for ${limitedSkus.length} SKUs (limited from ${validSkus.length} total):`, limitedSkus.slice(0, 10));
       
       try {
         const response = await fetch('/api/products/batch-lookup', {
@@ -519,7 +521,7 @@ export default function PartialSkuSummary() {
             'Cache-Control': 'no-cache'
           },
           credentials: 'include', // Include cookies for authentication
-          body: JSON.stringify({ skus: validSkus })
+          body: JSON.stringify({ skus: limitedSkus })
         });
         
         console.log('Response status:', response.status, response.statusText);
@@ -955,14 +957,8 @@ export default function PartialSkuSummary() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-blue-600">
-                        {binPickingNumbers[item.sku] || 'Loading...'}
+                        {binPickingNumbers[item.sku] || '-'}
                       </span>
-                      {/* Debug info */}
-                      {['1485', '430163', '16903'].includes(item.sku) && (
-                        <div className="text-xs text-gray-400 mt-1">
-                          Debug: {binPickingNumbers[item.sku] ? 'Found' : 'Missing'}
-                        </div>
-                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <span className="text-lg font-bold text-primary">{item.quantity}</span>
