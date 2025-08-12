@@ -512,8 +512,8 @@ export default function PartialSkuSummary() {
           const data = await response.json();
           const binNumbers: Record<string, string> = {};
           
-          // Extract bin picking numbers from the response
-          Object.entries(data.products || {}).forEach(([sku, product]: [string, any]) => {
+          // The API returns products directly, not nested under "products"
+          Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
             if (product?.binPickingNumber) {
               binNumbers[sku] = product.binPickingNumber;
             }
@@ -714,6 +714,12 @@ export default function PartialSkuSummary() {
                       <div className="text-lg font-bold text-primary">{item.quantity}</div>
                     </div>
                     <div className="text-sm text-gray-600">{item.productName}</div>
+                    {binPickingNumbers[item.sku] && (
+                      <div className="text-sm font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
+                        <i className="fas fa-map-marker-alt mr-1"></i>
+                        Bin: {binPickingNumbers[item.sku]}
+                      </div>
+                    )}
                     <div className="flex items-center justify-between">
                       <div className="text-xs text-gray-500">
                         {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
