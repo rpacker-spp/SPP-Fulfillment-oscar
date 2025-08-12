@@ -15,14 +15,13 @@ import { Eye, Package, Search } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
-type SortField = 'sku' | 'productName' | 'quantity' | 'binPickingNumber' | 'orderCount';
+type SortField = 'sku' | 'productName' | 'quantity' | 'orderCount';
 type SortDirection = 'asc' | 'desc';
 
 interface SkuSummaryItem {
   sku: string;
   productName: string;
   quantity: number;
-  binPickingNumber?: string;
   orderIds: string[];
 }
 
@@ -35,8 +34,8 @@ export default function PartialSkuSummary() {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
-  const [sortField, setSortField] = useState<SortField>('binPickingNumber');
-  const [sortDirection, setSortDirection] = useState<SortDirection>('asc');
+  const [sortField, setSortField] = useState<SortField>('quantity');
+  const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [selectedSku, setSelectedSku] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
@@ -227,81 +226,7 @@ export default function PartialSkuSummary() {
     }
   };
 
-  // Fetch product details for bin picking numbers using batch lookup
-  const { data: productDetails = {}, refetch: refetchProducts } = useQuery({
-    queryKey: ["/api/products/batch-lookup", dateRange, Date.now()],
-    queryFn: async () => {
-      // Get the most recent log for each order
-      const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
-        const existingLog = acc[log.orderId];
-        if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
-          acc[log.orderId] = log;
-        }
-        return acc;
-      }, {} as Record<string, FulfillmentLog>);
 
-      // Get all unique SKUs from currently partial/incomplete orders
-      const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
-        log.status === 'partial' || log.status === 'incomplete'
-      );
-
-      const skus = new Set<string>();
-      
-      // Get SKUs from the order data (what should be in the order)
-      currentPartialOrders.forEach(log => {
-        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
-        if (orderData?.items) {
-          orderData.items.forEach((item: any) => {
-            if (item.sku) skus.add(item.sku);
-          });
-        }
-      });
-
-      // Use batch lookup for better performance
-      const skuArray = Array.from(skus);
-      if (skuArray.length === 0) return {};
-
-      try {
-        const response = await fetch('/api/products/batch-lookup', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          credentials: 'include', // Ensure cookies are sent
-          body: JSON.stringify({ skus: skuArray }),
-        });
-
-        if (response.ok) {
-          const productMap = await response.json();
-          console.log('Batch lookup successful, total products:', Object.keys(productMap).length);
-          console.log('Sample products with bin numbers:', Object.entries(productMap).slice(0, 5).map(([sku, product]: [string, any]) => ({
-            sku,
-            name: product.name?.substring(0, 50) + '...',
-            binPickingNumber: product.binPickingNumber
-          })));
-          console.log('FULL productMap sample:', Object.entries(productMap).slice(0, 2));
-          // Test if bin picking numbers are present
-          const withBins = Object.entries(productMap).filter(([sku, product]: [string, any]) => product.binPickingNumber);
-          console.log(`Products WITH bin numbers: ${withBins.length}/${Object.keys(productMap).length}`);
-          if (withBins.length > 0) {
-            console.log('Sample bins:', withBins.slice(0, 3).map(([sku, product]: [string, any]) => ({ sku, bin: product.binPickingNumber })));
-          }
-          return productMap;
-        } else {
-          console.error('Batch lookup failed:', response.status);
-          return {};
-        }
-      } catch (error) {
-        console.error('Error in batch lookup:', error);
-        return {};
-      }
-    },
-    enabled: fulfillmentLogs.length > 0,
-    staleTime: 0, // Always fetch fresh data for bin picking numbers
-    gcTime: 0, // Don't cache the response (v5 uses gcTime instead of cacheTime)
-    refetchInterval: false,
-    refetchOnWindowFocus: true,
-  });
 
   // Calculate SKU summary from partial orders
   const skuSummary = useMemo((): SkuSummaryResult => {
@@ -444,28 +369,15 @@ export default function PartialSkuSummary() {
           orderHasMissingItems = true;
           totalMissingItems += remainingQty;
           const existing = skuMap.get(sku);
-          const productInfo = productDetails[sku];
           
           if (existing) {
             existing.quantity += remainingQty;
             existing.orderIds.push(log.orderId);
           } else {
-            const binNumber = productInfo?.binPickingNumber || productInfo?.bin_picking_number || orderItem.binPickingNumber || '';
-            
-            // Debug first few items
-            if (skuMap.size < 5) {
-              console.log(`DEBUG SKU ${sku}:`, {
-                productInfo: productInfo ? { name: productInfo.name, binPickingNumber: productInfo.binPickingNumber } : null,
-                binNumber: binNumber,
-                orderItemBin: orderItem.binPickingNumber
-              });
-            }
-            
             skuMap.set(sku, {
               sku,
-              productName: orderItem.name || productInfo?.name || `Unknown Product (${sku})`,
+              productName: orderItem.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
-              binPickingNumber: binNumber,
               orderIds: [log.orderId]
             });
           }
@@ -495,14 +407,6 @@ export default function PartialSkuSummary() {
         // Safely check product name
         if (item.productName && item.productName.toLowerCase().includes(searchLower)) return true;
         
-        // Safely check bin picking number
-        if (item.binPickingNumber && 
-            typeof item.binPickingNumber === 'string' && 
-            item.binPickingNumber !== 'null' &&
-            item.binPickingNumber.toLowerCase().includes(searchLower)) {
-          return true;
-        }
-        
         return false;
       });
     }
@@ -524,17 +428,13 @@ export default function PartialSkuSummary() {
           aValue = a.quantity;
           bValue = b.quantity;
           break;
-        case 'binPickingNumber':
-          aValue = a.binPickingNumber || 'ZZZ'; // Put empty bin numbers at end
-          bValue = b.binPickingNumber || 'ZZZ';
-          break;
         case 'orderCount':
           aValue = a.orderIds.length;
           bValue = b.orderIds.length;
           break;
         default:
-          aValue = a.binPickingNumber || 'ZZZ';
-          bValue = b.binPickingNumber || 'ZZZ';
+          aValue = a.quantity; // Default to quantity sort
+          bValue = b.quantity;
       }
 
       if (sortDirection === 'asc') {
@@ -579,7 +479,7 @@ export default function PartialSkuSummary() {
     }
     
     return result;
-  }, [fulfillmentLogs, orders, productDetails, dateRange, sortField, sortDirection, searchTerm]);
+  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm]);
   
   const isLoading = logsLoading || ordersLoading;
   
@@ -649,7 +549,7 @@ export default function PartialSkuSummary() {
             th { background-color: #f8fafc; font-weight: bold; font-size: 10px; }
             tr:nth-child(even) { background-color: #f9f9f9; }
             .qty { text-align: center; font-weight: bold; }
-            .bin { text-align: center; }
+
             @media print { body { margin: 0; } }
           </style>
         </head>
@@ -671,7 +571,6 @@ export default function PartialSkuSummary() {
                 <th>SKU</th>
                 <th>Product Name</th>
                 <th>Qty Needed</th>
-                <th>Bin Picking Number</th>
               </tr>
             </thead>
             <tbody>
@@ -680,7 +579,6 @@ export default function PartialSkuSummary() {
                   <td>${item.sku}</td>
                   <td>${item.productName}</td>
                   <td class="qty">${item.quantity}</td>
-                  <td class="bin">${item.binPickingNumber || '-'}</td>
                 </tr>
               `).join('')}
             </tbody>
@@ -722,7 +620,7 @@ export default function PartialSkuSummary() {
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
               <Input
                 type="text"
-                placeholder="Search by SKU, product name, or bin number..."
+                placeholder="Search by SKU or product name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10"
@@ -770,11 +668,6 @@ export default function PartialSkuSummary() {
                       <div className="text-lg font-bold text-primary">{item.quantity}</div>
                     </div>
                     <div className="text-sm text-gray-600">{item.productName}</div>
-                    {item.binPickingNumber && (
-                      <div className="text-xs text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                        Bin: {item.binPickingNumber}
-                      </div>
-                    )}
                     <div className="flex items-center justify-between">
                       <div className="text-xs text-gray-500">
                         {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
@@ -824,7 +717,7 @@ export default function PartialSkuSummary() {
             <label className="block text-sm font-medium text-gray-700 mb-2">Search Items</label>
             <div className="relative">
               <Input
-                placeholder="Search by SKU, product name, or bin number..."
+                placeholder="Search by SKU or product name..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="pl-10 w-full"
@@ -868,7 +761,6 @@ export default function PartialSkuSummary() {
                   <SelectItem value="sku">SKU</SelectItem>
                   <SelectItem value="productName">Product Name</SelectItem>
                   <SelectItem value="quantity">Quantity</SelectItem>
-                  <SelectItem value="binPickingNumber">Bin Number</SelectItem>
                   <SelectItem value="orderCount">Order Count</SelectItem>
                 </SelectContent>
               </Select>
@@ -904,7 +796,6 @@ export default function PartialSkuSummary() {
                 {sortField === 'sku' && 'SKU'}
                 {sortField === 'productName' && 'Product Name'}
                 {sortField === 'quantity' && 'Quantity'}
-                {sortField === 'binPickingNumber' && 'Bin Number'}
                 {sortField === 'orderCount' && 'Order Count'}
               </span>
               <span className="text-xs ml-1">
@@ -958,12 +849,7 @@ export default function PartialSkuSummary() {
                   >
                     Qty Needed {getSortIcon('quantity')}
                   </th>
-                  <th 
-                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
-                    onClick={() => handleSort('binPickingNumber')}
-                  >
-                    Bin Picking Number {getSortIcon('binPickingNumber')}
-                  </th>
+
                   <th 
                     className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                     onClick={() => handleSort('orderCount')}
@@ -984,15 +870,7 @@ export default function PartialSkuSummary() {
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <span className="text-lg font-bold text-primary">{item.quantity}</span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      {item.binPickingNumber ? (
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                          {item.binPickingNumber}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400">-</span>
-                      )}
-                    </td>
+
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <Button
                         variant="outline"
