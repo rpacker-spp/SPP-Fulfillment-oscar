@@ -18,7 +18,7 @@ import {
   type AuthorizedUser,
   products
 } from "@shared/schema";
-import { sql } from "drizzle-orm";
+import { sql, inArray } from "drizzle-orm";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
@@ -1667,8 +1667,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       try {
         // Single database query for ALL SKUs - dramatically faster
+        // Use Drizzle's inArray for proper type safety
         const localProducts = await db.select().from(products).where(
-          sql`${products.sku} = ANY(${skus})`
+          inArray(products.sku, skus)
         );
         
         // Process results instantly
