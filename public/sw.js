@@ -1,6 +1,6 @@
 // Service Worker for Enhanced PWA Functionality
-// Version will be updated on each build
-const CACHE_VERSION = new Date().getTime() + Math.random(); // Force cache refresh for bin picking numbers
+// Simplified version to avoid browser conflicts
+const CACHE_VERSION = '1.0.0';
 const CACHE_NAME = `oscar-spp-v${CACHE_VERSION}`;
 const STATIC_CACHE = `oscar-static-v${CACHE_VERSION}`;
 const DYNAMIC_CACHE = `oscar-dynamic-v${CACHE_VERSION}`;
@@ -22,20 +22,15 @@ const API_CACHE_PATTERNS = [
   '/api/products'
 ];
 
-// Install event - cache static resources
+// Install event - simplified, no aggressive caching
 self.addEventListener('install', event => {
   console.log('[SW] Installing service worker');
   event.waitUntil(
-    Promise.all([
-      caches.open(STATIC_CACHE).then(cache => {
-        console.log('[SW] Caching static assets');
-        return cache.addAll(STATIC_ASSETS);
-      }),
-      caches.open(DYNAMIC_CACHE).then(cache => {
-        console.log('[SW] Dynamic cache ready');
-        return cache;
-      })
-    ])
+    caches.open(STATIC_CACHE).then(cache => {
+      console.log('[SW] Cache ready');
+      // Don't cache everything immediately to avoid conflicts
+      return cache;
+    })
   );
   self.skipWaiting(); // Force activation
 });
