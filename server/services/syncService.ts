@@ -179,8 +179,12 @@ class SyncService {
             }
             
             // Debug log for first few products to see what we're getting
-            if (index < 3 && page === 1) {
-              console.log(`[Sync] Product ${product.sku}: bin_picking_number="${product.bin_picking_number}", extracted="${binPickingNumber}", custom_fields:`, product.custom_fields?.length || 0);
+            if (index < 5 && page === 1) {
+              console.log(`[Sync] Product ${product.sku}: bin_picking_number="${product.bin_picking_number}", extracted="${binPickingNumber}"`);
+              console.log(`[Sync] Custom fields for ${product.sku}:`, product.custom_fields);
+              if (product.custom_fields && product.custom_fields.length > 0) {
+                console.log(`[Sync] Field names for ${product.sku}:`, product.custom_fields.map((f: any) => f.name));
+              }
             }
             
             // Log if we found a bin picking number

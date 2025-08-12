@@ -1123,8 +1123,10 @@ export class DatabaseStorage implements IStorage {
     const [product] = await db.select().from(products).where(eq(products.sku, sku));
     
     if (product) {
-      console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${product.binPickingNumber}", database_field_exists=${product.binPickingNumber !== undefined}`);
-      console.log(`Storage DEBUG - All product fields:`, Object.keys(product));
+      console.log(`Storage DEBUG - SKU ${sku}: binPickingNumber="${product.binPickingNumber}" (${typeof product.binPickingNumber})`);
+      if (!product.binPickingNumber || product.binPickingNumber === 'null') {
+        console.log(`Storage DEBUG - SKU ${sku}: No valid bin picking number found`);
+      }
     }
     
     return product;

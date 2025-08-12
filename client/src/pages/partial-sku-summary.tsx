@@ -489,7 +489,7 @@ export default function PartialSkuSummary() {
       summaryArray = summaryArray.filter(item => 
         item.sku.toLowerCase().includes(searchLower) ||
         item.productName.toLowerCase().includes(searchLower) ||
-        (item.binPickingNumber && typeof item.binPickingNumber === 'string' && item.binPickingNumber.toLowerCase().includes(searchLower))
+        (item.binPickingNumber && item.binPickingNumber !== null && typeof item.binPickingNumber === 'string' && item.binPickingNumber.toLowerCase().includes(searchLower))
       );
     }
     
