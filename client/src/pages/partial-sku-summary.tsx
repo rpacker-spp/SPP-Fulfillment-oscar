@@ -23,6 +23,8 @@ interface SkuSummaryItem {
   productName: string;
   quantity: number;
   orderIds: string[];
+  binPickingNumber?: string;
+  binPickingNumber?: string;
 }
 
 interface SkuSummaryResult {
@@ -39,6 +41,7 @@ export default function PartialSkuSummary() {
   const [showOrdersModal, setShowOrdersModal] = useState(false);
   const [selectedSku, setSelectedSku] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
+  const [binPickingNumbers, setBinPickingNumbers] = useState<Record<string, string>>({});
 
   const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
@@ -488,6 +491,47 @@ export default function PartialSkuSummary() {
   console.log('SKU Summary items:', skuSummary?.items);
   console.log('SKU Summary orderCount:', skuSummary?.orderCount);
 
+  // Fetch bin picking numbers when SKU summary changes
+  useEffect(() => {
+    const fetchBinPickingNumbers = async () => {
+      if (!skuSummary?.items || skuSummary.items.length === 0) return;
+      
+      const skus = skuSummary.items.map(item => item.sku);
+      console.log('Fetching bin picking numbers for SKUs:', skus);
+      
+      try {
+        const response = await fetch('/api/products/batch-lookup', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ skus })
+        });
+        
+        if (response.ok) {
+          const data = await response.json();
+          const binNumbers: Record<string, string> = {};
+          
+          // Extract bin picking numbers from the response
+          Object.entries(data.products || {}).forEach(([sku, product]: [string, any]) => {
+            if (product?.binPickingNumber) {
+              binNumbers[sku] = product.binPickingNumber;
+            }
+          });
+          
+          console.log('Fetched bin picking numbers:', binNumbers);
+          setBinPickingNumbers(binNumbers);
+        } else {
+          console.error('Failed to fetch bin picking numbers:', response.status);
+        }
+      } catch (error) {
+        console.error('Error fetching bin picking numbers:', error);
+      }
+    };
+    
+    fetchBinPickingNumbers();
+  }, [skuSummary]);
+
   const handleSort = (field: SortField) => {
     if (sortField === field) {
       setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc');
@@ -570,6 +614,7 @@ export default function PartialSkuSummary() {
               <tr>
                 <th>SKU</th>
                 <th>Product Name</th>
+                <th>BIN Picking Number</th>
                 <th>Qty Needed</th>
               </tr>
             </thead>
@@ -578,6 +623,7 @@ export default function PartialSkuSummary() {
                 <tr>
                   <td>${item.sku}</td>
                   <td>${item.productName}</td>
+                  <td>${binPickingNumbers[item.sku] || '-'}</td>
                   <td class="qty">${item.quantity}</td>
                 </tr>
               `).join('')}
@@ -844,6 +890,11 @@ export default function PartialSkuSummary() {
                     Product Name {getSortIcon('productName')}
                   </th>
                   <th 
+                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    BIN Picking Number
+                  </th>
+                  <th 
                     className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                     onClick={() => handleSort('quantity')}
                   >
@@ -866,6 +917,11 @@ export default function PartialSkuSummary() {
                     </td>
                     <td className="px-6 py-4">
                       <span className="text-sm text-gray-900">{item.productName}</span>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <span className="text-sm font-medium text-blue-600">
+                        {binPickingNumbers[item.sku] || '-'}
+                      </span>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <span className="text-lg font-bold text-primary">{item.quantity}</span>

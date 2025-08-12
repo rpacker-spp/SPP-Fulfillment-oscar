@@ -147,10 +147,9 @@ class SyncService {
             // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
-          // Fetch products from BigCommerce using V3 API with custom fields for bin picking numbers
-          params.append('include', 'custom_fields');
-          const response = await this.fetchFromBigCommerce(`products?${params}`, 0, true);
-          const bcProducts = response?.data || [];
+          // Fetch products from BigCommerce using V2 API which has bin_picking_number as a direct field
+          const response = await this.fetchFromBigCommerce(`products?${params}`, 0, false);
+          const bcProducts = response || []; // V2 API returns array directly, not wrapped in data
           
           if (!Array.isArray(bcProducts) || bcProducts.length === 0) {
             hasMore = false;
@@ -159,14 +158,18 @@ class SyncService {
 
           // Transform and upsert products
           const productsToUpsert: InsertProduct[] = bcProducts.map((product, index) => {
-            // Extract bin picking number from custom fields
+            // Extract bin picking number - it's a direct field on the product in V2 API
             let binPickingNumber = null;
             
-            // Check if bin_picking_number exists directly on product
+            // Check if bin_picking_number exists directly on product (V2 API field)
             if (product.bin_picking_number) {
               binPickingNumber = product.bin_picking_number;
             }
-            // Otherwise look in custom fields
+            // Also check for alternate field names that might be used
+            else if (product.binPickingNumber) {
+              binPickingNumber = product.binPickingNumber;
+            }
+            // Fallback to custom fields if needed (V3 API might use this)
             else if (product.custom_fields && Array.isArray(product.custom_fields)) {
               const binField = product.custom_fields.find((field: any) => 
                 field.name?.toLowerCase().includes('bin') || 
