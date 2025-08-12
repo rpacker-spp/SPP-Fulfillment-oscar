@@ -1667,16 +1667,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             // First check local database for bin picking number
             const localProduct = await storage.getProductBySku(sku);
             if (localProduct) {
-              console.log(`Storage DEBUG - SKU ${sku}: bin_picking_number="${localProduct.bin_picking_number}", type=${typeof localProduct.bin_picking_number}, JSON=${JSON.stringify(localProduct.bin_picking_number)}`);
-              console.log(`Found local product for SKU ${sku}:`, {
-                id: localProduct.id,
-                name: localProduct.name,
-                binPickingNumber: localProduct.binPickingNumber,
-                bin_picking_number: (localProduct as any).bin_picking_number
-              });
-              
-              // Check both field names for bin picking number
-              let binNumber = localProduct.binPickingNumber || (localProduct as any).bin_picking_number || '';
+              // Use the correct camelCase field name from TypeScript interface
+              let binNumber = localProduct.binPickingNumber || '';
               
               // If bin picking number is missing or 'null', fetch from BigCommerce
               if (!binNumber || binNumber === 'null' || binNumber === '') {
@@ -1730,7 +1722,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 name: localProduct.name,
                 sku: localProduct.sku,
                 binPickingNumber: binNumber,
-                bin_picking_number: binNumber, // Support both property names
                 price: localProduct.price || 0
               };
               return;

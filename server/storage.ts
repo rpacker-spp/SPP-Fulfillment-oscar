@@ -1121,14 +1121,6 @@ export class DatabaseStorage implements IStorage {
 
   async getProductBySku(sku: string): Promise<Product | undefined> {
     const [product] = await db.select().from(products).where(eq(products.sku, sku));
-    
-    if (product) {
-      console.log(`Storage DEBUG - SKU ${sku}: binPickingNumber="${product.binPickingNumber}" (${typeof product.binPickingNumber})`);
-      if (!product.binPickingNumber || product.binPickingNumber === 'null') {
-        console.log(`Storage DEBUG - SKU ${sku}: No valid bin picking number found`);
-      }
-    }
-    
     return product;
   }
 
