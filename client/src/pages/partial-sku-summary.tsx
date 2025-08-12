@@ -280,6 +280,12 @@ export default function PartialSkuSummary() {
             binPickingNumber: product.binPickingNumber
           })));
           console.log('FULL productMap sample:', Object.entries(productMap).slice(0, 2));
+          // Test if bin picking numbers are present
+          const withBins = Object.entries(productMap).filter(([sku, product]: [string, any]) => product.binPickingNumber);
+          console.log(`Products WITH bin numbers: ${withBins.length}/${Object.keys(productMap).length}`);
+          if (withBins.length > 0) {
+            console.log('Sample bins:', withBins.slice(0, 3).map(([sku, product]: [string, any]) => ({ sku, bin: product.binPickingNumber })));
+          }
           return productMap;
         } else {
           console.error('Batch lookup failed:', response.status);
@@ -442,11 +448,22 @@ export default function PartialSkuSummary() {
             existing.quantity += remainingQty;
             existing.orderIds.push(log.orderId);
           } else {
+            const binNumber = productInfo?.binPickingNumber || productInfo?.bin_picking_number || orderItem.binPickingNumber || '';
+            
+            // Debug first few items
+            if (skuMap.size < 5) {
+              console.log(`DEBUG SKU ${sku}:`, {
+                productInfo: productInfo ? { name: productInfo.name, binPickingNumber: productInfo.binPickingNumber } : null,
+                binNumber: binNumber,
+                orderItemBin: orderItem.binPickingNumber
+              });
+            }
+            
             skuMap.set(sku, {
               sku,
               productName: orderItem.name || productInfo?.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
-              binPickingNumber: productInfo?.bin_picking_number || productInfo?.binPickingNumber || orderItem.binPickingNumber || '',
+              binPickingNumber: binNumber,
               orderIds: [log.orderId]
             });
           }
@@ -472,7 +489,7 @@ export default function PartialSkuSummary() {
       summaryArray = summaryArray.filter(item => 
         item.sku.toLowerCase().includes(searchLower) ||
         item.productName.toLowerCase().includes(searchLower) ||
-        (item.binPickingNumber && item.binPickingNumber.toLowerCase().includes(searchLower))
+        (item.binPickingNumber && typeof item.binPickingNumber === 'string' && item.binPickingNumber.toLowerCase().includes(searchLower))
       );
     }
     
