@@ -487,10 +487,15 @@ export default function PartialSkuSummary() {
   
   // Debug logging for skuSummary
   console.log('SKU Summary object:', skuSummary);
-  console.log('SKU Summary items:', skuSummary?.items);
+  console.log('SKU Summary items:', skuSummary?.items?.length);
   console.log('SKU Summary orderCount:', skuSummary?.orderCount);
   console.log('Current bin picking numbers state:', binPickingNumbers);
   console.log('Bin picking numbers count:', Object.keys(binPickingNumbers).length);
+  console.log('Sample test SKUs in binPickingNumbers:', {
+    '1485': binPickingNumbers['1485'],
+    '430163': binPickingNumbers['430163'], 
+    '16903': binPickingNumbers['16903']
+  });
 
   // Fetch bin picking numbers when SKU summary changes
   useEffect(() => {
@@ -513,11 +518,16 @@ export default function PartialSkuSummary() {
             'Content-Type': 'application/json',
             'Cache-Control': 'no-cache'
           },
+          credentials: 'include', // Include cookies for authentication
           body: JSON.stringify({ skus: validSkus })
         });
         
+        console.log('Response status:', response.status, response.statusText);
+        
         if (response.ok) {
           const data = await response.json();
+          console.log('Raw API response:', data);
+          
           const binNumbers: Record<string, string> = {};
           
           // The API returns products directly, not nested under "products"
@@ -530,9 +540,18 @@ export default function PartialSkuSummary() {
           console.log('Fetched bin picking numbers:', binNumbers);
           console.log('Number of bin picking numbers received:', Object.keys(binNumbers).length);
           console.log('Sample bin picking numbers:', Object.entries(binNumbers).slice(0, 3));
+          console.log('Test SKUs specifically:', {
+            '1485': binNumbers['1485'],
+            '430163': binNumbers['430163'], 
+            '16903': binNumbers['16903']
+          });
+          
           setBinPickingNumbers(binNumbers); // Replace completely to force re-render
+          console.log('State updated with bin picking numbers');
         } else {
           console.error('Failed to fetch bin picking numbers:', response.status, response.statusText);
+          const errorText = await response.text();
+          console.error('Error response body:', errorText);
         }
       } catch (error) {
         console.error('Error fetching bin picking numbers:', error);
@@ -936,8 +955,14 @@ export default function PartialSkuSummary() {
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-blue-600">
-                        {binPickingNumbers[item.sku] || '-'}
+                        {binPickingNumbers[item.sku] || 'Loading...'}
                       </span>
+                      {/* Debug info */}
+                      {['1485', '430163', '16903'].includes(item.sku) && (
+                        <div className="text-xs text-gray-400 mt-1">
+                          Debug: {binPickingNumbers[item.sku] ? 'Found' : 'Missing'}
+                        </div>
+                      )}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <span className="text-lg font-bold text-primary">{item.quantity}</span>

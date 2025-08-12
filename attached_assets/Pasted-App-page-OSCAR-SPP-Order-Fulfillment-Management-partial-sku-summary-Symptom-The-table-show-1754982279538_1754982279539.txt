@@ -1,0 +1,114 @@
+App/page: OSCAR SPP – Order Fulfillment Management → /partial-sku-summary
+
+Symptom: The table shows header “BIN PICKING NUMBER” but every row displays “-” or nothing in that column. Visible rows only have four data cells: SKU, Product Name, Qty Needed, Orders. The bin value cell appears missing/not rendered.
+
+Goal
+
+Identify why BIN PICKING NUMBER values aren’t displaying and provide a minimal patch. Confirm whether the issue is:
+
+Backend/API not returning bin data,
+
+Field name mismatch in the frontend column accessor/renderer,
+
+Table cell not rendered for the bin column,
+
+Conditional render or formatter defaulting to “-” due to falsy checks,
+
+Responsive/hidden-column CSS collapsing the bin column.
+
+What to inspect
+
+Network/API
+
+Find the request that populates the Partial SKU Summary table.
+
+Confirm per-item payload fields for bin location (possible names: bin, bin_picking_number, binLocation, location_code, primary_bin).
+
+If missing from payload:
+
+Locate backend code generating this response (controller/route/service/ORM/SQL).
+
+Verify join/select that should include bin data (e.g., products → product_bins/warehouse_locations by SKU/product_id).
+
+Provide a patch to include bin_picking_number in the response and example JSON shape.
+
+Frontend columns/renderer
+
+Locate the table definition (columns array or JSX markup). Ensure there is a column definition for BIN PICKING NUMBER whose accessor matches the payload key exactly.
+
+Example: accessor: 'bin_picking_number'
+
+If rows are manually rendered, ensure a <td>{row.bin_picking_number ?? '-'}</td> exists in the correct column order.
+
+Formatters/conditionals
+
+Look for code that renders '-' when the value is falsy. Confirm the field name matches the payload, otherwise it will always render '-'.
+
+If bins can be an array, format appropriately (e.g., bins.join(', ') or choose the primary).
+
+CSS/responsive behavior
+
+Check if the bin column is hidden at certain breakpoints. Ensure it’s not being auto-collapsed.
+
+Deliverables
+
+Root cause summary (one paragraph).
+
+Minimal diff/patch:
+
+If backend: add join/select for bin and include bin_picking_number in response DTO.
+
+If frontend: fix accessor/renderer and add the missing <td>.
+
+Verification steps:
+
+Reload page, confirm bin values populate for sample SKUs.
+
+Include a test where a SKU has no bin to verify fallback renders “-”.
+
+Code patch templates (use whichever applies)
+
+Frontend (React/TS or JS)
+columns example:
+const columns = [
+{ Header: 'SKU', accessor: 'sku' },
+{ Header: 'PRODUCT NAME', accessor: 'product_name' },
+{ Header: 'BIN PICKING NUMBER', accessor: 'bin_picking_number', Cell: ({ value }) => value || '-' },
+{ Header: 'QTY NEEDED', accessor: 'qty_needed' },
+{ Header: 'ORDERS', accessor: 'orders' },
+];
+
+Manual row render:
+
+<tr> <td>{row.sku}</td> <td>{row.product_name}</td> <td>{row.bin_picking_number ?? '-'}</td> <td>{row.qty_needed}</td> <td>{renderOrders(row)}</td> </tr>
+Array bins:
+
+<td>{Array.isArray(row.bins) ? row.bins.join(', ') : (row.bin_picking_number ?? '-')}</td>
+Backend (SQL/ORM pseudo)
+SELECT p.sku,
+p.name AS product_name,
+COALESCE(b.primary_bin, b.bin_code) AS bin_picking_number,
+s.qty_needed,
+s.orders
+FROM partial_sku_summary s
+JOIN products p ON p.id = s.product_id
+LEFT JOIN product_bins b ON b.product_id = p.id AND b.is_primary = TRUE;
+
+Ensure the API response includes:
+{
+"sku": "1485",
+"product_name": "...",
+"bin_picking_number": "A-03-12",
+"qty_needed": 113,
+"orders": 5
+}
+
+Acceptance criteria
+
+At least one row with known bin data displays a non-“-” value in the BIN PICKING NUMBER column.
+
+Rows with no bin show “-”.
+
+Column alignment remains correct and visible on current viewport.
+
+Please run this end-to-end, identify the root cause, and return the patch diff plus a brief verification note.
