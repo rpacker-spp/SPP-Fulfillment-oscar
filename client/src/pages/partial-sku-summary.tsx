@@ -228,7 +228,7 @@ export default function PartialSkuSummary() {
   };
 
   // Fetch product details for bin picking numbers using batch lookup
-  const { data: productDetails = {} } = useQuery({
+  const { data: productDetails = {}, refetch: refetchProducts } = useQuery({
     queryKey: ["/api/products/batch-lookup", dateRange, Date.now()],
     queryFn: async () => {
       // Get the most recent log for each order
@@ -299,6 +299,8 @@ export default function PartialSkuSummary() {
     enabled: fulfillmentLogs.length > 0,
     staleTime: 0, // Always fetch fresh data for bin picking numbers
     gcTime: 0, // Don't cache the response (v5 uses gcTime instead of cacheTime)
+    refetchInterval: false,
+    refetchOnWindowFocus: true,
   });
 
   // Calculate SKU summary from partial orders
