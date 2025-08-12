@@ -147,7 +147,8 @@ class SyncService {
             // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
-          // Fetch products from BigCommerce using V3 API (bin picking numbers are included by default)
+          // Fetch products from BigCommerce using V3 API with custom fields for bin picking numbers
+          params.append('include', 'custom_fields');
           const response = await this.fetchFromBigCommerce(`products?${params}`, 0, true);
           const bcProducts = response?.data || [];
           
@@ -157,9 +158,35 @@ class SyncService {
           }
 
           // Transform and upsert products
-          const productsToUpsert: InsertProduct[] = bcProducts.map(product => {
-            // Extract bin picking number directly from product (V3 API includes it by default)
-            const binPickingNumber = product.bin_picking_number || null;
+          const productsToUpsert: InsertProduct[] = bcProducts.map((product, index) => {
+            // Extract bin picking number from custom fields
+            let binPickingNumber = null;
+            
+            // Check if bin_picking_number exists directly on product
+            if (product.bin_picking_number) {
+              binPickingNumber = product.bin_picking_number;
+            }
+            // Otherwise look in custom fields
+            else if (product.custom_fields && Array.isArray(product.custom_fields)) {
+              const binField = product.custom_fields.find((field: any) => 
+                field.name?.toLowerCase().includes('bin') || 
+                field.name?.toLowerCase().includes('picking') ||
+                field.name?.toLowerCase() === 'location'
+              );
+              if (binField) {
+                binPickingNumber = binField.value;
+              }
+            }
+            
+            // Debug log for first few products to see what we're getting
+            if (index < 3 && page === 1) {
+              console.log(`[Sync] Product ${product.sku}: bin_picking_number="${product.bin_picking_number}", extracted="${binPickingNumber}", custom_fields:`, product.custom_fields?.length || 0);
+            }
+            
+            // Log if we found a bin picking number
+            if (binPickingNumber && index < 5) {
+              console.log(`[Sync] Found bin picking number for ${product.sku}: ${binPickingNumber}`);
+            }
             
             return {
               bigcommerceId: product.id,

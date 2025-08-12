@@ -1161,6 +1161,11 @@ export class DatabaseStorage implements IStorage {
   async upsertProduct(product: InsertProduct): Promise<Product> {
     const existingProduct = await this.getProductByBigCommerceId(product.bigcommerceId);
     
+    // Debug logging for bin picking numbers
+    if (product.binPickingNumber) {
+      console.log(`[Storage] Upserting product ${product.sku} with bin: ${product.binPickingNumber}`);
+    }
+    
     if (existingProduct) {
       // Update existing product
       const [updated] = await db
@@ -1172,6 +1177,17 @@ export class DatabaseStorage implements IStorage {
         })
         .where(eq(products.bigcommerceId, product.bigcommerceId))
         .returning();
+      
+      // Verify the update
+      if (product.binPickingNumber) {
+        // The returned object uses different field name - check both
+        const actualBin = updated.binPickingNumber || updated.bin_picking_number;
+        if (!actualBin) {
+          console.error(`[Storage] ERROR: Failed to update bin for ${product.sku}. Expected: ${product.binPickingNumber}, Got: ${actualBin}`);
+          console.log(`[Storage] DEBUG: Updated object keys:`, Object.keys(updated));
+        }
+      }
+      
       return updated;
     } else {
       // Insert new product

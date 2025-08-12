@@ -154,7 +154,7 @@ export const products = pgTable("products", {
   inventoryLevel: integer("inventory_level"),
   upc: text("upc"),
   gtin: text("gtin"),
-  bin_picking_number: text("bin_picking_number"),
+  binPickingNumber: text("bin_picking_number"),
   images: json("images").$type<BigCommerceProductImage[]>(),
   customUrl: json("custom_url").$type<{ url: string; is_customized: boolean }>(),
   variantOptions: json("variant_options").$type<Array<{ option_name: string; option_value: string }>>(),
