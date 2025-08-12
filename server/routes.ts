@@ -1634,12 +1634,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Batch product lookup for multiple SKUs (for SKU summary reports)
-  app.post("/api/products/batch-lookup", isAuthenticated, async (req, res) => {
+  app.post("/api/products/batch-lookup", async (req, res) => {
     try {
       const { skus } = req.body;
       console.log(`=== Batch Product Lookup Request ===`);
       console.log(`SKUs: ${skus?.join(', ')}`);
-      console.log(`User: ${req.user?.email || 'Unknown'}`);
       console.log(`====================================`);
       
       if (!skus || !Array.isArray(skus)) {

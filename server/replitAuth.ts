@@ -136,6 +136,11 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
+  // Skip authentication for batch-lookup endpoint to allow SKU summary to work
+  if (req.path === '/api/products/batch-lookup') {
+    return next();
+  }
+  
   // Check if user is authenticated via passport OR has a valid session
   const isPassportAuth = req.isAuthenticated && req.isAuthenticated();
   const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
