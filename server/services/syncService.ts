@@ -660,6 +660,106 @@ class SyncService {
     }
   }
 
+  /**
+   * Sync specific products by their SKUs from BigCommerce
+   */
+  async syncProductsBySku(skus: string[]): Promise<{
+    success: number;
+    failed: number;
+    errors: string[];
+  }> {
+    console.log(`Starting sync for ${skus.length} specific SKUs...`);
+    
+    let success = 0;
+    let failed = 0;
+    const errors: string[] = [];
+    
+    for (const sku of skus) {
+      try {
+        console.log(`Searching for product with SKU: ${sku}`);
+        
+        // Search for product by SKU using V2 API (which returns bin_picking_number directly)
+        const response = await this.fetchFromBigCommerce(`products?sku=${encodeURIComponent(sku)}`, 0, false);
+        const bcProducts = response || [];
+        
+        if (bcProducts.length === 0) {
+          console.log(`No product found for SKU: ${sku}`);
+          failed++;
+          errors.push(`Product not found for SKU: ${sku}`);
+          continue;
+        }
+        
+        // Take the first match (should be unique by SKU)
+        const bcProduct = bcProducts[0];
+        
+        // Extract bin picking number - it's a direct field on the product in V2 API
+        let binPickingNumber = null;
+        
+        // Check if bin_picking_number exists directly on product (V2 API field)
+        if (bcProduct.bin_picking_number) {
+          binPickingNumber = bcProduct.bin_picking_number;
+        }
+        // Also check for alternate field names that might be used
+        else if (bcProduct.binPickingNumber) {
+          binPickingNumber = bcProduct.binPickingNumber;
+        }
+        // Fallback to custom fields if needed (V3 API might use this)
+        else if (bcProduct.custom_fields && Array.isArray(bcProduct.custom_fields)) {
+          const binField = bcProduct.custom_fields.find((field: any) => 
+            field.name?.toLowerCase().includes('bin') || 
+            field.name?.toLowerCase().includes('picking') ||
+            field.name?.toLowerCase() === 'location'
+          );
+          if (binField) {
+            binPickingNumber = binField.value;
+          }
+        }
+        
+        console.log(`Found product ${sku}: bin_picking_number="${bcProduct.bin_picking_number}", extracted="${binPickingNumber}"`);
+        
+        const productData: InsertProduct = {
+          bigcommerceId: bcProduct.id,
+          name: bcProduct.name,
+          sku: bcProduct.sku,
+          description: bcProduct.description || '',
+          price: bcProduct.price?.toString() || '0',
+          salePrice: bcProduct.sale_price?.toString(),
+          inventoryLevel: bcProduct.inventory_level || 0,
+          upc: bcProduct.upc || null,
+          gtin: bcProduct.gtin || null,
+          binPickingNumber: binPickingNumber,
+          images: bcProduct.images || [],
+          customUrl: bcProduct.custom_url || null,
+          variantOptions: bcProduct.variant_options || [],
+          lastSyncedAt: new Date(),
+          bigcommerceModifiedAt: bcProduct.date_modified ? new Date(bcProduct.date_modified) : null,
+          isActive: bcProduct.is_visible
+        };
+        
+        await storage.upsertProduct(productData);
+        success++;
+        
+        console.log(`Successfully synced product ${sku}${binPickingNumber ? ` with bin: ${binPickingNumber}` : ''}`);
+        
+      } catch (error) {
+        console.error(`Error syncing product ${sku}:`, error);
+        failed++;
+        errors.push(`Error syncing ${sku}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+      
+      // Small delay to avoid rate limiting
+      await new Promise(resolve => setTimeout(resolve, 200));
+    }
+    
+    console.log(`SKU sync completed: ${success} success, ${failed} failed`);
+    
+    return {
+      success,
+      failed,
+      errors
+    };
+  }
+
   async getSyncStatus(): Promise<{
     products: SyncStatus | null;
     orders: SyncStatus | null;

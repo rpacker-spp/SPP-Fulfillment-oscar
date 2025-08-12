@@ -8195,6 +8195,156 @@ ${urls}`
     }
   });
 
+  // Sync specific products by SKU
+  app.post('/api/admin/sync/products/by-sku', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { skus } = req.body;
+      
+      if (!skus || !Array.isArray(skus) || skus.length === 0) {
+        return res.status(400).json({ message: "SKUs array is required and cannot be empty" });
+      }
+      
+      if (skus.length > 100) {
+        return res.status(400).json({ message: "Cannot sync more than 100 SKUs at once" });
+      }
+      
+      const { syncService } = await import('./services/syncService');
+      
+      console.log(`Starting sync for ${skus.length} specific SKUs: ${skus.slice(0, 5).join(', ')}${skus.length > 5 ? '...' : ''}`);
+      
+      // Execute sync synchronously so we can return the results
+      const result = await syncService.syncProductsBySku(skus);
+      
+      res.json({
+        message: `SKU sync completed: ${result.success} successful, ${result.failed} failed`,
+        result: result
+      });
+    } catch (error) {
+      console.error('Error syncing products by SKU:', error);
+      res.status(500).json({ message: "Failed to sync products by SKU" });
+    }
+  });
+
+  // Report products missing from local DB that appear in partial orders
+  app.get('/api/admin/sync/missing-products-report', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      console.log('Generating missing products report...');
+      
+      // Query for products that are in partial orders but missing from local database
+      const missingProductsQuery = `
+        WITH partial_orders AS (
+          SELECT DISTINCT order_id
+          FROM fulfillment_logs
+          WHERE status IN ('partial', 'incomplete')
+            AND timestamp >= CURRENT_DATE - INTERVAL '30 days'
+        ),
+        order_skus AS (
+          SELECT DISTINCT
+            o.bigcommerce_order_id,
+            jsonb_array_elements(o.items::jsonb)->>'sku' as sku,
+            jsonb_array_elements(o.items::jsonb)->>'name' as product_name
+          FROM orders o
+          JOIN partial_orders po ON o.bigcommerce_order_id = po.order_id
+          WHERE o.items IS NOT NULL
+        )
+        SELECT 
+          os.sku,
+          os.product_name,
+          COUNT(DISTINCT os.bigcommerce_order_id) as order_count
+        FROM order_skus os
+        LEFT JOIN products p ON os.sku = p.sku
+        WHERE p.sku IS NULL 
+          AND os.sku IS NOT NULL 
+          AND os.sku != ''
+        GROUP BY os.sku, os.product_name
+        ORDER BY order_count DESC
+        LIMIT 100
+      `;
+
+      const result = await db.execute(sql.raw(missingProductsQuery));
+      const missingProducts = result.rows.map((row: any) => ({
+        sku: row.sku,
+        productName: row.product_name,
+        orderCount: parseInt(row.order_count)
+      }));
+
+      console.log(`Found ${missingProducts.length} products missing from local database`);
+
+      res.json({
+        missing_products: missingProducts,
+        total_missing: missingProducts.length,
+        report_generated_at: new Date().toISOString()
+      });
+
+    } catch (error) {
+      console.error('Error generating missing products report:', error);
+      res.status(500).json({ message: "Failed to generate missing products report" });
+    }
+  });
+
+  // Auto-sync missing products from partial orders
+  app.post('/api/admin/sync/missing-products-auto', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      console.log('Auto-syncing missing products from partial orders...');
+      
+      // First, get the missing products report
+      const missingProductsQuery = `
+        WITH partial_orders AS (
+          SELECT DISTINCT order_id
+          FROM fulfillment_logs
+          WHERE status IN ('partial', 'incomplete')
+            AND timestamp >= CURRENT_DATE - INTERVAL '30 days'
+        ),
+        order_skus AS (
+          SELECT DISTINCT
+            o.bigcommerce_order_id,
+            jsonb_array_elements(o.items::jsonb)->>'sku' as sku,
+            jsonb_array_elements(o.items::jsonb)->>'name' as product_name
+          FROM orders o
+          JOIN partial_orders po ON o.bigcommerce_order_id = po.order_id
+          WHERE o.items IS NOT NULL
+        )
+        SELECT DISTINCT os.sku
+        FROM order_skus os
+        LEFT JOIN products p ON os.sku = p.sku
+        WHERE p.sku IS NULL 
+          AND os.sku IS NOT NULL 
+          AND os.sku != ''
+        LIMIT 50
+      `;
+
+      const result = await db.execute(sql.raw(missingProductsQuery));
+      const missingSKUs = result.rows.map((row: any) => row.sku);
+
+      if (missingSKUs.length === 0) {
+        return res.json({
+          message: "No missing products found in partial orders",
+          synced: 0,
+          total_checked: 0
+        });
+      }
+
+      console.log(`Found ${missingSKUs.length} missing SKUs to sync: ${missingSKUs.slice(0, 5).join(', ')}${missingSKUs.length > 5 ? '...' : ''}`);
+
+      // Now sync these products
+      const { syncService } = await import('./services/syncService');
+      const syncResult = await syncService.syncProductsBySku(missingSKUs);
+
+      res.json({
+        message: `Auto-sync completed: ${syncResult.success} products synced, ${syncResult.failed} failed`,
+        synced: syncResult.success,
+        failed: syncResult.failed,
+        total_checked: missingSKUs.length,
+        errors: syncResult.errors,
+        missing_skus: missingSKUs
+      });
+
+    } catch (error) {
+      console.error('Error in auto-sync missing products:', error);
+      res.status(500).json({ message: "Failed to auto-sync missing products" });
+    }
+  });
+
   // Get cached product by identifier
   app.get('/api/products/cached/:identifier', isAuthenticated, async (req, res) => {
     try {
