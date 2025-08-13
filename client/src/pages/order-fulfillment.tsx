@@ -31,7 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
-import { Package, CheckCircle, MoreVertical } from "lucide-react";
+import { Package, CheckCircle, MoreVertical, AlertTriangle, X, RefreshCw, Trash2 } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -74,6 +74,10 @@ export default function OrderFulfillment() {
   } | null>(null);
   const [notes, setNotes] = useState("");
   const [communicationStatus, setCommunicationStatus] = useState<string>("Not Contacted");
+  const [showMarkCompleteDialog, setShowMarkCompleteDialog] = useState(false);
+  const [showRefundOrderDialog, setShowRefundOrderDialog] = useState(false);
+  const [showDeleteOrderDialog, setShowDeleteOrderDialog] = useState(false);
+  const [itemManualOrderFlags, setItemManualOrderFlags] = useState<Record<string, 'needs_ordering' | 'ordered' | null>>({});
   const [showScanSuccess, setShowScanSuccess] = useState(false);
   const [scanSuccessMessage, setScanSuccessMessage] = useState("");
   
@@ -660,6 +664,31 @@ export default function OrderFulfillment() {
     refundItemMutation.mutate(sku);
   };
 
+  const handleItemManualOrderFlag = (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
+    if (flag === 'clear') {
+      setItemManualOrderFlags(prev => {
+        const newFlags = { ...prev };
+        delete newFlags[sku];
+        return newFlags;
+      });
+      toast({
+        title: "Flag Cleared",
+        description: `Manual order flag cleared for SKU ${sku}`,
+        variant: "default"
+      });
+    } else {
+      setItemManualOrderFlags(prev => ({ ...prev, [sku]: flag }));
+      const message = flag === 'needs_ordering' 
+        ? `Item SKU ${sku} flagged as needs ordering`
+        : `Item SKU ${sku} marked as ordered`;
+      toast({
+        title: flag === 'needs_ordering' ? "Flagged for Ordering" : "Marked as Ordered",
+        description: message,
+        variant: "default"
+      });
+    }
+  };
+
   const handleOrderRefund = () => {
     refundOrderMutation.mutate();
   };
@@ -910,7 +939,7 @@ export default function OrderFulfillment() {
                 <i className="fas fa-arrow-left mr-2"></i>Back
               </Button>
 
-              {/* Actions Dropdown - Manual Order Flags */}
+              {/* Consolidated Actions Dropdown */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button 
@@ -923,7 +952,39 @@ export default function OrderFulfillment() {
                     Actions
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
+                <DropdownMenuContent align="end" className="w-56">
+                  {/* Order Completion Actions */}
+                  <DropdownMenuItem
+                    onClick={() => setShowMarkCompleteDialog(true)}
+                    className="text-green-600"
+                    disabled={markCompleteMutation.isPending}
+                  >
+                    <CheckCircle size={16} className="mr-2" />
+                    Mark Order Complete
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuItem
+                    onClick={() => setShowRefundOrderDialog(true)}
+                    className="text-orange-600"
+                    disabled={refundOrderMutation.isPending}
+                  >
+                    <RefreshCw size={16} className="mr-2" />
+                    Mark Order as Refunded
+                  </DropdownMenuItem>
+                  
+                  <DropdownMenuItem
+                    onClick={() => setShowDeleteOrderDialog(true)}
+                    className="text-red-600"
+                    disabled={deleteOrderMutation.isPending}
+                  >
+                    <Trash2 size={16} className="mr-2" />
+                    Delete Order
+                  </DropdownMenuItem>
+                  
+                  {/* Separator */}
+                  <div className="my-1 h-px bg-gray-200" />
+                  
+                  {/* Bulk Manual Order Flags */}
                   <DropdownMenuItem
                     onClick={() => {
                       toast({
@@ -934,9 +995,10 @@ export default function OrderFulfillment() {
                     }}
                     className="text-orange-600"
                   >
-                    <i className="fas fa-exclamation-triangle mr-2"></i>
+                    <AlertTriangle size={16} className="mr-2" />
                     Flag All Items Need Ordering
                   </DropdownMenuItem>
+                  
                   <DropdownMenuItem
                     onClick={() => {
                       toast({
@@ -947,9 +1009,10 @@ export default function OrderFulfillment() {
                     }}
                     className="text-green-600"
                   >
-                    <i className="fas fa-check-circle mr-2"></i>
+                    <CheckCircle size={16} className="mr-2" />
                     Mark All Items Ordered
                   </DropdownMenuItem>
+                  
                   <DropdownMenuItem
                     onClick={() => {
                       toast({
@@ -960,98 +1023,69 @@ export default function OrderFulfillment() {
                     }}
                     className="text-gray-600"
                   >
-                    <i className="fas fa-times mr-2"></i>
+                    <X size={16} className="mr-2" />
                     Clear All Manual Order Flags
                   </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
 
-              {/* Order Management Buttons */}
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button 
-                    size="sm" 
-                    className="bg-green-600 hover:bg-green-700 text-white"
-                    disabled={markCompleteMutation.isPending}
-                  >
-                    <i className="fas fa-check mr-2"></i>
-                    {markCompleteMutation.isPending ? 'Completing...' : 'Mark Complete'}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will create a new fulfillment record marking all items in order #{order.bigcommerceOrderId} as complete. 
-                      This action cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
-                      Mark Complete
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button 
-                    size="sm" 
-                    className="bg-orange-600 hover:bg-orange-700 text-white"
-                    disabled={refundOrderMutation.isPending}
-                  >
-                    <i className="fas fa-undo mr-2"></i>
-                    {refundOrderMutation.isPending ? 'Processing...' : 'Mark Order as Refunded'}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Mark Order as Refunded</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will mark the entire order #{order.bigcommerceOrderId} as refunded and create a fulfillment record with "refunded" status. 
-                      All items in this order will be marked as refunded. This action cannot be undone.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleOrderRefund} className="bg-orange-600 hover:bg-orange-700">
-                      Mark Order as Refunded
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
-
-              <AlertDialog>
-                <AlertDialogTrigger asChild>
-                  <Button 
-                    variant="destructive" 
-                    size="sm"
-                    disabled={deleteOrderMutation.isPending}
-                  >
-                    <i className="fas fa-trash mr-2"></i>
-                    {deleteOrderMutation.isPending ? 'Deleting...' : 'Delete Order'}
-                  </Button>
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogHeader>
-                    <AlertDialogTitle>Delete Order</AlertDialogTitle>
-                    <AlertDialogDescription>
-                      This will permanently delete all fulfillment records for order #{order.bigcommerceOrderId}. 
-                      This action cannot be undone and will remove all scanning history for this order.
-                    </AlertDialogDescription>
-                  </AlertDialogHeader>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>Cancel</AlertDialogCancel>
-                    <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
-                      Delete Order
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
             </div>
           </div>
+
+          {/* Alert Dialogs for Actions */}
+          <AlertDialog open={showMarkCompleteDialog} onOpenChange={setShowMarkCompleteDialog}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Mark Order as Complete</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This will create a new fulfillment record marking all items in order #{order.bigcommerceOrderId} as complete. 
+                  This action cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleMarkComplete} className="bg-green-600 hover:bg-green-700">
+                  Mark Complete
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <AlertDialog open={showRefundOrderDialog} onOpenChange={setShowRefundOrderDialog}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Mark Order as Refunded</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This will mark the entire order #{order.bigcommerceOrderId} as refunded and create a fulfillment record with "refunded" status. 
+                  All items in this order will be marked as refunded. This action cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleOrderRefund} className="bg-orange-600 hover:bg-orange-700">
+                  Mark Order as Refunded
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+
+          <AlertDialog open={showDeleteOrderDialog} onOpenChange={setShowDeleteOrderDialog}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete Order</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This will permanently delete all fulfillment records for order #{order.bigcommerceOrderId}. 
+                  This action cannot be undone and will remove all scanning history for this order.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteOrder} className="bg-red-600 hover:bg-red-700">
+                  Delete Order
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           {/* Compact Order Details */}
           {order.bigcommerceData && (
@@ -1163,6 +1197,8 @@ export default function OrderFulfillment() {
         refundedItems={refundedItems}
         onItemRefund={isBlocked ? undefined : handleItemRefund}
         productDetails={productDetails}
+        onItemManualOrderFlag={isBlocked ? undefined : handleItemManualOrderFlag}
+        itemManualOrderFlags={itemManualOrderFlags}
       />
 
       {/* Notes Section */}

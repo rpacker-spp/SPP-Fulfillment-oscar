@@ -13,7 +13,7 @@ import { useQuery } from "@tanstack/react-query";
 import { apiRequest } from "@/lib/queryClient";
 import ProductImageModal from "./product-image-modal";
 import type { OrderItem, BigCommerceProduct } from "@shared/schema";
-import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus, MoreVertical, RefreshCw } from "lucide-react";
+import { CheckCircle, Clock, AlertTriangle, AlertCircle, Image, List, Plus, Minus, MoreVertical, RefreshCw, ShoppingCart, X } from "lucide-react";
 import { HoverLift, PulseEffect, ShakeAnimation, AnimatedProgressBar } from "./micro-interactions";
 
 interface ProductTableProps {
@@ -28,6 +28,8 @@ interface ProductTableProps {
   refundedItems?: Record<string, boolean>;
   onItemRefund?: (sku: string) => void;
   productDetails?: Record<string, any>; // Add product details to avoid individual API calls
+  onItemManualOrderFlag?: (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => void;
+  itemManualOrderFlags?: Record<string, 'needs_ordering' | 'ordered' | null>;
 }
 
 // Component to display product variants (uses passed data instead of individual API calls)
@@ -60,7 +62,9 @@ export default function ProductTable({
   bigcommerceProducts = [],
   refundedItems = {},
   onItemRefund,
-  productDetails = {}
+  productDetails = {},
+  onItemManualOrderFlag,
+  itemManualOrderFlags = {}
 }: ProductTableProps) {
   // Ensure bigcommerceProducts is always an array to prevent runtime errors
   const safeProducts = Array.isArray(bigcommerceProducts) ? bigcommerceProducts : [];
@@ -310,10 +314,11 @@ export default function ProductTable({
                                 <MoreVertical className="w-4 h-4" />
                               </Button>
                             </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
+                            <DropdownMenuContent align="end" className="w-56">
+                              {/* Refund Action */}
                               {!refundedItems[item.sku] ? (
                                 <DropdownMenuItem
-                                  onClick={() => onItemRefund(item.sku)}
+                                  onClick={() => onItemRefund && onItemRefund(item.sku)}
                                   className="text-red-600 focus:text-red-600"
                                 >
                                   <RefreshCw className="w-4 h-4 mr-2" />
@@ -325,6 +330,35 @@ export default function ProductTable({
                                   Already Refunded
                                 </DropdownMenuItem>
                               )}
+                              
+                              {/* Separator */}
+                              <div className="my-1 h-px bg-gray-200" />
+                              
+                              {/* Manual Order Flag Actions */}
+                              <DropdownMenuItem
+                                onClick={() => onItemManualOrderFlag && onItemManualOrderFlag(item.sku, 'needs_ordering')}
+                                className={itemManualOrderFlags[item.sku] === 'needs_ordering' ? "text-orange-600 bg-orange-50" : "text-orange-600"}
+                              >
+                                <AlertTriangle className="w-4 h-4 mr-2" />
+                                Flag Item Needs Ordering
+                              </DropdownMenuItem>
+                              
+                              <DropdownMenuItem
+                                onClick={() => onItemManualOrderFlag && onItemManualOrderFlag(item.sku, 'ordered')}
+                                className={itemManualOrderFlags[item.sku] === 'ordered' ? "text-green-600 bg-green-50" : "text-green-600"}
+                              >
+                                <ShoppingCart className="w-4 h-4 mr-2" />
+                                Mark Item Ordered
+                              </DropdownMenuItem>
+                              
+                              <DropdownMenuItem
+                                onClick={() => onItemManualOrderFlag && onItemManualOrderFlag(item.sku, 'clear')}
+                                className="text-gray-600"
+                                disabled={!itemManualOrderFlags[item.sku]}
+                              >
+                                <X className="w-4 h-4 mr-2" />
+                                Clear Manual Order Flag
+                              </DropdownMenuItem>
                             </DropdownMenuContent>
                           </DropdownMenu>
                         )}
