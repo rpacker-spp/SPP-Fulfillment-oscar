@@ -156,64 +156,44 @@ class SyncService {
             break;
           }
 
-          // Transform and upsert products
-          const productsToUpsert: InsertProduct[] = bcProducts.map((product, index) => {
-            // Extract bin picking number - it's a direct field on the product in V2 API
-            let binPickingNumber = null;
+          // Transform and upsert products + their variants
+          const productsToUpsert: InsertProduct[] = [];
+          
+          for (const product of bcProducts) {
+            // Add the parent product
+            const parentProduct = this.transformProduct(product);
+            productsToUpsert.push(parentProduct);
             
-            // Check if bin_picking_number exists directly on product (V2 API field)
-            if (product.bin_picking_number) {
-              binPickingNumber = product.bin_picking_number;
-            }
-            // Also check for alternate field names that might be used
-            else if (product.binPickingNumber) {
-              binPickingNumber = product.binPickingNumber;
-            }
-            // Fallback to custom fields if needed (V3 API might use this)
-            else if (product.custom_fields && Array.isArray(product.custom_fields)) {
-              const binField = product.custom_fields.find((field: any) => 
-                field.name?.toLowerCase().includes('bin') || 
-                field.name?.toLowerCase().includes('picking') ||
-                field.name?.toLowerCase() === 'location'
-              );
-              if (binField) {
-                binPickingNumber = binField.value;
+            // Fetch and add variants if they exist
+            if (product.has_options) {
+              try {
+                const variantsResponse = await this.fetchFromBigCommerce(`products/${product.id}/variants`, 0, false);
+                const variants = Array.isArray(variantsResponse) ? variantsResponse : [];
+                
+                for (const variant of variants) {
+                  if (variant.sku && variant.sku !== product.sku) {
+                    // Create a variant product entry with its own SKU
+                    const variantProduct = this.transformProduct({
+                      ...product,
+                      id: variant.id || product.id,
+                      sku: variant.sku,
+                      name: `${product.name} (${variant.option_values?.map((ov: any) => ov.option_display_name || ov.label).join(', ') || 'Variant'})`,
+                      price: variant.price || product.price,
+                      sale_price: variant.sale_price || product.sale_price,
+                      inventory_level: variant.inventory_level || product.inventory_level,
+                      upc: variant.upc || product.upc,
+                      gtin: variant.gtin || product.gtin,
+                      bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
+                      variant_options: variant.option_values || []
+                    });
+                    productsToUpsert.push(variantProduct);
+                  }
+                }
+              } catch (variantError) {
+                console.log(`Failed to fetch variants for product ${product.id}:`, variantError);
               }
             }
-            
-            // Debug log for first few products to see what we're getting
-            if (index < 5 && page === 1) {
-              console.log(`[Sync] Product ${product.sku}: bin_picking_number="${product.bin_picking_number}", extracted="${binPickingNumber}"`);
-              console.log(`[Sync] Custom fields for ${product.sku}:`, product.custom_fields);
-              if (product.custom_fields && product.custom_fields.length > 0) {
-                console.log(`[Sync] Field names for ${product.sku}:`, product.custom_fields.map((f: any) => f.name));
-              }
-            }
-            
-            // Log if we found a bin picking number
-            if (binPickingNumber && index < 5) {
-              console.log(`[Sync] Found bin picking number for ${product.sku}: ${binPickingNumber}`);
-            }
-            
-            return {
-              bigcommerceId: product.id,
-              name: product.name,
-              sku: product.sku,
-              description: product.description || '',
-              price: product.price?.toString() || '0',
-              salePrice: product.sale_price?.toString(),
-              inventoryLevel: product.inventory_level || 0,
-              upc: product.upc || null,
-              gtin: product.gtin || null,
-              binPickingNumber: binPickingNumber,
-              images: product.images || [],
-              customUrl: product.custom_url || null,
-              variantOptions: product.variant_options || [],
-              lastSyncedAt: new Date(),
-              bigcommerceModifiedAt: product.date_modified ? new Date(product.date_modified) : null,
-              isActive: product.is_visible
-            };
-          });
+          }
 
           await storage.upsertProducts(productsToUpsert);
           totalSynced += productsToUpsert.length;
@@ -270,6 +250,51 @@ class SyncService {
       this.isRunning = false;
       this.currentSyncId = null;
     }
+  }
+
+  // Helper method to transform BigCommerce product data into InsertProduct format
+  private transformProduct(product: any): InsertProduct {
+    // Extract bin picking number - it's a direct field on the product in V2 API
+    let binPickingNumber = null;
+    
+    // Check if bin_picking_number exists directly on product (V2 API field)
+    if (product.bin_picking_number) {
+      binPickingNumber = product.bin_picking_number;
+    }
+    // Also check for alternate field names that might be used
+    else if (product.binPickingNumber) {
+      binPickingNumber = product.binPickingNumber;
+    }
+    // Fallback to custom fields if needed (V3 API might use this)
+    else if (product.custom_fields && Array.isArray(product.custom_fields)) {
+      const binField = product.custom_fields.find((field: any) => 
+        field.name?.toLowerCase().includes('bin') || 
+        field.name?.toLowerCase().includes('picking') ||
+        field.name?.toLowerCase() === 'location'
+      );
+      if (binField) {
+        binPickingNumber = binField.value;
+      }
+    }
+    
+    return {
+      bigcommerceId: product.id,
+      name: product.name,
+      sku: product.sku,
+      description: product.description || '',
+      price: product.price?.toString() || '0',
+      salePrice: product.sale_price?.toString(),
+      inventoryLevel: product.inventory_level || 0,
+      upc: product.upc || null,
+      gtin: product.gtin || null,
+      binPickingNumber: binPickingNumber,
+      images: product.images || [],
+      customUrl: product.custom_url || null,
+      variantOptions: product.variant_options || [],
+      lastSyncedAt: new Date(),
+      bigcommerceModifiedAt: product.date_modified ? new Date(product.date_modified) : null,
+      isActive: product.is_visible
+    };
   }
 
   // Method to forcefully stop all sync processes
