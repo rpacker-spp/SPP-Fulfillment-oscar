@@ -253,27 +253,31 @@ class SyncService {
   }
 
   // Helper method to transform BigCommerce product data into InsertProduct format
-  private transformProduct(product: any): InsertProduct {
-    // Extract bin picking number - it's a direct field on the product in V2 API
-    let binPickingNumber = null;
+  private transformProduct(product: any, existingBinNumber?: string | null): InsertProduct {
+    // IMPORTANT: BigCommerce doesn't store bin picking numbers - they're generated locally!
+    // Preserve existing bin picking numbers instead of overwriting with null from BigCommerce
+    let binPickingNumber = existingBinNumber || null;
     
-    // Check if bin_picking_number exists directly on product (V2 API field)
-    if (product.bin_picking_number) {
-      binPickingNumber = product.bin_picking_number;
-    }
-    // Also check for alternate field names that might be used
-    else if (product.binPickingNumber) {
-      binPickingNumber = product.binPickingNumber;
-    }
-    // Fallback to custom fields if needed (V3 API might use this)
-    else if (product.custom_fields && Array.isArray(product.custom_fields)) {
-      const binField = product.custom_fields.find((field: any) => 
-        field.name?.toLowerCase().includes('bin') || 
-        field.name?.toLowerCase().includes('picking') ||
-        field.name?.toLowerCase() === 'location'
-      );
-      if (binField) {
-        binPickingNumber = binField.value;
+    // Only try to extract from BigCommerce if we don't have an existing bin number
+    if (!binPickingNumber) {
+      // Check if bin_picking_number exists directly on product (V2 API field)
+      if (product.bin_picking_number) {
+        binPickingNumber = product.bin_picking_number;
+      }
+      // Also check for alternate field names that might be used
+      else if (product.binPickingNumber) {
+        binPickingNumber = product.binPickingNumber;
+      }
+      // Fallback to custom fields if needed (V3 API might use this)
+      else if (product.custom_fields && Array.isArray(product.custom_fields)) {
+        const binField = product.custom_fields.find((field: any) => 
+          field.name?.toLowerCase().includes('bin') || 
+          field.name?.toLowerCase().includes('picking') ||
+          field.name?.toLowerCase() === 'location'
+        );
+        if (binField) {
+          binPickingNumber = binField.value;
+        }
       }
     }
     
