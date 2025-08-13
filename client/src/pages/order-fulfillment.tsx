@@ -664,27 +664,66 @@ export default function OrderFulfillment() {
     refundItemMutation.mutate(sku);
   };
 
-  const handleItemManualOrderFlag = (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
-    if (flag === 'clear') {
-      setItemManualOrderFlags(prev => {
-        const newFlags = { ...prev };
-        delete newFlags[sku];
-        return newFlags;
-      });
+  const handleItemManualOrderFlag = async (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
+    // Find the most recent fulfillment log for this order
+    if (existingLogs.length === 0) {
       toast({
-        title: "Flag Cleared",
-        description: `Manual order flag cleared for SKU ${sku}`,
-        variant: "default"
+        title: "Error",
+        description: "No fulfillment log found for this order. Please save progress first.",
+        variant: "destructive"
       });
-    } else {
-      setItemManualOrderFlags(prev => ({ ...prev, [sku]: flag }));
-      const message = flag === 'needs_ordering' 
-        ? `Item SKU ${sku} flagged as needs ordering`
-        : `Item SKU ${sku} marked as ordered`;
+      return;
+    }
+
+    const latestLogId = existingLogs[0].id;
+    
+    // Convert flag format for API ('needs_ordering' -> 'needs-ordering')
+    const apiFlag = flag === 'needs_ordering' ? 'needs-ordering' : 
+                    flag === 'ordered' ? 'ordered' : null;
+
+    try {
+      // Update in database
+      const response = await apiRequest(`/api/fulfillment-logs/${latestLogId}/item/${sku}/manual-order-flag`, {
+        method: 'PATCH',
+        body: JSON.stringify({ manualOrderFlag: apiFlag })
+      });
+
+      if (!response.ok) {
+        throw new Error('Failed to update manual order flag');
+      }
+
+      // Update local state
+      if (flag === 'clear') {
+        setItemManualOrderFlags(prev => {
+          const newFlags = { ...prev };
+          delete newFlags[sku];
+          return newFlags;
+        });
+        toast({
+          title: "Flag Cleared",
+          description: `Manual order flag cleared for SKU ${sku}`,
+          variant: "default"
+        });
+      } else {
+        setItemManualOrderFlags(prev => ({ ...prev, [sku]: flag }));
+        const message = flag === 'needs_ordering' 
+          ? `Item SKU ${sku} flagged as needs ordering`
+          : `Item SKU ${sku} marked as ordered`;
+        toast({
+          title: flag === 'needs_ordering' ? "Flagged for Ordering" : "Marked as Ordered",
+          description: message,
+          variant: "default"
+        });
+      }
+
+      // Invalidate the fulfillment logs query to refresh the data
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+    } catch (error) {
+      console.error('Error updating manual order flag:', error);
       toast({
-        title: flag === 'needs_ordering' ? "Flagged for Ordering" : "Marked as Ordered",
-        description: message,
-        variant: "default"
+        title: "Error",
+        description: "Failed to update manual order flag",
+        variant: "destructive"
       });
     }
   };
@@ -724,6 +763,7 @@ export default function OrderFulfillment() {
       if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
+        const restoredFlags: Record<string, 'needs_ordering' | 'ordered' | null> = {};
         
         // Initialize all order items to 0 first
         order.items.forEach(orderItem => {
@@ -731,11 +771,21 @@ export default function OrderFulfillment() {
           restoredManual[orderItem.sku] = 0;
         });
         
-        // Then restore quantities from the log
+        // Then restore quantities and manual order flags from the log
         latestLog.items.forEach((item: FulfillmentItem) => {
           if (item.sku && typeof item.scanned === 'number' && typeof item.manual === 'number') {
             restoredScanned[item.sku] = item.scanned || 0;
             restoredManual[item.sku] = item.manual || 0;
+            
+            // Restore manual order flag if it exists
+            if (item.manualOrderFlag) {
+              // Convert 'needs-ordering' to 'needs_ordering' for consistency
+              const flag = item.manualOrderFlag === 'needs-ordering' ? 'needs_ordering' : 
+                          item.manualOrderFlag === 'ordered' ? 'ordered' : null;
+              if (flag) {
+                restoredFlags[item.sku] = flag;
+              }
+            }
           }
         });
         
@@ -762,6 +812,11 @@ export default function OrderFulfillment() {
           if (latestLog.notes) {
             setNotes(latestLog.notes);
           }
+        }
+        
+        // Always restore manual order flags if any exist
+        if (Object.keys(restoredFlags).length > 0) {
+          setItemManualOrderFlags(restoredFlags);
         }
       }
     }
