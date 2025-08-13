@@ -43,6 +43,11 @@ export default function OrderFulfillment() {
   const { toast } = useToast();
   const { user } = useAuth();
   const queryClient = useQueryClient();
+  
+  // Debug log to verify component is rendering
+  useEffect(() => {
+    console.log("OrderFulfillment component mounted for order:", orderId);
+  }, [orderId]);
 
   // Track where the user came from to determine proper redirect after completion
   const [sourceRoute, setSourceRoute] = useState<string>("/search");
@@ -905,10 +910,15 @@ export default function OrderFulfillment() {
                 <i className="fas fa-arrow-left mr-2"></i>Back
               </Button>
 
-              {/* Actions Dropdown */}
+              {/* Actions Dropdown - Manual Order Flags */}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="text-secondary border-secondary/20 hover:bg-secondary/5"
+                    data-testid="actions-dropdown"
+                  >
                     <MoreVertical size={16} className="mr-2" />
                     Actions
                   </Button>
