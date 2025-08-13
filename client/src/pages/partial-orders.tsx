@@ -63,6 +63,9 @@ export default function PartialOrders() {
   // Accordion state
   const [openAccordions, setOpenAccordions] = useState<string[]>([]);
   
+  // Mobile expandable orders state
+  const [expandedMobileOrders, setExpandedMobileOrders] = useState<Set<number>>(new Set());
+  
 
   
   const { toast } = useToast();
@@ -1019,6 +1022,106 @@ export default function PartialOrders() {
                         <div className="flex items-center">
                           <i className="fas fa-dollar-sign mr-2 text-gray-400 w-4"></i>
                           Total: ${parseFloat(item.orderData.orderTotal).toFixed(2)} AUD
+                        </div>
+                      )}
+                    </div>
+                    
+                    {/* Expandable items section */}
+                    <div className="mt-3 pt-3 border-t">
+                      <button
+                        onClick={() => {
+                          const newExpanded = new Set(expandedMobileOrders);
+                          if (newExpanded.has(item.id)) {
+                            newExpanded.delete(item.id);
+                          } else {
+                            newExpanded.add(item.id);
+                          }
+                          setExpandedMobileOrders(newExpanded);
+                        }}
+                        className="w-full flex items-center justify-center text-sm text-gray-600 hover:text-gray-800"
+                      >
+                        <i className={`fas fa-chevron-${expandedMobileOrders.has(item.id) ? 'up' : 'down'} mr-2`}></i>
+                        {expandedMobileOrders.has(item.id) ? 'Hide' : 'Show'} Items
+                      </button>
+                      
+                      {expandedMobileOrders.has(item.id) && (
+                        <div className="mt-3 space-y-2">
+                          {(() => {
+                            const order = orders.find((o: Order) => o.orderId === item.orderId);
+                            const items = order?.productsOrdered || [];
+                            
+                            return items.map((orderItem: any) => {
+                              const fulfillmentItem = item.items.find((fi: FulfillmentItem) => fi.sku === orderItem.sku);
+                              const scanned = fulfillmentItem?.scanned || 0;
+                              const manual = fulfillmentItem?.manual || 0;
+                              const total = scanned + manual;
+                              const expected = fulfillmentItem?.expected || 0;
+                              const manualOrderFlag = fulfillmentItem?.manualOrderFlag;
+                              
+                              return (
+                                <div key={orderItem.sku} className="bg-gray-50 rounded p-3">
+                                  <div className="flex items-start justify-between mb-2">
+                                    <div className="flex-1">
+                                      <div className="font-medium text-sm">{orderItem.sku}</div>
+                                      <div className="text-xs text-gray-600">{orderItem.name}</div>
+                                    </div>
+                                    <Badge className={`text-xs ${
+                                      total === expected 
+                                        ? 'bg-green-100 text-green-800' 
+                                        : total > expected 
+                                        ? 'bg-red-100 text-red-800'
+                                        : 'bg-yellow-100 text-yellow-800'
+                                    }`}>
+                                      {total}/{expected}
+                                    </Badge>
+                                  </div>
+                                  
+                                  {/* Manual order flag button for mobile */}
+                                  <div className="flex items-center justify-between mt-2">
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        handleToggleManualOrderFlag(item.id, orderItem.sku, manualOrderFlag);
+                                      }}
+                                      className={`flex items-center gap-2 px-3 py-1.5 rounded-md transition-all ${
+                                        manualOrderFlag === 'needs-ordering' 
+                                          ? 'bg-orange-100 text-orange-700 hover:bg-orange-200' 
+                                          : manualOrderFlag === 'ordered'
+                                          ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                                      }`}
+                                    >
+                                      <i className={`fas ${
+                                        manualOrderFlag === 'ordered' 
+                                          ? 'fa-check-circle' 
+                                          : 'fa-exclamation-triangle'
+                                      }`}></i>
+                                      <span className="text-xs font-medium">
+                                        {manualOrderFlag === 'needs-ordering' 
+                                          ? 'Needs Order' 
+                                          : manualOrderFlag === 'ordered'
+                                          ? 'Ordered'
+                                          : 'Flag for Order'}
+                                      </span>
+                                    </button>
+                                    
+                                    {/* Notes button */}
+                                    <button
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openItemNoteModal(item.id, orderItem.sku, fulfillmentItem?.notes || "");
+                                      }}
+                                      className={`p-2 ${
+                                        fulfillmentItem?.notes ? 'text-blue-600' : 'text-gray-400'
+                                      }`}
+                                    >
+                                      <StickyNote size={16} className={fulfillmentItem?.notes ? "fill-current" : ""} />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            });
+                          })()}
                         </div>
                       )}
                     </div>
