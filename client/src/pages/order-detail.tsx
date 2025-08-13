@@ -14,6 +14,8 @@ import {
   AlertDialogTitle, 
   AlertDialogTrigger 
 } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { MoreVertical } from "lucide-react";
 import type { FulfillmentLog, FulfillmentItem } from "@shared/schema";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -291,6 +293,60 @@ export default function OrderDetail() {
                   <i className="fas fa-home mr-2"></i>Home
                 </Button>
               </Link>
+
+              {/* Actions Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                    <MoreVertical size={16} className="mr-2" />
+                    Actions
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // Mark all items as needing manual order
+                      mostRecentLog.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                        if (fulfillmentItem.manualOrderFlag !== 'needs-ordering') {
+                          handleToggleManualOrderFlag(mostRecentLog.id, fulfillmentItem.sku, null);
+                        }
+                      });
+                    }}
+                    className="text-orange-600"
+                  >
+                    <i className="fas fa-exclamation-triangle mr-2"></i>
+                    Flag All Items Need Ordering
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // Mark all items as ordered
+                      mostRecentLog.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                        if (fulfillmentItem.manualOrderFlag !== 'ordered') {
+                          handleToggleManualOrderFlag(mostRecentLog.id, fulfillmentItem.sku, 'needs-ordering');
+                        }
+                      });
+                    }}
+                    className="text-green-600"
+                  >
+                    <i className="fas fa-check-circle mr-2"></i>
+                    Mark All Items Ordered
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      // Clear all manual order flags
+                      mostRecentLog.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                        if (fulfillmentItem.manualOrderFlag) {
+                          handleToggleManualOrderFlag(mostRecentLog.id, fulfillmentItem.sku, 'ordered');
+                        }
+                      });
+                    }}
+                    className="text-gray-600"
+                  >
+                    <i className="fas fa-times mr-2"></i>
+                    Clear All Manual Order Flags
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
               
               {/* Order Management Buttons */}
               {/* Edit button - show for completed and partial orders */}
@@ -624,14 +680,16 @@ export default function OrderDetail() {
                         )}
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-center">
-                        <button
+                        <Button
                           onClick={() => handleToggleManualOrderFlag(mostRecentLog.id, item.sku, item.manualOrderFlag)}
-                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md transition-all ${
+                          variant="outline"
+                          size="sm"
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 h-auto border transition-all cursor-pointer ${
                             item.manualOrderFlag === 'needs-ordering' 
-                              ? 'bg-orange-100 text-orange-700 hover:bg-orange-200' 
+                              ? 'bg-orange-50 text-orange-700 border-orange-200 hover:bg-orange-100 hover:border-orange-300' 
                               : item.manualOrderFlag === 'ordered'
-                              ? 'bg-green-100 text-green-700 hover:bg-green-200'
-                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                              ? 'bg-green-50 text-green-700 border-green-200 hover:bg-green-100 hover:border-green-300'
+                              : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100 hover:border-gray-300'
                           }`}
                           title={
                             item.manualOrderFlag === 'needs-ordering' 
@@ -653,7 +711,7 @@ export default function OrderDetail() {
                               ? 'Ordered'
                               : 'No Flag'}
                           </span>
-                        </button>
+                        </Button>
                       </td>
                     </tr>
                   );
