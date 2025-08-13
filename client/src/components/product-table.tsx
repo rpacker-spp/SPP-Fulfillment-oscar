@@ -180,15 +180,7 @@ export default function ProductTable({
         {/* Desktop Table View */}
         <div className="hidden md:block overflow-x-auto">
           <table className="w-full table-fixed border-collapse">
-            <colgroup>
-              <col style={{width: '35%'}} /> {/* Product */}
-              <col style={{width: '10%'}} /> {/* Expected */}
-              <col style={{width: '10%'}} /> {/* Scanned */}
-              <col style={{width: '15%'}} /> {/* Manual Qty */}
-              <col style={{width: '12%'}} /> {/* Line Cost */}
-              <col style={{width: '10%'}} /> {/* Status */}
-              <col style={{width: '8%'}} /> {/* Actions */}
-            </colgroup>
+            <colgroup><col style={{width: '35%'}} /><col style={{width: '10%'}} /><col style={{width: '10%'}} /><col style={{width: '15%'}} /><col style={{width: '12%'}} /><col style={{width: '10%'}} /><col style={{width: '8%'}} /></colgroup>
             <thead className="bg-gray-50">
               <tr>
                 <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
