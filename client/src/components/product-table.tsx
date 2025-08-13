@@ -223,7 +223,29 @@ export default function ProductTable({
                         <div className="flex items-center space-x-3 overflow-hidden">
                           <ProductImage sku={item.sku} name={item.name} productDetails={productDetails} />
                           <div className="min-w-0 flex-1">
-                            <div className="text-sm font-medium text-gray-900 truncate" title={item.name}>{item.name}</div>
+                            <div className="flex items-center gap-2">
+                              <div className="text-sm font-medium text-gray-900 truncate" title={item.name}>{item.name}</div>
+                              {/* Manual Order Flag Indicator */}
+                              {itemManualOrderFlags && itemManualOrderFlags[item.sku] && (
+                                <div className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
+                                  itemManualOrderFlags[item.sku] === 'needs_ordering'
+                                    ? 'bg-orange-100 text-orange-700'
+                                    : 'bg-green-100 text-green-700'
+                                }`}>
+                                  {itemManualOrderFlags[item.sku] === 'needs_ordering' ? (
+                                    <>
+                                      <AlertTriangle className="w-3 h-3" />
+                                      <span>Needs Order</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ShoppingCart className="w-3 h-3" />
+                                      <span>Ordered</span>
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                             <div className="text-sm text-gray-500">SKU: {item.sku}</div>
                             <ProductVariants sku={item.sku} productDetails={productDetails} />
                             <AnimatedProgressBar 
@@ -382,6 +404,26 @@ export default function ProductTable({
                     <h4 className="text-sm font-medium text-gray-900 break-words">{item.name}</h4>
                     <p className="text-sm text-gray-500">SKU: {item.sku}</p>
                     <ProductVariants sku={item.sku} productDetails={productDetails} />
+                    {/* Manual Order Flag Indicator */}
+                    {itemManualOrderFlags && itemManualOrderFlags[item.sku] && (
+                      <div className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium mt-2 ${
+                        itemManualOrderFlags[item.sku] === 'needs_ordering'
+                          ? 'bg-orange-100 text-orange-700'
+                          : 'bg-green-100 text-green-700'
+                      }`}>
+                        {itemManualOrderFlags[item.sku] === 'needs_ordering' ? (
+                          <>
+                            <AlertTriangle className="w-3 h-3" />
+                            <span>Needs Order</span>
+                          </>
+                        ) : (
+                          <>
+                            <ShoppingCart className="w-3 h-3" />
+                            <span>Ordered</span>
+                          </>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex-shrink-0">
                     {getStatusBadge(item)}
