@@ -665,14 +665,59 @@ export default function OrderFulfillment() {
   };
 
   const handleItemManualOrderFlag = async (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
-    // Find the most recent fulfillment log for this order
+    // If no existing logs, we need to create one first
     if (existingLogs.length === 0) {
-      toast({
-        title: "Error",
-        description: "No fulfillment log found for this order. Please save progress first.",
-        variant: "destructive"
-      });
-      return;
+      // Create an initial fulfillment log with just this flag
+      const fulfillmentItems: FulfillmentItem[] = order.items.map((item: OrderItem) => ({
+        sku: item.sku,
+        expected: item.quantity,
+        scanned: scannedItems[item.sku] || 0,
+        manual: manualQuantities[item.sku] || 0,
+        manualOrderFlag: item.sku === sku ? (flag === 'clear' ? null : flag === 'needs_ordering' ? 'needs-ordering' : 'ordered') : null
+      }));
+
+      try {
+        const response = await fetch('/api/fulfillment-logs', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          credentials: 'include',
+          body: JSON.stringify({
+            orderId: order.bigcommerceOrderId,
+            items: fulfillmentItems,
+            status: 'incomplete',
+            completedBy: user?.id || 'unknown'
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error('Failed to create fulfillment log');
+        }
+
+        // Update local state
+        if (flag !== 'clear') {
+          setItemManualOrderFlags(prev => ({ ...prev, [sku]: flag }));
+        }
+
+        toast({
+          title: flag === 'needs_ordering' ? "Flagged for Ordering" : flag === 'ordered' ? "Marked as Ordered" : "Flag Cleared",
+          description: `Item SKU ${sku} ${flag === 'needs_ordering' ? 'flagged as needs ordering' : flag === 'ordered' ? 'marked as ordered' : 'flag cleared'}`,
+          variant: "default"
+        });
+
+        // Invalidate the fulfillment logs query to refresh the data
+        queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+        return;
+      } catch (error) {
+        console.error('Error creating fulfillment log:', error);
+        toast({
+          title: "Error",
+          description: "Failed to update manual order flag",
+          variant: "destructive"
+        });
+        return;
+      }
     }
 
     const latestLogId = existingLogs[0].id;
@@ -762,8 +807,10 @@ export default function OrderFulfillment() {
 
   // Restore previous fulfillment progress for incomplete orders
   useEffect(() => {
+    console.log('Existing logs:', existingLogs);
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
+      console.log('Latest log status:', latestLog.status);
       if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
@@ -776,13 +823,16 @@ export default function OrderFulfillment() {
         });
         
         // Then restore quantities and manual order flags from the log
+        console.log('Restoring from latestLog:', latestLog);
         latestLog.items.forEach((item: FulfillmentItem) => {
+          console.log('Processing item:', item);
           if (item.sku && typeof item.scanned === 'number' && typeof item.manual === 'number') {
             restoredScanned[item.sku] = item.scanned || 0;
             restoredManual[item.sku] = item.manual || 0;
             
             // Restore manual order flag if it exists
             if (item.manualOrderFlag) {
+              console.log('Found manualOrderFlag for', item.sku, ':', item.manualOrderFlag);
               // Convert 'needs-ordering' to 'needs_ordering' for consistency
               const flag = item.manualOrderFlag === 'needs-ordering' ? 'needs_ordering' : 
                           item.manualOrderFlag === 'ordered' ? 'ordered' : null;
@@ -820,7 +870,10 @@ export default function OrderFulfillment() {
         
         // Always restore manual order flags if any exist
         if (Object.keys(restoredFlags).length > 0) {
+          console.log('Restoring manual order flags:', restoredFlags);
           setItemManualOrderFlags(restoredFlags);
+        } else {
+          console.log('No manual order flags to restore');
         }
       }
     }
