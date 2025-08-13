@@ -1483,7 +1483,7 @@ export default function PartialOrders() {
                                 <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Status</th>
                                 <th className="text-right py-2 px-3 text-sm font-semibold text-gray-700">Price</th>
                                 <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Notes</th>
-                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Order</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Manual Order</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -1549,29 +1549,44 @@ export default function PartialOrders() {
                                       </button>
                                     </td>
                                     <td className="py-2 px-3 text-center">
-                                      <button
-                                        onClick={() => handleToggleManualOrderFlag(item.id, orderItem.sku, manualOrderFlag)}
-                                        className={`transition-colors p-1 ${
+                                      <div className="flex flex-col items-center gap-1">
+                                        <button
+                                          onClick={() => handleToggleManualOrderFlag(item.id, orderItem.sku, manualOrderFlag)}
+                                          className={`transition-all p-2 rounded hover:bg-gray-100 ${
+                                            manualOrderFlag === 'needs-ordering' 
+                                              ? 'text-orange-600 hover:text-orange-800' 
+                                              : manualOrderFlag === 'ordered'
+                                              ? 'text-green-600 hover:text-green-800'
+                                              : 'text-gray-400 hover:text-gray-600'
+                                          }`}
+                                          title={
+                                            manualOrderFlag === 'needs-ordering' 
+                                              ? "Item needs manual ordering (click to mark as ordered)" 
+                                              : manualOrderFlag === 'ordered'
+                                              ? "Item has been ordered (click to clear)"
+                                              : "Click to mark for manual order"
+                                          }
+                                        >
+                                          <i className={`fas text-lg ${
+                                            manualOrderFlag === 'ordered' 
+                                              ? 'fa-check-circle' 
+                                              : 'fa-exclamation-triangle'
+                                          }`}></i>
+                                        </button>
+                                        <span className={`text-xs ${
                                           manualOrderFlag === 'needs-ordering' 
-                                            ? 'text-orange-600 hover:text-orange-800' 
+                                            ? 'text-orange-600' 
                                             : manualOrderFlag === 'ordered'
-                                            ? 'text-green-600 hover:text-green-800'
-                                            : 'text-gray-300 hover:text-gray-500'
-                                        }`}
-                                        title={
-                                          manualOrderFlag === 'needs-ordering' 
-                                            ? "Item needs manual ordering (click to mark as ordered)" 
+                                            ? 'text-green-600'
+                                            : 'text-gray-400'
+                                        }`}>
+                                          {manualOrderFlag === 'needs-ordering' 
+                                            ? 'Needs Order' 
                                             : manualOrderFlag === 'ordered'
-                                            ? "Item has been ordered (click to clear)"
-                                            : "Click to mark for manual order"
-                                        }
-                                      >
-                                        <i className={`fas ${
-                                          manualOrderFlag === 'ordered' 
-                                            ? 'fa-check-circle' 
-                                            : 'fa-exclamation-triangle'
-                                        } ${!manualOrderFlag ? 'opacity-30' : ''}`}></i>
-                                      </button>
+                                            ? 'Ordered'
+                                            : 'Click to flag'}
+                                        </span>
+                                      </div>
                                     </td>
                                   </tr>
                                 );
