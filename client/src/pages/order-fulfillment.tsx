@@ -31,8 +31,9 @@ import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
-import { Package, CheckCircle } from "lucide-react";
+import { Package, CheckCircle, MoreVertical } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 export default function OrderFulfillment() {
   const [match, params] = useRoute("/order/:orderId");
@@ -903,6 +904,57 @@ export default function OrderFulfillment() {
               >
                 <i className="fas fa-arrow-left mr-2"></i>Back
               </Button>
+
+              {/* Actions Dropdown */}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm" className="text-secondary border-secondary/20 hover:bg-secondary/5">
+                    <MoreVertical size={16} className="mr-2" />
+                    Actions
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onClick={() => {
+                      toast({
+                        title: "Manual Order Flags",
+                        description: "This feature is available on the order detail page after completion",
+                        variant: "default"
+                      });
+                    }}
+                    className="text-orange-600"
+                  >
+                    <i className="fas fa-exclamation-triangle mr-2"></i>
+                    Flag All Items Need Ordering
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      toast({
+                        title: "Manual Order Flags",
+                        description: "This feature is available on the order detail page after completion",
+                        variant: "default"
+                      });
+                    }}
+                    className="text-green-600"
+                  >
+                    <i className="fas fa-check-circle mr-2"></i>
+                    Mark All Items Ordered
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => {
+                      toast({
+                        title: "Manual Order Flags",
+                        description: "This feature is available on the order detail page after completion",
+                        variant: "default"
+                      });
+                    }}
+                    className="text-gray-600"
+                  >
+                    <i className="fas fa-times mr-2"></i>
+                    Clear All Manual Order Flags
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
 
               {/* Order Management Buttons */}
               <AlertDialog>
