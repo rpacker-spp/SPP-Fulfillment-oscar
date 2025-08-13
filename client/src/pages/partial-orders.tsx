@@ -236,16 +236,19 @@ export default function PartialOrders() {
 
   // Mutation for toggling manual order flag
   const toggleManualOrderFlagMutation = useMutation({
-    mutationFn: async ({ logId, sku, manualOrderFlag }: { logId: number; sku: string; manualOrderFlag: boolean }) => {
+    mutationFn: async ({ logId, sku, manualOrderFlag }: { logId: number; sku: string; manualOrderFlag: 'needs-ordering' | 'ordered' | null }) => {
       return apiRequest("PATCH", `/api/fulfillment-logs/${logId}/item/${sku}/manual-order-flag`, { manualOrderFlag });
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      const message = variables.manualOrderFlag === 'needs-ordering' 
+        ? "Item flagged for manual ordering"
+        : variables.manualOrderFlag === 'ordered'
+        ? "Item marked as ordered"
+        : "Manual order flag removed";
       toast({
-        title: variables.manualOrderFlag ? "Item Flagged" : "Flag Removed",
-        description: variables.manualOrderFlag 
-          ? "Item has been flagged for manual ordering." 
-          : "Manual order flag has been removed.",
+        title: "Status Updated",
+        description: message,
         variant: "default"
       });
     },
@@ -273,8 +276,17 @@ export default function PartialOrders() {
     setItemNoteModalOpen(true);
   };
 
-  const handleToggleManualOrderFlag = (logId: number, sku: string, manualOrderFlag: boolean) => {
-    toggleManualOrderFlagMutation.mutate({ logId, sku, manualOrderFlag });
+  const handleToggleManualOrderFlag = (logId: number, sku: string, currentFlag: 'needs-ordering' | 'ordered' | null | undefined) => {
+    // Cycle through states: null -> needs-ordering -> ordered -> null
+    let newFlag: 'needs-ordering' | 'ordered' | null;
+    if (!currentFlag) {
+      newFlag = 'needs-ordering';
+    } else if (currentFlag === 'needs-ordering') {
+      newFlag = 'ordered';
+    } else {
+      newFlag = null;
+    }
+    toggleManualOrderFlagMutation.mutate({ logId, sku, manualOrderFlag: newFlag });
   };
 
 
@@ -889,9 +901,14 @@ export default function PartialOrders() {
                         <Badge className="bg-yellow-100 text-yellow-800">
                           <i className="fas fa-exclamation-circle mr-1"></i>Partial
                         </Badge>
-                        {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag) && (
+                        {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                           <Badge className="bg-orange-100 text-orange-800" title="Items need manual ordering">
                             <i className="fas fa-exclamation-triangle mr-1"></i>Order
+                          </Badge>
+                        )}
+                        {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
+                          <Badge className="bg-green-100 text-green-800" title="Items have been ordered">
+                            <i className="fas fa-check-circle mr-1"></i>Ordered
                           </Badge>
                         )}
                         
@@ -1339,9 +1356,14 @@ export default function PartialOrders() {
                               <Badge className="bg-yellow-100 text-yellow-800 text-xs">
                                 Partial
                               </Badge>
-                              {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag) && (
+                              {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                                 <Badge className="bg-orange-100 text-orange-800 text-xs" title="Items need manual ordering">
                                   <i className="fas fa-exclamation-triangle"></i>
+                                </Badge>
+                              )}
+                              {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
+                                <Badge className="bg-green-100 text-green-800 text-xs" title="Items have been ordered">
+                                  <i className="fas fa-check-circle"></i>
                                 </Badge>
                               )}
                             </div>
@@ -1472,7 +1494,7 @@ export default function PartialOrders() {
                                 const total = scanned + manual;
                                 const expected = fulfillmentItem?.expected || 0;
                                 const itemNotes = fulfillmentItem?.notes || "";
-                                const manualOrderFlag = fulfillmentItem?.manualOrderFlag || false;
+                                const manualOrderFlag = fulfillmentItem?.manualOrderFlag;
                                 
                                 return (
                                   <tr key={orderItem.sku} className="border-b border-gray-100">
@@ -1528,13 +1550,27 @@ export default function PartialOrders() {
                                     </td>
                                     <td className="py-2 px-3 text-center">
                                       <button
-                                        onClick={() => handleToggleManualOrderFlag(item.id, orderItem.sku, !manualOrderFlag)}
+                                        onClick={() => handleToggleManualOrderFlag(item.id, orderItem.sku, manualOrderFlag)}
                                         className={`transition-colors p-1 ${
-                                          manualOrderFlag ? 'text-orange-600 hover:text-orange-800' : 'text-gray-300 hover:text-gray-500'
+                                          manualOrderFlag === 'needs-ordering' 
+                                            ? 'text-orange-600 hover:text-orange-800' 
+                                            : manualOrderFlag === 'ordered'
+                                            ? 'text-green-600 hover:text-green-800'
+                                            : 'text-gray-300 hover:text-gray-500'
                                         }`}
-                                        title={manualOrderFlag ? "Item needs manual ordering" : "Mark for manual order"}
+                                        title={
+                                          manualOrderFlag === 'needs-ordering' 
+                                            ? "Item needs manual ordering (click to mark as ordered)" 
+                                            : manualOrderFlag === 'ordered'
+                                            ? "Item has been ordered (click to clear)"
+                                            : "Click to mark for manual order"
+                                        }
                                       >
-                                        <i className={`fas fa-exclamation-triangle ${manualOrderFlag ? '' : 'opacity-30'}`}></i>
+                                        <i className={`fas ${
+                                          manualOrderFlag === 'ordered' 
+                                            ? 'fa-check-circle' 
+                                            : 'fa-exclamation-triangle'
+                                        } ${!manualOrderFlag ? 'opacity-30' : ''}`}></i>
                                       </button>
                                     </td>
                                   </tr>

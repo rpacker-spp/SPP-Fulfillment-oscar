@@ -1228,8 +1228,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(401).json({ message: "User not authenticated" });
       }
 
-      if (typeof manualOrderFlag !== 'boolean') {
-        return res.status(400).json({ message: "manualOrderFlag must be a boolean value" });
+      if (manualOrderFlag !== null && manualOrderFlag !== 'needs-ordering' && manualOrderFlag !== 'ordered') {
+        return res.status(400).json({ message: "manualOrderFlag must be 'needs-ordering', 'ordered', or null" });
       }
 
       // Update the manual order flag for the specific item

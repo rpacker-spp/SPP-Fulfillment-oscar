@@ -381,7 +381,7 @@ export class DatabaseStorage implements IStorage {
     return updatedLog;
   }
 
-  async updateFulfillmentLogItemManualOrderFlag(id: number, sku: string, manualOrderFlag: boolean): Promise<FulfillmentLog> {
+  async updateFulfillmentLogItemManualOrderFlag(id: number, sku: string, manualOrderFlag: 'needs-ordering' | 'ordered' | null): Promise<FulfillmentLog> {
     // Get the fulfillment log first
     const [log] = await db.select().from(fulfillmentLogs).where(eq(fulfillmentLogs.id, id));
     if (!log) {
