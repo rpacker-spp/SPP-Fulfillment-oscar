@@ -17,6 +17,7 @@ import type { FulfillmentLog, Order } from "@shared/schema";
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'sku' | 'productName' | 'quantity' | 'orderCount';
 type SortDirection = 'asc' | 'desc';
+type ManualOrderFilter = 'all' | 'needs-ordering' | 'ordered' | 'no-flag';
 
 interface SkuSummaryItem {
   sku: string;
@@ -24,6 +25,8 @@ interface SkuSummaryItem {
   quantity: number;
   orderIds: string[];
   binPickingNumber?: string;
+  manualOrderFlag?: 'needs-ordering' | 'ordered' | null;
+  hasManualOrderFlag?: boolean;
 }
 
 interface SkuSummaryResult {
@@ -41,6 +44,7 @@ export default function PartialSkuSummary() {
   const [selectedSku, setSelectedSku] = useState<string>('');
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [binPickingNumbers, setBinPickingNumbers] = useState<Record<string, string>>({});
+  const [manualOrderFilter, setManualOrderFilter] = useState<ManualOrderFilter>('all');
 
   const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
@@ -374,15 +378,28 @@ export default function PartialSkuSummary() {
           totalMissingItems += remainingQty;
           const existing = skuMap.get(sku);
           
+          // Check for manual order flag on this item
+          const manualOrderFlag = orderItem.manualOrderFlag || null;
+          
           if (existing) {
             existing.quantity += remainingQty;
             existing.orderIds.push(log.orderId);
+            // If any item has a manual order flag, mark it
+            if (manualOrderFlag === 'needs-ordering' && existing.manualOrderFlag !== 'needs-ordering') {
+              existing.manualOrderFlag = 'needs-ordering';
+              existing.hasManualOrderFlag = true;
+            } else if (manualOrderFlag === 'ordered' && !existing.manualOrderFlag) {
+              existing.manualOrderFlag = 'ordered';
+              existing.hasManualOrderFlag = true;
+            }
           } else {
             skuMap.set(sku, {
               sku,
               productName: orderItem.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
-              orderIds: [log.orderId]
+              orderIds: [log.orderId],
+              manualOrderFlag: manualOrderFlag,
+              hasManualOrderFlag: !!manualOrderFlag
             });
           }
         }
@@ -412,6 +429,22 @@ export default function PartialSkuSummary() {
         if (item.productName && typeof item.productName === 'string' && item.productName.toLowerCase().includes(searchLower)) return true;
         
         return false;
+      });
+    }
+    
+    // Apply manual order filter
+    if (manualOrderFilter !== 'all') {
+      summaryArray = summaryArray.filter(item => {
+        switch (manualOrderFilter) {
+          case 'needs-ordering':
+            return item.manualOrderFlag === 'needs-ordering';
+          case 'ordered':
+            return item.manualOrderFlag === 'ordered';
+          case 'no-flag':
+            return !item.hasManualOrderFlag;
+          default:
+            return true;
+        }
       });
     }
     
@@ -483,7 +516,7 @@ export default function PartialSkuSummary() {
     }
     
     return result;
-  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm]);
+  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm, manualOrderFilter]);
   
   const isLoading = logsLoading || ordersLoading;
   
@@ -732,6 +765,18 @@ export default function PartialSkuSummary() {
               </SelectContent>
             </Select>
             
+            <Select value={manualOrderFilter} onValueChange={(value: ManualOrderFilter) => setManualOrderFilter(value)}>
+              <SelectTrigger>
+                <SelectValue placeholder="Filter by manual order status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Items</SelectItem>
+                <SelectItem value="needs-ordering">Needs Ordering</SelectItem>
+                <SelectItem value="ordered">Already Ordered</SelectItem>
+                <SelectItem value="no-flag">No Flag</SelectItem>
+              </SelectContent>
+            </Select>
+            
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
               <Input
@@ -788,6 +833,21 @@ export default function PartialSkuSummary() {
                       <div className="text-sm font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
                         <i className="fas fa-map-marker-alt mr-1"></i>
                         Bin: {binPickingNumbers[item.sku]}
+                      </div>
+                    )}
+                    {item.manualOrderFlag && (
+                      <div className="mt-2">
+                        {item.manualOrderFlag === 'needs-ordering' ? (
+                          <Badge className="bg-orange-100 text-orange-800 border-orange-200">
+                            <i className="fas fa-exclamation-triangle mr-1"></i>
+                            Needs Ordering
+                          </Badge>
+                        ) : item.manualOrderFlag === 'ordered' ? (
+                          <Badge className="bg-green-100 text-green-800 border-green-200">
+                            <i className="fas fa-check-circle mr-1"></i>
+                            Ordered
+                          </Badge>
+                        ) : null}
                       </div>
                     )}
                     <div className="flex items-center justify-between">
@@ -869,6 +929,21 @@ export default function PartialSkuSummary() {
                   <SelectItem value="last60Days">Last 60 Days</SelectItem>
                   <SelectItem value="last90Days">Last 90 Days</SelectItem>
                   <SelectItem value="allTime">All Time</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex-1 min-w-[150px]">
+              <label className="block text-sm font-medium text-gray-700 mb-2">Manual Order Status</label>
+              <Select value={manualOrderFilter} onValueChange={(value: ManualOrderFilter) => setManualOrderFilter(value)}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Filter by manual order status" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Items</SelectItem>
+                  <SelectItem value="needs-ordering">Needs Ordering</SelectItem>
+                  <SelectItem value="ordered">Already Ordered</SelectItem>
+                  <SelectItem value="no-flag">No Flag</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -983,6 +1058,11 @@ export default function PartialSkuSummary() {
                   >
                     Orders {getSortIcon('orderCount')}
                   </th>
+                  <th 
+                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
+                  >
+                    Manual Order Status
+                  </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
@@ -1013,6 +1093,21 @@ export default function PartialSkuSummary() {
                         <Eye size={14} className="mr-1" />
                         {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}
                       </Button>
+                    </td>
+                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                      {item.manualOrderFlag === 'needs-ordering' ? (
+                        <Badge className="bg-orange-100 text-orange-800 border-orange-200">
+                          <i className="fas fa-exclamation-triangle mr-1"></i>
+                          Needs Ordering
+                        </Badge>
+                      ) : item.manualOrderFlag === 'ordered' ? (
+                        <Badge className="bg-green-100 text-green-800 border-green-200">
+                          <i className="fas fa-check-circle mr-1"></i>
+                          Ordered
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}
