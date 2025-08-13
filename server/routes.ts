@@ -1217,6 +1217,30 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Toggle manual order flag for a specific item
+  app.patch("/api/fulfillment-logs/:logId/item/:sku/manual-order-flag", isAuthenticated, async (req, res) => {
+    try {
+      const { logId, sku } = req.params;
+      const { manualOrderFlag } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      if (typeof manualOrderFlag !== 'boolean') {
+        return res.status(400).json({ message: "manualOrderFlag must be a boolean value" });
+      }
+
+      // Update the manual order flag for the specific item
+      const updatedLog = await storage.updateFulfillmentLogItemManualOrderFlag(parseInt(logId), sku, manualOrderFlag);
+      res.json(updatedLog);
+    } catch (error) {
+      console.error('Error updating manual order flag:', error);
+      res.status(500).json({ message: "Failed to update manual order flag" });
+    }
+  });
+
   // Delete all fulfillment logs for an order
   app.delete("/api/fulfillment-logs/order/:orderId", isAuthenticated, async (req, res) => {
     try {

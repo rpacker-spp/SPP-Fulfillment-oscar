@@ -381,6 +381,31 @@ export class DatabaseStorage implements IStorage {
     return updatedLog;
   }
 
+  async updateFulfillmentLogItemManualOrderFlag(id: number, sku: string, manualOrderFlag: boolean): Promise<FulfillmentLog> {
+    // Get the fulfillment log first
+    const [log] = await db.select().from(fulfillmentLogs).where(eq(fulfillmentLogs.id, id));
+    if (!log) {
+      throw new Error('Fulfillment log not found');
+    }
+
+    // Update the manual order flag for the specific item
+    const updatedItems = log.items.map((item: any) => {
+      if (item.sku === sku) {
+        return { ...item, manualOrderFlag };
+      }
+      return item;
+    });
+
+    // Update the fulfillment log with the modified items
+    const [updatedLog] = await db
+      .update(fulfillmentLogs)
+      .set({ items: updatedItems })
+      .where(eq(fulfillmentLogs.id, id))
+      .returning();
+    
+    return updatedLog;
+  }
+
   // Pick list operations
   async getPickList(id: number): Promise<PickList | undefined> {
     const result = await db

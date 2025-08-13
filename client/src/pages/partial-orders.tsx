@@ -234,6 +234,30 @@ export default function PartialOrders() {
     }
   });
 
+  // Mutation for toggling manual order flag
+  const toggleManualOrderFlagMutation = useMutation({
+    mutationFn: async ({ logId, sku, manualOrderFlag }: { logId: number; sku: string; manualOrderFlag: boolean }) => {
+      return apiRequest("PATCH", `/api/fulfillment-logs/${logId}/item/${sku}/manual-order-flag`, { manualOrderFlag });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      toast({
+        title: variables.manualOrderFlag ? "Item Flagged" : "Flag Removed",
+        description: variables.manualOrderFlag 
+          ? "Item has been flagged for manual ordering." 
+          : "Manual order flag has been removed.",
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update manual order flag",
+        variant: "destructive"
+      });
+    }
+  });
+
 
 
   // Helper functions for modals and actions
@@ -247,6 +271,10 @@ export default function PartialOrders() {
     setSelectedItem({ logId, sku, notes });
     setEditItemNoteText(notes || "");
     setItemNoteModalOpen(true);
+  };
+
+  const handleToggleManualOrderFlag = (logId: number, sku: string, manualOrderFlag: boolean) => {
+    toggleManualOrderFlagMutation.mutate({ logId, sku, manualOrderFlag });
   };
 
 
@@ -861,6 +889,11 @@ export default function PartialOrders() {
                         <Badge className="bg-yellow-100 text-yellow-800">
                           <i className="fas fa-exclamation-circle mr-1"></i>Partial
                         </Badge>
+                        {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag) && (
+                          <Badge className="bg-orange-100 text-orange-800" title="Items need manual ordering">
+                            <i className="fas fa-exclamation-triangle mr-1"></i>Order
+                          </Badge>
+                        )}
                         
                         {/* Note icon */}
                         {item.notes && item.notes.trim() ? (
@@ -1302,9 +1335,16 @@ export default function PartialOrders() {
                             )}
                           </div>
                           <div className="col-span-1 text-center">
-                            <Badge className="bg-yellow-100 text-yellow-800 text-xs">
-                              Partial
-                            </Badge>
+                            <div className="flex items-center justify-center gap-1">
+                              <Badge className="bg-yellow-100 text-yellow-800 text-xs">
+                                Partial
+                              </Badge>
+                              {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag) && (
+                                <Badge className="bg-orange-100 text-orange-800 text-xs" title="Items need manual ordering">
+                                  <i className="fas fa-exclamation-triangle"></i>
+                                </Badge>
+                              )}
+                            </div>
                           </div>
                           <div className="col-span-1 text-gray-600 text-sm">
                             {format(new Date(item.timestamp), "MMM dd, h:mm a")}
@@ -1421,6 +1461,7 @@ export default function PartialOrders() {
                                 <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Status</th>
                                 <th className="text-right py-2 px-3 text-sm font-semibold text-gray-700">Price</th>
                                 <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Notes</th>
+                                <th className="text-center py-2 px-3 text-sm font-semibold text-gray-700">Order</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -1431,6 +1472,7 @@ export default function PartialOrders() {
                                 const total = scanned + manual;
                                 const expected = fulfillmentItem?.expected || 0;
                                 const itemNotes = fulfillmentItem?.notes || "";
+                                const manualOrderFlag = fulfillmentItem?.manualOrderFlag || false;
                                 
                                 return (
                                   <tr key={orderItem.sku} className="border-b border-gray-100">
@@ -1482,6 +1524,17 @@ export default function PartialOrders() {
                                         title={itemNotes ? "View/Edit item note" : "Add item note"}
                                       >
                                         <StickyNote size={16} className={itemNotes ? "fill-current" : ""} />
+                                      </button>
+                                    </td>
+                                    <td className="py-2 px-3 text-center">
+                                      <button
+                                        onClick={() => handleToggleManualOrderFlag(item.id, orderItem.sku, !manualOrderFlag)}
+                                        className={`transition-colors p-1 ${
+                                          manualOrderFlag ? 'text-orange-600 hover:text-orange-800' : 'text-gray-300 hover:text-gray-500'
+                                        }`}
+                                        title={manualOrderFlag ? "Item needs manual ordering" : "Mark for manual order"}
+                                      >
+                                        <i className={`fas fa-exclamation-triangle ${manualOrderFlag ? '' : 'opacity-30'}`}></i>
                                       </button>
                                     </td>
                                   </tr>

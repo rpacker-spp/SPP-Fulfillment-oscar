@@ -436,6 +436,7 @@ export interface FulfillmentItem {
   manual: number;
   notes?: string; // Individual line item notes
   isRefunded?: boolean; // Individual item refunded status
+  manualOrderFlag?: boolean; // Flag to indicate item needs manual ordering
 }
 
 export interface BigCommerceProduct {
