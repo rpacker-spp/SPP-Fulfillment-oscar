@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign } from "lucide-react";
+import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign, AlertTriangle, CheckCircle, ShoppingCart, X, ArrowUpDown, ArrowUp, ArrowDown, Loader2, ClipboardList, Search, BarChart, AlertCircle, User, Calendar, Clock, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowLeft } from "lucide-react";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -708,11 +708,11 @@ export default function PartialOrders() {
 
   const getSortIcon = (field: SortField) => {
     if (sortField !== field) {
-      return <i className="fas fa-sort text-gray-400 ml-1"></i>;
+      return <ArrowUpDown size={14} className="text-gray-400 ml-1 inline" />;
     }
     return sortDirection === 'asc' 
-      ? <i className="fas fa-sort-up text-blue-600 ml-1"></i>
-      : <i className="fas fa-sort-down text-blue-600 ml-1"></i>;
+      ? <ArrowUp size={14} className="text-blue-600 ml-1 inline" />
+      : <ArrowDown size={14} className="text-blue-600 ml-1 inline" />;
   };
 
   if (isMobile) {
@@ -736,7 +736,7 @@ export default function PartialOrders() {
                 size="sm"
                 className="px-3"
               >
-                <i className="fas fa-times"></i>
+                <X size={16} />
               </Button>
             </div>
             
@@ -828,7 +828,7 @@ export default function PartialOrders() {
             
             <div className="flex items-center justify-between text-sm text-gray-600">
               <div>
-                <i className="fas fa-exclamation-circle mr-1"></i>
+                <AlertCircle size={16} className="mr-1 inline" />
                 {filteredPartialOrders.length} orders ({getDateRangeLabel(dateRange)})
               </div>
               <Select value={`${sortField}-${sortDirection}`} onValueChange={(value) => {
@@ -863,28 +863,28 @@ export default function PartialOrders() {
               onClick={() => setLocation("/partial-sku-summary")}
               className="w-full bg-purple-600 hover:bg-purple-700 text-white mt-4"
             >
-              <i className="fas fa-chart-bar mr-2"></i>Partial SKU Summary
+              <BarChart size={16} className="mr-2 inline" />Partial SKU Summary
             </Button>
           </div>
 
           {isLoading ? (
             <div className="flex items-center justify-center min-h-64">
               <div className="text-center">
-                <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+                <Loader2 size={48} className="animate-spin text-primary mb-4" />
                 <p className="text-lg">Loading partial orders...</p>
               </div>
             </div>
           ) : filteredPartialOrders.length === 0 ? (
             <Card className="bg-surface">
               <CardContent className="p-8 text-center">
-                <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
+                <ClipboardList size={72} className="text-gray-300 mb-4" />
                 <h3 className="text-xl font-semibold text-gray-600 mb-2">No Partial Orders</h3>
                 <p className="text-gray-500 mb-6">No partial orders found for the selected date range.</p>
                 <Button 
                   onClick={() => setLocation("/search")}
                   className="bg-primary hover:bg-primary-dark text-white"
                 >
-                  <i className="fas fa-search mr-2"></i>Search Orders
+                  <Search size={16} className="mr-2 inline" />Search Orders
                 </Button>
               </CardContent>
             </Card>
@@ -902,16 +902,16 @@ export default function PartialOrders() {
                       </button>
                       <div className="flex items-center gap-2">
                         <Badge className="bg-yellow-100 text-yellow-800">
-                          <i className="fas fa-exclamation-circle mr-1"></i>Partial
+                          Partial
                         </Badge>
                         {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                           <Badge className="bg-orange-100 text-orange-800" title="Items need manual ordering">
-                            <i className="fas fa-exclamation-triangle mr-1"></i>Order
+                            <AlertTriangle size={12} className="inline mr-1" />Order
                           </Badge>
                         )}
                         {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
                           <Badge className="bg-green-100 text-green-800" title="Items have been ordered">
-                            <i className="fas fa-check-circle mr-1"></i>Ordered
+                            <CheckCircle size={12} className="inline mr-1" />Ordered
                           </Badge>
                         )}
                         
@@ -969,7 +969,7 @@ export default function PartialOrders() {
                               }}
                               className="text-orange-600"
                             >
-                              <i className="fas fa-exclamation-triangle mr-2"></i>
+                              <AlertTriangle size={16} className="mr-2" />
                               Flag All Items Need Ordering
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -983,7 +983,7 @@ export default function PartialOrders() {
                               }}
                               className="text-green-600"
                             >
-                              <i className="fas fa-check-circle mr-2"></i>
+                              <CheckCircle size={16} className="mr-2" />
                               Mark All Items Ordered
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -997,7 +997,7 @@ export default function PartialOrders() {
                               }}
                               className="text-gray-600"
                             >
-                              <i className="fas fa-times mr-2"></i>
+                              <X size={16} className="mr-2" />
                               Clear All Manual Order Flags
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -1024,36 +1024,36 @@ export default function PartialOrders() {
                     <div className="text-sm text-gray-600 mb-3 space-y-1">
                       {item.orderData?.customerName && (
                         <div className="flex items-center">
-                          <i className="fas fa-user mr-2 text-gray-400 w-4"></i>
+                          <User size={16} className="mr-2 text-gray-400 w-4" />
                           {item.orderData.customerName}
                         </div>
                       )}
                       {item.orderData?.createdAt && (
                         <div className="flex items-center">
-                          <i className="fas fa-calendar mr-2 text-gray-400 w-4"></i>
+                          <Calendar size={16} className="mr-2 text-gray-400 w-4" />
                           {format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}
                         </div>
                       )}
                       {(bcStatuses[item.orderId] || item.orderData?.orderStatus) && (
                         <div className="flex items-center">
-                          <i className="fas fa-shopping-cart mr-2 text-gray-400 w-4"></i>
+                          <ShoppingCart size={16} className="mr-2 text-gray-400 w-4" />
                           BC Status: {bcStatuses[item.orderId] || item.orderData?.orderStatus}
                           {fetchingBcStatus && !bcStatuses[item.orderId] && (
-                            <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
+                            <Loader2 size={12} className="animate-spin ml-2 text-xs text-gray-400" />
                           )}
                         </div>
                       )}
                       <div className="flex items-center">
-                        <i className="fas fa-clock mr-2 text-gray-400 w-4"></i>
+                        <Clock size={16} className="mr-2 text-gray-400 w-4" />
                         Updated: {format(new Date(item.timestamp), "MMM dd, h:mm a")}
                       </div>
                       <div className="flex items-center">
-                        <i className="fas fa-edit mr-2 text-gray-400 w-4"></i>
+                        <Edit size={16} className="mr-2 text-gray-400 w-4" />
                         By: {getUserInitials(item.completedBy)}
                       </div>
                       <div className="flex items-center justify-between">
                         <div className="flex items-center">
-                          <i className="fas fa-boxes mr-2 text-gray-400 w-4"></i>
+                          <Package size={16} className="mr-2 text-gray-400 w-4" />
                           {getTotalItems(item)}/{getExpectedItems(item)} items
                         </div>
                         <div className="text-xs text-gray-500">
@@ -1062,7 +1062,7 @@ export default function PartialOrders() {
                       </div>
                       {item.orderData?.orderTotal && (
                         <div className="flex items-center">
-                          <i className="fas fa-dollar-sign mr-2 text-gray-400 w-4"></i>
+                          <DollarSign size={16} className="mr-2 text-gray-400 w-4" />
                           Total: ${parseFloat(item.orderData.orderTotal).toFixed(2)} AUD
                         </div>
                       )}
@@ -1082,15 +1082,19 @@ export default function PartialOrders() {
                         }}
                         className="w-full flex items-center justify-center text-sm text-gray-600 hover:text-gray-800"
                       >
-                        <i className={`fas fa-chevron-${expandedMobileOrders.has(item.id) ? 'up' : 'down'} mr-2`}></i>
+                        {expandedMobileOrders.has(item.id) ? (
+                          <ChevronUp size={16} className="mr-2" />
+                        ) : (
+                          <ChevronDown size={16} className="mr-2" />
+                        )}
                         {expandedMobileOrders.has(item.id) ? 'Hide' : 'Show'} Items
                       </button>
                       
                       {expandedMobileOrders.has(item.id) && (
                         <div className="mt-3 space-y-2">
                           {(() => {
-                            const order = orders.find((o: Order) => o.orderId === item.orderId);
-                            const items = order?.productsOrdered || [];
+                            const order = orders.find((o: Order) => o.bigcommerceOrderId === item.orderId);
+                            const items = order?.items || [];
                             
                             return items.map((orderItem: any) => {
                               const fulfillmentItem = item.items.find((fi: FulfillmentItem) => fi.sku === orderItem.sku);
@@ -1133,11 +1137,13 @@ export default function PartialOrders() {
                                           : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                                       }`}
                                     >
-                                      <i className={`fas ${
-                                        manualOrderFlag === 'ordered' 
-                                          ? 'fa-check-circle' 
-                                          : 'fa-exclamation-triangle'
-                                      }`}></i>
+                                      {manualOrderFlag === 'ordered' ? (
+                                        <CheckCircle size={16} />
+                                      ) : manualOrderFlag === 'needs-ordering' ? (
+                                        <AlertTriangle size={16} />
+                                      ) : (
+                                        <ShoppingCart size={16} />
+                                      )}
                                       <span className="text-xs font-medium">
                                         {manualOrderFlag === 'needs-ordering' 
                                           ? 'Needs Order' 
@@ -1182,7 +1188,7 @@ export default function PartialOrders() {
                 variant="outline"
                 size="sm"
               >
-                <i className="fas fa-chevron-left mr-1 text-base"></i>
+                <ChevronLeft size={16} className="mr-1" />
                 Previous
               </Button>
               <div className="text-sm text-gray-600">
@@ -1195,7 +1201,7 @@ export default function PartialOrders() {
                 size="sm"
               >
                 Next
-                <i className="fas fa-chevron-right ml-1 text-base"></i>
+                <ChevronRight size={16} className="ml-1" />
               </Button>
             </div>
           )}
@@ -1216,14 +1222,14 @@ export default function PartialOrders() {
             onClick={() => setLocation("/partial-sku-summary")}
             className="bg-purple-600 hover:bg-purple-700 text-white"
           >
-            <i className="fas fa-chart-bar mr-2"></i>Partial SKU Summary
+            <BarChart size={16} className="mr-2" />Partial SKU Summary
           </Button>
           <Button 
             onClick={() => setLocation("/search")} 
             variant="outline"
             className="text-secondary border-secondary/20 hover:bg-secondary/5"
           >
-            <i className="fas fa-arrow-left mr-2"></i>Back to Search
+            <ArrowLeft size={16} className="mr-2" />Back to Search
           </Button>
         </div>
       </div>
@@ -1241,7 +1247,7 @@ export default function PartialOrders() {
                 onChange={(e) => handleSearchChange(e.target.value)}
                 className="pl-10 w-full"
               />
-              <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+              <Search size={16} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             </div>
           </div>
           
@@ -1331,18 +1337,18 @@ export default function PartialOrders() {
               variant="outline"
               className="whitespace-nowrap"
             >
-              <i className="fas fa-times mr-2"></i>Clear Search
+              <X size={16} className="mr-2" />Clear Search
             </Button>
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
             <div>
-              <i className="fas fa-exclamation-circle mr-1"></i>
+              <AlertCircle size={16} className="mr-1" />
               {filteredPartialOrders.length} partial orders found - 
               Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
             </div>
             <div className="flex items-center">
-              <i className="fas fa-sort mr-1"></i>
+              <ArrowUpDown size={16} className="mr-1" />
               Sorted by: <span className="font-medium ml-1">
                 {sortField === 'orderId' && 'Order ID'}
                 {sortField === 'customerName' && 'Customer'}
@@ -1363,21 +1369,21 @@ export default function PartialOrders() {
       {isLoading ? (
         <div className="flex items-center justify-center min-h-64">
           <div className="text-center">
-            <i className="fas fa-spinner fa-spin text-4xl text-primary mb-4"></i>
+            <Loader2 size={48} className="animate-spin text-primary mb-4" />
             <p className="text-lg">Loading partial orders...</p>
           </div>
         </div>
       ) : filteredPartialOrders.length === 0 ? (
         <Card className="bg-surface">
           <CardContent className="p-12 text-center">
-            <i className="fas fa-clipboard-list text-8xl text-gray-300 mb-6"></i>
+            <ClipboardList size={96} className="text-gray-300 mb-6" />
             <h3 className="text-2xl font-semibold text-gray-600 mb-4">No Partial Orders</h3>
             <p className="text-gray-500 text-lg mb-8">No partial orders found for the selected date range.</p>
             <Button 
               onClick={() => setLocation("/search")}
               className="bg-primary hover:bg-primary-dark text-white px-8 py-3 text-lg"
             >
-              <i className="fas fa-search mr-2"></i>Search Orders
+              <Search size={16} className="mr-2" />Search Orders
             </Button>
           </CardContent>
         </Card>
@@ -1493,7 +1499,7 @@ export default function PartialOrders() {
                           <div className="col-span-1 text-gray-600 text-sm truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
                             {bcStatuses[item.orderId] || order?.orderStatus || "—"}
                             {fetchingBcStatus && !bcStatuses[item.orderId] && (
-                              <i className="fas fa-spinner fa-spin ml-2 text-xs text-gray-400"></i>
+                              <Loader2 size={12} className="animate-spin ml-2 text-gray-400 inline" />
                             )}
                           </div>
                           <div className="col-span-1 text-center">
@@ -1503,12 +1509,12 @@ export default function PartialOrders() {
                               </Badge>
                               {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                                 <Badge className="bg-orange-100 text-orange-800 text-xs" title="Items need manual ordering">
-                                  <i className="fas fa-exclamation-triangle"></i>
+                                  <AlertTriangle size={12} />
                                 </Badge>
                               )}
                               {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
                                 <Badge className="bg-green-100 text-green-800 text-xs" title="Items have been ordered">
-                                  <i className="fas fa-check-circle"></i>
+                                  <CheckCircle size={12} />
                                 </Badge>
                               )}
                             </div>
@@ -1606,7 +1612,7 @@ export default function PartialOrders() {
                               }}
                               className="text-orange-600"
                             >
-                              <i className="fas fa-exclamation-triangle mr-2"></i>
+                              <AlertTriangle size={16} className="mr-2" />
                               Flag All Items Need Ordering
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -1620,7 +1626,7 @@ export default function PartialOrders() {
                               }}
                               className="text-green-600"
                             >
-                              <i className="fas fa-check-circle mr-2"></i>
+                              <CheckCircle size={16} className="mr-2" />
                               Mark All Items Ordered
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -1634,7 +1640,7 @@ export default function PartialOrders() {
                               }}
                               className="text-gray-600"
                             >
-                              <i className="fas fa-times mr-2"></i>
+                              <X size={16} className="mr-2" />
                               Clear All Manual Order Flags
                             </DropdownMenuItem>
                             <DropdownMenuItem
@@ -1754,25 +1760,14 @@ export default function PartialOrders() {
                                               : "Click to mark for manual order"
                                           }
                                         >
-                                          <i className={`fas text-lg ${
-                                            manualOrderFlag === 'ordered' 
-                                              ? 'fa-check-circle' 
-                                              : 'fa-exclamation-triangle'
-                                          }`}></i>
+                                          {manualOrderFlag === 'ordered' ? (
+                                            <CheckCircle size={20} className="fill-current" />
+                                          ) : manualOrderFlag === 'needs-ordering' ? (
+                                            <AlertTriangle size={20} className="fill-current" />
+                                          ) : (
+                                            <ShoppingCart size={20} />
+                                          )}
                                         </button>
-                                        <span className={`text-xs ${
-                                          manualOrderFlag === 'needs-ordering' 
-                                            ? 'text-orange-600' 
-                                            : manualOrderFlag === 'ordered'
-                                            ? 'text-green-600'
-                                            : 'text-gray-400'
-                                        }`}>
-                                          {manualOrderFlag === 'needs-ordering' 
-                                            ? 'Needs Order' 
-                                            : manualOrderFlag === 'ordered'
-                                            ? 'Ordered'
-                                            : 'Click to flag'}
-                                        </span>
                                       </div>
                                     </td>
                                   </tr>
@@ -1821,7 +1816,7 @@ export default function PartialOrders() {
                       aria-label="First page"
                       title="First page"
                     >
-                      <i className="fas fa-angle-double-left text-base"></i>
+                      <ChevronsLeft size={16} />
                     </Button>
                     <Button
                       onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
@@ -1829,7 +1824,7 @@ export default function PartialOrders() {
                       variant="outline"
                       size="sm"
                     >
-                      <i className="fas fa-chevron-left mr-2"></i>
+                      <ChevronLeft size={16} className="mr-2" />
                       Previous
                     </Button>
                     
@@ -1844,7 +1839,7 @@ export default function PartialOrders() {
                       size="sm"
                     >
                       Next
-                      <i className="fas fa-chevron-right ml-2"></i>
+                      <ChevronRight size={16} className="ml-2" />
                     </Button>
                     <Button
                       onClick={() => setCurrentPage(totalPages)}
@@ -1854,7 +1849,7 @@ export default function PartialOrders() {
                       aria-label="Last page"
                       title="Last page"
                     >
-                      <i className="fas fa-angle-double-right text-base"></i>
+                      <ChevronsRight size={16} />
                     </Button>
                   </div>
                 )}
