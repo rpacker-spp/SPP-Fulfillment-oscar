@@ -170,6 +170,7 @@ export interface IStorage {
   // Product operations
   getProduct(id: number): Promise<Product | undefined>;
   getProductBySku(sku: string): Promise<Product | undefined>;
+  getProductsBySku(skus: string[]): Promise<Product[]>;
   getProductByGtin(gtin: string): Promise<Product | undefined>;
   getProductByUpc(upc: string): Promise<Product | undefined>;
   getProductByBigCommerceId(bigcommerceId: number): Promise<Product | undefined>;
@@ -1149,6 +1150,21 @@ export class DatabaseStorage implements IStorage {
     return product;
   }
 
+  async getProductsBySku(skus: string[]): Promise<Product[]> {
+    if (skus.length === 0) return [];
+    // Process in chunks of 100 to avoid potential query size limits
+    const chunkSize = 100;
+    const results: Product[] = [];
+    
+    for (let i = 0; i < skus.length; i += chunkSize) {
+      const chunk = skus.slice(i, i + chunkSize);
+      const chunkResults = await db.select().from(products).where(inArray(products.sku, chunk));
+      results.push(...chunkResults);
+    }
+    
+    return results;
+  }
+
   async getProductByGtin(gtin: string): Promise<Product | undefined> {
     const [product] = await db.select().from(products).where(eq(products.gtin, gtin));
     return product;
@@ -1184,14 +1200,23 @@ export class DatabaseStorage implements IStorage {
     }
     
     if (existingProduct) {
+      // Preserve existing bin picking number if new one is null/empty
+      const updateData = {
+        ...product,
+        updatedAt: new Date(),
+        syncVersion: sql`${products.syncVersion} + 1`
+      };
+      
+      // CRITICAL: Don't overwrite existing bin picking number with null
+      if (!product.binPickingNumber && existingProduct.binPickingNumber) {
+        updateData.binPickingNumber = existingProduct.binPickingNumber;
+        console.log(`[Storage] Preserving existing bin for ${product.sku}: "${existingProduct.binPickingNumber}"`);
+      }
+      
       // Update existing product
       const [updated] = await db
         .update(products)
-        .set({
-          ...product,
-          updatedAt: new Date(),
-          syncVersion: sql`${products.syncVersion} + 1`
-        })
+        .set(updateData)
         .where(eq(products.bigcommerceId, product.bigcommerceId))
         .returning();
       

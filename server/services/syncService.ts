@@ -159,8 +159,28 @@ class SyncService {
           // Transform and upsert products + their variants
           const productsToUpsert: InsertProduct[] = [];
           
+          // Get all SKUs including variants for bin picking number preservation
+          const allSkus: string[] = bcProducts.map(p => p.sku);
+          
+          // Pre-fetch all variant SKUs to include in lookup
+          for (const product of bcProducts) {
+            if (product.has_options) {
+              try {
+                const variantsResponse = await this.fetchFromBigCommerce(`products/${product.id}/variants`, 0, false);
+                const variants = Array.isArray(variantsResponse) ? variantsResponse : [];
+                for (const variant of variants) {
+                  if (variant.sku && variant.sku !== product.sku) {
+                    allSkus.push(variant.sku);
+                  }
+                }
+              } catch (error) {
+                // Silently continue - we'll handle missing variants later
+              }
+            }
+          }
+          
           // Get existing products to preserve bin picking numbers
-          const existingProducts = await storage.getProductsBySku(bcProducts.map(p => p.sku));
+          const existingProducts = await storage.getProductsBySku(allSkus);
           const existingBinNumbers = existingProducts.reduce((acc, p) => {
             acc[p.sku] = p.binPickingNumber;
             return acc;
@@ -180,6 +200,9 @@ class SyncService {
                 
                 for (const variant of variants) {
                   if (variant.sku && variant.sku !== product.sku) {
+                    // Get existing bin number for variant
+                    const existingVariantBinNumber = existingBinNumbers[variant.sku];
+                    
                     // Create a variant product entry with its own SKU
                     const variantProduct = this.transformProduct({
                       ...product,
@@ -193,7 +216,7 @@ class SyncService {
                       gtin: variant.gtin || product.gtin,
                       bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
                       variant_options: variant.option_values || []
-                    });
+                    }, existingVariantBinNumber);
                     productsToUpsert.push(variantProduct);
                   }
                 }
@@ -262,31 +285,45 @@ class SyncService {
 
   // Helper method to transform BigCommerce product data into InsertProduct format
   private transformProduct(product: any, existingBinNumber?: string | null): InsertProduct {
-    // IMPORTANT: BigCommerce doesn't store bin picking numbers - they're generated locally!
-    // Preserve existing bin picking numbers instead of overwriting with null from BigCommerce
-    let binPickingNumber = existingBinNumber || null;
+    // CRITICAL: Preserve existing bin picking numbers during sync!
+    // Only use BigCommerce bin number if it exists AND is not empty
+    let binPickingNumber: string | null = null;
     
-    // Only try to extract from BigCommerce if we don't have an existing bin number
-    if (!binPickingNumber) {
-      // Check if bin_picking_number exists directly on product (V2 API field)
-      if (product.bin_picking_number) {
-        binPickingNumber = product.bin_picking_number;
+    // First, try to get bin number from BigCommerce
+    let bcBinNumber: string | null = null;
+    
+    // Check if bin_picking_number exists directly on product (V2 API field)
+    if (product.bin_picking_number && product.bin_picking_number !== '') {
+      bcBinNumber = product.bin_picking_number;
+    }
+    // Also check for alternate field names that might be used
+    else if (product.binPickingNumber && product.binPickingNumber !== '') {
+      bcBinNumber = product.binPickingNumber;
+    }
+    // Fallback to custom fields if needed (V3 API might use this)
+    else if (product.custom_fields && Array.isArray(product.custom_fields)) {
+      const binField = product.custom_fields.find((field: any) => 
+        field.name?.toLowerCase().includes('bin') || 
+        field.name?.toLowerCase().includes('picking') ||
+        field.name?.toLowerCase() === 'location'
+      );
+      if (binField && binField.value && binField.value !== '') {
+        bcBinNumber = binField.value;
       }
-      // Also check for alternate field names that might be used
-      else if (product.binPickingNumber) {
-        binPickingNumber = product.binPickingNumber;
+    }
+    
+    // Decision logic: Use BC bin number if it exists, otherwise preserve existing
+    if (bcBinNumber) {
+      binPickingNumber = bcBinNumber;
+      if (existingBinNumber && existingBinNumber !== bcBinNumber) {
+        console.log(`[Sync] Updating bin for SKU ${product.sku}: "${existingBinNumber}" -> "${bcBinNumber}"`);
       }
-      // Fallback to custom fields if needed (V3 API might use this)
-      else if (product.custom_fields && Array.isArray(product.custom_fields)) {
-        const binField = product.custom_fields.find((field: any) => 
-          field.name?.toLowerCase().includes('bin') || 
-          field.name?.toLowerCase().includes('picking') ||
-          field.name?.toLowerCase() === 'location'
-        );
-        if (binField) {
-          binPickingNumber = binField.value;
-        }
-      }
+    } else if (existingBinNumber) {
+      binPickingNumber = existingBinNumber;
+      console.log(`[Sync] Preserving existing bin for SKU ${product.sku}: "${existingBinNumber}"`);
+    } else {
+      // No bin number from either source
+      console.log(`[Sync] No bin number for SKU ${product.sku} (BC: empty, Local: none)`);
     }
     
     return {
