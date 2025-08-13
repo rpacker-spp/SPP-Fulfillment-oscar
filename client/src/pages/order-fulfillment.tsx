@@ -44,10 +44,7 @@ export default function OrderFulfillment() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
   
-  // Debug log to verify component is rendering
-  useEffect(() => {
-    console.log("OrderFulfillment component mounted for order:", orderId);
-  }, [orderId]);
+
 
   // Track where the user came from to determine proper redirect after completion
   const [sourceRoute, setSourceRoute] = useState<string>("/search");
@@ -667,8 +664,10 @@ export default function OrderFulfillment() {
   const handleItemManualOrderFlag = async (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
     // If no existing logs, we need to create one first
     if (existingLogs.length === 0) {
+      if (!order) return;
+      
       // Create an initial fulfillment log with just this flag
-      const fulfillmentItems: FulfillmentItem[] = order.items.map((item: OrderItem) => ({
+      const fulfillmentItems: FulfillmentItem[] = order.items.map((item) => ({
         sku: item.sku,
         expected: item.quantity,
         scanned: scannedItems[item.sku] || 0,
@@ -684,7 +683,7 @@ export default function OrderFulfillment() {
           },
           credentials: 'include',
           body: JSON.stringify({
-            orderId: order.bigcommerceOrderId,
+            orderId: order?.bigcommerceOrderId || orderId,
             items: fulfillmentItems,
             status: 'incomplete',
             completedBy: user?.id || 'unknown'
@@ -807,10 +806,8 @@ export default function OrderFulfillment() {
 
   // Restore previous fulfillment progress for incomplete orders
   useEffect(() => {
-    console.log('Existing logs:', existingLogs);
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
-      console.log('Latest log status:', latestLog.status);
       if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
@@ -823,16 +820,13 @@ export default function OrderFulfillment() {
         });
         
         // Then restore quantities and manual order flags from the log
-        console.log('Restoring from latestLog:', latestLog);
         latestLog.items.forEach((item: FulfillmentItem) => {
-          console.log('Processing item:', item);
           if (item.sku && typeof item.scanned === 'number' && typeof item.manual === 'number') {
             restoredScanned[item.sku] = item.scanned || 0;
             restoredManual[item.sku] = item.manual || 0;
             
             // Restore manual order flag if it exists
             if (item.manualOrderFlag) {
-              console.log('Found manualOrderFlag for', item.sku, ':', item.manualOrderFlag);
               // Convert 'needs-ordering' to 'needs_ordering' for consistency
               const flag = item.manualOrderFlag === 'needs-ordering' ? 'needs_ordering' : 
                           item.manualOrderFlag === 'ordered' ? 'ordered' : null;
@@ -870,10 +864,7 @@ export default function OrderFulfillment() {
         
         // Always restore manual order flags if any exist
         if (Object.keys(restoredFlags).length > 0) {
-          console.log('Restoring manual order flags:', restoredFlags);
           setItemManualOrderFlags(restoredFlags);
-        } else {
-          console.log('No manual order flags to restore');
         }
       }
     }
