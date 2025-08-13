@@ -14,12 +14,13 @@ import {
   AlertDialogTitle, 
   AlertDialogTrigger 
 } from "@/components/ui/alert-dialog";
-import type { FulfillmentLog } from "@shared/schema";
+import type { FulfillmentLog, FulfillmentItem } from "@shared/schema";
 import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
 import { apiRequest } from "@/lib/queryClient";
+import queryClient from "@/lib/queryClient";
 
 export default function OrderDetail() {
   const [match, params] = useRoute("/history/:orderId");
@@ -117,6 +118,46 @@ export default function OrderDetail() {
       setIsDeleting(false);
     },
   });
+
+  // Mutation for toggling manual order flag
+  const toggleManualOrderFlagMutation = useMutation({
+    mutationFn: async ({ logId, sku, manualOrderFlag }: { logId: number; sku: string; manualOrderFlag: 'needs-ordering' | 'ordered' | null }) => {
+      return apiRequest("PATCH", `/api/fulfillment-logs/${logId}/item/${sku}/manual-order-flag`, { manualOrderFlag });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/order", orderId] });
+      const message = variables.manualOrderFlag === 'needs-ordering' 
+        ? "Item flagged for manual ordering"
+        : variables.manualOrderFlag === 'ordered'
+        ? "Item marked as ordered"
+        : "Manual order flag removed";
+      toast({
+        title: "Status Updated",
+        description: message,
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update manual order flag",
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleToggleManualOrderFlag = (logId: number, sku: string, currentFlag: 'needs-ordering' | 'ordered' | null | undefined) => {
+    // Cycle through states: null -> needs-ordering -> ordered -> null
+    let newFlag: 'needs-ordering' | 'ordered' | null;
+    if (!currentFlag) {
+      newFlag = 'needs-ordering';
+    } else if (currentFlag === 'needs-ordering') {
+      newFlag = 'ordered';
+    } else {
+      newFlag = null;
+    }
+    toggleManualOrderFlagMutation.mutate({ logId, sku, manualOrderFlag: newFlag });
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -414,6 +455,34 @@ export default function OrderDetail() {
             </div>
           )}
 
+          {/* Manual Order Flags Summary */}
+          {mostRecentLog.items.some((item: FulfillmentItem) => item.manualOrderFlag) && (
+            <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg">
+              <div className="flex items-center gap-3">
+                <i className="fas fa-exclamation-triangle text-2xl text-orange-600"></i>
+                <div>
+                  <div className="font-semibold text-gray-800">Manual Order Required</div>
+                  <div className="text-sm text-gray-600">
+                    {mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'needs-ordering').length > 0 && (
+                      <span className="text-orange-600 font-medium">
+                        {mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'needs-ordering').length} items need ordering
+                      </span>
+                    )}
+                    {mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'needs-ordering').length > 0 && 
+                     mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'ordered').length > 0 && 
+                      <span className="text-gray-600"> • </span>
+                    }
+                    {mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'ordered').length > 0 && (
+                      <span className="text-green-600 font-medium">
+                        {mostRecentLog.items.filter((item: FulfillmentItem) => item.manualOrderFlag === 'ordered').length} items ordered
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Order Summary */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="text-center p-4 bg-gray-50 rounded-lg">
@@ -497,10 +566,13 @@ export default function OrderDetail() {
                   <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Status
                   </th>
+                  <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Manual Order
+                  </th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {mostRecentLog.items.map((item) => {
+                {mostRecentLog.items.map((item: FulfillmentItem) => {
                   const total = item.scanned + item.manual;
                   const isComplete = total === item.expected;
                   const isPartial = total > 0 && total < item.expected;
@@ -551,6 +623,38 @@ export default function OrderDetail() {
                             <i className="fas fa-times mr-1"></i>Missing
                           </Badge>
                         )}
+                      </td>
+                      <td className="px-4 py-4 whitespace-nowrap text-center">
+                        <button
+                          onClick={() => handleToggleManualOrderFlag(mostRecentLog.id, item.sku, item.manualOrderFlag)}
+                          className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-md transition-all ${
+                            item.manualOrderFlag === 'needs-ordering' 
+                              ? 'bg-orange-100 text-orange-700 hover:bg-orange-200' 
+                              : item.manualOrderFlag === 'ordered'
+                              ? 'bg-green-100 text-green-700 hover:bg-green-200'
+                              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                          }`}
+                          title={
+                            item.manualOrderFlag === 'needs-ordering' 
+                              ? "Item needs manual ordering (click to mark as ordered)" 
+                              : item.manualOrderFlag === 'ordered'
+                              ? "Item has been ordered (click to clear)"
+                              : "Click to mark for manual order"
+                          }
+                        >
+                          <i className={`fas ${
+                            item.manualOrderFlag === 'ordered' 
+                              ? 'fa-check-circle' 
+                              : 'fa-exclamation-triangle'
+                          }`}></i>
+                          <span className="text-xs font-medium">
+                            {item.manualOrderFlag === 'needs-ordering' 
+                              ? 'Needs Order' 
+                              : item.manualOrderFlag === 'ordered'
+                              ? 'Ordered'
+                              : 'No Flag'}
+                          </span>
+                        </button>
                       </td>
                     </tr>
                   );
