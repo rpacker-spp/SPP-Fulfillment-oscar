@@ -354,6 +354,7 @@ export default function PartialSkuSummary() {
         
         // Find how much was already fulfilled from the log
         let fulfilledQty = 0;
+        let manualOrderFlag = null; // Initialize here
         
         // For partial/incomplete orders, if log.items exists, check it
         // If an item is not in log.items at all, it means it hasn't been scanned
@@ -361,6 +362,8 @@ export default function PartialSkuSummary() {
           const logItem = log.items.find((item: any) => item.sku === sku);
           if (logItem) {
             fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
+            // Get the manual order flag from the log item
+            manualOrderFlag = logItem.manualOrderFlag || null;
           }
           // If the item is not in the log at all, fulfilledQty remains 0
         }
@@ -370,16 +373,13 @@ export default function PartialSkuSummary() {
         
         // Log details for first few items
         if (index < 3 && orderData.items.indexOf(orderItem) < 2) {
-          console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}`);
+          console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}, manualOrderFlag=${manualOrderFlag}`);
         }
         
         if (remainingQty > 0) {
           orderHasMissingItems = true;
           totalMissingItems += remainingQty;
           const existing = skuMap.get(sku);
-          
-          // Check for manual order flag on this item
-          const manualOrderFlag = orderItem.manualOrderFlag || null;
           
           if (existing) {
             existing.quantity += remainingQty;
@@ -432,8 +432,15 @@ export default function PartialSkuSummary() {
       });
     }
     
-    // Apply manual order filter
+    // Apply manual order filter - with debug logging
     if (manualOrderFilter !== 'all') {
+      console.log(`Applying manual order filter: ${manualOrderFilter}`);
+      console.log('Items before filter:', summaryArray.map(item => ({
+        sku: item.sku,
+        flag: item.manualOrderFlag,
+        hasFlag: item.hasManualOrderFlag
+      })));
+      
       summaryArray = summaryArray.filter(item => {
         switch (manualOrderFilter) {
           case 'needs-ordering':
@@ -446,6 +453,8 @@ export default function PartialSkuSummary() {
             return true;
         }
       });
+      
+      console.log(`Items after filter: ${summaryArray.length} items`);
     }
     
     // Sort the filtered results
