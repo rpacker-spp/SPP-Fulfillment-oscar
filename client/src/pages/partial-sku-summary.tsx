@@ -543,55 +543,60 @@ export default function PartialSkuSummary() {
       
       if (validSkus.length === 0) return;
       
-      // Limit to first 50 SKUs to avoid performance issues
-      const limitedSkus = validSkus.slice(0, 50);
-      console.log(`Fetching bin picking numbers for ${limitedSkus.length} SKUs (limited from ${validSkus.length} total):`, limitedSkus.slice(0, 10));
+      // Process all SKUs in batches to ensure complete coverage
+      const batchSize = 100; // Increase batch size from 50 to 100
+      const allBinNumbers: Record<string, string> = {};
       
-      try {
-        const response = await fetch('/api/products/batch-lookup', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache'
-          },
-          credentials: 'include', // Include cookies for authentication
-          body: JSON.stringify({ skus: limitedSkus })
-        });
+      console.log(`Fetching bin picking numbers for ALL ${validSkus.length} SKUs in batches of ${batchSize}`);
+      
+      for (let i = 0; i < validSkus.length; i += batchSize) {
+        const batch = validSkus.slice(i, i + batchSize);
+        console.log(`Processing batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(validSkus.length/batchSize)}: ${batch.length} SKUs`);
         
-        console.log('Response status:', response.status, response.statusText);
-        
-        if (response.ok) {
-          const data = await response.json();
-          console.log('Raw API response:', data);
-          
-          const binNumbers: Record<string, string> = {};
-          
-          // The API returns products directly, not nested under "products"
-          Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
-            if (product?.binPickingNumber && typeof product.binPickingNumber === 'string') {
-              binNumbers[sku] = product.binPickingNumber;
-            }
+        try {
+          const response = await fetch('/api/products/batch-lookup', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'Cache-Control': 'no-cache'
+            },
+            credentials: 'include',
+            body: JSON.stringify({ skus: batch })
           });
           
-          console.log('Fetched bin picking numbers:', binNumbers);
-          console.log('Number of bin picking numbers received:', Object.keys(binNumbers).length);
-          console.log('Sample bin picking numbers:', Object.entries(binNumbers).slice(0, 3));
-          console.log('Test SKUs specifically:', {
-            '1485': binNumbers['1485'],
-            '430163': binNumbers['430163'], 
-            '16903': binNumbers['16903']
-          });
+          console.log(`Batch ${Math.floor(i/batchSize) + 1} response status:`, response.status, response.statusText);
           
-          setBinPickingNumbers(binNumbers); // Replace completely to force re-render
-          console.log('State updated with bin picking numbers');
-        } else {
-          console.error('Failed to fetch bin picking numbers:', response.status, response.statusText);
-          const errorText = await response.text();
-          console.error('Error response body:', errorText);
+          if (response.ok) {
+            const data = await response.json();
+            console.log(`Batch ${Math.floor(i/batchSize) + 1} API response:`, Object.keys(data).length, 'products');
+            
+            // Merge batch results into main object
+            Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
+              if (product?.binPickingNumber && typeof product.binPickingNumber === 'string') {
+                allBinNumbers[sku] = product.binPickingNumber;
+              }
+            });
+          } else {
+            console.error(`Batch ${Math.floor(i/batchSize) + 1} failed:`, response.status, response.statusText);
+            const errorText = await response.text();
+            console.error('Error response body:', errorText);
+          }
+        } catch (error) {
+          console.error(`Error fetching batch ${Math.floor(i/batchSize) + 1}:`, error);
         }
-      } catch (error) {
-        console.error('Error fetching bin picking numbers:', error);
+        
+        // Small delay between batches to avoid overwhelming the server
+        if (i + batchSize < validSkus.length) {
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
       }
+      
+      console.log('Final aggregated bin picking numbers:', allBinNumbers);
+      console.log('Total bin picking numbers fetched:', Object.keys(allBinNumbers).length);
+      console.log('Coverage:', `${Object.keys(allBinNumbers).length}/${validSkus.length} SKUs`);
+      
+      setBinPickingNumbers(allBinNumbers);
+      console.log('State updated with ALL bin picking numbers');
     };
     
     fetchBinPickingNumbers();
