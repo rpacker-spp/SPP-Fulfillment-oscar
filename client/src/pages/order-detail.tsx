@@ -19,8 +19,7 @@ import { format } from "date-fns";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { useState } from "react";
-import { apiRequest } from "@/lib/queryClient";
-import queryClient from "@/lib/queryClient";
+import { apiRequest, queryClient } from "@/lib/queryClient";
 
 export default function OrderDetail() {
   const [match, params] = useRoute("/history/:orderId");

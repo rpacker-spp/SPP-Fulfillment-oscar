@@ -1,0 +1,56 @@
+Total fulfillment logs: 5000
+Orders currently partial/incomplete: 181
+Partial orders in date range: 181
+Date range: 2025-07-13T14:00:00.000Z to 2025-08-13T13:59:59.999Z
+Total fulfillment logs: 5000
+Orders currently partial/incomplete: 181
+Partial orders in date range: 181
+Date range: 2025-07-13T14:00:00.000Z to 2025-08-13T13:59:59.999Z
+Total fulfillment logs: 5000
+Orders currently partial/incomplete: 181
+Partial orders in date range: 181
+Warning: validateDOMNesting(...): Whitespace text nodes cannot appear as a child of &lt;colgroup&gt;. Make sure you don't have any extra whitespace between tags on each line of your source code.
+    at colgroup
+    at table
+    at div
+    at div
+    at _c (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/card.tsx:20:11)
+    at ProductTable (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/product-table.tsx:55:3)
+    at div
+    at OrderFulfillment (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/pages/order-fulfillment.tsx:52:27)
+    at ProtectedRoute (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ProtectedRoute.tsx:19:34)
+    at Route (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:323:16)
+    at Switch (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:379:17)
+    at Router (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/App.tsx?v=Bt4vpCLlQZCAHSZFDc7a0:64:42)
+    at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+    at main
+    at div
+    at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+    at TooltipProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=7734776f:62:5)
+    at QueryClientProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=7734776f:2805:3)
+    at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+    at App
+at colgroup
+at table
+at div
+at div
+at _c (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ui/card.tsx:20:11)
+at ProductTable (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/product-table.tsx:55:3)
+at div
+at OrderFulfillment (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/pages/order-fulfillment.tsx:52:27)
+at ProtectedRoute (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/ProtectedRoute.tsx:19:34)
+at Route (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:323:16)
+at Switch (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/wouter.js?v=7734776f:379:17)
+at Router (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/App.tsx?v=Bt4vpCLlQZCAHSZFDc7a0:64:42)
+at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+at main
+at div
+at Provider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/chunk-OXZDJRWN.js?v=7734776f:38:15)
+at TooltipProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/@radix-ui_react-tooltip.js?v=7734776f:62:5)
+at QueryClientProvider (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/@fs/home/runner/workspace/node_modules/.vite/deps/@tanstack_react-query.js?v=7734776f:2805:3)
+at ErrorBoundary (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/src/components/error-boundary.tsx:8:5)
+at App
+at t.value (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/__replco/static/devtools/eruda/3.2.3/eruda.js:2:17465)
+at new t (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/__replco/static/devtools/eruda/3.2.3/eruda.js:2:12630)
+at t.value (https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/__replco/static/devtools/eruda/3.2.3/eruda.js:2:32766)
+at https://59388c18-543c-47db-a9de-1c0019a151cc-00-2pve5q7tnivxy.janeway.replit.dev/__replco/static/devtools/eruda/3.2.3/eruda.js:2:34400

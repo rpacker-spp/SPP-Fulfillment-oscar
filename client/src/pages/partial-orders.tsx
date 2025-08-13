@@ -959,6 +959,48 @@ export default function PartialOrders() {
                               Edit Note
                             </DropdownMenuItem>
                             <DropdownMenuItem
+                              onClick={() => {
+                                // Mark all items as needing manual order
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag !== 'needs-ordering') {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, null);
+                                  }
+                                });
+                              }}
+                              className="text-orange-600"
+                            >
+                              <i className="fas fa-exclamation-triangle mr-2"></i>
+                              Flag All Items Need Ordering
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                // Mark all items as ordered
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag !== 'ordered') {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, 'needs-ordering');
+                                  }
+                                });
+                              }}
+                              className="text-green-600"
+                            >
+                              <i className="fas fa-check-circle mr-2"></i>
+                              Mark All Items Ordered
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                // Clear all manual order flags
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag) {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, 'ordered');
+                                  }
+                                });
+                              }}
+                              className="text-gray-600"
+                            >
+                              <i className="fas fa-times mr-2"></i>
+                              Clear All Manual Order Flags
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
                               onClick={() => handleMarkRefunded(item.orderId)}
                               disabled={markRefundedMutation.isPending}
                               className="text-orange-600"
@@ -1552,6 +1594,48 @@ export default function PartialOrders() {
                             >
                               <Edit size={16} className="mr-2" />
                               Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                // Mark all items as needing manual order
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag !== 'needs-ordering') {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, null);
+                                  }
+                                });
+                              }}
+                              className="text-orange-600"
+                            >
+                              <i className="fas fa-exclamation-triangle mr-2"></i>
+                              Flag All Items Need Ordering
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                // Mark all items as ordered
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag !== 'ordered') {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, 'needs-ordering');
+                                  }
+                                });
+                              }}
+                              className="text-green-600"
+                            >
+                              <i className="fas fa-check-circle mr-2"></i>
+                              Mark All Items Ordered
+                            </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                // Clear all manual order flags
+                                item.items.forEach((fulfillmentItem: FulfillmentItem) => {
+                                  if (fulfillmentItem.manualOrderFlag) {
+                                    handleToggleManualOrderFlag(item.id, fulfillmentItem.sku, 'ordered');
+                                  }
+                                });
+                              }}
+                              className="text-gray-600"
+                            >
+                              <i className="fas fa-times mr-2"></i>
+                              Clear All Manual Order Flags
                             </DropdownMenuItem>
                             <DropdownMenuItem
                               onClick={() => handleMarkRefunded(item.orderId)}
