@@ -683,8 +683,12 @@ export default function OrderFulfillment() {
 
     try {
       // Update in database
-      const response = await apiRequest(`/api/fulfillment-logs/${latestLogId}/item/${sku}/manual-order-flag`, {
+      const response = await fetch(`/api/fulfillment-logs/${latestLogId}/item/${sku}/manual-order-flag`, {
         method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include',
         body: JSON.stringify({ manualOrderFlag: apiFlag })
       });
 
