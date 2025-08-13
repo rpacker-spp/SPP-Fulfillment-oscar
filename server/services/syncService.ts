@@ -159,9 +159,17 @@ class SyncService {
           // Transform and upsert products + their variants
           const productsToUpsert: InsertProduct[] = [];
           
+          // Get existing products to preserve bin picking numbers
+          const existingProducts = await storage.getProductsBySku(bcProducts.map(p => p.sku));
+          const existingBinNumbers = existingProducts.reduce((acc, p) => {
+            acc[p.sku] = p.binPickingNumber;
+            return acc;
+          }, {} as Record<string, string | null>);
+          
           for (const product of bcProducts) {
-            // Add the parent product
-            const parentProduct = this.transformProduct(product);
+            // Add the parent product, preserving existing bin number
+            const existingBinNumber = existingBinNumbers[product.sku];
+            const parentProduct = this.transformProduct(product, existingBinNumber);
             productsToUpsert.push(parentProduct);
             
             // Fetch and add variants if they exist
