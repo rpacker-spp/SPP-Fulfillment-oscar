@@ -8446,6 +8446,69 @@ ${urls}`
     }
   });
 
+  // Variant Sync API endpoints
+  
+  // Get variant sync status and statistics
+  app.get('/api/admin/sync/variants/status', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { variantSyncService } = await import('./services/variantSyncService');
+      const stats = await variantSyncService.getSyncStats();
+      const isComplete = await variantSyncService.isSyncComplete();
+      
+      res.json({
+        ...stats,
+        isComplete,
+        message: isComplete ? 'All variants synced successfully' : 'Variant sync in progress'
+      });
+    } catch (error) {
+      console.error('Error fetching variant sync status:', error);
+      res.status(500).json({ message: "Failed to fetch variant sync status" });
+    }
+  });
+
+  // Trigger gradual variant sync
+  app.post('/api/admin/sync/variants/gradual', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { maxPages = 5 } = req.body;
+      const { variantSyncService } = await import('./services/variantSyncService');
+      
+      // Start sync asynchronously
+      variantSyncService.syncVariantsGradual(maxPages).catch(error => {
+        console.error('Gradual variant sync failed:', error);
+      });
+      
+      res.json({ 
+        message: `Gradual variant sync started (processing ${maxPages} pages)`,
+        maxPages 
+      });
+    } catch (error) {
+      console.error('Error starting gradual variant sync:', error);
+      res.status(500).json({ message: "Failed to start gradual variant sync" });
+    }
+  });
+
+  // Check if variant sync is complete
+  app.get('/api/admin/sync/variants/complete', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { variantSyncService } = await import('./services/variantSyncService');
+      const isComplete = await variantSyncService.isSyncComplete();
+      const stats = await variantSyncService.getSyncStats();
+      
+      res.json({
+        isComplete,
+        progress: stats ? {
+          synced: stats.synced_variants,
+          target: stats.target_variants,
+          percentage: stats.completion_percentage,
+          remaining: stats.pagesRemaining
+        } : null
+      });
+    } catch (error) {
+      console.error('Error checking variant sync completion:', error);
+      res.status(500).json({ message: "Failed to check variant sync status" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

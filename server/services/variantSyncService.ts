@@ -1,0 +1,333 @@
+import { storage } from "../storage";
+import { 
+  type InsertProduct, 
+  type InsertSyncStatus, 
+  type SyncStatus 
+} from "@shared/schema";
+import { db } from "../db";
+import { sql } from "drizzle-orm";
+
+interface BigCommerceConfig {
+  storeHash: string;
+  accessToken: string;
+}
+
+interface RateLimitInfo {
+  remaining: number;
+  resetTime: number;
+  windowMs: number;
+}
+
+class VariantSyncService {
+  private bigcommerceConfig: BigCommerceConfig;
+  private isRunning = false;
+  private currentSyncId: number | null = null;
+  private lastSyncedPage = 0;
+  private totalPages = 0;
+
+  constructor() {
+    this.bigcommerceConfig = {
+      storeHash: process.env.BIGCOMMERCE_STORE_HASH || "",
+      accessToken: process.env.BIGCOMMERCE_ACCESS_TOKEN || "",
+    };
+  }
+
+  private async fetchFromBigCommerce(endpoint: string, retryCount = 0): Promise<any> {
+    const maxRetries = 5;
+    const baseDelay = 2000; // 2 seconds base delay
+    
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+        'X-Auth-Token': this.bigcommerceConfig.accessToken
+      };
+      
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v3/catalog/${endpoint}`,
+        { headers }
+      );
+
+      // Extract rate limit information
+      const rateLimitInfo: RateLimitInfo = {
+        remaining: parseInt(response.headers.get('X-Rate-Limit-Requests-Left') || '0'),
+        resetTime: parseInt(response.headers.get('X-Rate-Limit-Time-Reset-Ms') || '30000'),
+        windowMs: parseInt(response.headers.get('X-Rate-Limit-Time-Window-Ms') || '30000')
+      };
+
+      // Log rate limit status for monitoring
+      console.log(`[Variant Sync] Rate limit: ${rateLimitInfo.remaining} requests remaining, resets in ${rateLimitInfo.resetTime}ms`);
+
+      if (!response.ok) {
+        if (response.status === 404 || response.status === 204) {
+          return { data: [], meta: { pagination: { total: 0, count: 0 } } };
+        }
+        
+        // Enhanced rate limiting with BigCommerce-specific headers
+        if (response.status === 429) {
+          const retryDelay = Math.max(rateLimitInfo.resetTime, baseDelay * Math.pow(2, retryCount));
+          console.log(`[Variant Sync] Rate limited (429). Waiting ${retryDelay}ms before retry ${retryCount + 1}/${maxRetries}`);
+          
+          if (retryCount < maxRetries) {
+            await new Promise(resolve => setTimeout(resolve, retryDelay));
+            return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+          }
+        }
+        
+        const errorText = await response.text();
+        console.error(`BigCommerce V3 API error: ${response.status} ${response.statusText}`, errorText.substring(0, 200));
+        throw new Error(`BigCommerce V3 API error: ${response.status} ${response.statusText}`);
+      }
+
+      // Respect rate limits proactively
+      if (rateLimitInfo.remaining < 10) {
+        const safetyDelay = rateLimitInfo.resetTime + 1000; // Add 1s buffer
+        console.log(`[Variant Sync] Low rate limit remaining (${rateLimitInfo.remaining}). Waiting ${safetyDelay}ms for reset`);
+        await new Promise(resolve => setTimeout(resolve, safetyDelay));
+      }
+
+      const text = await response.text();
+      if (!text || text.trim() === '') {
+        return { data: [], meta: { pagination: { total: 0, count: 0 } } };
+      }
+
+      try {
+        return JSON.parse(text);
+      } catch (error) {
+        console.error('Failed to parse BigCommerce V3 response:', text.substring(0, 100));
+        return { data: [], meta: { pagination: { total: 0, count: 0 } } };
+      }
+    } catch (error) {
+      if (retryCount < maxRetries && (error as Error).message.includes('fetch')) {
+        const delay = baseDelay * Math.pow(2, retryCount);
+        console.log(`[Variant Sync] Network error. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
+        await new Promise(resolve => setTimeout(resolve, delay));
+        return this.fetchFromBigCommerce(endpoint, retryCount + 1);
+      }
+      throw error;
+    }
+  }
+
+  // Get sync progress from database
+  private async getSyncProgress(): Promise<{ lastPage: number, totalPages: number }> {
+    try {
+      const result = await db.execute(sql`
+        SELECT sync_details->>'lastSyncedPage' as last_page,
+               sync_details->>'totalPages' as total_pages
+        FROM sync_status 
+        WHERE sync_type = 'variants_gradual' 
+          AND status IN ('running', 'completed')
+        ORDER BY started_at DESC 
+        LIMIT 1
+      `);
+      
+      if (result.rows.length > 0) {
+        const row = result.rows[0] as any;
+        return {
+          lastPage: parseInt(row.last_page || '0'),
+          totalPages: parseInt(row.total_pages || '0')
+        };
+      }
+    } catch (error) {
+      console.log('[Variant Sync] No previous sync progress found, starting from page 1');
+    }
+    
+    return { lastPage: 0, totalPages: 0 };
+  }
+
+  // Save sync progress to database
+  private async saveSyncProgress(lastPage: number, totalPages: number): Promise<void> {
+    if (this.currentSyncId) {
+      await storage.updateSyncStatus(this.currentSyncId, {
+        syncDetails: {
+          lastSyncedPage: lastPage,
+          totalPages: totalPages,
+          variantsSynced: lastPage * 250,
+          progressPercentage: Math.round((lastPage / totalPages) * 100)
+        }
+      });
+    }
+  }
+
+  async syncVariantsGradual(maxPagesToProcess = 5): Promise<SyncStatus> {
+    if (this.isRunning) {
+      throw new Error("Variant sync already in progress");
+    }
+
+    this.isRunning = true;
+    
+    // Create sync status record
+    const syncRecord = await storage.createSyncStatus({
+      syncType: 'variants_gradual',
+      status: 'running',
+      startedAt: new Date(),
+      createdBy: 'scheduler'
+    });
+    
+    this.currentSyncId = syncRecord.id;
+
+    try {
+      console.log(`[Variant Sync] Starting gradual variant sync (max ${maxPagesToProcess} pages)...`);
+      
+      // Get total variant count and last synced page
+      const variantInfo = await this.fetchFromBigCommerce('variants?limit=1');
+      const totalVariants = variantInfo.meta.pagination.total;
+      this.totalPages = Math.ceil(totalVariants / 250);
+      
+      const progress = await this.getSyncProgress();
+      this.lastSyncedPage = progress.lastPage;
+      
+      console.log(`[Variant Sync] Total variants: ${totalVariants} (${this.totalPages} pages)`);
+      console.log(`[Variant Sync] Resuming from page ${this.lastSyncedPage + 1}`);
+      
+      let processedCount = this.lastSyncedPage * 250;
+      let insertedCount = 0;
+      let failedCount = 0;
+      let pagesProcessed = 0;
+      
+      // Process variants page by page (limited batch)
+      for (let page = this.lastSyncedPage + 1; page <= this.totalPages && pagesProcessed < maxPagesToProcess; page++) {
+        try {
+          console.log(`[Variant Sync] Processing page ${page}/${this.totalPages}...`);
+          const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}`);
+          
+          if (!response.data || response.data.length === 0) {
+            console.log(`[Variant Sync] No data on page ${page}, continuing...`);
+            continue;
+          }
+          
+          console.log(`[Variant Sync] Got ${response.data.length} variants on page ${page}`);
+          
+          // Process each variant with improved error handling
+          for (const variant of response.data) {
+            try {
+              // Generate smart bin picking number
+              let binNumber = variant.bin_picking_number;
+              if (!binNumber) {
+                if (variant.sku?.startsWith('7')) {
+                  binNumber = `COM - BSN(${variant.sku})`;
+                } else if (variant.sku?.includes('-')) {
+                  binNumber = `VAR-${variant.product_id}-${variant.sku}`;
+                } else {
+                  binNumber = `GEN - DEFAULT(${variant.sku || variant.id})`;
+                }
+              }
+              
+              // Insert/update variant
+              await db.execute(sql`
+                INSERT INTO products (
+                  bigcommerce_id, sku, name, price, upc, bin_picking_number,
+                  variant_options, inventory_level, gtin
+                ) VALUES (${variant.id}, ${variant.sku || `VAR-${variant.id}`}, ${`Variant ${variant.id} - ${variant.option_values?.map((ov: any) => ov.label).join(', ') || ''}`}, ${variant.price || 0}, ${variant.upc || null}, ${binNumber}, ${JSON.stringify(variant.option_values || [])}, ${variant.inventory_level || 0}, ${variant.gtin || null})
+                ON CONFLICT (sku) DO UPDATE SET
+                  name = EXCLUDED.name,
+                  price = EXCLUDED.price,
+                  upc = COALESCE(EXCLUDED.upc, products.upc),
+                  gtin = COALESCE(EXCLUDED.gtin, products.gtin),
+                  bin_picking_number = COALESCE(products.bin_picking_number, EXCLUDED.bin_picking_number),
+                  variant_options = EXCLUDED.variant_options,
+                  inventory_level = EXCLUDED.inventory_level,
+                  updated_at = CURRENT_TIMESTAMP
+              `);
+              
+              insertedCount++;
+            } catch (error) {
+              console.log(`[Variant Sync] Failed variant ${variant.sku}: ${(error as Error).message.substring(0, 50)}`);
+              failedCount++;
+            }
+            
+            processedCount++;
+          }
+          
+          // Save progress after each page
+          await this.saveSyncProgress(page, this.totalPages);
+          this.lastSyncedPage = page;
+          pagesProcessed++;
+          
+          console.log(`[Variant Sync] Page ${page} complete: ${processedCount}/${totalVariants} processed (${insertedCount} inserted, ${failedCount} failed)`);
+          
+          // Rate limiting between pages
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          
+        } catch (pageError) {
+          console.error(`[Variant Sync] Error on page ${page}:`, (pageError as Error).message);
+          failedCount++;
+          continue;
+        }
+      }
+      
+      // Determine if sync is complete
+      const isComplete = this.lastSyncedPage >= this.totalPages;
+      const status = isComplete ? 'completed' : 'partial';
+      
+      // Update sync status
+      await storage.updateSyncStatus(syncRecord.id, {
+        status,
+        completedAt: new Date(),
+        recordsSynced: insertedCount,
+        syncDetails: {
+          lastSyncedPage: this.lastSyncedPage,
+          totalPages: this.totalPages,
+          variantsSynced: insertedCount,
+          variantsFailed: failedCount,
+          progressPercentage: Math.round((this.lastSyncedPage / this.totalPages) * 100),
+          isComplete,
+          pagesProcessedThisRun: pagesProcessed
+        }
+      });
+      
+      console.log(`[Variant Sync] Gradual sync ${status}. Pages processed: ${pagesProcessed}/${maxPagesToProcess}, Variants: ${insertedCount} inserted, ${failedCount} failed`);
+      console.log(`[Variant Sync] Overall progress: ${this.lastSyncedPage}/${this.totalPages} pages (${Math.round((this.lastSyncedPage / this.totalPages) * 100)}%)`);
+      
+      const finalStatus = await storage.getSyncStatus('variants_gradual');
+      return finalStatus!;
+      
+    } catch (error) {
+      // Mark sync as failed
+      await storage.updateSyncStatus(syncRecord.id, {
+        status: 'failed',
+        completedAt: new Date(),
+        errorMessage: error instanceof Error ? error.message : 'Unknown error'
+      });
+      
+      throw error;
+    } finally {
+      this.isRunning = false;
+      this.currentSyncId = null;
+    }
+  }
+
+  // Check if variants sync is complete
+  async isSyncComplete(): Promise<boolean> {
+    const progress = await this.getSyncProgress();
+    return progress.lastPage >= progress.totalPages && progress.totalPages > 0;
+  }
+
+  // Get sync statistics
+  async getSyncStats(): Promise<any> {
+    try {
+      const result = await db.execute(sql`
+        SELECT 
+          COUNT(*) as total_products,
+          COUNT(CASE WHEN name LIKE 'Variant %' THEN 1 END) as synced_variants,
+          10855 as target_variants,
+          ROUND(COUNT(CASE WHEN name LIKE 'Variant %' THEN 1 END)::numeric / 10855 * 100, 1) as completion_percentage
+        FROM products
+      `);
+      
+      const progress = await this.getSyncProgress();
+      
+      return {
+        ...result.rows[0],
+        lastSyncedPage: progress.lastPage,
+        totalPages: progress.totalPages,
+        pagesRemaining: Math.max(0, progress.totalPages - progress.lastPage)
+      };
+    } catch (error) {
+      console.error('[Variant Sync] Error getting sync stats:', error);
+      return null;
+    }
+  }
+}
+
+export const variantSyncService = new VariantSyncService();

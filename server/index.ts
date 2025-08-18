@@ -92,6 +92,7 @@ app.use((req, res, next) => {
 // Background sync scheduler
 async function initializeBackgroundSync() {
   const { syncService } = await import('./services/syncService');
+  const { variantSyncService } = await import('./services/variantSyncService');
   
   // Initial sync on startup DISABLED to prevent constant updates during development
   // Uncomment the block below if you need to run an initial sync
@@ -128,6 +129,30 @@ async function initializeBackgroundSync() {
     }
   }, 4 * 60 * 60 * 1000); // 4 hours
   
+  // Schedule gradual variant sync every 30 minutes (respect rate limits)
+  setInterval(async () => {
+    try {
+      // Check if variant sync is already complete
+      const isComplete = await variantSyncService.isSyncComplete();
+      if (isComplete) {
+        console.log('[Variant Sync] All variants already synced, skipping scheduled sync');
+        return;
+      }
+      
+      console.log('[Variant Sync] Running scheduled gradual variant sync...');
+      await variantSyncService.syncVariantsGradual(3); // Process 3 pages per run (750 variants)
+      console.log('[Variant Sync] Scheduled variant sync completed');
+      
+      // Log progress
+      const stats = await variantSyncService.getSyncStats();
+      if (stats) {
+        console.log(`[Variant Sync] Progress: ${stats.completion_percentage}% complete (${stats.synced_variants}/${stats.target_variants} variants)`);
+      }
+    } catch (error) {
+      console.error('[Variant Sync] Scheduled variant sync failed:', error);
+    }
+  }, 30 * 60 * 1000); // 30 minutes
+  
   // Schedule periodic order syncs (disabled to prevent rate limiting)
   // Uncomment below to re-enable automatic order syncing
   /*
@@ -142,5 +167,5 @@ async function initializeBackgroundSync() {
   }, 120 * 60 * 1000); // 120 minutes
   */
   
-  console.log('[Sync] Background sync scheduler initialized');
+  console.log('[Sync] Background sync scheduler initialized with variant sync every 30 minutes');
 }
