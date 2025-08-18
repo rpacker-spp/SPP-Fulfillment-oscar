@@ -1670,6 +1670,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Product search by barcode
+  app.get("/api/products/search/barcode", isAuthenticated, async (req, res) => {
+    try {
+      const { barcode } = req.query;
+      
+      if (!barcode || typeof barcode !== 'string') {
+        return res.status(400).json({ message: "Barcode parameter is required" });
+      }
+      
+      console.log(`[Barcode Search] Searching for barcode: ${barcode}`);
+      
+      // Use storage to search by barcode (checks UPC and GTIN fields)
+      const product = await storage.searchProductByBarcode(barcode);
+      
+      if (product) {
+        console.log(`[Barcode Search] Found product: ${product.name} (SKU: ${product.sku})`);
+        res.json(product);
+      } else {
+        console.log(`[Barcode Search] No product found for barcode: ${barcode}`);
+        res.json(null);
+      }
+    } catch (error) {
+      console.error('Error searching product by barcode:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to search product by barcode" 
+      });
+    }
+  });
+
   // Fast batch product lookup for multiple SKUs (for SKU summary reports)
   app.post("/api/products/batch-lookup", async (req, res) => {
     try {
