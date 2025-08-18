@@ -1,6 +1,5 @@
 // Supplier mapping based on bin picking number shortcodes
 // Maps the shortcode between "- " and "(" in bin picking numbers to supplier names
-import * as XLSX from 'xlsx';
 
 export interface SupplierMapping {
   supplier: string;
@@ -195,9 +194,9 @@ export function getSupplierFromBinPickingNumber(binPickingNumber?: string): stri
   }
   
   // Check if the bin picking number starts with a known shortcode
-  for (const [shortcode, supplier] of shortcodeToSupplier.entries()) {
+  for (const shortcode of Array.from(shortcodeToSupplier.keys())) {
     if (binPickingNumber.startsWith(shortcode + " ")) {
-      return supplier;
+      return shortcodeToSupplier.get(shortcode) || "";
     }
   }
   
@@ -208,9 +207,6 @@ export function getSupplierFromBinPickingNumber(binPickingNumber?: string): stri
  * Export SKU summary data to Excel with "Draft" worksheet
  */
 export function exportSkuSummaryToCSV(items: any[]): void {
-  // Import XLSX at the top of the function to avoid module issues
-  const XLSX = require('xlsx');
-  
   // Filter items for "needs-ordering" flag
   const itemsToExport = items.filter(item => item.manualOrderFlag === 'needs-ordering');
   
@@ -219,38 +215,44 @@ export function exportSkuSummaryToCSV(items: any[]): void {
     return;
   }
   
-  // Prepare data for Excel
-  const excelData = itemsToExport.map(item => {
-    const supplier = getSupplierFromBinPickingNumber(item.binPickingNumber);
-    return {
-      'Supplier': supplier,
-      'Reorder Number': item.sku,
-      'MinimumOrderQty': item.quantity
-    };
+  // Dynamic import to avoid module issues
+  import('xlsx').then(XLSX => {
+    // Prepare data for Excel
+    const excelData = itemsToExport.map(item => {
+      const supplier = getSupplierFromBinPickingNumber(item.binPickingNumber);
+      return {
+        'Supplier': supplier,
+        'Reorder Number': item.sku,
+        'MinimumOrderQty': item.quantity
+      };
+    });
+    
+    // Create a new workbook
+    const wb = XLSX.utils.book_new();
+    
+    // Convert data to worksheet
+    const ws = XLSX.utils.json_to_sheet(excelData);
+    
+    // Set column widths for better visibility
+    const colWidths = [
+      { wch: 30 }, // Supplier
+      { wch: 20 }, // Reorder Number
+      { wch: 15 }  // MinimumOrderQty
+    ];
+    ws['!cols'] = colWidths;
+    
+    // Add the worksheet to the workbook with name "Draft"
+    XLSX.utils.book_append_sheet(wb, ws, 'Draft');
+    
+    // Generate filename with current date
+    const now = new Date();
+    const dateStr = now.toISOString().split("T")[0];
+    const filename = `needs-ordering-${dateStr}.xlsx`;
+    
+    // Write the workbook and trigger download
+    XLSX.writeFile(wb, filename);
+  }).catch(error => {
+    console.error('Failed to load XLSX library:', error);
+    alert('Export failed: Could not load Excel library');
   });
-  
-  // Create a new workbook
-  const wb = XLSX.utils.book_new();
-  
-  // Convert data to worksheet
-  const ws = XLSX.utils.json_to_sheet(excelData);
-  
-  // Set column widths for better visibility
-  const colWidths = [
-    { wch: 30 }, // Supplier
-    { wch: 20 }, // Reorder Number
-    { wch: 15 }  // MinimumOrderQty
-  ];
-  ws['!cols'] = colWidths;
-  
-  // Add the worksheet to the workbook with name "Draft"
-  XLSX.utils.book_append_sheet(wb, ws, 'Draft');
-  
-  // Generate filename with current date
-  const now = new Date();
-  const dateStr = now.toISOString().split("T")[0];
-  const filename = `needs-ordering-${dateStr}.xlsx`;
-  
-  // Write the workbook and trigger download
-  XLSX.writeFile(wb, filename);
 }
