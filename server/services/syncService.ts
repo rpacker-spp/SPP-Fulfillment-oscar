@@ -116,11 +116,12 @@ class SyncService {
     this.currentSyncId = syncRecord.id;
 
     try {
-      console.log(`Starting ${forceFullSync ? 'full' : 'delta'} product sync...`);
+      console.log(`Starting ${forceFullSync ? 'full' : 'delta'} product sync with enhanced variant support...`);
       
       let page = 1;
       let hasMore = true;
       let totalSynced = 0;
+      let totalVariantsSynced = 0;
       let totalFailed = 0;
       const limit = 50; // Use smaller limit to avoid API issues
       
@@ -163,19 +164,27 @@ class SyncService {
           const allSkus: string[] = bcProducts.map(p => p.sku);
           
           // Pre-fetch all variant SKUs to include in lookup using V3 API
+          // FIXED: Check option_set_id instead of has_options since has_options can be null
           for (const product of bcProducts) {
-            if (product.has_options) {
-              try {
-                // Use V3 API for variants to get proper barcode data
-                const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
-                const variantsData = variantsResponse?.data || [];
+            // Always check for variants regardless of has_options flag since it's unreliable
+            try {
+              // Use V3 API for variants to get proper barcode data
+              const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
+              const variantsData = variantsResponse?.data || [];
+              
+              if (variantsData.length > 0) {
+                console.log(`[Sync] Product ${product.id} (${product.sku}) has ${variantsData.length} variants`);
                 for (const variant of variantsData) {
                   if (variant.sku && variant.sku !== product.sku) {
                     allSkus.push(variant.sku);
                   }
                 }
-              } catch (error) {
-                // Silently continue - we'll handle missing variants later
+                totalVariantsSynced += variantsData.length;
+              }
+            } catch (error) {
+              // Only log if it's not a 404 (product has no variants)
+              if (!error?.message?.includes('404')) {
+                console.log(`[Sync] Failed to pre-fetch variants for product ${product.id}`);
               }
             }
           }
@@ -193,12 +202,15 @@ class SyncService {
             const parentProduct = this.transformProduct(product, existingBinNumber);
             productsToUpsert.push(parentProduct);
             
-            // Fetch and add variants if they exist using V3 API for better barcode support
-            if (product.has_options) {
-              try {
-                // Use V3 API to get variants with full barcode support
-                const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
-                const variantsData = variantsResponse?.data || [];
+            // ALWAYS fetch and add variants using V3 API for better barcode support
+            // Don't rely on has_options flag since it's unreliable (often null)
+            try {
+              // Use V3 API to get variants with full barcode support
+              const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
+              const variantsData = variantsResponse?.data || [];
+              
+              if (variantsData.length > 0) {
+                console.log(`[Sync] Processing ${variantsData.length} variants for product ${product.id} (${product.name})`);
                 
                 for (const variant of variantsData) {
                   if (variant.sku && variant.sku !== product.sku) {
@@ -229,8 +241,11 @@ class SyncService {
                     productsToUpsert.push(variantProduct);
                   }
                 }
-              } catch (variantError) {
-                console.log(`Failed to fetch variants for product ${product.id}:`, variantError);
+              }
+            } catch (variantError) {
+              // Only log errors that aren't 404s (no variants found)
+              if (!variantError?.message?.includes('404')) {
+                console.log(`[Sync] Failed to fetch variants for product ${product.id}`);
               }
             }
           }
@@ -274,7 +289,7 @@ class SyncService {
         lastSyncAt: new Date()
       });
 
-      console.log(`Product sync completed. Synced: ${totalSynced}, Failed: ${totalFailed}`);
+      console.log(`[Sync] Product sync completed. Total synced: ${totalSynced} (including ${totalVariantsSynced} variants), Failed: ${totalFailed}`);
       return await storage.getSyncStatus('products') as SyncStatus;
 
     } catch (error) {

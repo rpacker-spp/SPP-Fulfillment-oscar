@@ -1,53 +1,23 @@
-// Simple sync trigger script
-import fetch from 'node-fetch';
+const fs = require('fs');
+const path = require('path');
 
-async function triggerSync() {
+// Load environment variables
+require('dotenv').config();
+
+// Import the sync service directly
+const { syncService } = require('./server/services/syncService');
+
+async function runFullVariantSync() {
+  console.log('Starting comprehensive variant sync...');
+  console.log('BigCommerce Store:', process.env.BIGCOMMERCE_STORE_HASH ? 'Configured' : 'Missing');
+  
   try {
-    console.log('Triggering product sync...');
-    
-    // First login to get session
-    const loginResponse = await fetch('http://localhost:5000/api/auth/login', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        username: 'admin@example.com',
-        password: 'admin123'
-      })
-    });
-    
-    if (!loginResponse.ok) {
-      console.log('Login failed, trying direct sync...');
-      // Try to import and run sync directly
-      process.env.NODE_ENV = 'development';
-      
-      const { syncService } = await import('./server/services/syncService.js');
-      console.log('Starting manual full product sync...');
-      const result = await syncService.syncProducts(true);
-      console.log('Sync completed:', result);
-      return;
-    }
-    
-    // Get cookies from login
-    const cookies = loginResponse.headers.get('set-cookie');
-    
-    // Trigger sync
-    const syncResponse = await fetch('http://localhost:5000/api/admin/sync/products', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Cookie': cookies
-      },
-      body: JSON.stringify({ forceFullSync: true })
-    });
-    
-    const result = await syncResponse.text();
-    console.log('Sync trigger result:', result);
-    
+    // Force a full sync
+    const result = await syncService.syncProducts(true);
+    console.log('Sync completed:', result);
   } catch (error) {
-    console.error('Error triggering sync:', error);
+    console.error('Sync failed:', error.message);
   }
 }
 
-triggerSync();
+runFullVariantSync();
