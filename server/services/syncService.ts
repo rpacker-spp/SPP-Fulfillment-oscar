@@ -203,7 +203,13 @@ class SyncService {
                     // Get existing bin number for variant
                     const existingVariantBinNumber = existingBinNumbers[variant.sku];
                     
+                    // Log variant barcode info for debugging
+                    if (variant.upc || variant.gtin) {
+                      console.log(`[Sync] Variant ${variant.sku} has barcodes - UPC: ${variant.upc || 'none'}, GTIN: ${variant.gtin || 'none'}`);
+                    }
+                    
                     // Create a variant product entry with its own SKU
+                    // IMPORTANT: Prioritize variant-specific barcodes over parent product barcodes
                     const variantProduct = this.transformProduct({
                       ...product,
                       id: variant.id || product.id,
@@ -212,8 +218,9 @@ class SyncService {
                       price: variant.price || product.price,
                       sale_price: variant.sale_price || product.sale_price,
                       inventory_level: variant.inventory_level || product.inventory_level,
-                      upc: variant.upc || product.upc,
-                      gtin: variant.gtin || product.gtin,
+                      // CRITICAL: Use variant barcodes first, fall back to parent only if variant doesn't have them
+                      upc: variant.upc || variant.UPC || product.upc || null,
+                      gtin: variant.gtin || variant.GTIN || product.gtin || null,
                       bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
                       variant_options: variant.option_values || []
                     }, existingVariantBinNumber);
@@ -326,6 +333,15 @@ class SyncService {
       console.log(`[Sync] No bin number for SKU ${product.sku} (BC: empty, Local: none)`);
     }
     
+    // Extract barcodes - check multiple possible field names
+    const upc = product.upc || product.UPC || null;
+    const gtin = product.gtin || product.GTIN || null;
+    
+    // Log if we found variant barcodes
+    if ((upc || gtin) && product.sku) {
+      console.log(`[Sync] Product ${product.sku} barcodes - UPC: ${upc || 'none'}, GTIN: ${gtin || 'none'}`);
+    }
+    
     return {
       bigcommerceId: product.id,
       name: product.name,
@@ -334,8 +350,8 @@ class SyncService {
       price: product.price?.toString() || '0',
       salePrice: product.sale_price?.toString(),
       inventoryLevel: product.inventory_level || 0,
-      upc: product.upc || null,
-      gtin: product.gtin || null,
+      upc: upc,
+      gtin: gtin,
       binPickingNumber: binPickingNumber,
       images: product.images || [],
       customUrl: product.custom_url || null,
