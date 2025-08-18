@@ -1365,16 +1365,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`User: ${req.user?.email || 'Unknown'}`);
       console.log(`=============================`);
       
-      // First, try to get product from cache
+      // First, try to get product from cache using comprehensive barcode search
       const { syncService } = await import('./services/syncService');
       
-      // Try different identifier types
-      let cachedProduct = await syncService.getProductFromCache(identifier, 'gtin') ||
-                         await syncService.getProductFromCache(identifier, 'upc') ||
-                         await syncService.getProductFromCache(identifier, 'sku');
+      // Try comprehensive barcode search first (includes UPC, GTIN, and SKU variations)
+      let cachedProduct = await syncService.searchProductByBarcodeFromCache(identifier);
+      
+      // If not found with barcode search, try the traditional approach
+      if (!cachedProduct) {
+        cachedProduct = await syncService.getProductFromCache(identifier, 'gtin') ||
+                       await syncService.getProductFromCache(identifier, 'upc') ||
+                       await syncService.getProductFromCache(identifier, 'sku');
+      }
       
       if (cachedProduct) {
-        console.log(`Found product in cache: ${cachedProduct.name} (SKU: ${cachedProduct.sku})`);
+        console.log(`[Product Lookup] Found product in cache: ${cachedProduct.name} (SKU: ${cachedProduct.sku})`);
+        console.log(`[Product Lookup] Product barcodes - UPC: ${cachedProduct.upc || 'none'}, GTIN: ${cachedProduct.gtin || 'none'}`);
         
         // Format response to match existing API structure
         return res.json({
@@ -1392,6 +1398,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           custom_url: cachedProduct.customUrl,
           variant_options: cachedProduct.variantOptions,
           fromCache: true,
+          foundViaVariantBarcode: cachedProduct.upc === identifier || cachedProduct.gtin === identifier,
           cacheAge: cachedProduct.lastSyncedAt ? 
             Math.round((Date.now() - new Date(cachedProduct.lastSyncedAt).getTime()) / 1000 / 60) : null // Cache age in minutes
         });

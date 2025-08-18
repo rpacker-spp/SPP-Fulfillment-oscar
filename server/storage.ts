@@ -176,6 +176,7 @@ export interface IStorage {
   getProductByUpc(upc: string): Promise<Product | undefined>;
   getProductByBigCommerceId(bigcommerceId: number): Promise<Product | undefined>;
   searchProducts(query: string): Promise<Product[]>;
+  searchProductByBarcode(barcode: string): Promise<Product | undefined>;
   upsertProduct(product: InsertProduct): Promise<Product>;
   upsertProducts(products: InsertProduct[]): Promise<Product[]>;
   updateProduct(id: number, updates: Partial<InsertProduct>): Promise<Product>;
@@ -1200,6 +1201,49 @@ export class DatabaseStorage implements IStorage {
         ilike(products.description, searchPattern)
       )
     );
+  }
+
+  async searchProductByBarcode(barcode: string): Promise<Product | undefined> {
+    console.log(`[Storage] Comprehensive barcode search for: ${barcode}`);
+    
+    // First, try exact matches on UPC and GTIN (prioritize barcode fields)
+    const exactMatch = await db.select().from(products).where(
+      or(
+        eq(products.upc, barcode),
+        eq(products.gtin, barcode)
+      )
+    ).limit(1);
+    
+    if (exactMatch.length > 0) {
+      console.log(`[Storage] Found exact barcode match: ${exactMatch[0].name} (${exactMatch[0].sku})`);
+      return exactMatch[0];
+    }
+    
+    // If no exact match, try case-insensitive search (handles potential case differences)
+    const caseInsensitiveMatch = await db.select().from(products).where(
+      or(
+        ilike(products.upc, barcode),
+        ilike(products.gtin, barcode)
+      )
+    ).limit(1);
+    
+    if (caseInsensitiveMatch.length > 0) {
+      console.log(`[Storage] Found case-insensitive barcode match: ${caseInsensitiveMatch[0].name} (${caseInsensitiveMatch[0].sku})`);
+      return caseInsensitiveMatch[0];
+    }
+    
+    // Finally, try SKU as fallback (some barcodes might be stored as SKU)
+    const skuMatch = await db.select().from(products).where(
+      eq(products.sku, barcode)
+    ).limit(1);
+    
+    if (skuMatch.length > 0) {
+      console.log(`[Storage] Found SKU match for barcode: ${skuMatch[0].name} (${skuMatch[0].sku})`);
+      return skuMatch[0];
+    }
+    
+    console.log(`[Storage] No product found for barcode: ${barcode}`);
+    return undefined;
   }
 
   async upsertProduct(product: InsertProduct): Promise<Product> {

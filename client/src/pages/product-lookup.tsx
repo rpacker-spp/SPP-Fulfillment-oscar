@@ -34,9 +34,10 @@ export default function ProductLookup() {
     }
   }, [scannerType]);
 
-  const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails>({
+  const { data: product, isLoading, error, refetch } = useQuery<BigCommerceProductDetails & { foundViaVariantBarcode?: boolean; fromCache?: boolean; cacheAge?: number }>({
     queryKey: [`/api/products/lookup/${lookupIdentifier}`, searchingVariants],
     queryFn: async () => {
+      console.log(`[Product Lookup] Searching for: ${lookupIdentifier}`);
       const url = searchingVariants 
         ? `/api/products/lookup/${encodeURIComponent(lookupIdentifier)}?variants=true`
         : `/api/products/lookup/${encodeURIComponent(lookupIdentifier)}`;
@@ -46,9 +47,21 @@ export default function ProductLookup() {
         },
       });
       if (!response.ok) {
+        // Don't automatically try variants anymore - the backend now handles this comprehensively
         throw new Error(`Product not found for identifier: ${lookupIdentifier}`);
       }
-      return response.json();
+      const result = await response.json();
+      
+      // Log successful lookup details
+      console.log(`[Product Lookup] Found product: ${result.name} (${result.sku})`);
+      if (result.foundViaVariantBarcode) {
+        console.log(`[Product Lookup] ✓ Found via variation barcode scanning`);
+      }
+      if (result.fromCache) {
+        console.log(`[Product Lookup] ✓ Served from local cache (age: ${result.cacheAge || 'unknown'} minutes)`);
+      }
+      
+      return result;
     },
     enabled: !!lookupIdentifier,
     retry: false
@@ -80,7 +93,7 @@ export default function ProductLookup() {
     setSearchingVariants(false); // Reset variant search state
     toast({
       title: "Barcode Scanned",
-      description: `Searching for: ${scannedValue}`,
+      description: `Searching for: ${scannedValue} (includes variation barcodes)`,
     });
     // Clear the search field and refocus for next scan
     setSearchTerm("");
@@ -100,13 +113,7 @@ export default function ProductLookup() {
     }
   };
 
-  const handleSearchVariants = () => {
-    setSearchingVariants(true);
-    toast({
-      title: "Searching Variants",
-      description: `Looking for "${lookupIdentifier}" in product variants...`,
-    });
-  };
+
 
   const handleScanError = (error: string) => {
     toast({
@@ -268,6 +275,20 @@ export default function ProductLookup() {
                   <div className="space-y-4">
                     <div>
                       <h3 className="text-xl font-bold text-secondary mb-2">{product.name}</h3>
+                      {product.foundViaVariantBarcode && (
+                        <div className="mb-2">
+                          <Badge variant="secondary" className="bg-blue-100 text-blue-800 border-blue-200">
+                            <i className="fas fa-barcode mr-2"></i>Found via product variation barcode
+                          </Badge>
+                        </div>
+                      )}
+                      {product.fromCache && (
+                        <div className="mb-2">
+                          <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                            <i className="fas fa-clock mr-2"></i>From local cache ({product.cacheAge || 'unknown'} min old)
+                          </Badge>
+                        </div>
+                      )}
                       <p className="text-gray-600 text-sm mb-4">
                         {product.description ? truncateDescription(product.description) : 'No description available'}
                       </p>
@@ -436,18 +457,14 @@ export default function ProductLookup() {
           <CardContent className="pt-6 text-center">
             <i className="fas fa-exclamation-triangle text-4xl text-red-500 mb-4"></i>
             <h3 className="text-xl font-bold text-red-700 mb-2">Product Not Found</h3>
-            <p className="text-red-600 mb-4">
-              No product found for "<span className="font-mono font-semibold">{lookupIdentifier}</span>". Please check the SKU or barcode and try again.
+            <p className="text-red-600 mb-2">
+              No product found for "<span className="font-mono font-semibold">{lookupIdentifier}</span>".
             </p>
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
-              {!searchingVariants && (
-                <Button 
-                  onClick={handleSearchVariants}
-                  className="bg-blue-600 hover:bg-blue-700 text-white"
-                >
-                  <i className="fas fa-search mr-2"></i>Search Variations
-                </Button>
-              )}
+            <p className="text-sm text-red-500 mb-4">
+              <i className="fas fa-info-circle mr-2"></i>
+              Search includes all product variations and barcode types (UPC, GTIN, SKU)
+            </p>
+            <div className="flex justify-center">
               <Button 
                 onClick={() => {
                   setLookupIdentifier("");

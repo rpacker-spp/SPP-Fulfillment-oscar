@@ -734,6 +734,17 @@ class SyncService {
     }
   }
 
+  async searchProductByBarcodeFromCache(barcode: string): Promise<Product | null> {
+    console.log(`[SyncService] Comprehensive barcode cache search for: ${barcode}`);
+    try {
+      const product = await storage.searchProductByBarcode(barcode);
+      return product || null;
+    } catch (error) {
+      console.error('Error searching product by barcode from cache:', error);
+      return null;
+    }
+  }
+
   private async syncSingleProduct(bigcommerceId: number): Promise<void> {
     try {
       const response = await this.fetchFromBigCommerce(`products/${bigcommerceId}`, 0, true);
