@@ -562,15 +562,20 @@ export default function PartialOrders() {
 
   const uniqueBcStatuses = useMemo(() => {
     const statuses = new Set<string>();
-    orders.forEach(order => {
-      if (order.orderStatus) {
-        statuses.add(order.orderStatus);
-      }
-    });
+    // Safely handle orders array
+    if (orders && Array.isArray(orders)) {
+      orders.forEach(order => {
+        if (order.orderStatus) {
+          statuses.add(order.orderStatus);
+        }
+      });
+    }
     // Also add statuses from BC status updates
-    Object.values(bcStatuses).forEach(status => {
-      if (status) statuses.add(status);
-    });
+    if (bcStatuses && typeof bcStatuses === 'object') {
+      Object.values(bcStatuses).forEach(status => {
+        if (status) statuses.add(status);
+      });
+    }
     return Array.from(statuses).sort();
   }, [orders, bcStatuses]);
 
