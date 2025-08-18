@@ -1,5 +1,6 @@
 // Supplier mapping based on bin picking number shortcodes
 // Maps the shortcode between "- " and "(" in bin picking numbers to supplier names
+import * as XLSX from 'xlsx';
 
 export interface SupplierMapping {
   supplier: string;
@@ -204,53 +205,52 @@ export function getSupplierFromBinPickingNumber(binPickingNumber?: string): stri
 }
 
 /**
- * Export SKU summary data to CSV
+ * Export SKU summary data to Excel with "Draft" worksheet
  */
 export function exportSkuSummaryToCSV(items: any[]): void {
-  // CSV headers
-  const headers = ["Supplier", "Reorder Number", "Product Name", "BIN Picking Number", "MinimumOrderQty"];
+  // Import XLSX at the top of the function to avoid module issues
+  const XLSX = require('xlsx');
   
-  // Convert items to CSV rows
-  const rows = items.map(item => {
+  // Filter items for "needs-ordering" flag
+  const itemsToExport = items.filter(item => item.manualOrderFlag === 'needs-ordering');
+  
+  if (itemsToExport.length === 0) {
+    alert('No items flagged as "needs ordering" to export');
+    return;
+  }
+  
+  // Prepare data for Excel
+  const excelData = itemsToExport.map(item => {
     const supplier = getSupplierFromBinPickingNumber(item.binPickingNumber);
-    return [
-      supplier,
-      item.sku,
-      item.productName || "",
-      item.binPickingNumber || "",
-      item.quantity
-    ];
+    return {
+      'Supplier': supplier,
+      'Reorder Number': item.sku,
+      'MinimumOrderQty': item.quantity
+    };
   });
   
-  // Combine headers and rows
-  const csvContent = [
-    headers.join(","),
-    ...rows.map(row => 
-      row.map(cell => {
-        // Escape quotes and wrap in quotes if contains comma or quotes
-        const cellStr = String(cell);
-        if (cellStr.includes(",") || cellStr.includes('"') || cellStr.includes("\n")) {
-          return `"${cellStr.replace(/"/g, '""')}"`;
-        }
-        return cellStr;
-      }).join(",")
-    )
-  ].join("\n");
+  // Create a new workbook
+  const wb = XLSX.utils.book_new();
   
-  // Create blob and download
-  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-  const link = document.createElement("a");
-  const url = URL.createObjectURL(blob);
+  // Convert data to worksheet
+  const ws = XLSX.utils.json_to_sheet(excelData);
+  
+  // Set column widths for better visibility
+  const colWidths = [
+    { wch: 30 }, // Supplier
+    { wch: 20 }, // Reorder Number
+    { wch: 15 }  // MinimumOrderQty
+  ];
+  ws['!cols'] = colWidths;
+  
+  // Add the worksheet to the workbook with name "Draft"
+  XLSX.utils.book_append_sheet(wb, ws, 'Draft');
   
   // Generate filename with current date
   const now = new Date();
   const dateStr = now.toISOString().split("T")[0];
-  const filename = `partial-sku-summary-${dateStr}.csv`;
+  const filename = `needs-ordering-${dateStr}.xlsx`;
   
-  link.setAttribute("href", url);
-  link.setAttribute("download", filename);
-  link.style.visibility = "hidden";
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
+  // Write the workbook and trigger download
+  XLSX.writeFile(wb, filename);
 }

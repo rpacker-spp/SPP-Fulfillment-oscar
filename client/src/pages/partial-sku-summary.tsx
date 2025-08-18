@@ -814,7 +814,7 @@ export default function PartialSkuSummary() {
                 className="flex-1"
                 disabled={!skuSummary?.items || skuSummary.items.length === 0}
               >
-                <Download size={16} className="mr-2" />Export
+                <Download size={16} className="mr-2" />Export Excel
               </Button>
               <Button onClick={handlePrint} variant="outline" className="flex-1">
                 <i className="fas fa-print mr-2"></i>Print
@@ -930,7 +930,7 @@ export default function PartialSkuSummary() {
             variant="outline"
             disabled={!skuSummary?.items || skuSummary.items.length === 0}
           >
-            <Download size={16} className="mr-2" />Export CSV
+            <Download size={16} className="mr-2" />Export Excel
           </Button>
           <Button onClick={handlePrint} variant="outline">
             <i className="fas fa-print mr-2"></i>Print Summary
