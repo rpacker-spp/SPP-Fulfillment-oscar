@@ -8405,6 +8405,18 @@ ${urls}`
     }
   });
 
+  // Stop all running syncs
+  app.post('/api/admin/sync/stop', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { syncService } = await import('./services/syncService');
+      await syncService.stopAllSyncs();
+      res.json({ message: "All sync processes stopped successfully" });
+    } catch (error) {
+      console.error('Error stopping syncs:', error);
+      res.status(500).json({ message: "Failed to stop sync processes" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
