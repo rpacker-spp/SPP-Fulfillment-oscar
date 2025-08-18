@@ -11,8 +11,9 @@ import { Input } from "@/components/ui/input";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Eye, Package, Search } from "lucide-react";
+import { Eye, Package, Search, Download, Settings } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
+import { exportSkuSummaryToCSV, getSupplierFromBinPickingNumber } from "@/utils/supplier-mapping";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'sku' | 'productName' | 'quantity' | 'orderCount';
@@ -798,6 +799,23 @@ export default function PartialSkuSummary() {
             </div>
             
             <div className="flex space-x-2">
+              <Button 
+                onClick={() => {
+                  if (skuSummary?.items) {
+                    // Add bin picking numbers to items before export
+                    const itemsWithBin = skuSummary.items.map(item => ({
+                      ...item,
+                      binPickingNumber: binPickingNumbers[item.sku] || ''
+                    }));
+                    exportSkuSummaryToCSV(itemsWithBin);
+                  }
+                }} 
+                variant="outline" 
+                className="flex-1"
+                disabled={!skuSummary?.items || skuSummary.items.length === 0}
+              >
+                <Download size={16} className="mr-2" />Export
+              </Button>
               <Button onClick={handlePrint} variant="outline" className="flex-1">
                 <i className="fas fa-print mr-2"></i>Print
               </Button>
@@ -839,9 +857,16 @@ export default function PartialSkuSummary() {
                     </div>
                     <div className="text-sm text-gray-600">{item.productName}</div>
                     {binPickingNumbers[item.sku] && (
-                      <div className="text-sm font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
-                        <i className="fas fa-map-marker-alt mr-1"></i>
-                        Bin: {binPickingNumbers[item.sku]}
+                      <div>
+                        <div className="text-sm font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
+                          <i className="fas fa-map-marker-alt mr-1"></i>
+                          Bin: {binPickingNumbers[item.sku]}
+                        </div>
+                        {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku]) && (
+                          <div className="text-xs text-gray-500 mt-1 ml-2">
+                            Supplier: {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku])}
+                          </div>
+                        )}
                       </div>
                     )}
                     {item.manualOrderFlag && (
@@ -891,6 +916,22 @@ export default function PartialSkuSummary() {
           <p className="text-gray-600 mt-2">Outstanding items across all partial orders</p>
         </div>
         <div className="flex space-x-3">
+          <Button 
+            onClick={() => {
+              if (skuSummary?.items) {
+                // Add bin picking numbers to items before export
+                const itemsWithBin = skuSummary.items.map(item => ({
+                  ...item,
+                  binPickingNumber: binPickingNumbers[item.sku] || ''
+                }));
+                exportSkuSummaryToCSV(itemsWithBin);
+              }
+            }} 
+            variant="outline"
+            disabled={!skuSummary?.items || skuSummary.items.length === 0}
+          >
+            <Download size={16} className="mr-2" />Export CSV
+          </Button>
           <Button onClick={handlePrint} variant="outline">
             <i className="fas fa-print mr-2"></i>Print Summary
           </Button>
@@ -1052,7 +1093,7 @@ export default function PartialSkuSummary() {
                   <th 
                     className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
                   >
-                    BIN Picking Number
+                    BIN Picking Number / Supplier
                   </th>
                   <th 
                     className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
@@ -1083,10 +1124,17 @@ export default function PartialSkuSummary() {
                     <td className="px-6 py-4">
                       <span className="text-sm text-gray-900">{item.productName}</span>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-sm font-medium text-blue-600">
-                        {binPickingNumbers[item.sku] || '-'}
-                      </span>
+                    <td className="px-6 py-4">
+                      <div>
+                        <span className="text-sm font-medium text-blue-600">
+                          {binPickingNumbers[item.sku] || '-'}
+                        </span>
+                        {binPickingNumbers[item.sku] && (
+                          <div className="text-xs text-gray-500 mt-1">
+                            {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku]) || ''}
+                          </div>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-center">
                       <span className="text-lg font-bold text-primary">{item.quantity}</span>
