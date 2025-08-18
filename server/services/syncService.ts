@@ -162,13 +162,14 @@ class SyncService {
           // Get all SKUs including variants for bin picking number preservation
           const allSkus: string[] = bcProducts.map(p => p.sku);
           
-          // Pre-fetch all variant SKUs to include in lookup
+          // Pre-fetch all variant SKUs to include in lookup using V3 API
           for (const product of bcProducts) {
             if (product.has_options) {
               try {
-                const variantsResponse = await this.fetchFromBigCommerce(`products/${product.id}/variants`, 0, false);
-                const variants = Array.isArray(variantsResponse) ? variantsResponse : [];
-                for (const variant of variants) {
+                // Use V3 API for variants to get proper barcode data
+                const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
+                const variantsData = variantsResponse?.data || [];
+                for (const variant of variantsData) {
                   if (variant.sku && variant.sku !== product.sku) {
                     allSkus.push(variant.sku);
                   }
@@ -192,20 +193,21 @@ class SyncService {
             const parentProduct = this.transformProduct(product, existingBinNumber);
             productsToUpsert.push(parentProduct);
             
-            // Fetch and add variants if they exist
+            // Fetch and add variants if they exist using V3 API for better barcode support
             if (product.has_options) {
               try {
-                const variantsResponse = await this.fetchFromBigCommerce(`products/${product.id}/variants`, 0, false);
-                const variants = Array.isArray(variantsResponse) ? variantsResponse : [];
+                // Use V3 API to get variants with full barcode support
+                const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
+                const variantsData = variantsResponse?.data || [];
                 
-                for (const variant of variants) {
+                for (const variant of variantsData) {
                   if (variant.sku && variant.sku !== product.sku) {
                     // Get existing bin number for variant
                     const existingVariantBinNumber = existingBinNumbers[variant.sku];
                     
                     // Log variant barcode info for debugging
-                    if (variant.upc || variant.gtin) {
-                      console.log(`[Sync] Variant ${variant.sku} has barcodes - UPC: ${variant.upc || 'none'}, GTIN: ${variant.gtin || 'none'}`);
+                    if (variant.upc || variant.gtin || variant.mpn) {
+                      console.log(`[Sync] Variant ${variant.sku} has barcodes - UPC: ${variant.upc || 'none'}, GTIN: ${variant.gtin || 'none'}, MPN: ${variant.mpn || 'none'}`);
                     }
                     
                     // Create a variant product entry with its own SKU
@@ -214,13 +216,13 @@ class SyncService {
                       ...product,
                       id: variant.id || product.id,
                       sku: variant.sku,
-                      name: `${product.name} (${variant.option_values?.map((ov: any) => ov.option_display_name || ov.label).join(', ') || 'Variant'})`,
+                      name: `${product.name} (${variant.option_values?.map((ov: any) => ov.label).join(', ') || 'Variant'})`,
                       price: variant.price || product.price,
                       sale_price: variant.sale_price || product.sale_price,
                       inventory_level: variant.inventory_level || product.inventory_level,
-                      // CRITICAL: Use variant barcodes first, fall back to parent only if variant doesn't have them
-                      upc: variant.upc || variant.UPC || product.upc || null,
-                      gtin: variant.gtin || variant.GTIN || product.gtin || null,
+                      // CRITICAL: Use variant barcodes - V3 API provides these fields directly
+                      upc: variant.upc || product.upc || null,
+                      gtin: variant.gtin || product.gtin || null,
                       bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
                       variant_options: variant.option_values || []
                     }, existingVariantBinNumber);
