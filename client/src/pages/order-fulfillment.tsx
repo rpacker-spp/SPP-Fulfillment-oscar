@@ -339,7 +339,10 @@ export default function OrderFulfillment() {
         sku: item.sku,
         expected: item.quantity,
         scanned: currentScannedItems[item.sku] || 0,
-        manual: currentManualQuantities[item.sku] || 0
+        manual: currentManualQuantities[item.sku] || 0,
+        // Preserve manual order flags during auto-completion
+        manualOrderFlag: itemManualOrderFlags[item.sku] === 'needs_ordering' ? 'needs-ordering' :
+                        itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' : null
       }));
 
       fulfillmentMutation.mutate({
@@ -363,7 +366,7 @@ export default function OrderFulfillment() {
         console.log('Auto-completion blocked: Not all items have exact quantities');
       }
     }
-  }, [order, fulfillmentMutation, user, notes]);
+  }, [order, fulfillmentMutation, user, notes, itemManualOrderFlags]);
 
   const handleProductScan = async (barcode: string) => {
     if (!order) return;
@@ -614,7 +617,10 @@ export default function OrderFulfillment() {
       sku: item.sku,
       expected: item.quantity,
       scanned: scannedItems[item.sku] || 0,
-      manual: manualQuantities[item.sku] || 0
+      manual: manualQuantities[item.sku] || 0,
+      // Preserve manual order flags when completing order
+      manualOrderFlag: itemManualOrderFlags[item.sku] === 'needs_ordering' ? 'needs-ordering' :
+                      itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' : null
     }));
 
     fulfillmentMutation.mutate({
@@ -633,7 +639,10 @@ export default function OrderFulfillment() {
       sku: item.sku,
       expected: item.quantity,
       scanned: scannedItems[item.sku] || 0,
-      manual: manualQuantities[item.sku] || 0
+      manual: manualQuantities[item.sku] || 0,
+      // Preserve manual order flags when saving draft
+      manualOrderFlag: itemManualOrderFlags[item.sku] === 'needs_ordering' ? 'needs-ordering' :
+                      itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' : null
     }));
 
     // Determine status based on whether any items have been scanned or manually entered
@@ -667,12 +676,16 @@ export default function OrderFulfillment() {
       if (!order) return;
       
       // Create an initial fulfillment log with just this flag
+      // Preserve existing flags from local state
       const fulfillmentItems: FulfillmentItem[] = order.items.map((item) => ({
         sku: item.sku,
         expected: item.quantity,
         scanned: scannedItems[item.sku] || 0,
         manual: manualQuantities[item.sku] || 0,
-        manualOrderFlag: item.sku === sku ? (flag === 'clear' ? null : flag === 'needs_ordering' ? 'needs-ordering' : 'ordered') : null
+        manualOrderFlag: item.sku === sku 
+          ? (flag === 'clear' ? null : flag === 'needs_ordering' ? 'needs-ordering' : 'ordered')
+          : (itemManualOrderFlags[item.sku] === 'needs_ordering' ? 'needs-ordering' :
+             itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' : null)
       }));
 
       try {
