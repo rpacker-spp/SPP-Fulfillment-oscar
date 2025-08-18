@@ -121,6 +121,7 @@ export interface IStorage {
   getFulfillmentLog(id: number): Promise<FulfillmentLog | undefined>;
   getFulfillmentLogs(): Promise<FulfillmentLog[]>;
   getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]>;
+  getLatestFulfillmentLogForOrder(orderId: string): Promise<FulfillmentLog | undefined>;
   createFulfillmentLog(log: InsertFulfillmentLog): Promise<FulfillmentLog>;
   deleteFulfillmentLog(id: number): Promise<void>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
@@ -300,6 +301,16 @@ export class DatabaseStorage implements IStorage {
       .from(fulfillmentLogs)
       .where(eq(fulfillmentLogs.orderId, orderId))
       .orderBy(desc(fulfillmentLogs.timestamp));
+  }
+
+  async getLatestFulfillmentLogForOrder(orderId: string): Promise<FulfillmentLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(fulfillmentLogs)
+      .where(eq(fulfillmentLogs.orderId, orderId))
+      .orderBy(desc(fulfillmentLogs.timestamp))
+      .limit(1);
+    return log;
   }
 
   async createFulfillmentLog(insertLog: InsertFulfillmentLog): Promise<FulfillmentLog> {

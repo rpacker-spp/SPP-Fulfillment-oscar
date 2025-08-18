@@ -491,14 +491,49 @@ class SyncService {
               // Check if order exists
               const existingOrder = await storage.getOrderByBigCommerceId(bcOrder.id.toString());
               
+              // Preserve manual order flags from fulfillment logs when updating existing orders
+              let finalOrderItems = orderItems;
               if (existingOrder) {
+                // Get the latest fulfillment log for this order to preserve manual flags
+                const latestFulfillmentLog = await storage.getLatestFulfillmentLogForOrder(bcOrder.id.toString());
+                
+                if (latestFulfillmentLog && latestFulfillmentLog.items) {
+                  console.log(`[Flag Preservation] Preserving manual flags for order ${bcOrder.id}`);
+                  
+                  // Create a map of existing manual flags by SKU
+                  const existingFlags: Record<string, string> = {};
+                  
+                  if (Array.isArray(latestFulfillmentLog.items)) {
+                    for (const item of latestFulfillmentLog.items) {
+                      if (item.sku && item.manualOrderFlag) {
+                        existingFlags[item.sku] = item.manualOrderFlag;
+                      }
+                    }
+                  }
+                  
+                  // Merge BigCommerce data with preserved flags
+                  finalOrderItems = orderItems.map(item => {
+                    const preservedFlag = existingFlags[item.sku];
+                    if (preservedFlag) {
+                      console.log(`[Flag Preservation] Preserving ${preservedFlag} flag for SKU ${item.sku}`);
+                      return {
+                        ...item,
+                        manualOrderFlag: preservedFlag
+                      };
+                    }
+                    return item;
+                  });
+                  
+                  console.log(`[Flag Preservation] Preserved ${Object.keys(existingFlags).length} manual flags for order ${bcOrder.id}`);
+                }
+                
                 // Update existing order with all comprehensive details
                 await db
                   .update(orders)
                   .set({
                     customerName: `${bcOrder.billing_address.first_name} ${bcOrder.billing_address.last_name}`,
                     customerEmail: bcOrder.billing_address.email,
-                    items: orderItems,
+                    items: finalOrderItems,
                     lastSyncedAt: new Date(),
                     syncVersion: sql`${orders.syncVersion} + 1`,
                     bigcommerceModifiedAt: new Date(bcOrder.date_modified),
