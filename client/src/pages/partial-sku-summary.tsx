@@ -28,8 +28,13 @@ interface SkuSummaryItem {
   quantity: number;
   orderIds: string[];
   binPickingNumber?: string;
-  manualOrderFlag?: 'needs-ordering' | 'ordered' | null;
+  manualOrderFlag?: 'needs-ordering' | 'ordered' | 'mixed' | null;
   hasManualOrderFlag?: boolean;
+  flagCounts?: {
+    'needs-ordering': number;
+    'ordered': number;
+    'none': number;
+  };
 }
 
 interface SkuSummaryResult {
@@ -493,22 +498,59 @@ export default function PartialSkuSummary() {
             if (!existing.orderIds.includes(log.orderId)) {
               existing.orderIds.push(log.orderId);
             }
-            // If any item has a manual order flag, mark it
-            if (manualOrderFlag === 'needs-ordering' && existing.manualOrderFlag !== 'needs-ordering') {
+            
+            // Track flag counts for proper aggregation
+            if (!existing.flagCounts) {
+              existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
+            }
+            
+            if (manualOrderFlag === 'needs-ordering') {
+              existing.flagCounts['needs-ordering']++;
+            } else if (manualOrderFlag === 'ordered') {
+              existing.flagCounts['ordered']++;
+            } else {
+              existing.flagCounts['none']++;
+            }
+            
+            // Determine the aggregated flag status
+            const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['none'];
+            if (existing.flagCounts['needs-ordering'] > 0 && existing.flagCounts['ordered'] > 0) {
+              existing.manualOrderFlag = 'mixed';
+              existing.hasManualOrderFlag = true;
+            } else if (existing.flagCounts['needs-ordering'] > 0 && existing.flagCounts['none'] > 0) {
+              existing.manualOrderFlag = 'mixed';
+              existing.hasManualOrderFlag = true;
+            } else if (existing.flagCounts['ordered'] > 0 && existing.flagCounts['none'] > 0) {
+              existing.manualOrderFlag = 'mixed';
+              existing.hasManualOrderFlag = true;
+            } else if (existing.flagCounts['needs-ordering'] > 0) {
               existing.manualOrderFlag = 'needs-ordering';
               existing.hasManualOrderFlag = true;
-            } else if (manualOrderFlag === 'ordered' && !existing.manualOrderFlag) {
+            } else if (existing.flagCounts['ordered'] > 0) {
               existing.manualOrderFlag = 'ordered';
               existing.hasManualOrderFlag = true;
+            } else {
+              existing.manualOrderFlag = null;
+              existing.hasManualOrderFlag = false;
             }
           } else {
+            const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
+            if (manualOrderFlag === 'needs-ordering') {
+              flagCounts['needs-ordering'] = 1;
+            } else if (manualOrderFlag === 'ordered') {
+              flagCounts['ordered'] = 1;
+            } else {
+              flagCounts['none'] = 1;
+            }
+            
             skuMap.set(sku, {
               sku,
               productName: orderItem.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
               orderIds: [log.orderId],
               manualOrderFlag: manualOrderFlag,
-              hasManualOrderFlag: !!manualOrderFlag
+              hasManualOrderFlag: !!manualOrderFlag,
+              flagCounts
             });
           }
         }
@@ -553,9 +595,9 @@ export default function PartialSkuSummary() {
       summaryArray = summaryArray.filter(item => {
         switch (manualOrderFilter) {
           case 'needs-ordering':
-            return item.manualOrderFlag === 'needs-ordering';
+            return item.manualOrderFlag === 'needs-ordering' || item.manualOrderFlag === 'mixed';
           case 'ordered':
-            return item.manualOrderFlag === 'ordered';
+            return item.manualOrderFlag === 'ordered' || item.manualOrderFlag === 'mixed';
           case 'no-flag':
             return !item.hasManualOrderFlag;
           default:
@@ -1281,6 +1323,22 @@ export default function PartialSkuSummary() {
                           <i className="fas fa-check-circle mr-1"></i>
                           Ordered
                         </Badge>
+                      ) : item.manualOrderFlag === 'mixed' ? (
+                        <div className="flex flex-col items-center space-y-1">
+                          <Badge className="bg-blue-100 text-blue-800 border-blue-200">
+                            <i className="fas fa-layer-group mr-1"></i>
+                            Mixed Status
+                          </Badge>
+                          {item.flagCounts && (
+                            <div className="text-xs text-gray-500">
+                              {item.flagCounts['needs-ordering'] > 0 && `${item.flagCounts['needs-ordering']} need ordering`}
+                              {item.flagCounts['needs-ordering'] > 0 && item.flagCounts['ordered'] > 0 && ', '}
+                              {item.flagCounts['ordered'] > 0 && `${item.flagCounts['ordered']} ordered`}
+                              {(item.flagCounts['needs-ordering'] > 0 || item.flagCounts['ordered'] > 0) && item.flagCounts['none'] > 0 && ', '}
+                              {item.flagCounts['none'] > 0 && `${item.flagCounts['none']} no flag`}
+                            </div>
+                          )}
+                        </div>
                       ) : (
                         <span className="text-xs text-gray-400">—</span>
                       )}
