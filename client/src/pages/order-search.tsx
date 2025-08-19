@@ -24,6 +24,7 @@ import { Plus, X, ShoppingBag } from "lucide-react";
 
 interface ManualOrderItem {
   sku: string;
+  productName: string;
   quantity: number;
 }
 
@@ -36,7 +37,7 @@ export default function OrderSearch() {
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [manualOrderId, setManualOrderId] = useState("");
   const [manualOrderItems, setManualOrderItems] = useState<ManualOrderItem[]>([
-    { sku: "", quantity: 1 }
+    { sku: "", productName: "", quantity: 1 }
   ]);
   const [manualOrderNotes, setManualOrderNotes] = useState("");
   
@@ -81,7 +82,7 @@ export default function OrderSearch() {
 
   // Helper functions for manual order management - memoized to prevent re-renders
   const addManualOrderItem = useCallback(() => {
-    setManualOrderItems(prevItems => [...prevItems, { sku: "", quantity: 1 }]);
+    setManualOrderItems(prevItems => [...prevItems, { sku: "", productName: "", quantity: 1 }]);
   }, []);
 
   const removeManualOrderItem = useCallback((index: number) => {
@@ -103,7 +104,7 @@ export default function OrderSearch() {
 
   const resetManualOrderForm = useCallback(() => {
     setManualOrderId("");
-    setManualOrderItems([{ sku: "", quantity: 1 }]);
+    setManualOrderItems([{ sku: "", productName: "", quantity: 1 }]);
     setManualOrderNotes("");
   }, []);
 
@@ -157,6 +158,7 @@ export default function OrderSearch() {
     // Convert to FulfillmentItem format
     const fulfillmentItems: FulfillmentItem[] = validItems.map(item => ({
       sku: item.sku.trim(),
+      name: item.productName.trim() || item.sku.trim(),
       expected: item.quantity,
       scanned: 0,
       manual: 0,
@@ -718,16 +720,73 @@ export default function OrderSearch() {
             <Label>Order Items</Label>
             <div className="space-y-2">
               {manualOrderItems.map((item, index) => (
-                <div key={`manual-order-item-${index}`} className="flex gap-2 items-center">
+                <div key={`manual-order-item-${index}`} className="space-y-2 p-3 border border-gray-200 rounded-md">
+                  <div className="flex gap-2 items-center">
+                    <input
+                      type="text"
+                      name={`manual-sku-${index}`}
+                      placeholder="SKU"
+                      value={item.sku}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        const newValue = e.target.value;
+                        updateManualOrderItem(index, 'sku', newValue);
+                      }}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.stopPropagation()}
+                      onInput={(e) => e.stopPropagation()}
+                      className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm"
+                    />
+                    <input
+                      type="number"
+                      name={`manual-qty-${index}`}
+                      placeholder="Qty"
+                      min="1"
+                      value={item.quantity.toString()}
+                      onChange={(e) => {
+                        e.stopPropagation();
+                        const value = e.target.value;
+                        const numValue = value === '' ? 1 : Math.max(1, parseInt(value) || 1);
+                        updateManualOrderItem(index, 'quantity', numValue);
+                      }}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          e.stopPropagation();
+                        }
+                      }}
+                      onClick={(e) => e.stopPropagation()}
+                      onFocus={(e) => e.stopPropagation()}
+                      onInput={(e) => e.stopPropagation()}
+                      className="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm"
+                    />
+                    {manualOrderItems.length > 1 && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => removeManualOrderItem(index)}
+                      >
+                        <X size={14} />
+                      </Button>
+                    )}
+                  </div>
                   <input
                     type="text"
-                    name={`manual-sku-${index}`}
-                    placeholder="SKU"
-                    value={item.sku}
+                    name={`manual-product-name-${index}`}
+                    placeholder="Product Name"
+                    value={item.productName}
                     onChange={(e) => {
                       e.stopPropagation();
                       const newValue = e.target.value;
-                      updateManualOrderItem(index, 'sku', newValue);
+                      updateManualOrderItem(index, 'productName', newValue);
                     }}
                     onKeyDown={(e) => {
                       e.stopPropagation();
@@ -739,41 +798,8 @@ export default function OrderSearch() {
                     onClick={(e) => e.stopPropagation()}
                     onFocus={(e) => e.stopPropagation()}
                     onInput={(e) => e.stopPropagation()}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
-                  <input
-                    type="number"
-                    name={`manual-qty-${index}`}
-                    placeholder="Qty"
-                    min="1"
-                    value={item.quantity.toString()}
-                    onChange={(e) => {
-                      e.stopPropagation();
-                      const value = e.target.value;
-                      const numValue = value === '' ? 1 : Math.max(1, parseInt(value) || 1);
-                      updateManualOrderItem(index, 'quantity', numValue);
-                    }}
-                    onKeyDown={(e) => {
-                      e.stopPropagation();
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        e.stopPropagation();
-                      }
-                    }}
-                    onClick={(e) => e.stopPropagation()}
-                    onFocus={(e) => e.stopPropagation()}
-                    onInput={(e) => e.stopPropagation()}
-                    className="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm"
-                  />
-                  {manualOrderItems.length > 1 && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => removeManualOrderItem(index)}
-                    >
-                      <X size={14} />
-                    </Button>
-                  )}
                 </div>
               ))}
               
