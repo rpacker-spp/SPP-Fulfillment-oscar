@@ -116,6 +116,7 @@ export default function PartialSkuSummary() {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [binPickingNumbers, setBinPickingNumbers] = useState<Record<string, string>>({});
   const [manualOrderFilter, setManualOrderFilter] = useState<ManualOrderFilter>('all');
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
@@ -131,23 +132,35 @@ export default function PartialSkuSummary() {
         manualOrderFlag: flag
       });
     },
-    onSuccess: () => {
-      console.log('FLAG UPDATE SUCCESS - invalidating queries and refreshing...');
+    onSuccess: async () => {
+      console.log('🔄 FLAG UPDATE SUCCESS - Starting comprehensive data refresh...');
       
-      // Force refresh both queries that depend on fulfillment log data
-      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      // Immediately invalidate all related queries
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/products/batch-lookup"] }),
+      ]);
       
-      // Force immediate refetch of the queries to ensure UI updates
-      setTimeout(() => {
-        console.log('FLAG UPDATE - forcing refetch of queries...');
-        queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
-        queryClient.refetchQueries({ queryKey: ["/api/orders"] });
-      }, 100);
+      console.log('✅ All queries invalidated, forcing immediate refetch...');
+      
+      // Force immediate refetch with proper error handling
+      try {
+        await Promise.all([
+          queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
+          queryClient.refetchQueries({ queryKey: ["/api/orders"] }),
+        ]);
+        console.log('✅ Data refresh completed successfully');
+      } catch (error) {
+        console.error('❌ Error during data refresh:', error);
+      }
+      
+      // Trigger a manual refresh of the SKU summary calculation
+      setRefreshTrigger(prev => prev + 1);
       
       toast({
         title: "Status Updated", 
-        description: "Order status has been updated successfully.",
+        description: "Manual order flag updated. Data refreshed automatically.",
       });
     },
     onError: (error) => {
@@ -721,7 +734,7 @@ export default function PartialSkuSummary() {
     }
     
     return result;
-  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm, manualOrderFilter]);
+  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm, manualOrderFilter, refreshTrigger]);
   
   const isLoading = logsLoading || ordersLoading;
   
