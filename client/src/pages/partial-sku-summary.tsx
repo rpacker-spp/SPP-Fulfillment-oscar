@@ -1411,6 +1411,7 @@ export default function PartialSkuSummary() {
                                         value={item.manualOrderFlag || 'none'}
                                         onValueChange={(value) => {
                                           const flag = value === 'none' ? null : value as 'needs-ordering' | 'ordered';
+                                          console.log(`Updating flag for SKU ${item.sku} in order ${order.orderId} (logId: ${order.logId}) to: ${flag}`);
                                           updateManualOrderFlagMutation.mutate({
                                             logId: order.logId,
                                             sku: item.sku,
