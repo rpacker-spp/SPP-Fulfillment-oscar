@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useLocation, Link } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -75,35 +75,35 @@ export default function OrderSearch() {
     }
   });
 
-  // Helper functions for manual order management
-  const addManualOrderItem = () => {
+  // Helper functions for manual order management - memoized to prevent re-renders
+  const addManualOrderItem = useCallback(() => {
     setManualOrderItems(prevItems => [...prevItems, { sku: "", quantity: 1 }]);
-  };
+  }, []);
 
-  const removeManualOrderItem = (index: number) => {
+  const removeManualOrderItem = useCallback((index: number) => {
     setManualOrderItems(prevItems => {
       if (prevItems.length > 1) {
         return prevItems.filter((_, i) => i !== index);
       }
       return prevItems;
     });
-  };
+  }, []);
 
-  const updateManualOrderItem = (index: number, field: keyof ManualOrderItem, value: string | number) => {
+  const updateManualOrderItem = useCallback((index: number, field: keyof ManualOrderItem, value: string | number) => {
     setManualOrderItems(prevItems => {
       const updatedItems = [...prevItems];
       updatedItems[index] = { ...updatedItems[index], [field]: value };
       return updatedItems;
     });
-  };
+  }, []);
 
-  const resetManualOrderForm = () => {
+  const resetManualOrderForm = useCallback(() => {
     setManualOrderId("");
     setManualOrderItems([{ sku: "", quantity: 1 }]);
     setManualOrderNotes("");
-  };
+  }, []);
 
-  const handleSubmitManualOrder = () => {
+  const handleSubmitManualOrder = useCallback(() => {
     // Validation
     if (!manualOrderId.trim()) {
       toast({
@@ -138,7 +138,7 @@ export default function OrderSearch() {
       items: fulfillmentItems,
       notes: manualOrderNotes.trim()
     });
-  };
+  }, [manualOrderId, manualOrderItems, manualOrderNotes, createManualOrderMutation, toast]);
 
   // Fetch recent fulfillment logs
   const { data: recentLogs = [] } = useQuery<FulfillmentLog[]>({
@@ -618,18 +618,19 @@ export default function OrderSearch() {
           {/* Order ID */}
           <div>
             <Label htmlFor="orderId">Shopify Order ID</Label>
-            <Input
+            <input
+              type="text"
               id="orderId"
               placeholder="e.g. 12345"
               value={manualOrderId}
               onChange={(e) => setManualOrderId(e.target.value)}
               onKeyDown={(e) => {
-                // Prevent any form submission or search behavior
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   e.stopPropagation();
                 }
               }}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
             />
           </div>
 
@@ -638,21 +639,24 @@ export default function OrderSearch() {
             <Label>Order Items</Label>
             <div className="space-y-2">
               {manualOrderItems.map((item, index) => (
-                <div key={index} className="flex gap-2 items-center">
-                  <Input
+                <div key={`manual-order-item-${index}`} className="flex gap-2 items-center">
+                  <input
+                    type="text"
                     placeholder="SKU"
                     value={item.sku}
-                    onChange={(e) => updateManualOrderItem(index, 'sku', e.target.value)}
+                    onChange={(e) => {
+                      const newValue = e.target.value;
+                      updateManualOrderItem(index, 'sku', newValue);
+                    }}
                     onKeyDown={(e) => {
-                      // Prevent any form submission or search behavior
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         e.stopPropagation();
                       }
                     }}
-                    className="flex-1"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
-                  <Input
+                  <input
                     type="number"
                     placeholder="Qty"
                     min="1"
@@ -662,7 +666,13 @@ export default function OrderSearch() {
                       const numValue = value === '' ? 1 : Math.max(1, parseInt(value) || 1);
                       updateManualOrderItem(index, 'quantity', numValue);
                     }}
-                    className="w-20"
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }
+                    }}
+                    className="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
                   {manualOrderItems.length > 1 && (
                     <Button
@@ -691,12 +701,13 @@ export default function OrderSearch() {
           {/* Notes */}
           <div>
             <Label htmlFor="notes">Notes (Optional)</Label>
-            <Textarea
+            <textarea
               id="notes"
               placeholder="Additional notes about this order..."
               value={manualOrderNotes}
               onChange={(e) => setManualOrderNotes(e.target.value)}
               rows={3}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm resize-none"
             />
           </div>
 
