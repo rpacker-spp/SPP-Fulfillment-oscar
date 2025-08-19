@@ -103,6 +103,19 @@ export default function OrderSearch() {
     setManualOrderNotes("");
   }, []);
 
+  // Fetch recent fulfillment logs
+  const { data: recentLogs = [] } = useQuery<FulfillmentLog[]>({
+    queryKey: ["/api/fulfillment-logs"],
+    queryFn: async () => {
+      const response = await fetch("/api/fulfillment-logs");
+      if (!response.ok) {
+        throw new Error("Failed to fetch fulfillment logs");
+      }
+      return response.json();
+    },
+    enabled: isAuthenticated
+  });
+
   const handleSubmitManualOrder = useCallback(() => {
     // Validation
     if (!manualOrderId.trim()) {
@@ -124,6 +137,19 @@ export default function OrderSearch() {
       return;
     }
 
+    // Check if order already exists in fulfillment logs
+    const orderId = `SHOPIFY-${manualOrderId.trim()}`;
+    const existingOrder = recentLogs.find(log => log.orderId === orderId);
+    
+    if (existingOrder) {
+      toast({
+        title: "Order Already Exists",
+        description: `Order ${manualOrderId.trim()} already exists in the fulfillment logs.`,
+        variant: "destructive"
+      });
+      return;
+    }
+
     // Convert to FulfillmentItem format
     const fulfillmentItems: FulfillmentItem[] = validItems.map(item => ({
       sku: item.sku.trim(),
@@ -138,20 +164,7 @@ export default function OrderSearch() {
       items: fulfillmentItems,
       notes: manualOrderNotes.trim()
     });
-  }, [manualOrderId, manualOrderItems, manualOrderNotes, createManualOrderMutation, toast]);
-
-  // Fetch recent fulfillment logs
-  const { data: recentLogs = [] } = useQuery<FulfillmentLog[]>({
-    queryKey: ["/api/fulfillment-logs"],
-    queryFn: async () => {
-      const response = await fetch("/api/fulfillment-logs");
-      if (!response.ok) {
-        throw new Error("Failed to fetch fulfillment logs");
-      }
-      return response.json();
-    },
-    enabled: isAuthenticated
-  });
+  }, [manualOrderId, manualOrderItems, manualOrderNotes, createManualOrderMutation, toast, recentLogs]);
 
   // Get the 5 most recent orders (unique by order ID, showing only latest status)
   const recentOrders = (() => {
