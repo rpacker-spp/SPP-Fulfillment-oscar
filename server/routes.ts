@@ -1121,6 +1121,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
 
         // Create the Shopify order record first
+        const orderDate = (logData as any).orderDate ? new Date((logData as any).orderDate) : new Date();
+        
         const shopifyOrder = {
           bigcommerceOrderId: logData.orderId, // Use SHOPIFY-XXXX as the unique identifier
           customerName: 'Manual Shopify Order',
@@ -1155,12 +1157,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             configurable_fields: [],
             upc: '',
             gtin: '',
-            date_created: new Date().toISOString(),
-            date_modified: new Date().toISOString()
+            date_created: orderDate.toISOString(),
+            date_modified: orderDate.toISOString()
           })),
           orderStatus: 'Awaiting Fulfillment',
-          dateCreated: new Date(),
-          dateModified: new Date(),
+          dateCreated: orderDate,
+          dateModified: orderDate,
           shippingMethod: 'Manual Entry',
           totalIncTax: "0.00",
           subtotalIncTax: "0.00"

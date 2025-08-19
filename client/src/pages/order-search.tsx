@@ -28,6 +28,13 @@ interface ManualOrderItem {
   quantity: number;
 }
 
+interface ManualShopifyOrder {
+  orderId: string;
+  orderDate: string;
+  items: ManualOrderItem[];
+  notes: string;
+}
+
 export default function OrderSearch() {
   const [orderNumber, setOrderNumber] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -36,6 +43,11 @@ export default function OrderSearch() {
   // Manual Shopify order state
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [manualOrderId, setManualOrderId] = useState("");
+  const [manualOrderDate, setManualOrderDate] = useState(() => {
+    // Default to today's date
+    const today = new Date();
+    return today.toISOString().split('T')[0];
+  });
   const [manualOrderItems, setManualOrderItems] = useState<ManualOrderItem[]>([
     { sku: "", productName: "", quantity: 1 }
   ]);
@@ -50,9 +62,10 @@ export default function OrderSearch() {
 
   // Manual Shopify order creation mutation
   const createManualOrderMutation = useMutation({
-    mutationFn: async (orderData: { orderId: string; items: FulfillmentItem[]; notes?: string }) => {
+    mutationFn: async (orderData: { orderId: string; orderDate: string; items: FulfillmentItem[]; notes?: string }) => {
       return await apiRequest('POST', '/api/fulfillment-logs', {
         orderId: `SHOPIFY-${orderData.orderId}`,
+        orderDate: orderData.orderDate,
         items: orderData.items,
         status: 'partial',
         notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
@@ -104,6 +117,8 @@ export default function OrderSearch() {
 
   const resetManualOrderForm = useCallback(() => {
     setManualOrderId("");
+    const today = new Date();
+    setManualOrderDate(today.toISOString().split('T')[0]);
     setManualOrderItems([{ sku: "", productName: "", quantity: 1 }]);
     setManualOrderNotes("");
   }, []);
@@ -167,6 +182,7 @@ export default function OrderSearch() {
 
     createManualOrderMutation.mutate({
       orderId: manualOrderId.trim(),
+      orderDate: manualOrderDate,
       items: fulfillmentItems,
       notes: manualOrderNotes.trim()
     });
@@ -700,6 +716,32 @@ export default function OrderSearch() {
               onChange={(e) => {
                 e.stopPropagation();
                 setManualOrderId(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onFocus={(e) => e.stopPropagation()}
+              onInput={(e) => e.stopPropagation()}
+              className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
+            />
+          </div>
+
+          {/* Order Date */}
+          <div>
+            <Label htmlFor="order-date">Order Date</Label>
+            <input
+              type="date"
+              id="manual-order-date"
+              name="manual-order-date"
+              value={manualOrderDate}
+              onChange={(e) => {
+                e.stopPropagation();
+                setManualOrderDate(e.target.value);
               }}
               onKeyDown={(e) => {
                 e.stopPropagation();
