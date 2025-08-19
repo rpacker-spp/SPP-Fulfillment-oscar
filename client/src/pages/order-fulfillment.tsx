@@ -73,6 +73,8 @@ export default function OrderFulfillment() {
   const [communicationStatus, setCommunicationStatus] = useState<string>("Not Contacted");
   const [showMarkCompleteDialog, setShowMarkCompleteDialog] = useState(false);
   const [showRefundOrderDialog, setShowRefundOrderDialog] = useState(false);
+  const [isEditingOrder, setIsEditingOrder] = useState(false);
+  const [editableOrder, setEditableOrder] = useState<any>(null);
   const [showDeleteOrderDialog, setShowDeleteOrderDialog] = useState(false);
   const [itemManualOrderFlags, setItemManualOrderFlags] = useState<Record<string, 'needs_ordering' | 'ordered' | null>>({});
   const [showScanSuccess, setShowScanSuccess] = useState(false);
@@ -240,6 +242,35 @@ export default function OrderFulfillment() {
       toast({
         title: "Failed to Refund Order",
         description: error instanceof Error ? error.message : "Failed to mark order as refunded",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Update order mutation for inline editing
+  const updateOrderMutation = useMutation({
+    mutationFn: async (updatedOrder: any) => {
+      return apiRequest("PUT", `/api/orders/${orderId}`, updatedOrder);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      
+      toast({
+        title: "Order Updated",
+        description: "Order details have been successfully updated.",
+        variant: "default"
+      });
+      
+      setIsEditingOrder(false);
+      setEditableOrder(null);
+    },
+    onError: (error) => {
+      toast({
+        title: "Update Failed",
+        description: error instanceof Error ? error.message : "Failed to update order details",
         variant: "destructive"
       });
     }
@@ -1074,9 +1105,11 @@ export default function OrderFulfillment() {
                     <>
                       <DropdownMenuItem
                         onClick={() => {
-                          // Extract the clean order ID and navigate to search page with edit functionality
-                          const cleanOrderId = orderId.replace('SHOPIFY-', '');
-                          setLocation(`/search?editOrder=${orderId}`);
+                          setIsEditingOrder(true);
+                          setEditableOrder({
+                            ...order,
+                            items: order?.items?.map(item => ({ ...item })) || []
+                          });
                         }}
                         className="text-blue-600"
                       >
@@ -1319,21 +1352,158 @@ export default function OrderFulfillment() {
       )}
 
       {/* Products Table */}
-      <ProductTable
-        items={order.items}
-        scannedItems={scannedItems}
-        manualQuantities={manualQuantities}
-        onQuantityChange={isBlocked ? () => {} : handleQuantityChange}
-        getTotalQuantity={getTotalQuantity}
-        disabled={isBlocked}
-        onScannedQuantityClick={isBlocked ? undefined : handleScannedQuantityClick}
-        bigcommerceProducts={order.bigcommerceData?.products || []}
-        refundedItems={refundedItems}
-        onItemRefund={isBlocked ? undefined : handleItemRefund}
-        productDetails={productDetails}
-        onItemManualOrderFlag={isBlocked ? undefined : handleItemManualOrderFlag}
-        itemManualOrderFlags={itemManualOrderFlags}
-      />
+      {isEditingOrder ? (
+        <Card className="bg-surface rounded-xl shadow-lg p-6 mb-6">
+          <CardContent className="pt-4">
+            <div className="flex justify-between items-center mb-4">
+              <h3 className="text-xl font-semibold text-secondary">Edit Order Details</h3>
+              <div className="space-x-2">
+                <Button
+                  onClick={() => {
+                    setIsEditingOrder(false);
+                    setEditableOrder(null);
+                  }}
+                  variant="outline"
+                  size="sm"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  onClick={() => {
+                    if (editableOrder) {
+                      updateOrderMutation.mutate({
+                        customerName: editableOrder.customerName,
+                        dateCreated: editableOrder.dateCreated,
+                        items: editableOrder.items
+                      });
+                    }
+                  }}
+                  size="sm"
+                  className="bg-green-600 hover:bg-green-700"
+                  disabled={updateOrderMutation.isPending}
+                >
+                  {updateOrderMutation.isPending ? 'Saving...' : 'Save Changes'}
+                </Button>
+              </div>
+            </div>
+            
+            {/* Order Info Editing */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+              <div>
+                <Label htmlFor="customerName">Customer Name</Label>
+                <Input
+                  id="customerName"
+                  value={editableOrder?.customerName || ''}
+                  onChange={(e) => setEditableOrder((prev: any) => prev ? { ...prev, customerName: e.target.value } : null)}
+                />
+              </div>
+              <div>
+                <Label htmlFor="orderDate">Order Date</Label>
+                <Input
+                  id="orderDate"
+                  type="date"
+                  value={editableOrder?.dateCreated ? new Date(editableOrder.dateCreated).toISOString().split('T')[0] : ''}
+                  onChange={(e) => setEditableOrder((prev: any) => prev ? { ...prev, dateCreated: e.target.value } : null)}
+                />
+              </div>
+            </div>
+            
+            {/* Items Editing */}
+            <div className="space-y-4">
+              <h4 className="text-lg font-semibold">Order Items</h4>
+              {editableOrder?.items?.map((item: any, index: number) => (
+                <div key={index} className="bg-white dark:bg-gray-800 p-4 rounded-lg border">
+                  <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                    <div>
+                      <Label htmlFor={`sku-${index}`}>SKU</Label>
+                      <Input
+                        id={`sku-${index}`}
+                        value={item.sku || ''}
+                        onChange={(e) => {
+                          const newItems = [...editableOrder.items];
+                          newItems[index] = { ...newItems[index], sku: e.target.value };
+                          setEditableOrder((prev: any) => prev ? { ...prev, items: newItems } : null);
+                        }}
+                      />
+                    </div>
+                    <div className="md:col-span-2">
+                      <Label htmlFor={`name-${index}`}>Product Name</Label>
+                      <Input
+                        id={`name-${index}`}
+                        value={item.name || ''}
+                        onChange={(e) => {
+                          const newItems = [...editableOrder.items];
+                          newItems[index] = { ...newItems[index], name: e.target.value };
+                          setEditableOrder((prev: any) => prev ? { ...prev, items: newItems } : null);
+                        }}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor={`quantity-${index}`}>Quantity</Label>
+                      <div className="flex items-center space-x-2">
+                        <Input
+                          id={`quantity-${index}`}
+                          type="number"
+                          min="1"
+                          value={item.quantity || 1}
+                          onChange={(e) => {
+                            const newItems = [...editableOrder.items];
+                            newItems[index] = { ...newItems[index], quantity: parseInt(e.target.value) || 1 };
+                            setEditableOrder((prev: any) => prev ? { ...prev, items: newItems } : null);
+                          }}
+                        />
+                        {editableOrder.items.length > 1 && (
+                          <Button
+                            onClick={() => {
+                              const newItems = editableOrder.items.filter((_: any, i: number) => i !== index);
+                              setEditableOrder((prev: any) => prev ? { ...prev, items: newItems } : null);
+                            }}
+                            variant="outline"
+                            size="sm"
+                            className="text-red-600"
+                          >
+                            <X size={16} />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button
+                onClick={() => {
+                  const newItem = { sku: '', name: '', quantity: 1 };
+                  setEditableOrder((prev: any) => prev ? { 
+                    ...prev, 
+                    items: [...prev.items, newItem] 
+                  } : null);
+                }}
+                variant="outline"
+                className="w-full"
+              >
+                <Package size={16} className="mr-2" />
+                Add Item
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : (
+        <ProductTable
+          items={order.items}
+          scannedItems={scannedItems}
+          manualQuantities={manualQuantities}
+          onQuantityChange={isBlocked ? () => {} : handleQuantityChange}
+          getTotalQuantity={getTotalQuantity}
+          disabled={isBlocked}
+          onScannedQuantityClick={isBlocked ? undefined : handleScannedQuantityClick}
+          bigcommerceProducts={order.bigcommerceData?.products || []}
+          refundedItems={refundedItems}
+          onItemRefund={isBlocked ? undefined : handleItemRefund}
+          productDetails={productDetails}
+          onItemManualOrderFlag={isBlocked ? undefined : handleItemManualOrderFlag}
+          itemManualOrderFlags={itemManualOrderFlags}
+        />
+      )}
 
       {/* Notes Section */}
       <Card className="bg-surface rounded-xl shadow-lg p-4 mt-6">

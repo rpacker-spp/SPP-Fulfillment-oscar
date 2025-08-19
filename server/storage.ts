@@ -115,6 +115,7 @@ export interface IStorage {
   getOrderByBigCommerceId(bigcommerceOrderId: string): Promise<Order | undefined>;
   getAllOrders(): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
+  updateOrder(id: number, updates: Partial<InsertOrder>): Promise<Order>;
   updateOrderCommunicationStatus(bigcommerceOrderId: string, status: string): Promise<Order>;
   
   // Fulfillment log operations
@@ -123,6 +124,7 @@ export interface IStorage {
   getFulfillmentLogsByOrderId(orderId: string): Promise<FulfillmentLog[]>;
   getLatestFulfillmentLogForOrder(orderId: string): Promise<FulfillmentLog | undefined>;
   createFulfillmentLog(log: InsertFulfillmentLog): Promise<FulfillmentLog>;
+  updateFulfillmentLog(id: number, updates: Partial<InsertFulfillmentLog>): Promise<FulfillmentLog>;
   deleteFulfillmentLog(id: number): Promise<void>;
   searchFulfillmentLogs(query: string): Promise<FulfillmentLog[]>;
   searchOrdersBySku(sku: string): Promise<string[]>;
@@ -274,6 +276,18 @@ export class DatabaseStorage implements IStorage {
     return order;
   }
 
+  async updateOrder(id: number, updates: Partial<InsertOrder>): Promise<Order> {
+    const [order] = await db
+      .update(orders)
+      .set({
+        ...updates,
+        updatedAt: new Date(),
+      })
+      .where(eq(orders.id, id))
+      .returning();
+    return order;
+  }
+
   async updateOrderCommunicationStatus(bigcommerceOrderId: string, status: string): Promise<Order> {
     const [order] = await db
       .update(orders)
@@ -318,6 +332,18 @@ export class DatabaseStorage implements IStorage {
     const [log] = await db
       .insert(fulfillmentLogs)
       .values(insertLog as any)
+      .returning();
+    return log;
+  }
+
+  async updateFulfillmentLog(id: number, updates: Partial<InsertFulfillmentLog>): Promise<FulfillmentLog> {
+    const [log] = await db
+      .update(fulfillmentLogs)
+      .set({
+        ...updates,
+        timestamp: new Date(),
+      })
+      .where(eq(fulfillmentLogs.id, id))
       .returning();
     return log;
   }

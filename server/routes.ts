@@ -769,6 +769,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update order (for manual Shopify orders)
+  app.put("/api/orders/:orderId", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const { customerName, dateCreated, items } = req.body;
+      const user = req.user;
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+      
+      console.log(`Updating order: ${orderId}`);
+      
+      // Only allow updating manual Shopify orders
+      if (!orderId.startsWith('SHOPIFY-')) {
+        return res.status(400).json({ message: "Only manual Shopify orders can be updated" });
+      }
+      
+      // Validate required fields
+      if (!customerName || !items || !Array.isArray(items) || items.length === 0) {
+        return res.status(400).json({ message: "Customer name and items are required" });
+      }
+      
+      // Validate items structure
+      for (const item of items) {
+        if (!item.sku || !item.name || !item.quantity || item.quantity < 1) {
+          return res.status(400).json({ message: "Each item must have sku, name, and quantity >= 1" });
+        }
+      }
+      
+      // Get existing order
+      const existingOrder = await storage.getOrderByBigCommerceId(orderId);
+      if (!existingOrder) {
+        return res.status(404).json({ message: "Order not found" });
+      }
+      
+      // Prepare updated order data
+      const updatedOrderData = {
+        ...existingOrder,
+        customerName,
+        dateCreated: dateCreated ? new Date(dateCreated) : existingOrder.dateCreated,
+        items: items.map((item: any) => ({
+          sku: item.sku,
+          name: item.name,
+          quantity: item.quantity,
+          productId: item.productId || item.sku,
+          product_id: item.product_id || item.sku,
+          price_inc_tax: item.price_inc_tax || 0,
+          price_ex_tax: item.price_ex_tax || 0,
+          total_inc_tax: item.total_inc_tax || 0,
+          total_ex_tax: item.total_ex_tax || 0,
+          binPickingNumber: item.binPickingNumber || null
+        }))
+      };
+      
+      // Update the order in storage
+      await storage.updateOrder(existingOrder.id, updatedOrderData);
+      
+      // Also update the fulfillment log to match the new items
+      const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+      if (existingLogs.length > 0) {
+        const latestLog = existingLogs[0];
+        const updatedLogData = {
+          ...latestLog,
+          items: items.map((item: any) => ({
+            sku: item.sku,
+            name: item.name,
+            expected: item.quantity,
+            scanned: 0,
+            manual: 0,
+            manualOrderFlag: 'needs-ordering'
+          }))
+        };
+        
+        await storage.updateFulfillmentLog(latestLog.id, updatedLogData);
+      }
+      
+      res.json({ message: "Order updated successfully" });
+    } catch (error) {
+      console.error('Error updating order:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to update order" 
+      });
+    }
+  });
+
   // Get all orders from local storage
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
