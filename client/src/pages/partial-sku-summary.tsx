@@ -35,6 +35,7 @@ interface SkuSummaryItem {
     'ordered': number;
     'none': number;
   };
+  processedOrderFlags?: Map<string, string | null>; // Track which orders we've counted for flag aggregation
 }
 
 interface SkuSummaryResult {
@@ -131,18 +132,21 @@ export default function PartialSkuSummary() {
       });
     },
     onSuccess: () => {
+      console.log('FLAG UPDATE SUCCESS - invalidating queries and refreshing...');
+      
       // Force refresh both queries that depend on fulfillment log data
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       
       // Force immediate refetch of the queries to ensure UI updates
       setTimeout(() => {
+        console.log('FLAG UPDATE - forcing refetch of queries...');
         queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
         queryClient.refetchQueries({ queryKey: ["/api/orders"] });
       }, 100);
       
       toast({
-        title: "Status Updated",
+        title: "Status Updated", 
         description: "Order status has been updated successfully.",
       });
     },
@@ -187,18 +191,14 @@ export default function PartialSkuSummary() {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
       setTimeout(() => {
-        if (refetchLogs && typeof refetchLogs === 'function') {
-          refetchLogs();
-        }
+        refetchLogs();
       }, 1000);
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
       setTimeout(() => {
-        if (refetchOrders && typeof refetchOrders === 'function') {
-          refetchOrders();
-        }
+        refetchOrders();
       }, 1000);
     }
   }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
@@ -482,9 +482,14 @@ export default function PartialSkuSummary() {
         // For incomplete orders without items array, nothing has been fulfilled
         const remainingQty = Math.max(0, expectedQty - fulfilledQty);
         
-        // Log details for first few items
+        // Log details for first few items and flag updates
         if (index < 3 && orderData.items.indexOf(orderItem) < 2) {
           console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}, manualOrderFlag=${manualOrderFlag}`);
+        }
+        
+        // Debug flag updates for specific SKUs
+        if (sku === 'RM-6085-GN' || sku === '78052-15') {
+          console.log(`DEBUG - ${sku} in order ${log.orderId}: manualOrderFlag=${manualOrderFlag}, logItem:`, log.items?.find((item: any) => item.sku === sku));
         }
         
         if (remainingQty > 0) {
@@ -499,21 +504,51 @@ export default function PartialSkuSummary() {
               existing.orderIds.push(log.orderId);
             }
             
-            // Track flag counts for proper aggregation
+            // Track flag counts for proper aggregation - only count each order once per SKU
             if (!existing.flagCounts) {
               existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
             }
+            if (!existing.processedOrderFlags) {
+              existing.processedOrderFlags = new Map();
+            }
             
-            if (manualOrderFlag === 'needs-ordering') {
-              existing.flagCounts['needs-ordering']++;
-            } else if (manualOrderFlag === 'ordered') {
-              existing.flagCounts['ordered']++;
+            // Only count this order's flag if we haven't already processed it for this SKU
+            if (!existing.processedOrderFlags.has(log.orderId)) {
+              // Debug flag tracking for specific SKUs
+              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+                console.log(`AGGREGATION DEBUG - Adding ${sku} from order ${log.orderId}: flag=${manualOrderFlag}, existing counts:`, existing.flagCounts);
+              }
+              
+              if (manualOrderFlag === 'needs-ordering') {
+                existing.flagCounts['needs-ordering']++;
+              } else if (manualOrderFlag === 'ordered') {
+                existing.flagCounts['ordered']++;
+              } else {
+                existing.flagCounts['none']++;
+              }
+              
+              // Mark this order as processed for this SKU
+              existing.processedOrderFlags.set(log.orderId, manualOrderFlag);
+              
+              // Debug updated counts
+              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+                console.log(`AGGREGATION DEBUG - Updated counts for ${sku}:`, existing.flagCounts);
+              }
             } else {
-              existing.flagCounts['none']++;
+              // Debug for specific SKUs when skipping already processed orders
+              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+                console.log(`AGGREGATION DEBUG - Skipping already processed order ${log.orderId} for ${sku}`);
+              }
             }
             
             // Determine the aggregated flag status
             const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['none'];
+            
+            // Debug aggregation logic
+            if (sku === 'RM-6085-GN' || sku === '78052-15') {
+              console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts);
+            }
+            
             if (existing.flagCounts['needs-ordering'] > 0 && existing.flagCounts['ordered'] > 0) {
               existing.manualOrderFlag = 'mixed';
               existing.hasManualOrderFlag = true;
@@ -533,8 +568,15 @@ export default function PartialSkuSummary() {
               existing.manualOrderFlag = null;
               existing.hasManualOrderFlag = false;
             }
+            
+            // Debug final result
+            if (sku === 'RM-6085-GN' || sku === '78052-15') {
+              console.log(`AGGREGATION RESULT - ${sku}: final flag=${existing.manualOrderFlag}, hasFlag=${existing.hasManualOrderFlag}`);
+            }
           } else {
             const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
+            const processedOrderFlags = new Map();
+            
             if (manualOrderFlag === 'needs-ordering') {
               flagCounts['needs-ordering'] = 1;
             } else if (manualOrderFlag === 'ordered') {
@@ -543,6 +585,8 @@ export default function PartialSkuSummary() {
               flagCounts['none'] = 1;
             }
             
+            processedOrderFlags.set(log.orderId, manualOrderFlag);
+            
             skuMap.set(sku, {
               sku,
               productName: orderItem.name || `Unknown Product (${sku})`,
@@ -550,7 +594,8 @@ export default function PartialSkuSummary() {
               orderIds: [log.orderId],
               manualOrderFlag: manualOrderFlag,
               hasManualOrderFlag: !!manualOrderFlag,
-              flagCounts
+              flagCounts,
+              processedOrderFlags
             });
           }
         }
