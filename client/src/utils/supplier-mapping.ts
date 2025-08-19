@@ -244,9 +244,12 @@ export function exportSkuSummaryToCSV(items: any[]): void {
     // Add the worksheet to the workbook with name "Draft"
     XLSX.utils.book_append_sheet(wb, ws, 'Draft');
     
-    // Generate filename with current date
+    // Generate filename with current date in dd-mm-yyyy format
     const now = new Date();
-    const dateStr = now.toISOString().split("T")[0];
+    const day = String(now.getDate()).padStart(2, '0');
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const year = now.getFullYear();
+    const dateStr = `${day}-${month}-${year}`;
     const filename = `needs-ordering-${dateStr}.xlsx`;
     
     // Write the workbook and trigger download

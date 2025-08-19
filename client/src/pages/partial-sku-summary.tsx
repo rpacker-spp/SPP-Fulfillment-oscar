@@ -85,7 +85,10 @@ const exportToCSV = (items: SkuSummaryItem[], binPickingNumbers: Record<string, 
     const url = URL.createObjectURL(blob);
     link.setAttribute('href', url);
     const now = new Date();
-    const dateStr = now.toISOString().split('T')[0];
+    const day = String(now.getDate()).padStart(2, '0');
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const year = now.getFullYear();
+    const dateStr = `${day}-${month}-${year}`;
     link.setAttribute('download', `partial-sku-summary-${dateStr}.csv`);
     link.style.visibility = 'hidden';
     document.body.appendChild(link);
@@ -171,7 +174,7 @@ export default function PartialSkuSummary() {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
       setTimeout(() => {
-        if (refetchLogs) {
+        if (refetchLogs && typeof refetchLogs === 'function') {
           refetchLogs();
         }
       }, 1000);
@@ -180,7 +183,7 @@ export default function PartialSkuSummary() {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
       setTimeout(() => {
-        if (refetchOrders) {
+        if (refetchOrders && typeof refetchOrders === 'function') {
           refetchOrders();
         }
       }, 1000);
