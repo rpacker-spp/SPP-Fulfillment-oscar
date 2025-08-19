@@ -153,17 +153,31 @@ export default function PartialSkuSummary() {
     queryFn: async () => {
       if (!selectedSku) return [];
       
+      console.log(`=== SKU ORDERS QUERY FOR ${selectedSku} ===`);
+      
       const { start, end } = getDateRangeBounds(dateRange);
+      console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
       
       // Filter partial orders within date range that contain the SKU
       // Include both 'partial' and 'incomplete' statuses for consistency
       const partialLogs = fulfillmentLogs.filter(log => {
         if (log.status !== 'partial' && log.status !== 'incomplete') return false;
         // Use order creation date for filtering, not log timestamp
-        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
         const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
-        return orderDate >= start && orderDate <= end;
+        const inRange = orderDate >= start && orderDate <= end;
+        
+        if (selectedSku === '76238-02') {
+          console.log(`Order ${log.orderId}: status=${log.status}, orderDate=${orderDate.toISOString()}, inRange=${inRange}, hasOrderData=${!!orderData}`);
+        }
+        
+        return inRange;
       });
+      
+      console.log(`Found ${partialLogs.length} partial/incomplete logs in date range`);
+      if (selectedSku === '76238-02') {
+        console.log('Partial logs for 76238-02:', partialLogs);
+      }
 
       // Get the latest entry for each order
       const latestPartialLogs = partialLogs.reduce((acc, log) => {
@@ -179,10 +193,25 @@ export default function PartialSkuSummary() {
       // Find orders that contain the selected SKU with consistent string matching
       const ordersWithSku = latestPartialLogs.filter(log => {
         const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-        if (!orderData || !orderData.items) return false;
+        if (!orderData || !orderData.items) {
+          if (selectedSku === '76238-02') {
+            console.log(`No order data for log ${log.orderId}, orderData exists: ${!!orderData}, hasItems: ${!!(orderData?.items)}`);
+          }
+          return false;
+        }
         
-        return orderData.items.some((item: any) => item.sku === selectedSku);
+        const hasSku = orderData.items.some((item: any) => item.sku === selectedSku);
+        if (selectedSku === '76238-02') {
+          console.log(`Order ${log.orderId}: hasSku=${hasSku}, items:`, orderData.items.map((i: any) => i.sku));
+        }
+        
+        return hasSku;
       });
+      
+      console.log(`Found ${ordersWithSku.length} orders containing SKU ${selectedSku}`);
+      if (selectedSku === '76238-02') {
+        console.log('Orders with 76238-02:', ordersWithSku.map(log => log.orderId));
+      }
 
       // Get order details with SKU information
       const orderDetails = ordersWithSku.map(log => {
