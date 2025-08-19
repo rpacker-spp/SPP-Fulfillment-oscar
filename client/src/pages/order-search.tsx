@@ -610,7 +610,11 @@ export default function OrderSearch() {
           </DialogDescription>
         </DialogHeader>
         
-        <div className="space-y-4">
+        <form onSubmit={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          handleSubmitManualOrder();
+        }} className="space-y-4">
           {/* Order ID */}
           <div>
             <Label htmlFor="orderId">Shopify Order ID</Label>
@@ -619,6 +623,13 @@ export default function OrderSearch() {
               placeholder="e.g. 12345"
               value={manualOrderId}
               onChange={(e) => setManualOrderId(e.target.value)}
+              onKeyDown={(e) => {
+                // Prevent any form submission or search behavior
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  e.stopPropagation();
+                }
+              }}
             />
           </div>
 
@@ -632,6 +643,13 @@ export default function OrderSearch() {
                     placeholder="SKU"
                     value={item.sku}
                     onChange={(e) => updateManualOrderItem(index, 'sku', e.target.value)}
+                    onKeyDown={(e) => {
+                      // Prevent any form submission or search behavior
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        e.stopPropagation();
+                      }
+                    }}
                     className="flex-1"
                   />
                   <Input
@@ -709,7 +727,7 @@ export default function OrderSearch() {
               Cancel
             </Button>
           </div>
-        </div>
+        </form>
       </DialogContent>
     </Dialog>
     </div>
