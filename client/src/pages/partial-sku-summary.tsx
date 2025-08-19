@@ -37,6 +37,63 @@ interface SkuSummaryResult {
   orderCount: number;
 }
 
+// Simple CSV export function for all table data
+const exportToCSV = (items: SkuSummaryItem[], binPickingNumbers: Record<string, string>) => {
+  if (!items || items.length === 0) {
+    alert('No data to export');
+    return;
+  }
+
+  // Define CSV headers matching the table columns
+  const headers = [
+    'SKU',
+    'Product Name', 
+    'Bin Picking Number',
+    'Supplier',
+    'Quantity',
+    'Order Count',
+    'Order IDs',
+    'Manual Order Status'
+  ];
+
+  // Convert items to CSV rows
+  const csvRows = items.map(item => {
+    const binPickingNumber = binPickingNumbers[item.sku] || '';
+    const supplier = getSupplierFromBinPickingNumber(binPickingNumber);
+    const orderIds = item.orderIds.join(', ');
+    const manualStatus = item.manualOrderFlag || 'No Flag';
+
+    return [
+      `"${item.sku}"`,
+      `"${item.productName}"`,
+      `"${binPickingNumber}"`,
+      `"${supplier}"`,
+      item.quantity,
+      item.orderIds.length,
+      `"${orderIds}"`,
+      `"${manualStatus}"`
+    ].join(',');
+  });
+
+  // Combine headers and rows
+  const csvContent = [headers.join(','), ...csvRows].join('\n');
+
+  // Create and download the CSV file
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const link = document.createElement('a');
+  if (link.download !== undefined) {
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    link.setAttribute('download', `partial-sku-summary-${dateStr}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  }
+};
+
 export default function PartialSkuSummary() {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
@@ -956,6 +1013,17 @@ export default function PartialSkuSummary() {
           <p className="text-gray-600 mt-2">Outstanding items across all partial orders</p>
         </div>
         <div className="flex space-x-3">
+          <Button 
+            onClick={() => {
+              if (skuSummary?.items) {
+                exportToCSV(skuSummary.items, binPickingNumbers);
+              }
+            }} 
+            variant="outline"
+            disabled={!skuSummary?.items || skuSummary.items.length === 0}
+          >
+            <Download size={16} className="mr-2" />Export CSV
+          </Button>
           <Button 
             onClick={() => {
               if (skuSummary?.items) {
