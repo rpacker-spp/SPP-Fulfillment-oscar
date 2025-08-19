@@ -126,8 +126,16 @@ export default function PartialSkuSummary() {
       });
     },
     onSuccess: () => {
-      // Invalidate relevant queries to refresh data
+      // Force refresh both queries that depend on fulfillment log data
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      
+      // Force immediate refetch of the queries to ensure UI updates
+      setTimeout(() => {
+        queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
+        queryClient.refetchQueries({ queryKey: ["/api/orders"] });
+      }, 100);
+      
       toast({
         title: "Status Updated",
         description: "Order status has been updated successfully.",
