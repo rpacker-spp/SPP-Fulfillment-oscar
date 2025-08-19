@@ -309,6 +309,21 @@ export default function OrderSearch() {
     }
   }, []);
 
+  // Check for edit order parameter in URL
+  useEffect(() => {
+    const urlParams = new URLSearchParams(window.location.search);
+    const editOrderId = urlParams.get('editOrder');
+    
+    if (editOrderId && editOrderId.startsWith('SHOPIFY-')) {
+      // Trigger edit functionality
+      populateFormForEdit(editOrderId);
+      // Clear the parameter from URL
+      const url = new URL(window.location.href);
+      url.searchParams.delete('editOrder');
+      window.history.replaceState({}, '', url.toString());
+    }
+  }, [populateFormForEdit]);
+
   // Redirect to login if not authenticated
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {

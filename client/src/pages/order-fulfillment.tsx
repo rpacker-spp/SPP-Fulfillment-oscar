@@ -1069,6 +1069,24 @@ export default function OrderFulfillment() {
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-56">
+                  {/* Edit Order Option (for manual Shopify orders only) */}
+                  {orderId.startsWith('SHOPIFY-') && (
+                    <>
+                      <DropdownMenuItem
+                        onClick={() => {
+                          // Extract the clean order ID and navigate to search page with edit functionality
+                          const cleanOrderId = orderId.replace('SHOPIFY-', '');
+                          setLocation(`/search?editOrder=${orderId}`);
+                        }}
+                        className="text-blue-600"
+                      >
+                        <Package size={16} className="mr-2" />
+                        Edit Order Details
+                      </DropdownMenuItem>
+                      <div className="my-1 h-px bg-gray-200" />
+                    </>
+                  )}
+                  
                   {/* Order Completion Actions */}
                   <DropdownMenuItem
                     onClick={() => setShowMarkCompleteDialog(true)}
