@@ -156,10 +156,13 @@ export default function PartialSkuSummary() {
       const { start, end } = getDateRangeBounds(dateRange);
       
       // Filter partial orders within date range that contain the SKU
+      // Include both 'partial' and 'incomplete' statuses for consistency
       const partialLogs = fulfillmentLogs.filter(log => {
-        if (log.status !== 'partial') return false;
-        const logDate = new Date(log.timestamp);
-        return logDate >= start && logDate <= end;
+        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
+        // Use order creation date for filtering, not log timestamp
+        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
+        return orderDate >= start && orderDate <= end;
       });
 
       // Get the latest entry for each order
@@ -173,9 +176,9 @@ export default function PartialSkuSummary() {
         return acc;
       }, [] as FulfillmentLog[]);
 
-      // Find orders that contain the selected SKU
+      // Find orders that contain the selected SKU with consistent string matching
       const ordersWithSku = latestPartialLogs.filter(log => {
-        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
         if (!orderData || !orderData.items) return false;
         
         return orderData.items.some((item: any) => item.sku === selectedSku);
@@ -183,7 +186,7 @@ export default function PartialSkuSummary() {
 
       // Get order details with SKU information
       const orderDetails = ordersWithSku.map(log => {
-        const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
         if (!orderData) return null;
 
         const orderItems = orderData.items.map((item: any) => {
@@ -300,11 +303,16 @@ export default function PartialSkuSummary() {
 
     console.log(`Total orders currently partial/incomplete: ${currentPartialOrders.length}`);
 
-    // Optionally filter by order date for display (not by log timestamp)
+    // Filter by order creation date (not by log timestamp) for accuracy
     const latestPartialLogs = currentPartialOrders.filter(log => {
-      // Try to get the order date from order data
-      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
-      const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
+      // Ensure consistent string comparison for order matching
+      const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
+      // Only include orders that have valid creation dates within range
+      if (!orderData?.createdAt) {
+        console.log(`Warning: No creation date for order ${log.orderId}, excluding from results`);
+        return false;
+      }
+      const orderDate = new Date(orderData.createdAt);
       return orderDate >= start && orderDate <= end;
     });
 
@@ -323,9 +331,9 @@ export default function PartialSkuSummary() {
     console.log('Sample partial logs:', latestPartialLogs.slice(0, 3));
     console.log('Sample orders:', orders.slice(0, 3));
     
-    // Check how many orders have order data
+    // Check how many orders have order data with consistent matching
     const ordersWithData = latestPartialLogs.filter(log => {
-      const orderData = orders.find(order => order.bigcommerceOrderId === log.orderId);
+      const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
       return orderData && orderData.items;
     });
     console.log(`Orders with data: ${ordersWithData.length}`);
@@ -349,20 +357,16 @@ export default function PartialSkuSummary() {
     }
     
     latestPartialLogs.forEach((log, index) => {
-      // Try both string and number matching
+      // Ensure consistent string comparison for order IDs
       const orderData = orders.find(order => 
-        order.bigcommerceOrderId === log.orderId || 
-        order.bigcommerceOrderId === String(log.orderId) ||
-        Number(order.bigcommerceOrderId) === Number(log.orderId)
+        String(order.bigcommerceOrderId) === String(log.orderId)
       );
       
       if (!orderData || !orderData.items) {
         if (index < 5) {
           console.log(`No order data found for order ${log.orderId} (type: ${typeof log.orderId})`);
           const orderExists = orders.some(o => 
-            o.bigcommerceOrderId === log.orderId || 
-            o.bigcommerceOrderId === String(log.orderId) ||
-            Number(o.bigcommerceOrderId) === Number(log.orderId)
+            String(o.bigcommerceOrderId) === String(log.orderId)
           );
           console.log(`Order ${log.orderId} exists in orders: ${orderExists}`);
         }
@@ -417,7 +421,10 @@ export default function PartialSkuSummary() {
           
           if (existing) {
             existing.quantity += remainingQty;
-            existing.orderIds.push(log.orderId);
+            // Use Set to prevent duplicate order IDs
+            if (!existing.orderIds.includes(log.orderId)) {
+              existing.orderIds.push(log.orderId);
+            }
             // If any item has a manual order flag, mark it
             if (manualOrderFlag === 'needs-ordering' && existing.manualOrderFlag !== 'needs-ordering') {
               existing.manualOrderFlag = 'needs-ordering';
