@@ -615,7 +615,11 @@ export default function OrderSearch() {
 
     {/* Manual Shopify Order Modal */}
     <Dialog open={showManualOrderModal} onOpenChange={setShowManualOrderModal}>
-      <DialogContent className="max-w-md">
+      <DialogContent 
+        className="max-w-md" 
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
         <DialogHeader>
           <DialogTitle>Add Manual Shopify Order</DialogTitle>
           <DialogDescription>
@@ -633,16 +637,24 @@ export default function OrderSearch() {
             <Label htmlFor="orderId">Shopify Order ID</Label>
             <input
               type="text"
-              id="orderId"
+              id="manual-shopify-order-id"
+              name="manual-shopify-order-id"
               placeholder="e.g. 12345"
               value={manualOrderId}
-              onChange={(e) => setManualOrderId(e.target.value)}
+              onChange={(e) => {
+                e.stopPropagation();
+                setManualOrderId(e.target.value);
+              }}
               onKeyDown={(e) => {
+                e.stopPropagation();
                 if (e.key === 'Enter') {
                   e.preventDefault();
                   e.stopPropagation();
                 }
               }}
+              onClick={(e) => e.stopPropagation()}
+              onFocus={(e) => e.stopPropagation()}
+              onInput={(e) => e.stopPropagation()}
               className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm"
             />
           </div>
@@ -655,36 +667,48 @@ export default function OrderSearch() {
                 <div key={`manual-order-item-${index}`} className="flex gap-2 items-center">
                   <input
                     type="text"
+                    name={`manual-sku-${index}`}
                     placeholder="SKU"
                     value={item.sku}
                     onChange={(e) => {
+                      e.stopPropagation();
                       const newValue = e.target.value;
                       updateManualOrderItem(index, 'sku', newValue);
                     }}
                     onKeyDown={(e) => {
+                      e.stopPropagation();
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         e.stopPropagation();
                       }
                     }}
+                    onClick={(e) => e.stopPropagation()}
+                    onFocus={(e) => e.stopPropagation()}
+                    onInput={(e) => e.stopPropagation()}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
                   <input
                     type="number"
+                    name={`manual-qty-${index}`}
                     placeholder="Qty"
                     min="1"
                     value={item.quantity.toString()}
                     onChange={(e) => {
+                      e.stopPropagation();
                       const value = e.target.value;
                       const numValue = value === '' ? 1 : Math.max(1, parseInt(value) || 1);
                       updateManualOrderItem(index, 'quantity', numValue);
                     }}
                     onKeyDown={(e) => {
+                      e.stopPropagation();
                       if (e.key === 'Enter') {
                         e.preventDefault();
                         e.stopPropagation();
                       }
                     }}
+                    onClick={(e) => e.stopPropagation()}
+                    onFocus={(e) => e.stopPropagation()}
+                    onInput={(e) => e.stopPropagation()}
                     className="w-20 px-3 py-2 border border-gray-300 rounded-md text-sm"
                   />
                   {manualOrderItems.length > 1 && (
@@ -715,10 +739,23 @@ export default function OrderSearch() {
           <div>
             <Label htmlFor="notes">Notes (Optional)</Label>
             <textarea
-              id="notes"
+              id="manual-notes"
+              name="manual-notes"
               placeholder="Additional notes about this order..."
               value={manualOrderNotes}
-              onChange={(e) => setManualOrderNotes(e.target.value)}
+              onChange={(e) => {
+                e.stopPropagation();
+                setManualOrderNotes(e.target.value);
+              }}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === 'Enter' && !e.shiftKey) {
+                  e.stopPropagation();
+                }
+              }}
+              onClick={(e) => e.stopPropagation()}
+              onFocus={(e) => e.stopPropagation()}
+              onInput={(e) => e.stopPropagation()}
               rows={3}
               className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm resize-none"
             />
