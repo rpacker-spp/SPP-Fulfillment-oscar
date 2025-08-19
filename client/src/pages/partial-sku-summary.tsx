@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "wouter";
 import { useState, useMemo, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,12 +8,14 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { Eye, Package, Search, Download, Settings } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 import { exportSkuSummaryToCSV, getSupplierFromBinPickingNumber } from "@/utils/supplier-mapping";
+import { apiRequest } from "@/lib/queryClient";
 
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'sku' | 'productName' | 'quantity' | 'orderCount';
@@ -38,6 +40,8 @@ interface SkuSummaryResult {
 export default function PartialSkuSummary() {
   const [, setLocation] = useLocation();
   const isMobile = useIsMobile();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
   const [dateRange, setDateRange] = useState<DateRange>('last30Days');
   const [sortField, setSortField] = useState<SortField>('quantity');
   const [sortDirection, setSortDirection] = useState<SortDirection>('desc');
@@ -52,6 +56,31 @@ export default function PartialSkuSummary() {
     staleTime: 0, // Force fresh data
     gcTime: 0, // Don't cache
     retry: 3, // Retry on failure
+  });
+
+  // Manual order flag update mutation
+  const updateManualOrderFlagMutation = useMutation({
+    mutationFn: async ({ logId, sku, flag }: { logId: number; sku: string; flag: 'needs-ordering' | 'ordered' | null }) => {
+      return await apiRequest('PATCH', `/api/fulfillment-logs/${logId}/item/${sku}/manual-order-flag`, {
+        manualOrderFlag: flag
+      });
+    },
+    onSuccess: () => {
+      // Invalidate relevant queries to refresh data
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] });
+      toast({
+        title: "Status Updated",
+        description: "Order status has been updated successfully.",
+      });
+    },
+    onError: (error) => {
+      console.error('Failed to update manual order flag:', error);
+      toast({
+        title: "Update Failed",
+        description: "Failed to update order status. Please try again.",
+        variant: "destructive",
+      });
+    }
   });
 
   const { data: ordersRaw, isLoading: ordersLoading, error: ordersError, refetch: refetchOrders } = useQuery<Order[]>({
@@ -162,10 +191,12 @@ export default function PartialSkuSummary() {
           
           // Find how much was already fulfilled from the log
           let fulfilledQty = 0;
+          let manualOrderFlag = null;
           if (log.items && Array.isArray(log.items)) {
             const logItem = log.items.find((logItem: any) => logItem.sku === item.sku);
             if (logItem) {
               fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
+              manualOrderFlag = logItem.manualOrderFlag || null;
             }
           }
 
@@ -176,12 +207,14 @@ export default function PartialSkuSummary() {
             expectedQty,
             fulfilledQty,
             remainingQty,
-            progress: expectedQty > 0 ? (fulfilledQty / expectedQty) * 100 : 0
+            progress: expectedQty > 0 ? (fulfilledQty / expectedQty) * 100 : 0,
+            manualOrderFlag
           };
         });
 
         return {
           orderId: log.orderId,
+          logId: log.id, // Include the fulfillment log ID for API calls
           timestamp: log.timestamp,
           items: orderItems,
           customerName: orderData.customerName || 'Unknown Customer',
@@ -1245,6 +1278,9 @@ export default function PartialSkuSummary() {
                                 <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                                   Status
                                 </th>
+                                <th className="px-4 py-2 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                                  Order Status
+                                </th>
                               </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-gray-200">
@@ -1281,6 +1317,39 @@ export default function PartialSkuSummary() {
                                       <Badge variant="outline" className="text-orange-600 border-orange-200">
                                         {Math.round(item.progress)}%
                                       </Badge>
+                                    )}
+                                  </td>
+                                  <td className="px-4 py-2 whitespace-nowrap text-center">
+                                    {item.remainingQty > 0 ? (
+                                      <Select
+                                        value={item.manualOrderFlag || 'none'}
+                                        onValueChange={(value) => {
+                                          const flag = value === 'none' ? null : value as 'needs-ordering' | 'ordered';
+                                          updateManualOrderFlagMutation.mutate({
+                                            logId: order.logId,
+                                            sku: item.sku,
+                                            flag
+                                          });
+                                        }}
+                                        disabled={updateManualOrderFlagMutation.isPending}
+                                      >
+                                        <SelectTrigger className="w-32 h-8 text-xs">
+                                          <SelectValue />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          <SelectItem value="none">
+                                            <span className="text-gray-500">No flag</span>
+                                          </SelectItem>
+                                          <SelectItem value="needs-ordering">
+                                            <span className="text-orange-600">Needs Ordering</span>
+                                          </SelectItem>
+                                          <SelectItem value="ordered">
+                                            <span className="text-green-600">Ordered</span>
+                                          </SelectItem>
+                                        </SelectContent>
+                                      </Select>
+                                    ) : (
+                                      <span className="text-xs text-gray-400">Complete</span>
                                     )}
                                   </td>
                                 </tr>
