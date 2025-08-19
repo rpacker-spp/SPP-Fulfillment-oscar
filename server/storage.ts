@@ -265,7 +265,15 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAllOrders(): Promise<Order[]> {
-    return await db.select().from(orders).orderBy(desc(orders.createdAt));
+    console.log('DATABASE: Fetching all orders...');
+    const startTime = Date.now();
+    
+    const result = await db.select().from(orders).orderBy(desc(orders.createdAt));
+    
+    const endTime = Date.now();
+    console.log(`DATABASE: Fetched ${result.length} orders in ${endTime - startTime}ms`);
+    
+    return result;
   }
 
   async createOrder(insertOrder: InsertOrder): Promise<Order> {

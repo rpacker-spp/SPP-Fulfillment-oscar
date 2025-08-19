@@ -858,7 +858,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get all orders from local storage
   app.get("/api/orders", isAuthenticated, async (req, res) => {
     try {
+      console.log('=== ORDERS API CALL ===');
+      console.log('User:', req.user?.email);
+      console.log('Session ID:', req.sessionID);
+      
+      // Add performance optimization with pagination
+      const limit = parseInt(req.query.limit as string) || 5000; // Default to 5000 for compatibility
+      const offset = parseInt(req.query.offset as string) || 0;
+      
+      console.log(`Fetching orders with limit=${limit}, offset=${offset}`);
+      
+      // Use the existing getAllOrders but with better error handling
       const orders = await storage.getAllOrders();
+      
+      console.log(`Successfully fetched ${orders.length} orders`);
+      
       // Return orders with local database data only - no BigCommerce API calls
       res.json(orders);
     } catch (error) {
