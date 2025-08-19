@@ -1,33 +1,139 @@
 import { useState, useEffect, useRef } from "react";
 import { useLocation, Link } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { isUnauthorizedError } from "@/lib/authUtils";
 import ScannerInput from "@/components/scanner-input";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
-import type { FulfillmentLog } from "@shared/schema";
+import type { FulfillmentLog, FulfillmentItem } from "@shared/schema";
 import { format } from "date-fns";
 import { SlideIn, HoverLift, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
+import { apiRequest } from "@/lib/queryClient";
+import { Plus, X, ShoppingBag } from "lucide-react";
+
+interface ManualOrderItem {
+  sku: string;
+  quantity: number;
+}
 
 export default function OrderSearch() {
   const [orderNumber, setOrderNumber] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [, setLocation] = useLocation();
   
+  // Manual Shopify order state
+  const [showManualOrderModal, setShowManualOrderModal] = useState(false);
+  const [manualOrderId, setManualOrderId] = useState("");
+  const [manualOrderItems, setManualOrderItems] = useState<ManualOrderItem[]>([
+    { sku: "", quantity: 1 }
+  ]);
+  const [manualOrderNotes, setManualOrderNotes] = useState("");
+  
   useTitle("Search Orders");
   const { toast } = useToast();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
   const isMobile = useIsMobile();
   const orderInputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+
+  // Manual Shopify order creation mutation
+  const createManualOrderMutation = useMutation({
+    mutationFn: async (orderData: { orderId: string; items: FulfillmentItem[]; notes?: string }) => {
+      return await apiRequest('POST', '/api/fulfillment-logs', {
+        orderId: `SHOPIFY-${orderData.orderId}`,
+        items: orderData.items,
+        status: 'partial',
+        notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      toast({
+        title: "Success",
+        description: "Manual Shopify order has been added successfully.",
+      });
+      setShowManualOrderModal(false);
+      resetManualOrderForm();
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create manual order",
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Helper functions for manual order management
+  const addManualOrderItem = () => {
+    setManualOrderItems([...manualOrderItems, { sku: "", quantity: 1 }]);
+  };
+
+  const removeManualOrderItem = (index: number) => {
+    if (manualOrderItems.length > 1) {
+      setManualOrderItems(manualOrderItems.filter((_, i) => i !== index));
+    }
+  };
+
+  const updateManualOrderItem = (index: number, field: keyof ManualOrderItem, value: string | number) => {
+    const updatedItems = [...manualOrderItems];
+    updatedItems[index] = { ...updatedItems[index], [field]: value };
+    setManualOrderItems(updatedItems);
+  };
+
+  const resetManualOrderForm = () => {
+    setManualOrderId("");
+    setManualOrderItems([{ sku: "", quantity: 1 }]);
+    setManualOrderNotes("");
+  };
+
+  const handleSubmitManualOrder = () => {
+    // Validation
+    if (!manualOrderId.trim()) {
+      toast({
+        title: "Validation Error",
+        description: "Please enter an order ID",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const validItems = manualOrderItems.filter(item => item.sku.trim() && item.quantity > 0);
+    if (validItems.length === 0) {
+      toast({
+        title: "Validation Error", 
+        description: "Please add at least one valid item (SKU and quantity)",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    // Convert to FulfillmentItem format
+    const fulfillmentItems: FulfillmentItem[] = validItems.map(item => ({
+      sku: item.sku.trim(),
+      expected: item.quantity,
+      scanned: 0,
+      manual: 0,
+      manualOrderFlag: 'needs-ordering'
+    }));
+
+    createManualOrderMutation.mutate({
+      orderId: manualOrderId.trim(),
+      items: fulfillmentItems,
+      notes: manualOrderNotes.trim()
+    });
+  };
 
   // Fetch recent fulfillment logs
   const { data: recentLogs = [] } = useQuery<FulfillmentLog[]>({
@@ -279,13 +385,21 @@ export default function OrderSearch() {
             </SlideIn>
           </div>
 
-          {/* Partial Orders Link - Mobile */}
-          <div className="mt-6">
+          {/* Action Buttons - Mobile */}
+          <div className="mt-6 space-y-3">
             <Link href="/partial-orders">
               <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200">
                 <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
               </Button>
             </Link>
+
+            <Dialog open={showManualOrderModal} onOpenChange={setShowManualOrderModal}>
+              <DialogTrigger asChild>
+                <Button className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg shadow-md hover:shadow-lg transition-all duration-200">
+                  <ShoppingBag className="mr-2" size={18} />Add Shopify Order
+                </Button>
+              </DialogTrigger>
+            </Dialog>
           </div>
 
           {/* Recent Orders - Mobile */}
@@ -402,13 +516,21 @@ export default function OrderSearch() {
             </CardContent>
         </Card>
         
-        {/* Partial Orders Link */}
-        <div className="mb-6">
+        {/* Action Buttons */}
+        <div className="mb-6 space-y-4">
           <Link href="/partial-orders">
             <Button className="w-full bg-yellow-600 hover:bg-yellow-700 text-white font-semibold py-4 px-6 rounded-xl text-lg shadow-md hover:shadow-lg transition-all duration-200">
               <i className="fas fa-exclamation-circle mr-2"></i>View Partial Orders
             </Button>
           </Link>
+
+          <Dialog open={showManualOrderModal} onOpenChange={setShowManualOrderModal}>
+            <DialogTrigger asChild>
+              <Button className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-4 px-6 rounded-xl text-lg shadow-md hover:shadow-lg transition-all duration-200">
+                <ShoppingBag className="mr-2" size={20} />Add Shopify Order
+              </Button>
+            </DialogTrigger>
+          </Dialog>
         </div>
       </div>
       
@@ -472,6 +594,112 @@ export default function OrderSearch() {
         </Accordion>
       </div>
     </div>
+
+    {/* Manual Shopify Order Modal */}
+    <Dialog open={showManualOrderModal} onOpenChange={setShowManualOrderModal}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Add Manual Shopify Order</DialogTitle>
+        </DialogHeader>
+        
+        <div className="space-y-4">
+          {/* Order ID */}
+          <div>
+            <Label htmlFor="orderId">Shopify Order ID</Label>
+            <Input
+              id="orderId"
+              placeholder="e.g. 12345"
+              value={manualOrderId}
+              onChange={(e) => setManualOrderId(e.target.value)}
+            />
+          </div>
+
+          {/* Order Items */}
+          <div>
+            <Label>Order Items</Label>
+            <div className="space-y-2">
+              {manualOrderItems.map((item, index) => (
+                <div key={index} className="flex gap-2 items-center">
+                  <Input
+                    placeholder="SKU"
+                    value={item.sku}
+                    onChange={(e) => updateManualOrderItem(index, 'sku', e.target.value)}
+                    className="flex-1"
+                  />
+                  <Input
+                    type="number"
+                    placeholder="Qty"
+                    min="1"
+                    value={item.quantity}
+                    onChange={(e) => updateManualOrderItem(index, 'quantity', parseInt(e.target.value) || 1)}
+                    className="w-20"
+                  />
+                  {manualOrderItems.length > 1 && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => removeManualOrderItem(index)}
+                    >
+                      <X size={14} />
+                    </Button>
+                  )}
+                </div>
+              ))}
+              
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={addManualOrderItem}
+                className="w-full"
+              >
+                <Plus size={14} className="mr-2" />
+                Add Item
+              </Button>
+            </div>
+          </div>
+
+          {/* Notes */}
+          <div>
+            <Label htmlFor="notes">Notes (Optional)</Label>
+            <Textarea
+              id="notes"
+              placeholder="Additional notes about this order..."
+              value={manualOrderNotes}
+              onChange={(e) => setManualOrderNotes(e.target.value)}
+              rows={3}
+            />
+          </div>
+
+          {/* Action Buttons */}
+          <div className="flex gap-2 pt-4">
+            <Button
+              onClick={handleSubmitManualOrder}
+              disabled={createManualOrderMutation.isPending}
+              className="flex-1"
+            >
+              {createManualOrderMutation.isPending ? (
+                <>
+                  <i className="fas fa-spinner fa-spin mr-2"></i>
+                  Creating...
+                </>
+              ) : (
+                <>
+                  <Plus size={16} className="mr-2" />
+                  Add Order
+                </>
+              )}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => setShowManualOrderModal(false)}
+              disabled={createManualOrderMutation.isPending}
+            >
+              Cancel
+            </Button>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
     </div>
   );
 }
