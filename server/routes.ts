@@ -1101,6 +1101,99 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Update fulfillment log (for editing manual orders)
+  app.put('/api/fulfillment-logs/:orderId', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const logData = req.body;
+      const user = req.user;
+      
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+      
+      console.log(`Updating fulfillment log for order: ${orderId}`);
+      
+      // First, find the existing fulfillment log
+      const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+        
+      if (existingLogs.length === 0) {
+        return res.status(404).json({ error: 'Order not found' });
+      }
+      
+      const mostRecentLog = existingLogs[0];
+      
+      // Update the fulfillment log using the storage interface
+      const updatedLogData = {
+        orderId: logData.orderId,
+        items: logData.items,
+        status: logData.status || mostRecentLog.status,
+        notes: logData.notes,
+        completedBy: mostRecentLog.completedBy
+      };
+      
+      // Use the existing updateFulfillmentLog method if it exists, or create our own update
+      try {
+        // For now, we'll create a new log entry which is the current behavior
+        const savedLog = await storage.createFulfillmentLog(updatedLogData);
+        
+        // If this is a manual Shopify order, also update the order table
+        if (orderId.startsWith('SHOPIFY-')) {
+          const orderDate = (logData as any).orderDate ? new Date((logData as any).orderDate) : new Date();
+          
+          // Update the order record directly in the database
+          await db.update(orders)
+            .set({
+              items: logData.items.map((item: any) => ({
+                id: 0,
+                product_id: 0,
+                variant_id: 0,
+                order_id: 0,
+                name: item.name || item.sku,
+                sku: item.sku,
+                quantity: item.expected || item.total || 1,
+                price_ex_tax: "0.00",
+                price_inc_tax: "0.00",
+                price_tax: "0.00",
+                total_ex_tax: "0.00",
+                total_inc_tax: "0.00",
+                total_tax: "0.00",
+                weight: 0,
+                width: 0,
+                height: 0,
+                depth: 0,
+                bin_picking_number: item.binPickingNumber || '',
+                bin_number: item.binPickingNumber || '',
+                option_set_id: null,
+                parent_order_product_id: null,
+                is_bundled_product: false,
+                bundle_type: '',
+                bin_picking_number_weight: 0,
+                applied_discounts: [],
+                product_options: [],
+                configurable_fields: [],
+                upc: '',
+                gtin: '',
+                date_created: orderDate.toISOString(),
+                date_modified: orderDate.toISOString()
+              })),
+              dateCreated: orderDate,
+              dateModified: orderDate
+            })
+            .where(eq(orders.bigcommerceOrderId, orderId));
+        }
+        
+        res.json(savedLog);
+      } catch (updateError) {
+        console.error('Error updating fulfillment log:', updateError);
+        res.status(500).json({ error: 'Failed to update fulfillment log' });
+      }
+    } catch (error) {
+      console.error('Error in PUT fulfillment log route:', error);
+      res.status(500).json({ error: 'Failed to update fulfillment log' });
+    }
+  });
+
   // Create fulfillment log
   app.post("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {

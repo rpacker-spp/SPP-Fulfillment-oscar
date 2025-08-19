@@ -42,6 +42,7 @@ export default function OrderSearch() {
   
   // Manual Shopify order state
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState<string | null>(null); // Track which order is being edited
   const [manualOrderId, setManualOrderId] = useState("");
   const [manualOrderDate, setManualOrderDate] = useState(() => {
     // Default to today's date
@@ -60,16 +61,30 @@ export default function OrderSearch() {
   const orderInputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
 
-  // Manual Shopify order creation mutation
+  // Manual Shopify order creation/update mutation
   const createManualOrderMutation = useMutation({
-    mutationFn: async (orderData: { orderId: string; orderDate: string; items: FulfillmentItem[]; notes?: string }) => {
-      return await apiRequest('POST', '/api/fulfillment-logs', {
-        orderId: `SHOPIFY-${orderData.orderId}`,
-        orderDate: orderData.orderDate,
-        items: orderData.items,
-        status: 'partial',
-        notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
-      });
+    mutationFn: async (orderData: { orderId: string; orderDate: string; items: FulfillmentItem[]; notes?: string; isEdit?: boolean }) => {
+      const fullOrderId = `SHOPIFY-${orderData.orderId}`;
+      
+      if (orderData.isEdit) {
+        // Update existing order
+        return await apiRequest('PUT', `/api/fulfillment-logs/${editingOrderId}`, {
+          orderId: fullOrderId,
+          orderDate: orderData.orderDate,
+          items: orderData.items,
+          status: 'partial',
+          notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
+        });
+      } else {
+        // Create new order
+        return await apiRequest('POST', '/api/fulfillment-logs', {
+          orderId: fullOrderId,
+          orderDate: orderData.orderDate,
+          items: orderData.items,
+          status: 'partial',
+          notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
+        });
+      }
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
@@ -116,12 +131,55 @@ export default function OrderSearch() {
   }, []);
 
   const resetManualOrderForm = useCallback(() => {
+    setEditingOrderId(null);
     setManualOrderId("");
     const today = new Date();
     setManualOrderDate(today.toISOString().split('T')[0]);
     setManualOrderItems([{ sku: "", productName: "", quantity: 1 }]);
     setManualOrderNotes("");
   }, []);
+
+  // Function to populate form with existing order data for editing
+  const populateFormForEdit = useCallback(async (orderId: string) => {
+    try {
+      // Fetch order details
+      const orderResponse = await apiRequest('GET', `/api/orders/${orderId}`);
+      const logResponse = await apiRequest('GET', `/api/fulfillment-logs/order/${orderId}`);
+      
+      if (orderResponse && logResponse && Array.isArray(logResponse) && logResponse.length > 0) {
+        const order = orderResponse as any;
+        const log = logResponse[0] as any;
+        
+        // Extract order ID without SHOPIFY- prefix
+        const cleanOrderId = order.bigcommerceOrderId.replace('SHOPIFY-', '');
+        
+        setEditingOrderId(orderId);
+        setManualOrderId(cleanOrderId);
+        
+        // Set order date from the actual order creation date
+        const orderDate = new Date(order.dateCreated);
+        setManualOrderDate(orderDate.toISOString().split('T')[0]);
+        
+        // Populate items from fulfillment log
+        const existingItems = log.items.map((item: any) => ({
+          sku: item.sku || '',
+          productName: item.name || '',
+          quantity: item.expected || item.total || 1
+        }));
+        
+        setManualOrderItems(existingItems);
+        setManualOrderNotes(log.notes || '');
+        setShowManualOrderModal(true);
+      }
+    } catch (error) {
+      console.error('Error loading order for edit:', error);
+      toast({
+        title: "Error",
+        description: "Failed to load order details for editing.",
+        variant: "destructive"
+      });
+    }
+  }, [toast]);
 
   // Fetch recent fulfillment logs
   const { data: recentLogs = [] } = useQuery<FulfillmentLog[]>({
@@ -184,7 +242,8 @@ export default function OrderSearch() {
       orderId: manualOrderId.trim(),
       orderDate: manualOrderDate,
       items: fulfillmentItems,
-      notes: manualOrderNotes.trim()
+      notes: manualOrderNotes.trim(),
+      isEdit: !!editingOrderId
     });
   }, [manualOrderId, manualOrderItems, manualOrderNotes, createManualOrderMutation, toast, recentLogs]);
 
@@ -508,9 +567,9 @@ export default function OrderSearch() {
               
               <div className="space-y-3">
                 {recentOrders.slice(0, 3).map((log) => (
-                  <Link key={log.id} href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
-                    <div className="bg-white rounded-lg border border-gray-200 p-4 hover:bg-gray-50 transition-colors">
-                      <div className="flex justify-between items-start mb-2">
+                  <div key={log.id} className="bg-white rounded-lg border border-gray-200 p-4 hover:bg-gray-50 transition-colors">
+                    <div className="flex justify-between items-start mb-2">
+                      <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                         <span className="font-medium text-blue-600">
                           #{log.orderId}
                           {(log.status === 'partial' || log.status === 'incomplete') && (
@@ -519,14 +578,32 @@ export default function OrderSearch() {
                             </span>
                           )}
                         </span>
+                      </Link>
+                      <div className="flex items-center gap-2">
                         {getStatusBadge(log.status)}
+                        {log.orderId.startsWith('SHOPIFY-') && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-6 px-2 text-xs"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              populateFormForEdit(log.orderId);
+                            }}
+                          >
+                            <i className="fas fa-edit mr-1"></i>Edit
+                          </Button>
+                        )}
                       </div>
+                    </div>
+                    <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                       <div className="flex justify-between items-center text-sm text-gray-600">
                         <span>{getTotalItems(log)} items</span>
                         <span>{format(new Date(log.timestamp), 'MMM d, h:mm a')}</span>
                       </div>
-                    </div>
-                  </Link>
+                    </Link>
+                  </div>
                 ))}
               </div>
             </div>
@@ -653,14 +730,32 @@ export default function OrderSearch() {
                   <div className="divide-y divide-gray-200">
                     {recentOrders.map((log) => (
                       <div key={log.id} className="p-4 hover:bg-gray-50">
-                        <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
-                          <div className="space-y-2">
-                            <div className="flex justify-between items-start">
+                        <div className="space-y-2">
+                          <div className="flex justify-between items-start">
+                            <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                               <span className="text-blue-600 hover:text-blue-800 font-medium text-sm">
                                 #{log.orderId}
                               </span>
+                            </Link>
+                            <div className="flex items-center gap-1">
                               {getStatusBadge(log.status)}
+                              {log.orderId.startsWith('SHOPIFY-') && (
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-5 px-1 text-xs"
+                                  onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    populateFormForEdit(log.orderId);
+                                  }}
+                                >
+                                  <i className="fas fa-edit"></i>
+                                </Button>
+                              )}
                             </div>
+                          </div>
+                          <Link href={(log.status === 'partial' || log.status === 'incomplete') ? `/order/${log.orderId}` : `/history/${log.orderId}`}>
                             <div className="text-xs text-gray-500">
                               {getTotalItems(log)} items
                             </div>
@@ -672,8 +767,8 @@ export default function OrderSearch() {
                                 <i className="fas fa-edit mr-1"></i>Continue
                               </div>
                             )}
-                          </div>
-                        </Link>
+                          </Link>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -693,9 +788,14 @@ export default function OrderSearch() {
         onKeyDown={(e) => e.stopPropagation()}
       >
         <DialogHeader>
-          <DialogTitle>Add Manual Shopify Order</DialogTitle>
+          <DialogTitle>
+            {editingOrderId ? 'Edit Manual Shopify Order' : 'Add Manual Shopify Order'}
+          </DialogTitle>
           <DialogDescription>
-            Create a manual entry for a Shopify order to track stock requirements for items that need ordering.
+            {editingOrderId 
+              ? 'Update the manual Shopify order details and items.'
+              : 'Create a manual entry for a Shopify order to track stock requirements for items that need ordering.'
+            }
           </DialogDescription>
         </DialogHeader>
         
@@ -893,12 +993,12 @@ export default function OrderSearch() {
               {createManualOrderMutation.isPending ? (
                 <>
                   <i className="fas fa-spinner fa-spin mr-2"></i>
-                  Creating...
+                  {editingOrderId ? "Updating..." : "Creating..."}
                 </>
               ) : (
                 <>
                   <Plus size={16} className="mr-2" />
-                  Add Order
+                  {editingOrderId ? "Update Order" : "Add Order"}
                 </>
               )}
             </Button>
