@@ -365,15 +365,22 @@ export default function OrderSearch() {
         // BigCommerce order not found, continue
       }
 
-      // Search for Shopify orders in fulfillment logs
+      // Search for Shopify orders in fulfillment logs (check backend directly)
       const shopifyOrderId = `SHOPIFY-${searchNumber}`;
-      const shopifyLog = recentLogs.find(log => log.orderId === shopifyOrderId);
-      if (shopifyLog) {
-        choices.push({
-          type: 'shopify' as const,
-          orderId: shopifyOrderId,
-          displayName: `Shopify Order #${searchNumber}`
-        });
+      try {
+        const shopifyLogResponse = await fetch(`/api/fulfillment-logs/order/${shopifyOrderId}`);
+        if (shopifyLogResponse.ok) {
+          const shopifyLogs = await shopifyLogResponse.json();
+          if (shopifyLogs && shopifyLogs.length > 0) {
+            choices.push({
+              type: 'shopify' as const,
+              orderId: shopifyOrderId,
+              displayName: `Manual Shopify Order #${searchNumber}`
+            });
+          }
+        }
+      } catch (error) {
+        // Shopify order not found, continue
       }
 
       if (choices.length === 0) {
