@@ -57,7 +57,7 @@ export default function OrderSearch() {
         notes: orderData.notes || `Manual Shopify order entry: ${orderData.orderId}`
       });
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
       toast({
         title: "Success",
@@ -65,6 +65,10 @@ export default function OrderSearch() {
       });
       setShowManualOrderModal(false);
       resetManualOrderForm();
+      
+      // Redirect to fulfillment page for the newly created order
+      const shopifyOrderId = `SHOPIFY-${manualOrderId.trim()}`;
+      setLocation(`/order/${shopifyOrderId}?from=manual`);
     },
     onError: (error: any) => {
       toast({
@@ -243,6 +247,9 @@ export default function OrderSearch() {
     }
   }, [isAuthenticated, authLoading, toast]);
 
+  const [showOrderChoiceModal, setShowOrderChoiceModal] = useState(false);
+  const [orderChoices, setOrderChoices] = useState<Array<{type: 'bigcommerce' | 'shopify', orderId: string, displayName: string}>>([]);
+
   const handleSearchOrder = async () => {
     if (!orderNumber.trim()) {
       toast({
@@ -255,56 +262,60 @@ export default function OrderSearch() {
 
     setIsLoading(true);
     try {
-      const response = await fetch(`/api/orders/${orderNumber.trim()}`);
-      
-      if (!response.ok) {
-        if (response.status === 404) {
-          toast({
-            title: "Order Not Found",
-            description: `Order ${orderNumber} was not found in BigCommerce.`,
-            variant: "destructive"
-          });
-          return;
-        }
-        
-        if (response.status === 400) {
-          // Check if this is a status validation error
-          const errorData = await response.json();
-          if (errorData.canFulfill === false && errorData.orderStatus) {
-            toast({
-              title: "Order Cannot Be Fulfilled",
-              description: `Order ${orderNumber} has status "${errorData.orderStatus}" and cannot be fulfilled. Only orders with status "Order Confirmed" or "Awaiting Shipment" can be processed.`,
-              variant: "destructive"
+      const searchNumber = orderNumber.trim();
+      const choices = [];
+
+      // Search for BigCommerce orders (limited to last 6 months)
+      try {
+        const bcResponse = await fetch(`/api/orders/${searchNumber}`);
+        if (bcResponse.ok) {
+          const bcOrder = await bcResponse.json();
+          
+          // Check if the order is within last 6 months
+          const sixMonthsAgo = new Date();
+          sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+          const orderDate = new Date(bcOrder.dateCreated);
+          
+          if (orderDate >= sixMonthsAgo) {
+            choices.push({
+              type: 'bigcommerce' as const,
+              orderId: searchNumber,
+              displayName: `BigCommerce Order #${searchNumber}`
             });
-            return;
           }
         }
-        
-        throw new Error(`Failed to fetch order: ${response.status}`);
+      } catch (error) {
+        // BigCommerce order not found, continue
       }
 
-      const order = await response.json();
-      
-      // Check if order has been completed by looking at fulfillment logs
-      const logsResponse = await fetch(`/api/fulfillment-logs/order/${orderNumber.trim()}`);
-      if (logsResponse.ok) {
-        const logs = await logsResponse.json();
-        const completedLog = logs.find((log: any) => log.status === 'fulfilled');
-        
-        if (completedLog) {
-          // Order is already completed, redirect to history detail page
-          toast({
-            title: "Order Complete",
-            description: `Order ${orderNumber} has already been completed and fulfilled.`,
-            variant: "default"
-          });
-          setLocation(`/history/${order.bigcommerceOrderId}`);
-          return;
-        }
+      // Search for Shopify orders in fulfillment logs
+      const shopifyOrderId = `SHOPIFY-${searchNumber}`;
+      const shopifyLog = recentLogs.find(log => log.orderId === shopifyOrderId);
+      if (shopifyLog) {
+        choices.push({
+          type: 'shopify' as const,
+          orderId: shopifyOrderId,
+          displayName: `Shopify Order #${searchNumber}`
+        });
       }
-      
-      // Order is not completed, proceed to fulfillment page
-      setLocation(`/order/${order.bigcommerceOrderId}?from=search`);
+
+      if (choices.length === 0) {
+        toast({
+          title: "Order Not Found",
+          description: `Order ${searchNumber} was not found in BigCommerce (last 6 months) or Shopify orders.`,
+          variant: "destructive"
+        });
+        return;
+      }
+
+      if (choices.length === 1) {
+        // Only one order found, proceed directly
+        await handleOrderChoice(choices[0]);
+      } else {
+        // Multiple orders found, show choice modal
+        setOrderChoices(choices);
+        setShowOrderChoiceModal(true);
+      }
     } catch (error) {
       console.error("Error searching order:", error);
       toast({
@@ -314,6 +325,49 @@ export default function OrderSearch() {
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleOrderChoice = async (choice: {type: 'bigcommerce' | 'shopify', orderId: string}) => {
+    try {
+      if (choice.type === 'bigcommerce') {
+        // Handle BigCommerce order
+        const response = await fetch(`/api/orders/${choice.orderId}`);
+        if (!response.ok) {
+          throw new Error(`Failed to fetch BigCommerce order: ${response.status}`);
+        }
+        
+        const order = await response.json();
+        
+        // Check if order has been completed
+        const logsResponse = await fetch(`/api/fulfillment-logs/order/${choice.orderId}`);
+        if (logsResponse.ok) {
+          const logs = await logsResponse.json();
+          const completedLog = logs.find((log: any) => log.status === 'fulfilled');
+          
+          if (completedLog) {
+            toast({
+              title: "Order Complete",
+              description: `Order ${choice.orderId} has already been completed and fulfilled.`,
+              variant: "default"
+            });
+            setLocation(`/history/${order.bigcommerceOrderId}`);
+            return;
+          }
+        }
+        
+        setLocation(`/order/${order.bigcommerceOrderId}?from=search`);
+      } else {
+        // Handle Shopify order
+        setLocation(`/order/${choice.orderId}?from=search`);
+      }
+    } catch (error) {
+      console.error("Error handling order choice:", error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to load order. Please try again.",
+        variant: "destructive"
+      });
     }
   };
 
@@ -789,6 +843,54 @@ export default function OrderSearch() {
             </Button>
           </div>
         </form>
+      </DialogContent>
+    </Dialog>
+
+    {/* Order Choice Modal */}
+    <Dialog open={showOrderChoiceModal} onOpenChange={setShowOrderChoiceModal}>
+      <DialogContent className="max-w-md">
+        <DialogHeader>
+          <DialogTitle>Multiple Orders Found</DialogTitle>
+          <DialogDescription>
+            Found multiple orders with number {orderNumber}. Please select which one to fulfill:
+          </DialogDescription>
+        </DialogHeader>
+        
+        <div className="space-y-3">
+          {orderChoices.map((choice, index) => (
+            <Button
+              key={index}
+              variant="outline"
+              className="w-full justify-start text-left p-4 h-auto"
+              onClick={() => {
+                setShowOrderChoiceModal(false);
+                handleOrderChoice(choice);
+              }}
+            >
+              <div className="flex items-center gap-3">
+                <div className={`w-3 h-3 rounded-full ${
+                  choice.type === 'bigcommerce' ? 'bg-blue-500' : 'bg-green-500'
+                }`}></div>
+                <div>
+                  <div className="font-medium">{choice.displayName}</div>
+                  <div className="text-sm text-gray-500">
+                    {choice.type === 'bigcommerce' ? 'BigCommerce Order' : 'Manual Shopify Order'}
+                  </div>
+                </div>
+              </div>
+            </Button>
+          ))}
+        </div>
+
+        <div className="pt-4">
+          <Button
+            variant="outline"
+            className="w-full"
+            onClick={() => setShowOrderChoiceModal(false)}
+          >
+            Cancel
+          </Button>
+        </div>
       </DialogContent>
     </Dialog>
     </div>
