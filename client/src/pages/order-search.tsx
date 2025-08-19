@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogDescription } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -77,19 +77,24 @@ export default function OrderSearch() {
 
   // Helper functions for manual order management
   const addManualOrderItem = () => {
-    setManualOrderItems([...manualOrderItems, { sku: "", quantity: 1 }]);
+    setManualOrderItems(prevItems => [...prevItems, { sku: "", quantity: 1 }]);
   };
 
   const removeManualOrderItem = (index: number) => {
-    if (manualOrderItems.length > 1) {
-      setManualOrderItems(manualOrderItems.filter((_, i) => i !== index));
-    }
+    setManualOrderItems(prevItems => {
+      if (prevItems.length > 1) {
+        return prevItems.filter((_, i) => i !== index);
+      }
+      return prevItems;
+    });
   };
 
   const updateManualOrderItem = (index: number, field: keyof ManualOrderItem, value: string | number) => {
-    const updatedItems = [...manualOrderItems];
-    updatedItems[index] = { ...updatedItems[index], [field]: value };
-    setManualOrderItems(updatedItems);
+    setManualOrderItems(prevItems => {
+      const updatedItems = [...prevItems];
+      updatedItems[index] = { ...updatedItems[index], [field]: value };
+      return updatedItems;
+    });
   };
 
   const resetManualOrderForm = () => {
@@ -600,6 +605,9 @@ export default function OrderSearch() {
       <DialogContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>Add Manual Shopify Order</DialogTitle>
+          <DialogDescription>
+            Create a manual entry for a Shopify order to track stock requirements for items that need ordering.
+          </DialogDescription>
         </DialogHeader>
         
         <div className="space-y-4">
@@ -630,8 +638,12 @@ export default function OrderSearch() {
                     type="number"
                     placeholder="Qty"
                     min="1"
-                    value={item.quantity}
-                    onChange={(e) => updateManualOrderItem(index, 'quantity', parseInt(e.target.value) || 1)}
+                    value={item.quantity.toString()}
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      const numValue = value === '' ? 1 : Math.max(1, parseInt(value) || 1);
+                      updateManualOrderItem(index, 'quantity', numValue);
+                    }}
                     className="w-20"
                   />
                   {manualOrderItems.length > 1 && (
