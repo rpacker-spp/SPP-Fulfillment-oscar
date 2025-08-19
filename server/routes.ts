@@ -1105,6 +1105,71 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
       const logData = insertFulfillmentLogSchema.parse(req.body);
+      
+      // Check if this is a manual Shopify order (starts with SHOPIFY-)
+      if (logData.orderId.startsWith('SHOPIFY-')) {
+        // First check if the order already exists to prevent duplicates
+        try {
+          const existingOrder = await storage.getOrder(logData.orderId);
+          if (existingOrder) {
+            // Order exists, just create the fulfillment log
+            const savedLog = await storage.createFulfillmentLog(logData);
+            return res.status(201).json(savedLog);
+          }
+        } catch (error) {
+          // Order doesn't exist, continue to create it
+        }
+
+        // Create the Shopify order record first
+        const shopifyOrder = {
+          bigcommerceOrderId: logData.orderId, // Use SHOPIFY-XXXX as the unique identifier
+          customerName: 'Manual Shopify Order',
+          customerEmail: '',
+          items: logData.items.map((item: any) => ({
+            id: 0,
+            product_id: 0,
+            variant_id: 0,
+            order_id: 0,
+            name: item.name,
+            sku: item.sku,
+            quantity: item.total,
+            price_ex_tax: "0.00",
+            price_inc_tax: "0.00",
+            price_tax: "0.00",
+            total_ex_tax: "0.00",
+            total_inc_tax: "0.00",
+            total_tax: "0.00",
+            weight: 0,
+            width: 0,
+            height: 0,
+            depth: 0,
+            bin_picking_number: item.binPickingNumber || '',
+            bin_number: item.binPickingNumber || '',
+            option_set_id: null,
+            parent_order_product_id: null,
+            is_bundled_product: false,
+            bundle_type: '',
+            bin_picking_number_weight: 0,
+            applied_discounts: [],
+            product_options: [],
+            configurable_fields: [],
+            upc: '',
+            gtin: '',
+            date_created: new Date().toISOString(),
+            date_modified: new Date().toISOString()
+          })),
+          orderStatus: 'Awaiting Fulfillment',
+          dateCreated: new Date(),
+          dateModified: new Date(),
+          shippingMethod: 'Manual Entry',
+          totalIncTax: "0.00",
+          subtotalIncTax: "0.00"
+        };
+
+        // Create the order record
+        await storage.createOrder(shopifyOrder);
+      }
+
       const savedLog = await storage.createFulfillmentLog(logData);
       res.status(201).json(savedLog);
     } catch (error) {
