@@ -33,21 +33,16 @@ class SyncService {
     const baseDelay = 1000; // 1 second
     
     try {
-      const apiVersion = useV3 ? 'v3/catalog' : 'v2';
-      const authHeader = useV3 ? 'X-Auth-Client' : 'X-Auth-Token';
-      const authValue = useV3 ? process.env.BIGCOMMERCE_CLIENT_ID : this.bigcommerceConfig.accessToken;
+      // V3 API uses different base path structure
+      const apiVersion = useV3 ? 'v3' : 'v2';
       
       const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         'Accept': 'application/json'
       };
       
-      if (useV3) {
-        headers['X-Auth-Client'] = process.env.BIGCOMMERCE_CLIENT_ID || '';
-        headers['X-Auth-Token'] = this.bigcommerceConfig.accessToken;
-      } else {
-        headers['X-Auth-Token'] = this.bigcommerceConfig.accessToken;
-      }
+      // Both V2 and V3 use X-Auth-Token for authentication
+      headers['X-Auth-Token'] = this.bigcommerceConfig.accessToken;
       
       const response = await fetch(
         `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/${apiVersion}/${endpoint}`,
