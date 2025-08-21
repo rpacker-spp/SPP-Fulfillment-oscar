@@ -17,6 +17,7 @@ import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
 import type { FulfillmentLog, FulfillmentItem } from "@shared/schema";
 import { format } from "date-fns";
+import { formatAustralianDate, parseAustralianDate, getTodayAustralian, isoToAustralianDate, australianToHtmlDate, htmlToAustralianDate } from "@/utils/date-utils";
 import { SlideIn, HoverLift, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
 import { apiRequest } from "@/lib/queryClient";
@@ -44,11 +45,7 @@ export default function OrderSearch() {
   const [showManualOrderModal, setShowManualOrderModal] = useState(false);
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null); // Track which order is being edited
   const [manualOrderId, setManualOrderId] = useState("");
-  const [manualOrderDate, setManualOrderDate] = useState(() => {
-    // Default to today's date
-    const today = new Date();
-    return today.toISOString().split('T')[0];
-  });
+  const [manualOrderDate, setManualOrderDate] = useState(() => getTodayAustralian());
   const [manualOrderItems, setManualOrderItems] = useState<ManualOrderItem[]>([
     { sku: "", productName: "", quantity: 1 }
   ]);
@@ -133,8 +130,7 @@ export default function OrderSearch() {
   const resetManualOrderForm = useCallback(() => {
     setEditingOrderId(null);
     setManualOrderId("");
-    const today = new Date();
-    setManualOrderDate(today.toISOString().split('T')[0]);
+    setManualOrderDate(getTodayAustralian());
     setManualOrderItems([{ sku: "", productName: "", quantity: 1 }]);
     setManualOrderNotes("");
   }, []);
@@ -156,9 +152,9 @@ export default function OrderSearch() {
         setEditingOrderId(orderId);
         setManualOrderId(cleanOrderId);
         
-        // Set order date from the actual order creation date
-        const orderDate = new Date(order.dateCreated);
-        setManualOrderDate(orderDate.toISOString().split('T')[0]);
+        // Set order date from the actual order creation date in Australian format
+        const orderDate = new Date(order.dateCreated || order.createdAt);
+        setManualOrderDate(formatAustralianDate(orderDate));
         
         // Populate items from fulfillment log
         const existingItems = log.items.map((item: any) => ({
@@ -866,10 +862,12 @@ export default function OrderSearch() {
               type="date"
               id="manual-order-date"
               name="manual-order-date"
-              value={manualOrderDate}
+              value={australianToHtmlDate(manualOrderDate)}
               onChange={(e) => {
                 e.stopPropagation();
-                setManualOrderDate(e.target.value);
+                // Convert HTML date format back to Australian format
+                const australianDate = htmlToAustralianDate(e.target.value);
+                setManualOrderDate(australianDate);
               }}
               onKeyDown={(e) => {
                 e.stopPropagation();
