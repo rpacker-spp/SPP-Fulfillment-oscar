@@ -148,9 +148,9 @@ class SyncService {
             // params.append('date_modified:min', modifiedSince.toISOString());
           }
 
-          // Fetch products from BigCommerce using V2 API which has bin_picking_number as a direct field
-          const response = await this.fetchFromBigCommerce(`products?${params}`, 0, false);
-          const bcProducts = response || []; // V2 API returns array directly, not wrapped in data
+          // Fetch products from BigCommerce using V3 Catalog API for better data structure and images
+          const response = await this.fetchFromBigCommerce(`catalog/products?include=images,variants&${params}`, 0, true);
+          const bcProducts = response?.data || []; // V3 API returns {data: [...], meta: {...}}
           
           if (!Array.isArray(bcProducts) || bcProducts.length === 0) {
             hasMore = false;
@@ -163,29 +163,16 @@ class SyncService {
           // Get all SKUs including variants for bin picking number preservation
           const allSkus: string[] = bcProducts.map(p => p.sku);
           
-          // Pre-fetch all variant SKUs to include in lookup using V3 API
-          // FIXED: Check option_set_id instead of has_options since has_options can be null
+          // V3 API includes variants in the response, so extract them directly
           for (const product of bcProducts) {
-            // Always check for variants regardless of has_options flag since it's unreliable
-            try {
-              // Use V3 API for variants to get proper barcode data
-              const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
-              const variantsData = variantsResponse?.data || [];
-              
-              if (variantsData.length > 0) {
-                console.log(`[Sync] Product ${product.id} (${product.sku}) has ${variantsData.length} variants`);
-                for (const variant of variantsData) {
-                  if (variant.sku && variant.sku !== product.sku) {
-                    allSkus.push(variant.sku);
-                  }
+            if (product.variants && Array.isArray(product.variants)) {
+              console.log(`[Sync] Product ${product.id} (${product.sku}) has ${product.variants.length} variants (from V3 API)`);
+              for (const variant of product.variants) {
+                if (variant.sku && variant.sku !== product.sku) {
+                  allSkus.push(variant.sku);
                 }
-                totalVariantsSynced += variantsData.length;
               }
-            } catch (error) {
-              // Only log if it's not a 404 (product has no variants)
-              if (!(error instanceof Error) || !error.message?.includes('404')) {
-                console.log(`[Sync] Failed to pre-fetch variants for product ${product.id}`);
-              }
+              totalVariantsSynced += product.variants.length;
             }
           }
           
@@ -202,50 +189,41 @@ class SyncService {
             const parentProduct = await this.transformProduct(product, existingBinNumber);
             productsToUpsert.push(parentProduct);
             
-            // ALWAYS fetch and add variants using V3 API for better barcode support
-            // Don't rely on has_options flag since it's unreliable (often null)
-            try {
-              // Use V3 API to get variants with full barcode support
-              const variantsResponse = await this.fetchFromBigCommerce(`catalog/variants?product_id=${product.id}&limit=100`, 0, true);
-              const variantsData = variantsResponse?.data || [];
+            // Process variants directly from V3 API response
+            if (product.variants && Array.isArray(product.variants)) {
+              console.log(`[Sync] Processing ${product.variants.length} variants for product ${product.id} (${product.name})`);
               
-              if (variantsData.length > 0) {
-                console.log(`[Sync] Processing ${variantsData.length} variants for product ${product.id} (${product.name})`);
-                
-                for (const variant of variantsData) {
-                  if (variant.sku && variant.sku !== product.sku) {
-                    // Get existing bin number for variant
-                    const existingVariantBinNumber = existingBinNumbers[variant.sku];
-                    
-                    // Log variant barcode info for debugging
-                    if (variant.upc || variant.gtin || variant.mpn) {
-                      console.log(`[Sync] Variant ${variant.sku} has barcodes - UPC: ${variant.upc || 'none'}, GTIN: ${variant.gtin || 'none'}, MPN: ${variant.mpn || 'none'}`);
-                    }
-                    
-                    // Create a variant product entry with its own SKU
-                    // IMPORTANT: Prioritize variant-specific barcodes over parent product barcodes
-                    const variantProduct = await this.transformProduct({
-                      ...product,
-                      id: variant.id || product.id,
-                      sku: variant.sku,
-                      name: `${product.name} (${variant.option_values?.map((ov: any) => ov.label).join(', ') || 'Variant'})`,
-                      price: variant.price || product.price,
-                      sale_price: variant.sale_price || product.sale_price,
-                      inventory_level: variant.inventory_level || product.inventory_level,
-                      // CRITICAL: Use variant barcodes - V3 API provides these fields directly
-                      upc: variant.upc || product.upc || null,
-                      gtin: variant.gtin || product.gtin || null,
-                      bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
-                      variant_options: variant.option_values || []
-                    }, existingVariantBinNumber);
-                    productsToUpsert.push(variantProduct);
+              for (const variant of product.variants) {
+                if (variant.sku && variant.sku !== product.sku) {
+                  // Get existing bin number for variant
+                  const existingVariantBinNumber = existingBinNumbers[variant.sku];
+                  
+                  // Log variant barcode info for debugging
+                  if (variant.upc || variant.gtin || variant.mpn) {
+                    console.log(`[Sync] Variant ${variant.sku} has barcodes - UPC: ${variant.upc || 'none'}, GTIN: ${variant.gtin || 'none'}, MPN: ${variant.mpn || 'none'}`);
                   }
+                  
+                  // Create a variant product entry with its own SKU and VARIANT BigCommerce ID
+                  // CRITICAL: Use variant.id for bigcommerce_id to avoid unique constraint conflicts
+                  const variantProduct = await this.transformProduct({
+                    ...product,
+                    // IMPORTANT: Use variant ID to avoid bigcommerce_id unique constraint conflicts
+                    id: variant.id,
+                    sku: variant.sku,
+                    name: `${product.name} (${variant.option_values?.map((ov: any) => ov.label || ov.option_display_name).join(', ') || 'Variant'})`,
+                    price: variant.price || product.price,
+                    sale_price: variant.sale_price || product.sale_price,
+                    inventory_level: variant.inventory_level || product.inventory_level,
+                    // CRITICAL: Use variant barcodes - V3 API provides these fields directly
+                    upc: variant.upc || product.upc || null,
+                    gtin: variant.gtin || product.gtin || null,
+                    bin_picking_number: variant.bin_picking_number || product.bin_picking_number,
+                    variant_options: variant.option_values || [],
+                    // Pass images from parent product since variants don't have separate images
+                    images: product.images || []
+                  }, existingVariantBinNumber);
+                  productsToUpsert.push(variantProduct);
                 }
-              }
-            } catch (variantError) {
-              // Only log errors that aren't 404s (no variants found)
-              if (!(variantError instanceof Error) || !variantError.message?.includes('404')) {
-                console.log(`[Sync] Failed to fetch variants for product ${product.id}`);
               }
             }
           }
@@ -359,35 +337,24 @@ class SyncService {
       console.log(`[Sync] Product ${product.sku} barcodes - UPC: ${upc || 'none'}, GTIN: ${gtin || 'none'}`);
     }
     
-    // Fetch actual image data if images exist
+    // Process images from V3 API - they come as proper JSON arrays, no XML parsing needed!
     let processedImages: any[] = [];
-    if (product.images && product.images.url) {
-      try {
-        // Extract the images URL and make the API call
-        const imagesUrl = product.images.url.replace('https://api.bigcommerce.com/stores/', '').replace('/v2/', '');
-        const imageResponse = await this.fetchFromBigCommerce(imagesUrl, 0, false);
-        
-        if (Array.isArray(imageResponse)) {
-          processedImages = imageResponse.map((img: any) => ({
-            id: img.id,
-            product_id: img.product_id,
-            image_file: img.image_file,
-            zoom_url: img.zoom_url,
-            thumbnail_url: img.thumbnail_url,
-            standard_url: img.standard_url,
-            tiny_url: img.tiny_url,
-            is_thumbnail: img.is_thumbnail === 'true' || img.is_thumbnail === true,
-            sort_order: parseInt(img.sort_order) || 0,
-            description: img.description || '',
-            date_created: img.date_created,
-            date_modified: img.date_modified
-          }));
-          console.log(`[Sync] Fetched ${processedImages.length} images for product ${product.sku}`);
-        }
-      } catch (error) {
-        console.warn(`[Sync] Failed to fetch images for product ${product.sku}:`, error);
-        processedImages = [];
-      }
+    if (product.images && Array.isArray(product.images)) {
+      processedImages = product.images.map((img: any) => ({
+        id: img.id,
+        product_id: img.product_id,
+        image_file: img.image_file,
+        zoom_url: img.url_zoom,          // V3 API uses url_zoom instead of zoom_url
+        thumbnail_url: img.url_thumbnail, // V3 API uses url_thumbnail instead of thumbnail_url
+        standard_url: img.url_standard,   // V3 API uses url_standard instead of standard_url
+        tiny_url: img.url_tiny,          // V3 API uses url_tiny instead of tiny_url
+        is_thumbnail: img.is_thumbnail === true,
+        sort_order: parseInt(img.sort_order) || 0,
+        description: img.description || '',
+        date_created: img.date_created,
+        date_modified: img.date_modified
+      }));
+      console.log(`[Sync] Processed ${processedImages.length} images for product ${product.sku} from V3 API`);
     }
     
     return {
