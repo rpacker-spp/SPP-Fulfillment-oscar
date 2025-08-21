@@ -493,38 +493,48 @@ export default function ProductLookup() {
           <div className="md:flex">
             {/* Product Image */}
             <div className="md:w-1/3 p-4">
-              {product.images.length > 0 ? (
-                <div className="relative group cursor-pointer" onClick={() => setShowImageGallery(true)}>
-                  <img
-                    src={product.images[0].image_url || product.images[0].standard_url || ''}
-                    alt={product.name}
-                    className="w-full h-64 md:h-full object-contain bg-gray-50 rounded-lg transition-transform duration-200 group-hover:scale-105"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
-                    }}
-                  />
-                  {/* Overlay with zoom icon */}
-                  <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-200 rounded-lg flex items-center justify-center">
-                    <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white rounded-full p-3 shadow-lg">
-                      <i className="fas fa-search-plus text-xl text-gray-700"></i>
+              {(() => {
+                // Filter out null/undefined images and ensure we have valid image data
+                const validImages = product.images?.filter(img => img && (img.image_url || img.standard_url || img.zoom_url)) || [];
+                const firstValidImage = validImages[0];
+                
+                if (firstValidImage) {
+                  return (
+                    <div className="relative group cursor-pointer" onClick={() => setShowImageGallery(true)}>
+                      <img
+                        src={firstValidImage.image_url || firstValidImage.standard_url || ''}
+                        alt={product.name}
+                        className="w-full h-64 md:h-full object-contain bg-gray-50 rounded-lg transition-transform duration-200 group-hover:scale-105"
+                        onError={(e) => {
+                          (e.target as HTMLImageElement).src = 'https://via.placeholder.com/400x300?text=No+Image';
+                        }}
+                      />
+                      {/* Overlay with zoom icon */}
+                      <div className="absolute inset-0 bg-black bg-opacity-0 group-hover:bg-opacity-20 transition-all duration-200 rounded-lg flex items-center justify-center">
+                        <div className="opacity-0 group-hover:opacity-100 transition-opacity duration-200 bg-white rounded-full p-3 shadow-lg">
+                          <i className="fas fa-search-plus text-xl text-gray-700"></i>
+                        </div>
+                      </div>
+                      {/* Multiple images indicator */}
+                      {validImages.length > 1 && (
+                        <div className="absolute top-2 right-2 bg-black bg-opacity-70 text-white px-2 py-1 rounded-full text-xs">
+                          <i className="fas fa-images mr-1"></i>
+                          {validImages.length}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                  {/* Multiple images indicator */}
-                  {product.images.length > 1 && (
-                    <div className="absolute top-2 right-2 bg-black bg-opacity-70 text-white px-2 py-1 rounded-full text-xs">
-                      <i className="fas fa-images mr-1"></i>
-                      {product.images.length}
+                  );
+                } else {
+                  return (
+                    <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center rounded-lg">
+                      <div className="text-center text-gray-400">
+                        <i className="fas fa-image text-4xl mb-2"></i>
+                        <p>No image available</p>
+                      </div>
                     </div>
-                  )}
-                </div>
-              ) : (
-                <div className="w-full h-64 md:h-full bg-gray-100 flex items-center justify-center rounded-lg">
-                  <div className="text-center text-gray-400">
-                    <i className="fas fa-image text-4xl mb-2"></i>
-                    <p>No image available</p>
-                  </div>
-                </div>
-              )}
+                  );
+                }
+              })()}
             </div>
 
             {/* Product Information */}

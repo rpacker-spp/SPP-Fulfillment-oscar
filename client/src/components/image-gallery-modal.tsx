@@ -21,18 +21,24 @@ export default function ImageGalleryModal({
   const [currentIndex, setCurrentIndex] = useState(initialImageIndex);
   const [isZoomed, setIsZoomed] = useState(false);
 
-  if (!images || images.length === 0) return null;
+  // Filter out null/undefined images and ensure we have valid image data
+  const validImages = images?.filter(img => img && (img.image_url || img.standard_url || img.zoom_url)) || [];
+  
+  if (validImages.length === 0) return null;
 
-  const currentImage = images[currentIndex];
-  const hasMultipleImages = images.length > 1;
+  const currentImage = validImages[currentIndex];
+  
+  // Safety check to prevent accessing undefined properties
+  if (!currentImage) return null;
+  const hasMultipleImages = validImages.length > 1;
 
   const goToPrevious = () => {
-    setCurrentIndex((prev) => (prev === 0 ? images.length - 1 : prev - 1));
+    setCurrentIndex((prev) => (prev === 0 ? validImages.length - 1 : prev - 1));
     setIsZoomed(false);
   };
 
   const goToNext = () => {
-    setCurrentIndex((prev) => (prev === images.length - 1 ? 0 : prev + 1));
+    setCurrentIndex((prev) => (prev === validImages.length - 1 ? 0 : prev + 1));
     setIsZoomed(false);
   };
 
@@ -41,7 +47,8 @@ export default function ImageGalleryModal({
   };
 
   const getImageUrl = (image: BigCommerceProductImage) => {
-    return image.zoom_url || image.standard_url || image.image_url || '';
+    // Handle potential undefined properties safely
+    return image?.zoom_url || image?.standard_url || image?.image_url || '';
   };
 
   // Keyboard navigation
@@ -88,7 +95,7 @@ export default function ImageGalleryModal({
                 <h3 className="text-lg font-semibold text-gray-900">{productName}</h3>
                 {hasMultipleImages && (
                   <p className="text-sm text-gray-500">
-                    Image {currentIndex + 1} of {images.length}
+                    Image {currentIndex + 1} of {validImages.length}
                   </p>
                 )}
               </div>
@@ -159,7 +166,7 @@ export default function ImageGalleryModal({
           {hasMultipleImages && (
             <div className="bg-white border-t p-4">
               <div className="flex justify-center space-x-2 overflow-x-auto">
-                {images.map((image, index) => (
+                {validImages.map((image, index) => (
                   <button
                     key={index}
                     onClick={() => {
@@ -175,7 +182,7 @@ export default function ImageGalleryModal({
                     `}
                   >
                     <img
-                      src={image.thumbnail_url || image.standard_url || image.image_url || ''}
+                      src={image?.thumbnail_url || image?.standard_url || image?.image_url || ''}
                       alt={`Thumbnail ${index + 1}`}
                       className="w-full h-full object-cover"
                       onError={(e) => {
