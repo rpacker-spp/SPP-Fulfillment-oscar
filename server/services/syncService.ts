@@ -183,7 +183,7 @@ class SyncService {
               }
             } catch (error) {
               // Only log if it's not a 404 (product has no variants)
-              if (!error?.message?.includes('404')) {
+              if (!(error instanceof Error) || !error.message?.includes('404')) {
                 console.log(`[Sync] Failed to pre-fetch variants for product ${product.id}`);
               }
             }
@@ -199,7 +199,7 @@ class SyncService {
           for (const product of bcProducts) {
             // Add the parent product, preserving existing bin number
             const existingBinNumber = existingBinNumbers[product.sku];
-            const parentProduct = this.transformProduct(product, existingBinNumber);
+            const parentProduct = await this.transformProduct(product, existingBinNumber);
             productsToUpsert.push(parentProduct);
             
             // ALWAYS fetch and add variants using V3 API for better barcode support
@@ -224,7 +224,7 @@ class SyncService {
                     
                     // Create a variant product entry with its own SKU
                     // IMPORTANT: Prioritize variant-specific barcodes over parent product barcodes
-                    const variantProduct = this.transformProduct({
+                    const variantProduct = await this.transformProduct({
                       ...product,
                       id: variant.id || product.id,
                       sku: variant.sku,
@@ -244,7 +244,7 @@ class SyncService {
               }
             } catch (variantError) {
               // Only log errors that aren't 404s (no variants found)
-              if (!variantError?.message?.includes('404')) {
+              if (!(variantError instanceof Error) || !variantError.message?.includes('404')) {
                 console.log(`[Sync] Failed to fetch variants for product ${product.id}`);
               }
             }
@@ -308,7 +308,7 @@ class SyncService {
   }
 
   // Helper method to transform BigCommerce product data into InsertProduct format
-  private transformProduct(product: any, existingBinNumber?: string | null): InsertProduct {
+  private async transformProduct(product: any, existingBinNumber?: string | null): Promise<InsertProduct> {
     // CRITICAL: Preserve existing bin picking numbers during sync!
     // Only use BigCommerce bin number if it exists AND is not empty
     let binPickingNumber: string | null = null;
@@ -359,6 +359,37 @@ class SyncService {
       console.log(`[Sync] Product ${product.sku} barcodes - UPC: ${upc || 'none'}, GTIN: ${gtin || 'none'}`);
     }
     
+    // Fetch actual image data if images exist
+    let processedImages: any[] = [];
+    if (product.images && product.images.url) {
+      try {
+        // Extract the images URL and make the API call
+        const imagesUrl = product.images.url.replace('https://api.bigcommerce.com/stores/', '').replace('/v2/', '');
+        const imageResponse = await this.fetchFromBigCommerce(imagesUrl, 0, false);
+        
+        if (Array.isArray(imageResponse)) {
+          processedImages = imageResponse.map((img: any) => ({
+            id: img.id,
+            product_id: img.product_id,
+            image_file: img.image_file,
+            zoom_url: img.zoom_url,
+            thumbnail_url: img.thumbnail_url,
+            standard_url: img.standard_url,
+            tiny_url: img.tiny_url,
+            is_thumbnail: img.is_thumbnail === 'true' || img.is_thumbnail === true,
+            sort_order: parseInt(img.sort_order) || 0,
+            description: img.description || '',
+            date_created: img.date_created,
+            date_modified: img.date_modified
+          }));
+          console.log(`[Sync] Fetched ${processedImages.length} images for product ${product.sku}`);
+        }
+      } catch (error) {
+        console.warn(`[Sync] Failed to fetch images for product ${product.sku}:`, error);
+        processedImages = [];
+      }
+    }
+    
     return {
       bigcommerceId: product.id,
       name: product.name,
@@ -370,7 +401,7 @@ class SyncService {
       upc: upc,
       gtin: gtin,
       binPickingNumber: binPickingNumber,
-      images: product.images || [],
+      images: processedImages,
       customUrl: product.custom_url || null,
       variantOptions: product.variant_options || [],
       lastSyncedAt: new Date(),
