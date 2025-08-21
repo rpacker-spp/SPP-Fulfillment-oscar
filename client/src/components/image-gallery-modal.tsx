@@ -21,8 +21,9 @@ export default function ImageGalleryModal({
   const [currentIndex, setCurrentIndex] = useState(initialImageIndex);
   const [isZoomed, setIsZoomed] = useState(false);
 
-  // Filter out null/undefined images and ensure we have valid image data
-  const validImages = images?.filter(img => img && (img.image_url || img.standard_url || img.zoom_url)) || [];
+  // Safely handle images - could be null, undefined, or not an array
+  const imageArray = Array.isArray(images) ? images : [];
+  const validImages = imageArray.filter(img => img && (img.image_url || img.standard_url || img.zoom_url));
   
   if (validImages.length === 0) return null;
 

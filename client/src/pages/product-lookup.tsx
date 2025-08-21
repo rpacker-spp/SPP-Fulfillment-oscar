@@ -494,8 +494,9 @@ export default function ProductLookup() {
             {/* Product Image */}
             <div className="md:w-1/3 p-4">
               {(() => {
-                // Filter out null/undefined images and ensure we have valid image data
-                const validImages = product.images?.filter(img => img && (img.image_url || img.standard_url || img.zoom_url)) || [];
+                // Safely handle images - could be null, undefined, or not an array
+                const imageArray = Array.isArray(product.images) ? product.images : [];
+                const validImages = imageArray.filter(img => img && (img.image_url || img.standard_url || img.zoom_url));
                 const firstValidImage = validImages[0];
                 
                 if (firstValidImage) {
