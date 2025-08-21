@@ -363,12 +363,18 @@ export default function OrderSearch() {
         if (bcResponse.ok) {
           const bcOrder = await bcResponse.json();
           
-          // Check if the order is within last 6 months
-          const sixMonthsAgo = new Date();
-          sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
-          const orderDate = new Date(bcOrder.dateCreated);
+          // Check if the order is within last 12 months (extended for better coverage)
+          const twelveMonthsAgo = new Date();
+          twelveMonthsAgo.setMonth(twelveMonthsAgo.getMonth() - 12);
+          const orderDate = new Date(bcOrder.dateCreated || bcOrder.createdAt);
           
-          if (orderDate >= sixMonthsAgo) {
+          console.log(`Order ${searchNumber} date check:`, {
+            orderDate: orderDate.toISOString(),
+            twelveMonthsAgo: twelveMonthsAgo.toISOString(),
+            isWithinRange: orderDate >= twelveMonthsAgo
+          });
+          
+          if (orderDate >= twelveMonthsAgo) {
             choices.push({
               type: 'bigcommerce' as const,
               orderId: searchNumber,
@@ -401,7 +407,7 @@ export default function OrderSearch() {
       if (choices.length === 0) {
         toast({
           title: "Order Not Found",
-          description: `Order ${searchNumber} was not found in BigCommerce (last 6 months) or Shopify orders.`,
+          description: `Order ${searchNumber} was not found in BigCommerce (last 12 months) or Shopify orders.`,
           variant: "destructive"
         });
         return;
