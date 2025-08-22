@@ -677,15 +677,9 @@ export default function PartialOrders() {
 
   // Calculate line item price from locally stored order data
   const getLineItemPrice = (orderData: any, sku: string): string => {
-    // Use locally stored order items data
+    // First try to get price from order items data
     if (orderData?.items) {
       const item = orderData.items.find((i: any) => i.sku === sku);
-      console.log(`Price lookup for SKU ${sku}:`, {
-        orderData: orderData,
-        item: item,
-        hasPriceIncTax: item?.price_inc_tax,
-        hasBasePrice: item?.base_price
-      });
       if (item && item.price_inc_tax) {
         const price = parseFloat(item.price_inc_tax);
         return `$${price.toFixed(2)}`;
@@ -694,8 +688,26 @@ export default function PartialOrders() {
         const price = parseFloat(item.base_price);
         return `$${price.toFixed(2)}`;
       }
-    } else {
-      console.log(`No orderData.items found for SKU ${sku}`, orderData);
+    }
+    
+    // Fallback: try to get price from products data (for older orders without pricing)
+    if (products && Array.isArray(products)) {
+      const product = products.find((p: any) => p.sku === sku);
+      if (product) {
+        // Try multiple price fields from BigCommerce product data
+        if (product.price) {
+          const price = parseFloat(product.price);
+          return `$${price.toFixed(2)}`;
+        }
+        if (product.salePrice && product.salePrice > 0) {
+          const price = parseFloat(product.salePrice);
+          return `$${price.toFixed(2)}`;
+        }
+        if (product.calculatedPrice) {
+          const price = parseFloat(product.calculatedPrice);
+          return `$${price.toFixed(2)}`;
+        }
+      }
     }
     
     return "—";
