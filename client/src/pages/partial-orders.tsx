@@ -680,6 +680,12 @@ export default function PartialOrders() {
     // Use locally stored order items data
     if (orderData?.items) {
       const item = orderData.items.find((i: any) => i.sku === sku);
+      console.log(`Price lookup for SKU ${sku}:`, {
+        orderData: orderData,
+        item: item,
+        hasPriceIncTax: item?.price_inc_tax,
+        hasBasePrice: item?.base_price
+      });
       if (item && item.price_inc_tax) {
         const price = parseFloat(item.price_inc_tax);
         return `$${price.toFixed(2)}`;
@@ -688,6 +694,8 @@ export default function PartialOrders() {
         const price = parseFloat(item.base_price);
         return `$${price.toFixed(2)}`;
       }
+    } else {
+      console.log(`No orderData.items found for SKU ${sku}`, orderData);
     }
     
     return "—";
