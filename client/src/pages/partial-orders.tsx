@@ -85,6 +85,12 @@ export default function PartialOrders() {
     enabled: isAuthenticated,
   });
 
+  // Fetch products data for pricing fallback
+  const { data: products = [] } = useQuery<any[]>({
+    queryKey: ["/api/products"],
+    enabled: isAuthenticated,
+  });
+
   // Track BC status updates
   const [bcStatuses, setBcStatuses] = useState<Record<string, string>>({});
   const [fetchingBcStatus, setFetchingBcStatus] = useState(false);
