@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Loader2, Upload, FileSpreadsheet, Package, CheckCircle, XCircle, AlertTriangle, Home, ExternalLink, Filter, SortAsc } from 'lucide-react';
+import { Download, Upload, Filter, FileSpreadsheet, Loader2, CheckCircle, XCircle, Home, ExternalLink } from "lucide-react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { apiRequest } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
@@ -197,8 +197,8 @@ export default function OrderStatus() {
           bValue = b.orderData?.dateCreated ? new Date(b.orderData.dateCreated) : new Date(0);
           break;
         case 'invoiceTotal':
-          aValue = parseFloat(a.invoiceTotal || '0');
-          bValue = parseFloat(b.invoiceTotal || '0');
+          aValue = parseFloat(String(a.invoiceTotal || '0'));
+          bValue = parseFloat(String(b.invoiceTotal || '0'));
           break;
         default:
           aValue = a.orderId;
@@ -215,12 +215,12 @@ export default function OrderStatus() {
     return filtered;
   };
 
-  const uniqueStatuses = itemsData ? [...new Set(itemsData.map((item: OrderStatusItem) => item.status).filter(Boolean))] : [];
+  const uniqueStatuses = itemsData ? Array.from(new Set(itemsData.map((item: OrderStatusItem) => item.status).filter(Boolean))) : [];
 
   const exportToCSV = () => {
     if (!itemsData) return;
     
-    const filteredItems = getFilteredAndSortedItems(itemsData);
+    const filteredItems = getFilteredAndSortedItems(itemsData as OrderStatusItem[]);
     
     // CSV headers
     const headers = [
@@ -493,12 +493,12 @@ export default function OrderStatus() {
                     <CardTitle className="flex items-center justify-between">
                       <span>Order Status Results</span>
                       <div className="flex items-center gap-2">
-                        {itemsData && (
+                        {itemsData && Array.isArray(itemsData) && (
                           <Badge variant="outline">
-                            {getFilteredAndSortedItems(itemsData).length} of {itemsData.length} orders
+                            {getFilteredAndSortedItems(itemsData as OrderStatusItem[]).length} of {itemsData.length} orders
                           </Badge>
                         )}
-                        {itemsData && itemsData.length > 0 && (
+                        {itemsData && Array.isArray(itemsData) && itemsData.length > 0 && (
                           <Button onClick={exportToCSV} size="sm" variant="outline">
                             <Download className="h-4 w-4 mr-2" />
                             Export CSV
@@ -513,9 +513,9 @@ export default function OrderStatus() {
                         <Loader2 className="h-6 w-6 animate-spin mr-2" />
                         Loading order data...
                       </div>
-                    ) : itemsData && itemsData.length > 0 ? (
+                    ) : itemsData && Array.isArray(itemsData) && itemsData.length > 0 ? (
                       <Accordion type="multiple" className="w-full space-y-2">
-                        {getFilteredAndSortedItems(itemsData).map((item: OrderStatusItem) => (
+                        {getFilteredAndSortedItems(itemsData as OrderStatusItem[]).map((item: OrderStatusItem) => (
                           <AccordionItem key={item.id} value={item.id.toString()} className="border rounded-lg">
                             <AccordionTrigger className="p-4 hover:no-underline hover:bg-gray-50">
                               <div className="flex items-center justify-between w-full mr-4">
