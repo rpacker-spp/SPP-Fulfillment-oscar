@@ -4352,7 +4352,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         batchId,
         fileName,
         totalItems: lines.length - 1,
-        uploadedBy: userId
+        uploadedBy: currentUser.id
       });
 
       // Parse CSV items and lookup orders in BigCommerce
@@ -4412,7 +4412,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             orderData.push({
               id: orderId,
               date_created: localOrder.dateCreated || '',
-              status: localOrder.status || '',
+              orderStatus: localOrder.orderStatus || '',
               billing_address: {
                 company: localOrder.billingCompany || ''
               }
@@ -4420,8 +4420,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           } else {
             // If not found locally, try BigCommerce API
             try {
-              const bcOrder = await bigCommerceApiCall(`/orders/${orderId}`);
-              if (bcOrder) {
+              const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders/${orderId}`, {
+                headers: {
+                  'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              });
+              
+              if (bcResponse.ok) {
+                const bcOrder = await bcResponse.json();
                 orderData.push(bcOrder);
               }
             } catch (error) {
@@ -4499,7 +4507,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             orderData = {
               id: localOrder.bigcommerceOrderId,
               date_created: localOrder.dateCreated,
-              status: localOrder.status,
+              orderStatus: localOrder.orderStatus,
               billing_address: {
                 company: localOrder.billingCompany
               }
@@ -4507,7 +4515,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
           } else {
             // Try BigCommerce API if not found locally
             try {
-              orderData = await bigCommerceApiCall(`/orders/${item.orderId}`);
+              const bcResponse = await fetch(`https://api.bigcommerce.com/stores/${process.env.BIGCOMMERCE_STORE_HASH}/v2/orders/${item.orderId}`, {
+                headers: {
+                  'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              });
+              
+              if (bcResponse.ok) {
+                orderData = await bcResponse.json();
+              }
             } catch (error) {
               console.log(`Order ${item.orderId} not found in BigCommerce`);
             }
