@@ -4386,8 +4386,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const line = lines[i].trim();
         if (!line) continue;
 
-        // Clean CSV fields by removing quotes and trimming
-        const fields = line.split(',').map(f => f.trim().replace(/^"(.*)"$/, '$1'));
+        // Parse CSV line properly handling quoted fields with commas
+        const fields: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        
+        for (let char of line) {
+          if (char === '"') {
+            inQuotes = !inQuotes;
+          } else if (char === ',' && !inQuotes) {
+            fields.push(current.trim().replace(/^"(.*)"$/, '$1'));
+            current = '';
+          } else {
+            current += char;
+          }
+        }
+        fields.push(current.trim().replace(/^"(.*)"$/, '$1')); // Add the last field
         
         // Extract data using dynamic indices
         const invoiceId = fields[invoiceIdIndex] || '';

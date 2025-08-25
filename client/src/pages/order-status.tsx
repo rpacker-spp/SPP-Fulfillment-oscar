@@ -540,16 +540,7 @@ export default function OrderStatus() {
                           <AccordionItem key={item.id} value={item.id.toString()} className="border rounded-lg">
                             <AccordionTrigger className="p-4 hover:no-underline hover:bg-gray-50">
                               <div className="flex items-center justify-between w-full mr-4">
-                                <div className="grid grid-cols-2 md:grid-cols-7 gap-4 text-left w-full">
-                                  <div>
-                                    <div className="text-sm text-gray-500">Order Date</div>
-                                    <div className="font-medium">
-                                      {item.orderData?.dateCreated 
-                                        ? format(new Date(item.orderData.dateCreated), 'MMM dd, yyyy')
-                                        : 'N/A'
-                                      }
-                                    </div>
-                                  </div>
+                                <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-left w-full">
                                   <div>
                                     <div className="text-sm text-gray-500">Order Number</div>
                                     <div className="font-medium flex items-center">
@@ -581,11 +572,11 @@ export default function OrderStatus() {
                                   </div>
                                   <div>
                                     <div className="text-sm text-gray-500">Issued At</div>
-                                    <div className="font-medium">{formatDate(item.issuedAt)}</div>
+                                    <div className="font-medium">{item.issuedAt || 'N/A'}</div>
                                   </div>
                                   <div>
                                     <div className="text-sm text-gray-500">Due Date</div>
-                                    <div className="font-medium">{formatDate(item.dueDate)}</div>
+                                    <div className="font-medium">{item.dueDate || 'N/A'}</div>
                                   </div>
                                 </div>
                                 <div className="flex items-center space-x-2">
