@@ -76,13 +76,32 @@ export default function OrderStatus() {
   // Upload CSV mutation
   const uploadCsvMutation = useMutation({
     mutationFn: async ({ csvContent, fileName }: { csvContent: string; fileName: string }) => {
-      const response = await fetch('/api/admin/order-status-batch', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ csvContent, fileName })
-      });
-      if (!response.ok) throw new Error('Failed to process CSV');
-      return response.json();
+      try {
+        const response = await fetch('/api/admin/order-status-batch', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ csvContent, fileName })
+        });
+        
+        const responseText = await response.text();
+        console.log('Response status:', response.status);
+        console.log('Response headers:', response.headers.get('content-type'));
+        console.log('Response text:', responseText);
+        
+        if (!response.ok) {
+          throw new Error(`Server error: ${response.status} - ${responseText}`);
+        }
+        
+        try {
+          return JSON.parse(responseText);
+        } catch (parseError) {
+          console.error('JSON parse error:', parseError);
+          throw new Error(`Invalid JSON response: ${responseText.substring(0, 200)}`);
+        }
+      } catch (error) {
+        console.error('Upload error:', error);
+        throw error;
+      }
     },
     onSuccess: (data) => {
       toast({
@@ -215,10 +234,10 @@ export default function OrderStatus() {
     return filtered;
   };
 
-  const uniqueStatuses = itemsData ? Array.from(new Set(itemsData.map((item: OrderStatusItem) => item.status).filter(Boolean))) : [];
+  const uniqueStatuses = itemsData && Array.isArray(itemsData) ? Array.from(new Set((itemsData as OrderStatusItem[]).map((item: OrderStatusItem) => item.status).filter(Boolean))) as string[] : [];
 
   const exportToCSV = () => {
-    if (!itemsData) return;
+    if (!itemsData || !Array.isArray(itemsData)) return;
     
     const filteredItems = getFilteredAndSortedItems(itemsData as OrderStatusItem[]);
     
@@ -359,7 +378,7 @@ export default function OrderStatus() {
                   </div>
                 ) : (
                   <div className="space-y-2">
-                    {batchesData?.map((batch: OrderStatusBatch) => (
+                    {(batchesData as OrderStatusBatch[])?.map((batch: OrderStatusBatch) => (
                       <div
                         key={batch.id}
                         className={`p-3 border rounded-lg cursor-pointer hover:bg-gray-50 ${
@@ -411,7 +430,7 @@ export default function OrderStatus() {
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="all">All statuses</SelectItem>
-                            {uniqueStatuses.map((status) => (
+                            {uniqueStatuses.map((status: string) => (
                               <SelectItem key={status} value={status}>{status}</SelectItem>
                             ))}
                           </SelectContent>
