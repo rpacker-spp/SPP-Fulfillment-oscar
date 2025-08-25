@@ -196,6 +196,10 @@ export default function OrderStatus() {
           aValue = a.orderData?.dateCreated ? new Date(a.orderData.dateCreated) : new Date(0);
           bValue = b.orderData?.dateCreated ? new Date(b.orderData.dateCreated) : new Date(0);
           break;
+        case 'invoiceTotal':
+          aValue = parseFloat(a.invoiceTotal || '0');
+          bValue = parseFloat(b.invoiceTotal || '0');
+          break;
         default:
           aValue = a.orderId;
           bValue = b.orderId;
@@ -212,6 +216,62 @@ export default function OrderStatus() {
   };
 
   const uniqueStatuses = itemsData ? [...new Set(itemsData.map((item: OrderStatusItem) => item.status).filter(Boolean))] : [];
+
+  const exportToCSV = () => {
+    if (!itemsData) return;
+    
+    const filteredItems = getFilteredAndSortedItems(itemsData);
+    
+    // CSV headers
+    const headers = [
+      'Invoice ID',
+      'Order ID', 
+      'Customer Group ID',
+      'Company Name',
+      'Price',
+      'Currency',
+      'Issued At',
+      'Due Date',
+      'Invoice Status',
+      'Channel',
+      'BigCommerce Status',
+      'Order Found',
+      'Order Date'
+    ];
+    
+    // Convert items to CSV rows
+    const csvRows = filteredItems.map(item => [
+      item.invoiceId || '',
+      item.orderId || '',
+      item.customerGroupId || '',
+      item.companyName || '',
+      item.invoiceTotal || '',
+      item.currency || '',
+      item.issuedAt || '',
+      item.dueDate || '',
+      item.status || '',
+      item.channel || '',
+      item.orderData?.orderStatus || 'Unknown',
+      item.orderFound ? 'Yes' : 'No',
+      item.orderData?.dateCreated ? format(new Date(item.orderData.dateCreated), 'dd/MM/yyyy') : 'N/A'
+    ]);
+    
+    // Combine headers and rows
+    const csvContent = [headers, ...csvRows]
+      .map(row => row.map(field => `"${field}"`).join(','))
+      .join('\n');
+    
+    // Create and download file
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(blob);
+    link.setAttribute('href', url);
+    link.setAttribute('download', `order-status-export-${format(new Date(), 'yyyy-MM-dd-HH-mm')}.csv`);
+    link.style.visibility = 'hidden';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
 
   return (
     <div className="min-h-screen bg-gray-50 p-4 md:p-8">
@@ -432,11 +492,19 @@ export default function OrderStatus() {
                   <CardHeader>
                     <CardTitle className="flex items-center justify-between">
                       <span>Order Status Results</span>
-                      {itemsData && (
-                        <Badge variant="outline">
-                          {getFilteredAndSortedItems(itemsData).length} of {itemsData.length} orders
-                        </Badge>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {itemsData && (
+                          <Badge variant="outline">
+                            {getFilteredAndSortedItems(itemsData).length} of {itemsData.length} orders
+                          </Badge>
+                        )}
+                        {itemsData && itemsData.length > 0 && (
+                          <Button onClick={exportToCSV} size="sm" variant="outline">
+                            <Download className="h-4 w-4 mr-2" />
+                            Export CSV
+                          </Button>
+                        )}
+                      </div>
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
@@ -451,7 +519,7 @@ export default function OrderStatus() {
                           <AccordionItem key={item.id} value={item.id.toString()} className="border rounded-lg">
                             <AccordionTrigger className="p-4 hover:no-underline hover:bg-gray-50">
                               <div className="flex items-center justify-between w-full mr-4">
-                                <div className="grid grid-cols-2 md:grid-cols-6 gap-4 text-left w-full">
+                                <div className="grid grid-cols-2 md:grid-cols-7 gap-4 text-left w-full">
                                   <div>
                                     <div className="text-sm text-gray-500">Order Date</div>
                                     <div className="font-medium">
@@ -485,6 +553,10 @@ export default function OrderStatus() {
                                   <div>
                                     <div className="text-sm text-gray-500">Company Name</div>
                                     <div className="font-medium">{item.companyName || 'N/A'}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm text-gray-500">Price</div>
+                                    <div className="font-medium">{formatCurrency(item.invoiceTotal, item.currency)}</div>
                                   </div>
                                   <div>
                                     <div className="text-sm text-gray-500">Issued At</div>
