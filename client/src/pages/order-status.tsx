@@ -148,9 +148,11 @@ export default function OrderStatus() {
     }
   };
 
-  const formatCurrency = (amount?: number, currency?: string) => {
+  const formatCurrency = (amount?: number | string | null, currency?: string) => {
     if (!amount) return 'N/A';
-    return `${currency || 'AUD'} $${amount.toFixed(2)}`;
+    const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
+    if (isNaN(numAmount)) return 'N/A';
+    return `${currency || 'AUD'} $${numAmount.toFixed(2)}`;
   };
 
   const getBigCommerceOrderUrl = (orderId: string) => {
@@ -642,7 +644,7 @@ export default function OrderStatus() {
                                               <div className="font-medium">Qty: {orderItem.quantity}</div>
                                               {orderItem.price_inc_tax && (
                                                 <div className="text-sm text-gray-500">
-                                                  ${parseFloat(orderItem.price_inc_tax).toFixed(2)}
+                                                  ${(typeof orderItem.price_inc_tax === 'string' ? parseFloat(orderItem.price_inc_tax) : orderItem.price_inc_tax).toFixed(2)}
                                                 </div>
                                               )}
                                             </div>
@@ -669,7 +671,7 @@ export default function OrderStatus() {
                                       <div>
                                         <span className="text-gray-500">Total:</span>
                                         <div className="font-medium">
-                                          {item.orderData.orderTotal ? `$${parseFloat(item.orderData.orderTotal).toFixed(2)}` : 'N/A'}
+                                          {item.orderData.orderTotal ? `$${(typeof item.orderData.orderTotal === 'string' ? parseFloat(item.orderData.orderTotal) : item.orderData.orderTotal).toFixed(2)}` : 'N/A'}
                                         </div>
                                       </div>
                                     </div>
