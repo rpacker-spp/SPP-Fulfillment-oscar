@@ -4363,7 +4363,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const line = lines[i].trim();
         if (!line) continue;
 
-        const fields = line.split(',').map(f => f.trim());
+        // Clean CSV fields by removing quotes and trimming
+        const fields = line.split(',').map(f => f.trim().replace(/^"(.*)"$/, '$1'));
         
         // Extract data from CSV (expected format with Invoice ID, Order ID, etc.)
         const invoiceId = fields[0] || '';
@@ -4373,8 +4374,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const issuedAt = fields[4] || '';
         const dueDate = fields[5] || '';
         const currency = fields[6] || '';
-        const invoiceTotal = fields[7] || '';
-        const amountDue = fields[8] || '';
+        
+        // Parse numeric fields properly
+        const invoiceTotalStr = fields[7] || '';
+        const amountDueStr = fields[8] || '';
+        const invoiceTotal = invoiceTotalStr ? parseFloat(invoiceTotalStr.replace(/[^\d.-]/g, '')) || null : null;
+        const amountDue = amountDueStr ? parseFloat(amountDueStr.replace(/[^\d.-]/g, '')) || null : null;
+        
         const invoiceStatus = fields[9] || '';
         const channel = fields[10] || '';
 
@@ -4391,7 +4397,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
             currency,
             invoiceTotal,
             amountDue,
-            invoiceStatus,
+            status: invoiceStatus,
             channel
           });
         }
