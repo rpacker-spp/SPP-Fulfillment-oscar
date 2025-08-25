@@ -4304,8 +4304,234 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Performance Dashboard API endpoints
+  // Order Status CSV endpoints
+  app.post('/api/admin/order-status-process', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
 
+      // Check if current user is an admin
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { csvContent, fileName } = req.body;
+      if (!csvContent || !fileName) {
+        return res.status(400).json({ message: "CSV content and filename are required" });
+      }
+
+      // Generate unique batch ID
+      const batchId = `order_status_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+
+      // If csvContent is base64, decode it
+      let csvText = csvContent;
+      if (csvContent.includes('base64,')) {
+        const base64Data = csvContent.split('base64,')[1];
+        csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
+      }
+
+      const lines = csvText.trim().split('\n');
+      
+      if (lines.length < 2) {
+        return res.status(400).json({ message: "Invalid CSV format" });
+      }
+
+      // Parse header to find columns
+      const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
+      const orderIdIndex = headers.findIndex(h => h.includes('order') && h.includes('id')) || 1; // Default to column B (index 1)
+      
+      if (orderIdIndex === -1) {
+        return res.status(400).json({ message: "Order ID column not found" });
+      }
+
+      // Create batch record
+      const batch = await storage.createOrderStatusBatch({
+        batchId,
+        fileName,
+        totalItems: lines.length - 1,
+        uploadedBy: userId
+      });
+
+      // Parse CSV items and lookup orders in BigCommerce
+      const orderStatusItems: any[] = [];
+      const orderIds: string[] = [];
+
+      for (let i = 1; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        const fields = line.split(',').map(f => f.trim());
+        
+        // Extract data from CSV (expected format with Invoice ID, Order ID, etc.)
+        const invoiceId = fields[0] || '';
+        const orderId = fields[orderIdIndex] || '';
+        const customerGroupId = fields[2] || '';
+        const companyName = fields[3] || '';
+        const issuedAt = fields[4] || '';
+        const dueDate = fields[5] || '';
+        const currency = fields[6] || '';
+        const invoiceTotal = fields[7] || '';
+        const amountDue = fields[8] || '';
+        const invoiceStatus = fields[9] || '';
+        const channel = fields[10] || '';
+
+        if (orderId) {
+          orderIds.push(orderId);
+          orderStatusItems.push({
+            batchId,
+            invoiceId,
+            orderId,
+            customerGroupId,
+            companyName,
+            issuedAt,
+            dueDate,
+            currency,
+            invoiceTotal,
+            amountDue,
+            invoiceStatus,
+            channel
+          });
+        }
+      }
+
+      // Save all items to database
+      await storage.saveOrderStatusItems(orderStatusItems);
+
+      // Lookup orders in BigCommerce
+      const orderData: any[] = [];
+      
+      for (const orderId of orderIds) {
+        try {
+          // Get order from local database first
+          const localOrder = await storage.getOrderByBigCommerceId(orderId);
+          
+          if (localOrder) {
+            orderData.push({
+              id: orderId,
+              date_created: localOrder.dateCreated || '',
+              status: localOrder.status || '',
+              billing_address: {
+                company: localOrder.billingCompany || ''
+              }
+            });
+          } else {
+            // If not found locally, try BigCommerce API
+            try {
+              const bcOrder = await bigCommerceApiCall(`/orders/${orderId}`);
+              if (bcOrder) {
+                orderData.push(bcOrder);
+              }
+            } catch (error) {
+              console.log(`Order ${orderId} not found in BigCommerce`);
+            }
+          }
+        } catch (error) {
+          console.log(`Error looking up order ${orderId}:`, error);
+        }
+      }
+
+      res.json({
+        batchId,
+        totalItems: orderStatusItems.length,
+        message: `Successfully processed ${orderStatusItems.length} order status items`,
+        orders: orderData
+      });
+
+    } catch (error) {
+      console.error('Error processing order status CSV:', error);
+      res.status(500).json({ message: "Failed to process order status CSV" });
+    }
+  });
+
+  // Get order status batches
+  app.get('/api/admin/order-status-batches', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { userId } = req.query;
+      const batches = await storage.getOrderStatusBatches(userId ? Number(userId) : undefined);
+      
+      res.json(batches);
+    } catch (error) {
+      console.error('Error fetching order status batches:', error);
+      res.status(500).json({ message: "Failed to fetch order status batches" });
+    }
+  });
+
+  // Get order status items for a batch
+  app.get('/api/admin/order-status-items/:batchId', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { batchId } = req.params;
+      const items = await storage.getOrderStatusItems(batchId);
+      
+      // Enhance with BigCommerce order data
+      const enhancedItems = [];
+      
+      for (const item of items) {
+        let orderData = null;
+        
+        try {
+          // Try to get order from local database first
+          const localOrder = await storage.getOrderByBigCommerceId(item.orderId);
+          
+          if (localOrder) {
+            orderData = {
+              id: localOrder.bigcommerceOrderId,
+              date_created: localOrder.dateCreated,
+              status: localOrder.status,
+              billing_address: {
+                company: localOrder.billingCompany
+              }
+            };
+          } else {
+            // Try BigCommerce API if not found locally
+            try {
+              orderData = await bigCommerceApiCall(`/orders/${item.orderId}`);
+            } catch (error) {
+              console.log(`Order ${item.orderId} not found in BigCommerce`);
+            }
+          }
+        } catch (error) {
+          console.log(`Error fetching order ${item.orderId}:`, error);
+        }
+        
+        enhancedItems.push({
+          ...item,
+          orderData,
+          orderFound: !!orderData
+        });
+      }
+      
+      res.json(enhancedItems);
+    } catch (error) {
+      console.error('Error fetching order status items:', error);
+      res.status(500).json({ message: "Failed to fetch order status items" });
+    }
+  });
+
+  // Performance Dashboard API endpoints
+  
   // Get team performance metrics
   // Enhanced real-time analytics endpoint
   app.get("/api/performance/analytics", isAuthenticated, async (req, res) => {

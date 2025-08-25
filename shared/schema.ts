@@ -895,6 +895,42 @@ export const insertGscRedirectSchema = createInsertSchema(gscRedirects).omit({
 export type InsertGscRedirect = z.infer<typeof insertGscRedirectSchema>;
 export type GscRedirect = typeof gscRedirects.$inferSelect;
 
+// Order Status CSV Upload Schema
+export const orderStatusBatches = pgTable("order_status_batches", {
+  id: serial("id").primaryKey(),
+  batchId: text("batch_id").notNull().unique(),
+  fileName: text("file_name").notNull(),
+  totalItems: integer("total_items").default(0),
+  processedItems: integer("processed_items").default(0),
+  foundOrders: integer("found_orders").default(0),
+  isCompleted: boolean("is_completed").default(false),
+  completedBy: integer("completed_by").references(() => authorizedUsers.id),
+  completedAt: timestamp("completed_at"),
+  uploadedBy: integer("uploaded_by").references(() => authorizedUsers.id),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
+export const orderStatusItems = pgTable("order_status_items", {
+  id: serial("id").primaryKey(),
+  batchId: text("batch_id").notNull(),
+  invoiceId: text("invoice_id").notNull(),
+  orderId: text("order_id").notNull(),
+  customerGroupId: text("customer_group_id"),
+  companyName: text("company_name"),
+  issuedAt: text("issued_at"), // Store as text to preserve original format
+  dueDate: text("due_date"), // Store as text to preserve original format
+  currency: text("currency"),
+  invoiceTotal: numeric("invoice_total"),
+  amountDue: numeric("amount_due"),
+  status: text("status"),
+  channel: text("channel"),
+  // Order matching data
+  orderFound: boolean("order_found").default(false),
+  orderData: json("order_data"), // Store matched order details
+  uploadedAt: timestamp("uploaded_at").defaultNow(),
+  createdAt: timestamp("created_at").defaultNow()
+});
+
 // AP Manifest and BigCommerce Shipments schema definitions
 export const insertBigcommerceShipmentSchema = createInsertSchema(bigcommerceShipments).omit({
   id: true,
@@ -913,9 +949,25 @@ export const insertApManifestBatchSchema = createInsertSchema(apManifestBatches)
   createdAt: true,
 });
 
+// Order Status schema exports
+export const insertOrderStatusBatchSchema = createInsertSchema(orderStatusBatches).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertOrderStatusItemSchema = createInsertSchema(orderStatusItems).omit({
+  id: true,
+  uploadedAt: true,
+  createdAt: true,
+});
+
 export type BigcommerceShipment = typeof bigcommerceShipments.$inferSelect;
 export type InsertBigcommerceShipment = z.infer<typeof insertBigcommerceShipmentSchema>;
 export type ApManifestItem = typeof apManifestItems.$inferSelect;
 export type InsertApManifestItem = z.infer<typeof insertApManifestItemSchema>;
 export type ApManifestBatch = typeof apManifestBatches.$inferSelect;
 export type InsertApManifestBatch = z.infer<typeof insertApManifestBatchSchema>;
+export type OrderStatusBatch = typeof orderStatusBatches.$inferSelect;
+export type InsertOrderStatusBatch = z.infer<typeof insertOrderStatusBatchSchema>;
+export type OrderStatusItem = typeof orderStatusItems.$inferSelect;
+export type InsertOrderStatusItem = z.infer<typeof insertOrderStatusItemSchema>;

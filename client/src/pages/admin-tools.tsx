@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -49,6 +49,13 @@ export default function AdminTools() {
       icon: RefreshCw,
       href: "/admin/sync-monitor",
       color: "text-indigo-600"
+    },
+    {
+      title: "Order Status",
+      description: "Upload CSV files to check order status, dates, and company information with filtering and sorting",
+      icon: FileText,
+      href: "/admin/order-status",
+      color: "text-orange-600"
     }
   ];
 

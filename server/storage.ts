@@ -56,6 +56,12 @@ import {
   gscRedirects,
   type GscRedirect,
   type InsertGscRedirect,
+  orderStatusBatches,
+  type OrderStatusBatch,
+  type InsertOrderStatusBatch,
+  orderStatusItems,
+  type OrderStatusItem,
+  type InsertOrderStatusItem,
   authorizedUsers,
 } from "@shared/schema";
 import { db } from "./db";
@@ -88,6 +94,12 @@ export interface IStorage {
   updateApManifestItemCompletion(id: number, isCompleted: boolean, completedBy?: number, notes?: string): Promise<void>;
   getAPManifestCheckedStatus(orderIds: string[]): Promise<Record<string, boolean>>;
   updateAPManifestCheckedStatus(orderId: string, isChecked: boolean, userId?: number): Promise<void>;
+
+  // Order Status operations
+  createOrderStatusBatch(batch: InsertOrderStatusBatch): Promise<OrderStatusBatch>;
+  saveOrderStatusItems(items: InsertOrderStatusItem[]): Promise<OrderStatusItem[]>;
+  getOrderStatusBatches(userId?: number): Promise<OrderStatusBatch[]>;
+  getOrderStatusItems(batchId: string): Promise<OrderStatusItem[]>;
 
   // Geat2Go Reconciliation operations
   getGeat2goStatements(): Promise<Geat2goStatement[]>;
@@ -705,6 +717,35 @@ export class DatabaseStorage implements IStorage {
         notes: notes || null
       })
       .where(eq(apManifestItems.id, id));
+  }
+
+  // Order Status operations
+  async createOrderStatusBatch(batch: InsertOrderStatusBatch): Promise<OrderStatusBatch> {
+    const [newBatch] = await db.insert(orderStatusBatches).values(batch).returning();
+    return newBatch;
+  }
+
+  async saveOrderStatusItems(items: InsertOrderStatusItem[]): Promise<OrderStatusItem[]> {
+    if (items.length === 0) return [];
+    
+    return await db.insert(orderStatusItems).values(items).returning();
+  }
+
+  async getOrderStatusBatches(userId?: number): Promise<OrderStatusBatch[]> {
+    const query = db.select().from(orderStatusBatches);
+    if (userId) {
+      return await query.where(eq(orderStatusBatches.uploadedBy, userId))
+        .orderBy(desc(orderStatusBatches.createdAt));
+    }
+    return await query.orderBy(desc(orderStatusBatches.createdAt));
+  }
+
+  async getOrderStatusItems(batchId: string): Promise<OrderStatusItem[]> {
+    return await db
+      .select()
+      .from(orderStatusItems)
+      .where(eq(orderStatusItems.batchId, batchId))
+      .orderBy(orderStatusItems.orderId);
   }
 
   async updateApManifestItemOrder(itemId: number, orderId: string, orderFound: boolean): Promise<void> {

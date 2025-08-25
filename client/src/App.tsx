@@ -37,6 +37,7 @@ import APManifestCorrection from "@/pages/ap-manifest-correction";
 import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import GscRedirects from "@/pages/gsc-redirects";
 import SyncMonitor from "@/pages/sync-monitor";
+import OrderStatus from "@/pages/order-status";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
 import AppUpdatePrompt from "@/components/app-update-prompt";
@@ -139,6 +140,9 @@ function Router() {
       </Route>
       <Route path="/admin/sync-monitor">
         <ProtectedRoute><SyncMonitor /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/order-status">
+        <ProtectedRoute><OrderStatus /></ProtectedRoute>
       </Route>
       
       {/* Fallback to 404 */}
