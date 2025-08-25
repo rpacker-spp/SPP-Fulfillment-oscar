@@ -4386,22 +4386,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const line = lines[i].trim();
         if (!line) continue;
 
-        // Parse CSV line properly handling quoted fields with commas
-        const fields: string[] = [];
-        let current = '';
-        let inQuotes = false;
-        
-        for (let char of line) {
-          if (char === '"') {
-            inQuotes = !inQuotes;
-          } else if (char === ',' && !inQuotes) {
-            fields.push(current.trim().replace(/^"(.*)"$/, '$1'));
-            current = '';
-          } else {
-            current += char;
+        // Use a more robust CSV parser that handles quoted fields with commas
+        function parseCSVLine(line: string): string[] {
+          const result: string[] = [];
+          let current = '';
+          let inQuotes = false;
+          let i = 0;
+          
+          while (i < line.length) {
+            const char = line[i];
+            
+            if (char === '"') {
+              if (inQuotes && line[i + 1] === '"') {
+                // Handle escaped quotes
+                current += '"';
+                i += 2;
+                continue;
+              } else {
+                inQuotes = !inQuotes;
+              }
+            } else if (char === ',' && !inQuotes) {
+              result.push(current.trim());
+              current = '';
+              i++;
+              continue;
+            } else {
+              current += char;
+            }
+            i++;
           }
+          
+          result.push(current.trim());
+          
+          // Clean up quotes from fields
+          return result.map(field => field.replace(/^"(.*)"$/, '$1'));
         }
-        fields.push(current.trim().replace(/^"(.*)"$/, '$1')); // Add the last field
+        
+        const fields = parseCSVLine(line);
         
         // Extract data using dynamic indices
         const invoiceId = fields[invoiceIdIndex] || '';
