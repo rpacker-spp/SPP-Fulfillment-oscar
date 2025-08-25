@@ -152,7 +152,7 @@ export default function OrderStatus() {
     if (!amount) return 'N/A';
     const numAmount = typeof amount === 'string' ? parseFloat(amount) : amount;
     if (isNaN(numAmount)) return 'N/A';
-    return `${currency || 'AUD'} $${numAmount.toFixed(2)}`;
+    return `$${numAmount.toFixed(2)}`;
   };
 
   const getBigCommerceOrderUrl = (orderId: string) => {
