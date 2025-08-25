@@ -4340,12 +4340,35 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Parse header to find columns
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase());
-      const orderIdIndex = headers.findIndex(h => h.includes('order') && h.includes('id')) || 1; // Default to column B (index 1)
+      const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g, ''));
+      console.log('CSV Headers:', headers);
       
-      if (orderIdIndex === -1) {
-        return res.status(400).json({ message: "Order ID column not found" });
-      }
+      // Find column indices dynamically
+      const invoiceIdIndex = Math.max(0, headers.findIndex(h => h.includes('invoice') && h.includes('id')));
+      const orderIdIndex = Math.max(1, headers.findIndex(h => h.includes('order') && h.includes('id')));
+      const customerGroupIndex = headers.findIndex(h => h.includes('customer') && h.includes('group'));
+      const companyNameIndex = headers.findIndex(h => h.includes('company') || h.includes('name'));
+      const issuedAtIndex = headers.findIndex(h => h.includes('issued'));
+      const dueDateIndex = headers.findIndex(h => h.includes('due'));
+      const currencyIndex = headers.findIndex(h => h.includes('currency'));
+      const invoiceTotalIndex = headers.findIndex(h => h.includes('total'));
+      const amountDueIndex = headers.findIndex(h => h.includes('amount') && h.includes('due'));
+      const statusIndex = headers.findIndex(h => h.includes('status') && !h.includes('order'));
+      const channelIndex = headers.findIndex(h => h.includes('channel'));
+      
+      console.log('Column mapping:', {
+        invoiceIdIndex,
+        orderIdIndex,
+        customerGroupIndex,
+        companyNameIndex,
+        issuedAtIndex,
+        dueDateIndex,
+        currencyIndex,
+        invoiceTotalIndex,
+        amountDueIndex,
+        statusIndex,
+        channelIndex
+      });
 
       // Create batch record
       const batch = await storage.createOrderStatusBatch({
@@ -4366,23 +4389,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Clean CSV fields by removing quotes and trimming
         const fields = line.split(',').map(f => f.trim().replace(/^"(.*)"$/, '$1'));
         
-        // Extract data from CSV (expected format with Invoice ID, Order ID, etc.)
-        const invoiceId = fields[0] || '';
+        // Extract data using dynamic indices
+        const invoiceId = fields[invoiceIdIndex] || '';
         const orderId = fields[orderIdIndex] || '';
-        const customerGroupId = fields[2] || '';
-        const companyName = fields[3] || '';
-        const issuedAt = fields[4] || '';
-        const dueDate = fields[5] || '';
-        const currency = fields[6] || '';
+        const customerGroupId = customerGroupIndex >= 0 ? (fields[customerGroupIndex] || '') : '';
+        const companyName = companyNameIndex >= 0 ? (fields[companyNameIndex] || '') : '';
+        const issuedAt = issuedAtIndex >= 0 ? (fields[issuedAtIndex] || '') : '';
+        const dueDate = dueDateIndex >= 0 ? (fields[dueDateIndex] || '') : '';
+        const currency = currencyIndex >= 0 ? (fields[currencyIndex] || '') : '';
         
-        // Parse numeric fields properly
-        const invoiceTotalStr = fields[7] || '';
-        const amountDueStr = fields[8] || '';
-        const invoiceTotal = invoiceTotalStr ? parseFloat(invoiceTotalStr.replace(/[^\d.-]/g, '')) || null : null;
-        const amountDue = amountDueStr ? parseFloat(amountDueStr.replace(/[^\d.-]/g, '')) || null : null;
+        // Parse numeric fields properly with better validation
+        const invoiceTotalStr = invoiceTotalIndex >= 0 ? (fields[invoiceTotalIndex] || '') : '';
+        const amountDueStr = amountDueIndex >= 0 ? (fields[amountDueIndex] || '') : '';
         
-        const invoiceStatus = fields[9] || '';
-        const channel = fields[10] || '';
+        // More robust numeric parsing
+        const invoiceTotal = invoiceTotalStr && !isNaN(parseFloat(invoiceTotalStr.replace(/[^\d.-]/g, ''))) 
+          ? parseFloat(invoiceTotalStr.replace(/[^\d.-]/g, '')) 
+          : null;
+        const amountDue = amountDueStr && !isNaN(parseFloat(amountDueStr.replace(/[^\d.-]/g, ''))) 
+          ? parseFloat(amountDueStr.replace(/[^\d.-]/g, '')) 
+          : null;
+        
+        const invoiceStatus = statusIndex >= 0 ? (fields[statusIndex] || '') : '';
+        const channel = channelIndex >= 0 ? (fields[channelIndex] || '') : '';
+        
+        // Debug log for first few rows
+        if (i <= 3) {
+          console.log(`Row ${i} data:`, {
+            invoiceId,
+            orderId,
+            companyName,
+            issuedAt,
+            dueDate,
+            currency,
+            invoiceTotal,
+            amountDue,
+            invoiceStatus
+          });
+        }
 
         if (orderId) {
           orderIds.push(orderId);
@@ -4513,9 +4557,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
             orderData = {
               id: localOrder.bigcommerceOrderId,
               date_created: localOrder.dateCreated,
+              status: localOrder.orderStatus,
               orderStatus: localOrder.orderStatus,
+              subtotal_inc_tax: localOrder.subtotalIncTax,
+              total_inc_tax: localOrder.totalIncTax,
+              orderTotal: localOrder.totalIncTax,
+              customerEmail: localOrder.customerEmail,
+              customerName: localOrder.customerName,
               billing_address: {
-                company: localOrder.billingCompany
+                company: localOrder.billingCompany,
+                first_name: localOrder.billingFirstName,
+                last_name: localOrder.billingLastName
+              },
+              shipping_address: {
+                company: localOrder.shippingCompany,
+                first_name: localOrder.shippingFirstName,
+                last_name: localOrder.shippingLastName
               }
             };
           } else {
@@ -4530,7 +4587,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
               });
               
               if (bcResponse.ok) {
-                orderData = await bcResponse.json();
+                const bcOrder = await bcResponse.json();
+                orderData = {
+                  ...bcOrder,
+                  orderStatus: bcOrder.status,
+                  orderTotal: bcOrder.total_inc_tax,
+                  customerEmail: bcOrder.billing_address?.email,
+                  customerName: `${bcOrder.billing_address?.first_name || ''} ${bcOrder.billing_address?.last_name || ''}`.trim()
+                };
               }
             } catch (error) {
               console.log(`Order ${item.orderId} not found in BigCommerce`);
@@ -4538,6 +4602,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         } catch (error) {
           console.log(`Error fetching order ${item.orderId}:`, error);
+        }
+        
+        // Update the database with the fetched order data
+        if (orderData) {
+          await storage.updateOrderStatusItemWithOrderData(item.id, orderData, true);
         }
         
         enhancedItems.push({

@@ -748,6 +748,16 @@ export class DatabaseStorage implements IStorage {
       .orderBy(orderStatusItems.orderId);
   }
 
+  async updateOrderStatusItemWithOrderData(itemId: number, orderData: any, orderFound: boolean): Promise<void> {
+    await db
+      .update(orderStatusItems)
+      .set({
+        orderData,
+        orderFound
+      })
+      .where(eq(orderStatusItems.id, itemId));
+  }
+
   async updateApManifestItemOrder(itemId: number, orderId: string, orderFound: boolean): Promise<void> {
     await db
       .update(apManifestItems)
