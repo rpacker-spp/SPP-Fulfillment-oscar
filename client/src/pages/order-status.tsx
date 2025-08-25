@@ -52,6 +52,7 @@ export default function OrderStatus() {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [orderStatusFilter, setOrderStatusFilter] = useState<string>('all');
   const [issuedDateFilter, setIssuedDateFilter] = useState<string>('');
   const [dueDateFilter, setDueDateFilter] = useState<string>('');
   const [sortField, setSortField] = useState<string>('orderId');
@@ -170,12 +171,17 @@ export default function OrderStatus() {
       filtered = filtered.filter(item => item.status === statusFilter);
     }
 
+    if (orderStatusFilter !== 'all') {
+      filtered = filtered.filter(item => item.orderData?.orderStatus === orderStatusFilter);
+    }
+
     if (issuedDateFilter) {
       filtered = filtered.filter(item => {
         if (!item.issuedAt) return false;
         const itemDate = new Date(item.issuedAt);
         const filterDate = new Date(issuedDateFilter);
-        return itemDate.toDateString() === filterDate.toDateString();
+        // Show items issued BEFORE or on the selected date (to find overdue items)
+        return itemDate <= filterDate;
       });
     }
 
@@ -184,7 +190,8 @@ export default function OrderStatus() {
         if (!item.dueDate) return false;
         const itemDate = new Date(item.dueDate);
         const filterDate = new Date(dueDateFilter);
-        return itemDate.toDateString() === filterDate.toDateString();
+        // Show items due BEFORE or on the selected date (to find overdue items)
+        return itemDate <= filterDate;
       });
     }
 
@@ -237,6 +244,7 @@ export default function OrderStatus() {
   };
 
   const uniqueStatuses = itemsData && Array.isArray(itemsData) ? Array.from(new Set((itemsData as OrderStatusItem[]).map((item: OrderStatusItem) => item.status).filter(Boolean))) as string[] : [];
+  const uniqueOrderStatuses = itemsData && Array.isArray(itemsData) ? Array.from(new Set((itemsData as OrderStatusItem[]).map((item: OrderStatusItem) => item.orderData?.orderStatus).filter(Boolean))) as string[] : [];
 
   const exportToCSV = () => {
     if (!itemsData || !Array.isArray(itemsData)) return;
@@ -423,9 +431,9 @@ export default function OrderStatus() {
                     </CardTitle>
                   </CardHeader>
                   <CardContent>
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-6 gap-4">
                       <div>
-                        <Label htmlFor="statusFilter">Status</Label>
+                        <Label htmlFor="statusFilter">Invoice Status</Label>
                         <Select value={statusFilter} onValueChange={setStatusFilter}>
                           <SelectTrigger>
                             <SelectValue placeholder="All statuses" />
@@ -440,7 +448,22 @@ export default function OrderStatus() {
                       </div>
 
                       <div>
-                        <Label htmlFor="issuedDateFilter">Issued Date</Label>
+                        <Label htmlFor="orderStatusFilter">Order Status</Label>
+                        <Select value={orderStatusFilter} onValueChange={setOrderStatusFilter}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="All order statuses" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All order statuses</SelectItem>
+                            {uniqueOrderStatuses.map((status: string) => (
+                              <SelectItem key={status} value={status}>{status}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+
+                      <div>
+                        <Label htmlFor="issuedDateFilter">Issued Before (Overdue)</Label>
                         <Input
                           id="issuedDateFilter"
                           type="date"
@@ -450,7 +473,7 @@ export default function OrderStatus() {
                       </div>
 
                       <div>
-                        <Label htmlFor="dueDateFilter">Due Date</Label>
+                        <Label htmlFor="dueDateFilter">Due Before (Overdue)</Label>
                         <Input
                           id="dueDateFilter"
                           type="date"
@@ -496,6 +519,7 @@ export default function OrderStatus() {
                         size="sm"
                         onClick={() => {
                           setStatusFilter('all');
+                          setOrderStatusFilter('all');
                           setIssuedDateFilter('');
                           setDueDateFilter('');
                           setSortField('orderId');
