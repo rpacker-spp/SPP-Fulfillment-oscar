@@ -4305,7 +4305,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Order Status CSV endpoints
-  app.post('/api/admin/order-status-process', isAuthenticated, async (req, res) => {
+  app.post('/api/admin/order-status-batch', isAuthenticated, async (req, res) => {
     try {
       const currentUserEmail = req.user?.email;
       if (!currentUserEmail) {
