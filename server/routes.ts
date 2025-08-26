@@ -6162,12 +6162,8 @@ Date Calculation Details:
       results.errors.push(`B2B Methods Error: ${error.message}`);
     }
 
-    // Static methods always available
-    results.staticMethods = [
-      { id: "standard", name: "Standard Shipping", cost: 15.95, type: 'static' },
-      { id: "express", name: "Express Shipping", cost: 29.95, type: 'static' },
-      { id: "overnight", name: "Overnight Express", cost: 49.95, type: 'static' }
-    ];
+    // No static fallback methods - user will use custom shipping if needed
+    results.staticMethods = [];
 
     res.json(results);
   });
@@ -6196,32 +6192,7 @@ Date Calculation Details:
         allShippingMethods.push(...formattedB2BMethods);
       }
 
-      // 2. Add static shipping methods as fallback
-      const staticMethods = [
-        {
-          id: "standard",
-          name: "Standard Shipping",
-          cost: 15.95,
-          estimatedDays: 5,
-          type: 'static'
-        },
-        {
-          id: "express",
-          name: "Express Shipping",
-          cost: 29.95,
-          estimatedDays: 2,
-          type: 'static'
-        },
-        {
-          id: "overnight",
-          name: "Overnight Express",
-          cost: 49.95,
-          estimatedDays: 1,
-          type: 'static'
-        }
-      ];
-      
-      allShippingMethods.push(...staticMethods);
+      // No static fallback methods - return only B2B custom methods if available
 
       console.log(`Returning ${allShippingMethods.length} shipping methods`);
       res.json(allShippingMethods);
@@ -6229,17 +6200,8 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error fetching shipping quotes:", error);
       
-      // Final fallback
-      const fallbackMethods = [
-        {
-          id: "standard",
-          name: "Standard Shipping",
-          cost: 15.95,
-          estimatedDays: 5,
-          type: 'fallback'
-        }
-      ];
-      res.json(fallbackMethods);
+      // No fallback methods - return empty array to indicate custom shipping should be used
+      res.json([]);
     }
   });
 

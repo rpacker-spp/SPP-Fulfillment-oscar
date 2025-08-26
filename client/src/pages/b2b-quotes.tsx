@@ -1846,10 +1846,12 @@ export default function B2BQuotes() {
                                 </Select>
                               </div>
                             ) : (
-                              <Alert className="bg-yellow-50 border-yellow-200">
-                                <AlertCircle className="h-4 w-4 text-yellow-600" />
-                                <AlertDescription className="text-yellow-800">
-                                  No calculated rates available. Please use custom shipping.
+                              <Alert className="bg-blue-50 border-blue-200">
+                                <AlertCircle className="h-4 w-4 text-blue-600" />
+                                <AlertTitle className="text-blue-800">No Automatic Rates Available</AlertTitle>
+                                <AlertDescription className="text-blue-700">
+                                  Automatic shipping calculation is not available for this quote. 
+                                  Please switch to "Custom Shipping" to manually set shipping options.
                                 </AlertDescription>
                               </Alert>
                             )
@@ -1896,11 +1898,12 @@ export default function B2BQuotes() {
                                   )}
                                 </>
                               ) : (
-                                <Alert>
-                                  <AlertCircle className="h-4 w-4" />
-                                  <AlertTitle>Manual Shipping Entry</AlertTitle>
-                                  <AlertDescription>
-                                    No custom shipping methods configured. Use the manual entry below.
+                                <Alert className="bg-orange-50 border-orange-200">
+                                  <AlertCircle className="h-4 w-4 text-orange-600" />
+                                  <AlertTitle className="text-orange-800">No B2B Custom Methods Available</AlertTitle>
+                                  <AlertDescription className="text-orange-700">
+                                    B2B custom shipping methods are not configured. 
+                                    Please use the manual shipping entry below to set custom shipping costs.
                                   </AlertDescription>
                                 </Alert>
                               )}
