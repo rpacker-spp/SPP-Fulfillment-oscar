@@ -357,11 +357,13 @@ interface ProcessingRule {
 interface ShippingMethod {
   id: string;
   name: string;
-  cost: number;
+  cost?: number; // Optional for custom methods that require cost input
   estimatedDays?: number;
   type?: string;
   zone?: string;
   provider?: string;
+  requiresCost?: boolean; // True for custom methods where user enters cost
+  description?: string;
 }
 
 interface Quote {
@@ -420,6 +422,9 @@ export default function B2BQuotes() {
     shippingAddress: { country: 'Australia' }
   });
   const [selectedShipping, setSelectedShipping] = useState<string>("");
+  const [customShippingCost, setCustomShippingCost] = useState<string>("");
+  const [selectedCustomMethod, setSelectedCustomMethod] = useState<string>("");
+  const [useCustomShipping, setUseCustomShipping] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
   const [sameAsBilling, setSameAsBilling] = useState(false);
@@ -460,8 +465,22 @@ export default function B2BQuotes() {
     },
   });
 
-  // Fetch shipping quotes using NEW BigCommerce + B2B API (REBUILT)
-  const { data: shippingMethods, isLoading: shippingLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
+  // Fetch B2B custom shipping methods (always available)
+  const { data: customShippingMethods = [], isLoading: customMethodsLoading } = useQuery<ShippingMethod[]>({
+    queryKey: ["/api/b2b/custom-shipping-methods"],
+    queryFn: async () => {
+      console.log("Fetching B2B custom shipping methods...");
+      const response = await fetch("/api/b2b/custom-shipping-methods");
+      if (!response.ok) return [];
+      const data = await response.json();
+      console.log("Custom shipping methods:", data);
+      return data;
+    },
+    staleTime: 5 * 60 * 1000 // Cache for 5 minutes
+  });
+
+  // Fetch calculated shipping rates (when we have address and products)
+  const { data: calculatedRates = [], isLoading: calculatedRatesLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
     queryKey: ["/api/b2b/shipping-quotes-new", extractedData.shippingAddress, extractedData.products],
     queryFn: async () => {
       if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
@@ -505,9 +524,12 @@ export default function B2BQuotes() {
     refetchInterval: false,
   });
 
-  // Use shippingMethods as the only source (it now contains both BigCommerce calculated + B2B custom)
-  const allShippingMethods = shippingMethods || [];
-  const isShippingLoading = shippingLoading;
+  // Combine calculated rates and custom methods
+  const allShippingMethods = [
+    ...(calculatedRates || []),
+    ...(customShippingMethods || [])
+  ];
+  const isShippingLoading = calculatedRatesLoading || customMethodsLoading;
 
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
@@ -656,14 +678,24 @@ export default function B2BQuotes() {
       return;
     }
 
-    // Determine shipping method: API selection or custom manual entry
+    // Determine shipping method: calculated rate, custom method with cost, or manual entry
     let shippingMethod = null;
     
-    if (selectedShipping && allShippingMethods.length > 0) {
-      // Use selected shipping from API methods
-      shippingMethod = allShippingMethods.find(method => method.id === selectedShipping);
+    if (useCustomShipping && selectedCustomMethod && customShippingCost) {
+      // Custom B2B shipping method with user-entered cost
+      const customMethod = customShippingMethods.find(m => m.id === selectedCustomMethod);
+      if (customMethod) {
+        shippingMethod = {
+          ...customMethod,
+          cost: parseFloat(customShippingCost),
+          type: 'b2b_custom'
+        };
+      }
+    } else if (selectedShipping && calculatedRates.length > 0) {
+      // Calculated shipping rate
+      shippingMethod = calculatedRates.find(method => method.id === selectedShipping);
     } else if (extractedData.customShipping?.name && extractedData.customShipping?.cost) {
-      // Use manual custom shipping entry
+      // Manual custom shipping entry (fallback)
       shippingMethod = {
         id: 'custom',
         name: extractedData.customShipping.name,
@@ -1749,61 +1781,132 @@ export default function B2BQuotes() {
                             Fill in the shipping address above to see available shipping methods and rates.
                           </AlertDescription>
                         </Alert>
-                      ) : shippingLoading ? (
+                      ) : isShippingLoading ? (
                         <div className="flex items-center justify-center p-8">
                           <Loader2 className="h-6 w-6 animate-spin" />
                           <span className="ml-2">Loading shipping options...</span>
                         </div>
-                      ) : allShippingMethods && allShippingMethods.length > 0 ? (
-                        <div className="space-y-2">
-                          <Label>Select Shipping Method</Label>
-                          <Select value={selectedShipping} onValueChange={setSelectedShipping}>
-                            <SelectTrigger>
-                              <SelectValue placeholder={isShippingLoading ? "Loading shipping methods..." : "Select shipping method"} />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {allShippingMethods.map((method) => (
-                                <SelectItem key={method.id} value={method.id}>
-                                  <div className="flex flex-col w-full">
-                                    <div className="flex justify-between items-center w-full">
-                                      <span>{method.name}</span>
-                                      <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
-                                    </div>
-                                    <div className="flex text-xs text-gray-500 mt-1">
-                                      {method.type === 'calculated' && '📦 Calculated Rate'}
-                                      {method.type === 'b2b_custom' && '🏢 B2B Custom'}
-                                      {method.type === 'bigcommerce_shipping' && '🚚 BigCommerce'}
-                                      {method.type === 'fallback' && '📦 Standard'}
-                                      {method.estimatedDays && ` • ${method.estimatedDays} days`}
-                                    </div>
-                                  </div>
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
-                          {isShippingLoading && (
-                            <p className="text-sm text-gray-500 mt-1">
-                              Loading shipping options from BigCommerce and B2B APIs...
-                            </p>
-                          )}
-                          {allShippingMethods.length === 0 && !isShippingLoading && (
-                            <p className="text-sm text-orange-600 mt-1">
-                              No shipping methods available. Please check your address or try again.
-                            </p>
-                          )}
-                        </div>
                       ) : (
                         <div className="space-y-4">
-                          <Alert>
-                            <AlertCircle className="h-4 w-4" />
-                            <AlertTitle>No Automatic Shipping Methods Available</AlertTitle>
-                            <AlertDescription>
-                              No shipping options found from BigCommerce or B2B APIs. You can manually enter a custom shipping option below.
-                            </AlertDescription>
-                          </Alert>
-                          
-                          {/* Manual Custom Shipping Input */}
-                          <div className="space-y-3 p-4 border rounded-lg bg-gray-50">
+                          {/* Toggle between calculated rates and custom methods */}
+                          <div className="flex items-center space-x-4">
+                            <Button
+                              type="button"
+                              variant={!useCustomShipping ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => {
+                                setUseCustomShipping(false);
+                                setSelectedCustomMethod("");
+                                setCustomShippingCost("");
+                              }}
+                            >
+                              <Truck className="h-4 w-4 mr-1" />
+                              Calculated Rates
+                            </Button>
+                            <Button
+                              type="button"
+                              variant={useCustomShipping ? "default" : "outline"}
+                              size="sm"
+                              onClick={() => {
+                                setUseCustomShipping(true);
+                                setSelectedShipping("");
+                              }}
+                            >
+                              <Package className="h-4 w-4 mr-1" />
+                              Custom Shipping
+                            </Button>
+                          </div>
+
+                          {!useCustomShipping ? (
+                            // Show calculated rates
+                            calculatedRates.length > 0 ? (
+                              <div className="space-y-2">
+                                <Label>Select Calculated Rate</Label>
+                                <Select value={selectedShipping} onValueChange={setSelectedShipping}>
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Select shipping rate" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {calculatedRates.map((method) => (
+                                      <SelectItem key={method.id} value={method.id}>
+                                        <div className="flex flex-col w-full">
+                                          <div className="flex justify-between items-center w-full">
+                                            <span>{method.name}</span>
+                                            <span className="ml-4 font-medium">${Number(method.cost || 0).toFixed(2)} AUD</span>
+                                          </div>
+                                          {method.estimatedDays && (
+                                            <span className="text-xs text-gray-500 mt-1">
+                                              Estimated delivery: {method.estimatedDays} days
+                                            </span>
+                                          )}
+                                        </div>
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                            ) : (
+                              <Alert className="bg-yellow-50 border-yellow-200">
+                                <AlertCircle className="h-4 w-4 text-yellow-600" />
+                                <AlertDescription className="text-yellow-800">
+                                  No calculated rates available. Please use custom shipping.
+                                </AlertDescription>
+                              </Alert>
+                            )
+                          ) : (
+                            // Show custom shipping methods
+                            <div className="space-y-4">
+                              {customShippingMethods.length > 0 ? (
+                                <>
+                                  <div>
+                                    <Label htmlFor="custom-method">Select Custom Method</Label>
+                                    <Select value={selectedCustomMethod} onValueChange={setSelectedCustomMethod}>
+                                      <SelectTrigger className="w-full">
+                                        <SelectValue placeholder="Choose custom shipping method" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {customShippingMethods.map((method) => (
+                                          <SelectItem key={method.id} value={method.id}>
+                                            <div className="flex flex-col">
+                                              <span>{method.name}</span>
+                                              {method.description && (
+                                                <span className="text-xs text-gray-500">
+                                                  {method.description}
+                                                </span>
+                                              )}
+                                            </div>
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                  </div>
+                                  {selectedCustomMethod && (
+                                    <div>
+                                      <Label htmlFor="custom-cost">Shipping Cost (AUD)</Label>
+                                      <Input
+                                        id="custom-cost"
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        placeholder="Enter shipping cost"
+                                        value={customShippingCost}
+                                        onChange={(e) => setCustomShippingCost(e.target.value)}
+                                      />
+                                    </div>
+                                  )}
+                                </>
+                              ) : (
+                                <Alert>
+                                  <AlertCircle className="h-4 w-4" />
+                                  <AlertTitle>Manual Shipping Entry</AlertTitle>
+                                  <AlertDescription>
+                                    No custom shipping methods configured. Use the manual entry below.
+                                  </AlertDescription>
+                                </Alert>
+                              )}
+                              
+                              {/* Manual Custom Shipping Input */}
+                              <div className="space-y-3 p-4 border rounded-lg bg-gray-50">
                             <h4 className="font-medium text-sm">Manual Shipping Entry</h4>
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                               <div>
@@ -1845,7 +1948,9 @@ export default function B2BQuotes() {
                                 </span>
                               </div>
                             )}
-                          </div>
+                              </div>
+                            </div>
+                          )}
                         </div>
                       )}
                     </div>

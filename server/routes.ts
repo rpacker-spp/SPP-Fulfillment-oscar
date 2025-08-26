@@ -6243,6 +6243,124 @@ Date Calculation Details:
     }
   });
 
+  // Get all B2B custom shipping methods from BigCommerce B2B API
+  app.get("/api/b2b/custom-shipping-methods", isAuthenticated, async (req, res) => {
+    try {
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        console.log("B2B API token not configured");
+        return res.json([]);
+      }
+
+      console.log("=== Fetching B2B Custom Shipping Methods ===");
+      
+      // Use the correct B2B API endpoint for custom shipping methods
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        console.log("B2B custom shipping methods response:", response.status);
+        const errorText = await response.text();
+        console.log("Error details:", errorText);
+        return res.json([]);
+      }
+
+      const data = await response.json();
+      console.log("B2B custom shipping methods found:", data);
+      
+      // Format the custom shipping methods for frontend use
+      const formattedMethods = (data.data || data || []).map((method: any) => ({
+        id: method.id || method.code,
+        name: method.name || method.display_name,
+        description: method.description,
+        requiresCost: true, // Custom methods need user to enter cost
+        type: 'b2b_custom'
+      }));
+      
+      res.json(formattedMethods);
+    } catch (error) {
+      console.error("Error fetching B2B custom shipping methods:", error);
+      res.json([]);
+    }
+  });
+
+  // Get shipping rates for a B2B quote - proper B2B Quote API implementation
+  app.post("/api/b2b/quote-shipping-rates", isAuthenticated, async (req, res) => {
+    try {
+      const { quoteId, shippingAddress, lineItems } = req.body;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "B2B API token not configured" });
+      }
+
+      console.log("=== Getting Shipping Rates for B2B Quote ===");
+      console.log("Quote ID:", quoteId);
+      console.log("Shipping Address:", shippingAddress);
+      console.log("Line Items:", lineItems);
+
+      // According to B2B documentation: Select a shipping rate for a quote
+      // POST https://api-b2b.bigcommerce.com/api/v3/io/quotes/{quoteId}/shipping-rates
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/shipping-rates`,
+        {
+          method: 'POST',
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            shipping_address: shippingAddress,
+            line_items: lineItems
+          })
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("B2B shipping rates error:", response.status, errorText);
+        
+        // Return empty array if quote API fails, frontend can fall back to custom shipping
+        return res.json({ 
+          rates: [],
+          error: "Unable to fetch automated rates. Please use custom shipping."
+        });
+      }
+
+      const data = await response.json();
+      console.log("B2B shipping rates response:", data);
+      
+      // Format the shipping rates for frontend use
+      const formattedRates = (data.shipping_rates || data.data || []).map((rate: any) => ({
+        id: rate.id,
+        name: rate.name || rate.description,
+        cost: parseFloat(rate.cost || rate.price || 0),
+        estimatedDays: rate.transit_time || rate.estimated_days,
+        carrier: rate.carrier,
+        service: rate.service,
+        type: 'calculated'
+      }));
+      
+      res.json({ rates: formattedRates });
+    } catch (error) {
+      console.error("Error getting B2B quote shipping rates:", error);
+      res.json({ 
+        rates: [],
+        error: "Failed to calculate shipping rates. Please use custom shipping."
+      });
+    }
+  });
+
   // Get BigCommerce calculated + B2B custom shipping options - REBUILT
   app.get("/api/b2b/shipping-quotes-new", isAuthenticated, async (req, res) => {
     try {
