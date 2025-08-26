@@ -1408,7 +1408,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         orderId: orderId,
         items: completeItems,
         status: 'fulfilled' as const,
-        completedBy: user.id,
+        completedBy: String(user.id),
         notes: 'Manually marked as complete'
       };
 
