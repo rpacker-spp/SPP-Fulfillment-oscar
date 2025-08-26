@@ -465,6 +465,47 @@ export class DatabaseStorage implements IStorage {
     return updatedLog;
   }
 
+  async bulkUpdateManualOrderFlags(updates: { sku: string; flag: 'needs-ordering' | 'ordered' | null }[]): Promise<void> {
+    // Get all partial/incomplete fulfillment logs that are the most recent for their orders
+    const allLogs = await db.select().from(fulfillmentLogs).orderBy(desc(fulfillmentLogs.timestamp));
+    
+    // Find the most recent log for each order
+    const mostRecentLogs = allLogs.reduce((acc, log) => {
+      if (!acc[log.orderId] || new Date(log.timestamp) > new Date(acc[log.orderId].timestamp)) {
+        acc[log.orderId] = log;
+      }
+      return acc;
+    }, {} as Record<string, (typeof allLogs)[0]>);
+
+    // Filter to only partial/incomplete logs
+    const partialLogs = Object.values(mostRecentLogs).filter(log => 
+      log.status === 'partial' || log.status === 'incomplete'
+    );
+
+    // For each update, find all logs containing that SKU and update them
+    for (const update of updates) {
+      const logsWithSku = partialLogs.filter(log => 
+        log.items && Array.isArray(log.items) && 
+        log.items.some((item: any) => item.sku === update.sku)
+      );
+
+      // Update each log that contains this SKU
+      for (const log of logsWithSku) {
+        const updatedItems = (log.items as any[]).map((item: any) => {
+          if (item.sku === update.sku) {
+            return { ...item, manualOrderFlag: update.flag };
+          }
+          return item;
+        });
+
+        await db
+          .update(fulfillmentLogs)
+          .set({ items: updatedItems as any })
+          .where(eq(fulfillmentLogs.id, log.id));
+      }
+    }
+  }
+
   // Pick list operations
   async getPickList(id: number): Promise<PickList | undefined> {
     const result = await db

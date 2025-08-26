@@ -1502,6 +1502,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Bulk update manual order flags for multiple SKUs
+  app.patch("/api/fulfillment-logs/bulk-manual-order-flags", isAuthenticated, async (req, res) => {
+    try {
+      const { updates } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      // Validate the updates array
+      if (!Array.isArray(updates) || updates.length === 0) {
+        return res.status(400).json({ message: "Updates must be a non-empty array" });
+      }
+
+      // Validate each update
+      for (const update of updates) {
+        if (!update.sku || typeof update.sku !== 'string') {
+          return res.status(400).json({ message: "Each update must have a valid SKU" });
+        }
+        if (update.flag !== null && update.flag !== 'needs-ordering' && update.flag !== 'ordered') {
+          return res.status(400).json({ message: "Invalid manual order flag value" });
+        }
+      }
+
+      // Perform bulk update
+      await storage.bulkUpdateManualOrderFlags(updates);
+      res.json({ message: `Successfully updated ${updates.length} SKU(s)` });
+    } catch (error) {
+      console.error('Error bulk updating manual order flags:', error);
+      res.status(500).json({ message: "Failed to bulk update manual order flags" });
+    }
+  });
+
 
 
   // Delete all fulfillment logs for an order

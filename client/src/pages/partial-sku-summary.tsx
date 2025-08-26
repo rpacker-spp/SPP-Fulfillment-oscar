@@ -8,11 +8,13 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
+import { Checkbox } from "@/components/ui/checkbox";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useToast } from "@/hooks/use-toast";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Eye, Package, Search, Download, Settings } from "lucide-react";
+import { Eye, Package, Search, Download, Settings, ChevronDown } from "lucide-react";
 import type { FulfillmentLog, Order } from "@shared/schema";
 import { exportSkuSummaryToCSV, getSupplierFromBinPickingNumber } from "@/utils/supplier-mapping";
 import { apiRequest } from "@/lib/queryClient";
@@ -117,12 +119,64 @@ export default function PartialSkuSummary() {
   const [binPickingNumbers, setBinPickingNumbers] = useState<Record<string, string>>({});
   const [manualOrderFilter, setManualOrderFilter] = useState<ManualOrderFilter>('all');
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [selectedSkus, setSelectedSkus] = useState<Set<string>>(new Set());
+  const [isAllSelected, setIsAllSelected] = useState(false);
 
   const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
     staleTime: 0, // Force fresh data
     gcTime: 0, // Don't cache
     retry: 3, // Retry on failure
+  });
+
+  // Bulk manual order flag update mutation
+  const bulkUpdateMutation = useMutation({
+    mutationFn: async ({ updates }: { updates: { sku: string; flag: 'needs-ordering' | 'ordered' | null }[] }) => {
+      return await apiRequest('PATCH', '/api/fulfillment-logs/bulk-manual-order-flags', {
+        updates
+      });
+    },
+    onSuccess: async (_, variables) => {
+      console.log(`🔄 BULK UPDATE SUCCESS - Updated ${variables.updates.length} SKUs`);
+      
+      // Clear selection
+      setSelectedSkus(new Set());
+      setIsAllSelected(false);
+      
+      // Immediately invalidate all related queries
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/orders"] }),
+        queryClient.invalidateQueries({ queryKey: ["/api/products/batch-lookup"] }),
+      ]);
+      
+      // Force immediate refetch with proper error handling
+      try {
+        await Promise.all([
+          queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
+          queryClient.refetchQueries({ queryKey: ["/api/orders"] }),
+        ]);
+        console.log('✅ Bulk data refresh completed successfully');
+      } catch (error) {
+        console.error('❌ Error during bulk data refresh:', error);
+      }
+      
+      // Trigger a manual refresh of the SKU summary calculation
+      setRefreshTrigger(prev => prev + 1);
+      
+      toast({
+        title: "Bulk Update Complete", 
+        description: `Successfully updated ${variables.updates.length} SKU(s). Data refreshed automatically.`,
+      });
+    },
+    onError: (error) => {
+      console.error('Failed to bulk update manual order flags:', error);
+      toast({
+        title: "Bulk Update Failed",
+        description: "Failed to update order statuses. Please try again.",
+        variant: "destructive",
+      });
+    }
   });
 
   // Manual order flag update mutation
@@ -911,6 +965,43 @@ export default function PartialSkuSummary() {
     }
   };
 
+  // Selection handlers
+  const handleSelectAll = () => {
+    if (isAllSelected) {
+      setSelectedSkus(new Set());
+      setIsAllSelected(false);
+    } else {
+      const allSkus = new Set(skuSummary?.items?.map(item => item.sku) || []);
+      setSelectedSkus(allSkus);
+      setIsAllSelected(true);
+    }
+  };
+
+  const handleSelectSku = (sku: string) => {
+    const newSelection = new Set(selectedSkus);
+    if (newSelection.has(sku)) {
+      newSelection.delete(sku);
+    } else {
+      newSelection.add(sku);
+    }
+    setSelectedSkus(newSelection);
+    setIsAllSelected(newSelection.size === (skuSummary?.items?.length || 0) && newSelection.size > 0);
+  };
+
+  const handleBulkAction = (flag: 'needs-ordering' | 'ordered' | null) => {
+    if (selectedSkus.size === 0) {
+      toast({
+        title: "No SKUs Selected",
+        description: "Please select at least one SKU to update.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    const updates = Array.from(selectedSkus).map(sku => ({ sku, flag }));
+    bulkUpdateMutation.mutate({ updates });
+  };
+
   const handlePrint = () => {
     const printWindow = window.open('', '_blank');
     if (!printWindow) return;
@@ -1289,6 +1380,71 @@ export default function PartialSkuSummary() {
         </CardContent>
       </Card>
 
+      {/* Bulk Actions Toolbar */}
+      {selectedSkus.size > 0 && (
+        <Card className="bg-blue-50 border-blue-200 mb-4">
+          <CardContent className="p-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center space-x-4">
+                <span className="text-sm font-medium text-blue-800">
+                  {selectedSkus.size} SKU{selectedSkus.size > 1 ? 's' : ''} selected
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setSelectedSkus(new Set());
+                    setIsAllSelected(false);
+                  }}
+                  className="text-blue-600 border-blue-300 hover:bg-blue-100"
+                >
+                  Clear Selection
+                </Button>
+              </div>
+              <div className="flex items-center space-x-2">
+                <span className="text-sm text-blue-700 mr-2">Bulk Actions:</span>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="default"
+                      size="sm"
+                      disabled={bulkUpdateMutation.isPending}
+                      className="bg-blue-600 hover:bg-blue-700 text-white"
+                    >
+                      {bulkUpdateMutation.isPending ? (
+                        <>
+                          <i className="fas fa-spinner fa-spin mr-2"></i>
+                          Updating...
+                        </>
+                      ) : (
+                        <>
+                          Update Status
+                          <ChevronDown className="w-4 h-4 ml-2" />
+                        </>
+                      )}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => handleBulkAction('needs-ordering')}>
+                      <i className="fas fa-exclamation-triangle mr-2 text-orange-600"></i>
+                      Needs Ordering
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleBulkAction('ordered')}>
+                      <i className="fas fa-check-circle mr-2 text-green-600"></i>
+                      Ordered
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleBulkAction(null)}>
+                      <i className="fas fa-times mr-2 text-gray-600"></i>
+                      No Flag
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Table */}
       {isLoading ? (
         <div className="flex items-center justify-center min-h-64">
@@ -1314,6 +1470,13 @@ export default function PartialSkuSummary() {
             <table className="w-full">
               <thead className="bg-gray-50">
                 <tr>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    <Checkbox
+                      checked={isAllSelected}
+                      onCheckedChange={handleSelectAll}
+                      aria-label="Select all SKUs"
+                    />
+                  </th>
                   <th 
                     className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                     onClick={() => handleSort('sku')}
@@ -1353,7 +1516,14 @@ export default function PartialSkuSummary() {
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {(skuSummary?.items || []).map((item) => (
-                  <tr key={item.sku} className="hover:bg-gray-50">
+                  <tr key={item.sku} className={`hover:bg-gray-50 ${selectedSkus.has(item.sku) ? 'bg-blue-50' : ''}`}>
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <Checkbox
+                        checked={selectedSkus.has(item.sku)}
+                        onCheckedChange={() => handleSelectSku(item.sku)}
+                        aria-label={`Select SKU ${item.sku}`}
+                      />
+                    </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className="text-sm font-medium text-gray-900">{item.sku}</span>
                     </td>
