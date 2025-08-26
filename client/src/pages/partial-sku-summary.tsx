@@ -395,11 +395,19 @@ export default function PartialSkuSummary() {
     const latestPartialLogs = currentPartialOrders.filter(log => {
       // Ensure consistent string comparison for order matching
       const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
+      
       // Only include orders that have valid creation dates within range
       if (!orderData?.createdAt) {
         console.log(`Warning: No creation date for order ${log.orderId}, excluding from results`);
         return false;
       }
+      
+      // Exclude cancelled orders (orders with empty/null orderStatus typically means cancelled)
+      if (!orderData.orderStatus || orderData.orderStatus.trim() === '') {
+        console.log(`Excluding order ${log.orderId} - no order status (likely cancelled)`);
+        return false;
+      }
+      
       const orderDate = new Date(orderData.createdAt);
       return orderDate >= start && orderDate <= end;
     });
