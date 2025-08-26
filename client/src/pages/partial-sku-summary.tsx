@@ -241,18 +241,8 @@ export default function PartialSkuSummary() {
       
       const { start, end } = getDateRangeBounds(dateRange);
       
-      // Filter partial orders within date range that contain the SKU
-      // Include both 'partial' and 'incomplete' statuses for consistency
-      const partialLogs = fulfillmentLogs.filter(log => {
-        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
-        // Use order creation date for filtering, not log timestamp
-        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-        const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
-        return orderDate >= start && orderDate <= end;
-      });
-
-      // Get the latest entry for each order
-      const latestPartialLogs = partialLogs.reduce((acc, log) => {
+      // First, get the most recent log for each order (regardless of status)
+      const latestLogsByOrder = fulfillmentLogs.reduce((acc, log) => {
         const existingLogIndex = acc.findIndex(item => item.orderId === log.orderId);
         if (existingLogIndex === -1) {
           acc.push(log);
@@ -261,6 +251,18 @@ export default function PartialSkuSummary() {
         }
         return acc;
       }, [] as FulfillmentLog[]);
+
+      // Filter to only include orders where the most recent log is 'partial' or 'incomplete'
+      // AND the order falls within the date range
+      const latestPartialLogs = latestLogsByOrder.filter(log => {
+        // Only include orders with 'partial' or 'incomplete' as their most recent status
+        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
+        
+        // Use order creation date for date range filtering, not log timestamp
+        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
+        const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
+        return orderDate >= start && orderDate <= end;
+      });
 
       // Find orders that contain the selected SKU with consistent string matching
       const ordersWithSku = latestPartialLogs.filter(log => {
