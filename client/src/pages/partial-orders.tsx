@@ -471,6 +471,11 @@ export default function PartialOrders() {
     // The logs already have order data attached, so we can work with them directly
     const uniqueOrders = filteredLogs
       .filter(item => {
+        // Exclude cancelled orders (orders with empty/null orderStatus)
+        if (!item.orderData?.orderStatus || item.orderData.orderStatus.trim() === '') {
+          return false;
+        }
+        
         // Apply shipping method filter
         if (shippingMethodFilter !== 'all' && item.orderData?.shippingMethod !== shippingMethodFilter) {
           return false;
