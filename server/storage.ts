@@ -466,8 +466,11 @@ export class DatabaseStorage implements IStorage {
   }
 
   async bulkUpdateManualOrderFlags(updates: { sku: string; flag: 'needs-ordering' | 'ordered' | null }[]): Promise<void> {
+    console.log(`🔄 BULK UPDATE: Starting bulk update for ${updates.length} SKUs:`, updates.map(u => u.sku).join(', '));
+    
     // Get all partial/incomplete fulfillment logs that are the most recent for their orders
     const allLogs = await db.select().from(fulfillmentLogs).orderBy(desc(fulfillmentLogs.timestamp));
+    console.log(`📊 BULK UPDATE: Found ${allLogs.length} total fulfillment logs`);
     
     // Find the most recent log for each order
     const mostRecentLogs = allLogs.reduce((acc, log) => {
@@ -481,18 +484,45 @@ export class DatabaseStorage implements IStorage {
     const partialLogs = Object.values(mostRecentLogs).filter(log => 
       log.status === 'partial' || log.status === 'incomplete'
     );
+    
+    console.log(`📋 BULK UPDATE: Found ${partialLogs.length} partial/incomplete logs from ${Object.keys(mostRecentLogs).length} total orders`);
+
+    let totalUpdatesPerformed = 0;
 
     // For each update, find all logs containing that SKU and update them
     for (const update of updates) {
+      console.log(`🔍 BULK UPDATE: Processing SKU ${update.sku} with flag ${update.flag}`);
+      
       const logsWithSku = partialLogs.filter(log => 
         log.items && Array.isArray(log.items) && 
         log.items.some((item: any) => item.sku === update.sku)
       );
 
+      console.log(`📦 BULK UPDATE: Found ${logsWithSku.length} logs containing SKU ${update.sku}`);
+
+      if (logsWithSku.length === 0) {
+        console.log(`⚠️  BULK UPDATE: No logs found for SKU ${update.sku} - checking if SKU exists in any logs...`);
+        
+        // Debug: Check if SKU exists in any logs at all
+        const allSkusInLogs = partialLogs.flatMap(log => 
+          Array.isArray(log.items) ? log.items.map((item: any) => item.sku) : []
+        );
+        const uniqueSkus = [...new Set(allSkusInLogs)];
+        console.log(`🔍 BULK UPDATE: Total unique SKUs in partial logs: ${uniqueSkus.length}`);
+        
+        const matchingSkus = uniqueSkus.filter(sku => sku === update.sku);
+        if (matchingSkus.length === 0) {
+          console.log(`❌ BULK UPDATE: SKU ${update.sku} not found in any partial orders`);
+        }
+      }
+
       // Update each log that contains this SKU
       for (const log of logsWithSku) {
+        console.log(`🔧 BULK UPDATE: Updating log ${log.id} for order ${log.orderId}`);
+        
         const updatedItems = (log.items as any[]).map((item: any) => {
           if (item.sku === update.sku) {
+            console.log(`  ✏️  Updating item ${item.sku}: ${item.manualOrderFlag || 'null'} → ${update.flag}`);
             return { ...item, manualOrderFlag: update.flag };
           }
           return item;
@@ -502,8 +532,12 @@ export class DatabaseStorage implements IStorage {
           .update(fulfillmentLogs)
           .set({ items: updatedItems as any })
           .where(eq(fulfillmentLogs.id, log.id));
+          
+        totalUpdatesPerformed++;
       }
     }
+    
+    console.log(`✅ BULK UPDATE: Completed! Updated ${totalUpdatesPerformed} fulfillment logs`);
   }
 
   // Pick list operations
