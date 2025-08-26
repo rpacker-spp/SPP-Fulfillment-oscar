@@ -261,7 +261,14 @@ export default function PartialSkuSummary() {
         // Use order creation date for date range filtering, not log timestamp
         const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
         const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
-        return orderDate >= start && orderDate <= end;
+        if (orderDate < start || orderDate > end) return false;
+        
+        // Exclude cancelled orders (orders with empty/null orderStatus)
+        if (!orderData?.orderStatus || orderData.orderStatus.trim() === '') {
+          return false;
+        }
+        
+        return true;
       });
 
       // Find orders that contain the selected SKU with consistent string matching
