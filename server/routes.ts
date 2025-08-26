@@ -8038,34 +8038,142 @@ Date Calculation Details:
         });
       }
 
-      // This would use OpenAI to extract data from the email
-      // For now, return a sample structure
-      const extractedData = {
-        items: [
+      console.log("Extracting B2B quote from email using OpenAI...");
+      
+      // Use OpenAI to extract structured data from the email
+      const completion = await openai.chat.completions.create({
+        model: "gpt-4o",
+        messages: [
           {
-            productName: "Sample Product",
-            quantity: 10,
-            unitPrice: 25.99
+            role: "system",
+            content: `You are a B2B quote extraction assistant. Extract structured information from email content about product orders and quotes.
+            
+            Return a JSON object with this EXACT structure:
+            {
+              "buyerName": "Full name of the buyer",
+              "buyerEmail": "Email address of the buyer",
+              "buyerPhone": "Phone number if provided",
+              "companyName": "Company name",
+              "poNumber": "PO number if mentioned",
+              "referenceNumber": "Any reference number",
+              "billingAddress": {
+                "firstName": "First name",
+                "lastName": "Last name",
+                "company": "Company name",
+                "street": "Street address line 1",
+                "street2": "Street address line 2 (optional)",
+                "city": "City",
+                "state": "State/Province code (e.g., NSW, VIC, QLD)",
+                "zipCode": "Postal code",
+                "country": "Country (default to Australia if not specified)",
+                "phone": "Phone number"
+              },
+              "shippingAddress": {
+                "firstName": "First name",
+                "lastName": "Last name", 
+                "company": "Company name",
+                "street": "Street address line 1",
+                "street2": "Street address line 2 (optional)",
+                "city": "City",
+                "state": "State/Province code",
+                "zipCode": "Postal code",
+                "country": "Country (default to Australia if not specified)",
+                "phone": "Phone number"
+              },
+              "products": [
+                {
+                  "sku": "Product SKU or code",
+                  "name": "Product name or description",
+                  "quantity": 1,
+                  "price": 0,
+                  "searchTerm": "Best search term to find this product"
+                }
+              ],
+              "notes": "Any special instructions or notes",
+              "customShipping": null
+            }
+            
+            Important guidelines:
+            - If shipping address is not specified, use the billing address
+            - Default country to "Australia" if not mentioned
+            - Extract product names and quantities accurately
+            - Create a searchTerm that would best find each product (could be SKU, product name, or key identifiers)
+            - Parse quantities as numbers
+            - If price is not mentioned, use 0
+            - Return ONLY valid JSON, no additional text`
+          },
+          {
+            role: "user",
+            content: emailContent
           }
         ],
-        customerInfo: {
-          name: "John Doe",
-          email: "john@example.com",
-          company: "ABC Company"
-        },
-        shippingAddress: {
-          street: "123 Main St",
-          city: "Brisbane",
-          state: "QLD",
-          zip: "4000",
-          country: "Australia"
+        temperature: 0.1,
+        response_format: { type: "json_object" }
+      });
+
+      const extractedData = JSON.parse(completion.choices[0].message.content || '{}');
+      console.log("Extracted data from email:", extractedData);
+      
+      // Now search for products based on extracted information
+      if (extractedData.products && extractedData.products.length > 0) {
+        console.log("Searching for products based on extracted data...");
+        
+        const enrichedProducts = [];
+        
+        for (const product of extractedData.products) {
+          // Search for product by SKU first, then by name/searchTerm
+          let foundProduct = null;
+          
+          // Try SKU search first
+          if (product.sku) {
+            const skuResult = await storage.searchProductBySKU(product.sku);
+            if (skuResult) {
+              foundProduct = skuResult;
+              console.log(`Found product by SKU ${product.sku}:`, foundProduct.name);
+            }
+          }
+          
+          // If not found by SKU, try searching by name or search term
+          if (!foundProduct && (product.searchTerm || product.name)) {
+            const searchQuery = product.searchTerm || product.name;
+            const searchResults = await storage.searchProducts(searchQuery, 5);
+            if (searchResults && searchResults.length > 0) {
+              foundProduct = searchResults[0];
+              console.log(`Found product by search "${searchQuery}":`, foundProduct.name);
+            }
+          }
+          
+          if (foundProduct) {
+            enrichedProducts.push({
+              productId: foundProduct.bigcommerce_id,
+              variantId: foundProduct.variant_id,
+              sku: foundProduct.sku,
+              name: foundProduct.name,
+              quantity: product.quantity || 1,
+              price: foundProduct.calculated_price || foundProduct.price || 0,
+              originalSearchTerm: product.searchTerm || product.name
+            });
+          } else {
+            // Product not found - include it anyway with original data
+            enrichedProducts.push({
+              sku: product.sku || '',
+              name: product.name || product.searchTerm || 'Unknown Product',
+              quantity: product.quantity || 1,
+              price: product.price || 0,
+              originalSearchTerm: product.searchTerm || product.name,
+              notFound: true
+            });
+            console.log(`Product not found: ${product.sku || product.name}`);
+          }
         }
-      };
+        
+        extractedData.products = enrichedProducts;
+      }
 
       res.json({ extractedData });
     } catch (error) {
       console.error("Error extracting quote data:", error);
-      res.status(500).json({ message: "Failed to extract quote data" });
+      res.status(500).json({ message: "Failed to extract quote data: " + (error instanceof Error ? error.message : "Unknown error") });
     }
   });
 
