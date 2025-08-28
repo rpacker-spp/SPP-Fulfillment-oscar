@@ -6212,7 +6212,14 @@ Date Calculation Details:
       
       if (!b2bApiToken) {
         console.log("B2B API token not configured");
-        return res.json([]);
+        // Return manual entry option when no B2B token
+        return res.json([{
+          id: 'manual_shipping',
+          name: 'Custom Shipping',
+          description: 'Enter shipping cost manually',
+          requiresCost: true,
+          type: 'b2b_custom'
+        }]);
       }
 
       console.log("=== Fetching B2B Custom Shipping Methods ===");
@@ -6220,9 +6227,11 @@ Date Calculation Details:
       // Try the correct B2B API endpoint for custom shipping methods
       // According to B2B Edition docs, the endpoint is /api/v3/shipping-methods
       const endpoints = [
-        'https://api-b2b.bigcommerce.com/api/v3/shipping-methods',
+        'https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods',
+        'https://api-b2b.bigcommerce.com/api/io/shipping-methods',
+        'https://api-b2b.bigcommerce.com/api/v2/io/shipping-methods',
         'https://api-b2b.bigcommerce.com/api/shipping-methods',
-        'https://api-b2b.bigcommerce.com/api/v2/shipping-methods'
+        'https://api-b2b.bigcommerce.com/api/v3/shipping-methods'
       ];
       
       let successfulResponse = null;
@@ -6272,12 +6281,26 @@ Date Calculation Details:
         res.json(formattedMethods);
       } else {
         console.log("No B2B shipping methods endpoints worked. Last error:", lastError);
-        console.log("Returning empty array for custom shipping methods");
-        res.json([]);
+        console.log("Returning manual entry option as fallback");
+        // Return manual entry option as fallback
+        res.json([{
+          id: 'manual_shipping',
+          name: 'Custom Shipping',
+          description: 'Enter shipping cost manually',
+          requiresCost: true,
+          type: 'b2b_custom'
+        }]);
       }
     } catch (error) {
       console.error("Error fetching B2B custom shipping methods:", error);
-      res.json([]);
+      // Return manual entry option on error
+      res.json([{
+        id: 'manual_shipping',
+        name: 'Custom Shipping',
+        description: 'Enter shipping cost manually',
+        requiresCost: true,
+        type: 'b2b_custom'
+      }]);
     }
   });
 
@@ -6373,7 +6396,7 @@ Date Calculation Details:
           
           const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
           const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-          const storeHash = process.env.BC_STORE_HASH;
+          const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
           
           console.log("BigCommerce credentials check:", {
             hasClientId: !!clientId,
@@ -6635,8 +6658,8 @@ Date Calculation Details:
             
             // Add manual entry option as fallback
             const manualMethod = {
-              id: 'b2b_manual',
-              name: '📦 Custom Shipping (Enter Cost)',
+              id: 'manual_shipping',
+              name: 'Custom Shipping (Enter Cost)',
               cost: 0,
               estimatedDays: null,
               type: 'b2b_custom',
@@ -6653,7 +6676,19 @@ Date Calculation Details:
         console.error("Full error:", error);
       }
 
-      // 3. Return results (no fallback methods)
+      // 3. Return results - always include manual option as fallback
+      if (allShippingMethods.length === 0) {
+        // If no methods found, add manual entry option
+        allShippingMethods.push({
+          id: 'manual_shipping',
+          name: 'Custom Shipping',
+          cost: 0,
+          estimatedDays: null,
+          type: 'b2b_custom',
+          requiresCost: true
+        });
+      }
+      
       console.log(`Returning ${allShippingMethods.length} total shipping methods`);
       res.json(allShippingMethods);
     } catch (error: any) {
