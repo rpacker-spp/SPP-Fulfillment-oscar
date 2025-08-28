@@ -6217,38 +6217,64 @@ Date Calculation Details:
 
       console.log("=== Fetching B2B Custom Shipping Methods ===");
       
-      // Use the correct B2B API endpoint for custom shipping methods
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods`,
-        {
-          headers: {
-            'authToken': b2bApiToken,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
+      // Try the correct B2B API endpoint for custom shipping methods
+      // According to B2B Edition docs, the endpoint is /api/v3/shipping-methods
+      const endpoints = [
+        'https://api-b2b.bigcommerce.com/api/v3/shipping-methods',
+        'https://api-b2b.bigcommerce.com/api/shipping-methods',
+        'https://api-b2b.bigcommerce.com/api/v2/shipping-methods'
+      ];
+      
+      let successfulResponse = null;
+      let lastError = null;
+      
+      for (const endpoint of endpoints) {
+        console.log(`Trying B2B shipping methods endpoint: ${endpoint}`);
+        
+        try {
+          const response = await fetch(endpoint, {
+            headers: {
+              'authToken': b2bApiToken,
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
+          });
+
+          console.log(`B2B endpoint ${endpoint} returned: ${response.status}`);
+          
+          if (response.ok) {
+            const data = await response.json();
+            console.log("B2B custom shipping methods found:", data);
+            successfulResponse = data;
+            break;
+          } else {
+            const errorText = await response.text();
+            console.log(`Error from ${endpoint}:`, errorText);
+            lastError = errorText;
           }
+        } catch (fetchError) {
+          console.log(`Failed to fetch from ${endpoint}:`, fetchError);
+          lastError = fetchError;
         }
-      );
-
-      if (!response.ok) {
-        console.log("B2B custom shipping methods response:", response.status);
-        const errorText = await response.text();
-        console.log("Error details:", errorText);
-        return res.json([]);
       }
-
-      const data = await response.json();
-      console.log("B2B custom shipping methods found:", data);
       
-      // Format the custom shipping methods for frontend use
-      const formattedMethods = (data.data || data || []).map((method: any) => ({
-        id: method.id || method.code,
-        name: method.name || method.display_name,
-        description: method.description,
-        requiresCost: true, // Custom methods need user to enter cost
-        type: 'b2b_custom'
-      }));
-      
-      res.json(formattedMethods);
+      if (successfulResponse) {
+        // Format the custom shipping methods for frontend use
+        const formattedMethods = (successfulResponse.data || successfulResponse || []).map((method: any) => ({
+          id: method.id || method.code || method.shippingMethodId,
+          name: method.name || method.display_name || method.displayName,
+          description: method.description,
+          requiresCost: true, // Custom methods need user to enter cost
+          type: 'b2b_custom'
+        }));
+        
+        console.log(`Returning ${formattedMethods.length} B2B custom shipping methods`);
+        res.json(formattedMethods);
+      } else {
+        console.log("No B2B shipping methods endpoints worked. Last error:", lastError);
+        console.log("Returning empty array for custom shipping methods");
+        res.json([]);
+      }
     } catch (error) {
       console.error("Error fetching B2B custom shipping methods:", error);
       res.json([]);
@@ -6481,19 +6507,54 @@ Date Calculation Details:
       // 2. Get B2B custom shipping methods
       try {
         console.log("Step 2: Fetching B2B custom shipping methods...");
-        const b2bService = new B2BShippingService();
-        const b2bMethods = await b2bService.getCustomShippingMethods();
+        const b2bApiToken = process.env.BC_B2B_API_TOKEN;
         
-        if (b2bMethods.length > 0) {
-          const formattedB2BMethods = b2bMethods.map((method: any) => ({
-            id: `b2b_${method.id || method.code}`,
-            name: `🏢 ${method.name || method.display_name}`,
-            cost: parseFloat(method.cost || method.rate || 0),
-            estimatedDays: method.delivery_days || method.estimated_days,
-            type: 'b2b_custom'
-          }));
-          allShippingMethods.push(...formattedB2BMethods);
-          console.log(`Added ${formattedB2BMethods.length} B2B custom methods`);
+        if (b2bApiToken) {
+          // Try multiple B2B API endpoints for custom shipping methods
+          const endpoints = [
+            'https://api-b2b.bigcommerce.com/api/v3/shipping-methods',
+            'https://api-b2b.bigcommerce.com/api/shipping-methods',
+            'https://api-b2b.bigcommerce.com/api/v2/shipping-methods'
+          ];
+          
+          for (const endpoint of endpoints) {
+            console.log(`Trying B2B endpoint: ${endpoint}`);
+            
+            try {
+              const response = await fetch(endpoint, {
+                headers: {
+                  'authToken': b2bApiToken,
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/json'
+                }
+              });
+
+              console.log(`B2B endpoint ${endpoint} returned: ${response.status}`);
+              
+              if (response.ok) {
+                const data = await response.json();
+                const b2bMethods = data.data || data || [];
+                
+                if (b2bMethods.length > 0) {
+                  const formattedB2BMethods = b2bMethods.map((method: any) => ({
+                    id: `b2b_${method.id || method.code || method.shippingMethodId}`,
+                    name: `🏢 ${method.name || method.display_name || method.displayName}`,
+                    cost: 0, // Custom methods require manual cost entry
+                    estimatedDays: method.delivery_days || method.estimated_days,
+                    type: 'b2b_custom',
+                    requiresCost: true
+                  }));
+                  allShippingMethods.push(...formattedB2BMethods);
+                  console.log(`Added ${formattedB2BMethods.length} B2B custom methods from ${endpoint}`);
+                  break; // Stop trying endpoints if we found methods
+                }
+              }
+            } catch (fetchError) {
+              console.log(`Failed to fetch from ${endpoint}:`, fetchError);
+            }
+          }
+        } else {
+          console.log("B2B API token not configured, skipping B2B custom methods");
         }
       } catch (error: any) {
         console.error("Error getting B2B custom methods:", error.message);
