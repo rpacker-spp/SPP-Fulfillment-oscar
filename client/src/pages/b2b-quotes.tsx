@@ -749,13 +749,15 @@ export default function B2BQuotes() {
         companyName: company.name,
         buyerEmail: company.email || prev.buyerEmail,
         buyerPhone: company.phone || prev.buyerPhone,
-        // Don't populate addresses directly - wait for saved address selection
+        // Auto-populate company name in address fields if not already set
         billingAddress: {
           ...prev.billingAddress,
+          company: prev.billingAddress?.company || company.name,
           country: 'Australia' // Default to Australia
         },
         shippingAddress: {
           ...prev.shippingAddress,
+          company: prev.shippingAddress?.company || company.name,
           country: 'Australia' // Default to Australia
         }
       }));
@@ -765,10 +767,12 @@ export default function B2BQuotes() {
         companyName: "",
         billingAddress: {
           ...prev.billingAddress,
+          company: "", // Clear company field when no company selected
           country: 'Australia' // Default to Australia
         },
         shippingAddress: {
           ...prev.shippingAddress,
+          company: "", // Clear company field when no company selected
           country: 'Australia' // Default to Australia
         }
       }));
@@ -1286,8 +1290,9 @@ export default function B2BQuotes() {
                       <Label htmlFor="billing-company">Company</Label>
                       <Input
                         id="billing-company"
-                        value={extractedData.billingAddress?.company || ""}
+                        value={extractedData.billingAddress?.company || extractedData.companyName || (selectedCompanyId && selectedCompanyId !== "no-company" ? companies?.find(c => c.id === selectedCompanyId)?.name : "") || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "company", e.target.value)}
+                        placeholder="Company name"
                       />
                     </div>
                     <div className="md:col-span-2">
