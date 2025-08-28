@@ -6375,9 +6375,16 @@ Date Calculation Details:
           const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
           const storeHash = process.env.BC_STORE_HASH;
           
+          console.log("BigCommerce credentials check:", {
+            hasClientId: !!clientId,
+            hasAccessToken: !!accessToken,
+            hasStoreHash: !!storeHash
+          });
+          
           if (clientId && accessToken && storeHash) {
             // Parse products from query string
             const productList = JSON.parse(products as string);
+            console.log("Creating cart with products:", productList);
             
             // Create cart for shipping calculation
             const cartData = {
@@ -6387,6 +6394,8 @@ Date Calculation Details:
                 quantity: p.quantity || 1
               }))
             };
+
+            console.log("Cart data to send:", JSON.stringify(cartData));
 
             // Create cart
             const cartResponse = await fetch(
@@ -6403,10 +6412,18 @@ Date Calculation Details:
               }
             );
 
+            console.log("Cart creation response status:", cartResponse.status);
+            
+            if (!cartResponse.ok) {
+              const errorText = await cartResponse.text();
+              console.error("Cart creation failed:", cartResponse.status, errorText);
+            }
+
             if (cartResponse.ok) {
               const cart = await cartResponse.json();
               const cartId = cart.data.id;
               console.log(`Created cart ${cartId} for shipping calculation`);
+              console.log("Cart details:", cart.data);
 
               // Create checkout from cart
               const checkoutResponse = await fetch(
@@ -6424,9 +6441,16 @@ Date Calculation Details:
                 }
               );
 
+              console.log("Checkout creation response status:", checkoutResponse.status);
+              
+              if (!checkoutResponse.ok) {
+                const errorText = await checkoutResponse.text();
+                console.error("Checkout creation failed:", checkoutResponse.status, errorText);
+              }
+
               if (checkoutResponse.ok) {
                 const checkout = await checkoutResponse.json();
-                console.log("Created checkout successfully");
+                console.log("Created checkout successfully:", checkout.data.id);
 
                 // Add shipping address to checkout
                 const shippingAddress = {
@@ -6439,6 +6463,8 @@ Date Calculation Details:
                   country_code: country === 'Australia' ? 'AU' : country,
                   email: "quote@example.com"
                 };
+
+                console.log("Adding shipping address:", shippingAddress);
 
                 const addressResponse = await fetch(
                   `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}/shipping-addresses`,
@@ -6453,13 +6479,24 @@ Date Calculation Details:
                   }
                 );
 
+                console.log("Address addition response status:", addressResponse.status);
+                
+                if (!addressResponse.ok) {
+                  const errorText = await addressResponse.text();
+                  console.error("Address addition failed:", addressResponse.status, errorText);
+                }
+
                 if (addressResponse.ok) {
                   const addressResult = await addressResponse.json();
-                  console.log("Added shipping address to checkout");
+                  const addressId = addressResult.data.id;
+                  console.log("Added shipping address with ID:", addressId);
 
                   // Get available shipping options
+                  const shippingOptionsUrl = `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}/shipping-addresses/${addressId}/shipping-options`;
+                  console.log("Fetching shipping options from:", shippingOptionsUrl);
+                  
                   const shippingOptionsResponse = await fetch(
-                    `https://api.bigcommerce.com/stores/${storeHash}/v3/checkouts/${cartId}/shipping-addresses/${addressResult.data.id}/shipping-options`,
+                    shippingOptionsUrl,
                     {
                       headers: {
                         'X-Auth-Client': clientId,
@@ -6469,8 +6506,16 @@ Date Calculation Details:
                     }
                   );
 
+                  console.log("Shipping options response status:", shippingOptionsResponse.status);
+                  
+                  if (!shippingOptionsResponse.ok) {
+                    const errorText = await shippingOptionsResponse.text();
+                    console.error("Shipping options fetch failed:", shippingOptionsResponse.status, errorText);
+                  }
+
                   if (shippingOptionsResponse.ok) {
                     const shippingOptions = await shippingOptionsResponse.json();
+                    console.log("Raw shipping options response:", JSON.stringify(shippingOptions));
                     console.log(`Found ${shippingOptions.data?.length || 0} calculated shipping options`);
 
                     const calculatedMethods = (shippingOptions.data || []).map((option: any) => ({
@@ -6481,11 +6526,15 @@ Date Calculation Details:
                       type: 'calculated'
                     }));
 
+                    console.log("Formatted calculated methods:", calculatedMethods);
                     allShippingMethods.push(...calculatedMethods);
                   }
+                } else {
+                  console.log("Skipping shipping options fetch due to address addition failure");
                 }
 
                 // Clean up cart
+                console.log("Cleaning up cart:", cartId);
                 await fetch(
                   `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
                   {
@@ -6496,12 +6545,27 @@ Date Calculation Details:
                     }
                   }
                 );
+              } else {
+                console.log("Skipping checkout steps due to checkout creation failure");
               }
+            } else {
+              console.log("Skipping checkout creation due to cart creation failure");
             }
+          } else {
+            console.log("Missing BigCommerce credentials - skipping calculated rates");
           }
         } catch (error: any) {
           console.error("Error getting BigCommerce calculated rates:", error.message);
+          console.error("Full error:", error);
         }
+      } else {
+        console.log("Missing required parameters for shipping calculation:", {
+          hasStreet: !!street,
+          hasCity: !!city,
+          hasState: !!state,
+          hasZipCode: !!zipCode,
+          hasProducts: !!products
+        });
       }
 
       // 2. Get B2B custom shipping methods
@@ -6511,11 +6575,16 @@ Date Calculation Details:
         
         if (b2bApiToken) {
           // Try multiple B2B API endpoints for custom shipping methods
+          // B2B Edition API uses different endpoint patterns
           const endpoints = [
-            'https://api-b2b.bigcommerce.com/api/v3/shipping-methods',
+            'https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods',
+            'https://api-b2b.bigcommerce.com/api/io/shipping-methods',
+            'https://api-b2b.bigcommerce.com/api/v2/io/shipping-methods',
             'https://api-b2b.bigcommerce.com/api/shipping-methods',
-            'https://api-b2b.bigcommerce.com/api/v2/shipping-methods'
+            'https://api-b2b.bigcommerce.com/api/v3/shipping-methods'
           ];
+          
+          let successfulEndpoint = null;
           
           for (const endpoint of endpoints) {
             console.log(`Trying B2B endpoint: ${endpoint}`);
@@ -6531,8 +6600,14 @@ Date Calculation Details:
 
               console.log(`B2B endpoint ${endpoint} returned: ${response.status}`);
               
+              if (response.status === 404) {
+                const errorText = await response.text();
+                console.log(`404 response body:`, errorText);
+              }
+              
               if (response.ok) {
                 const data = await response.json();
+                console.log(`B2B endpoint ${endpoint} response:`, JSON.stringify(data));
                 const b2bMethods = data.data || data || [];
                 
                 if (b2bMethods.length > 0) {
@@ -6546,18 +6621,36 @@ Date Calculation Details:
                   }));
                   allShippingMethods.push(...formattedB2BMethods);
                   console.log(`Added ${formattedB2BMethods.length} B2B custom methods from ${endpoint}`);
+                  successfulEndpoint = endpoint;
                   break; // Stop trying endpoints if we found methods
                 }
               }
-            } catch (fetchError) {
-              console.log(`Failed to fetch from ${endpoint}:`, fetchError);
+            } catch (fetchError: any) {
+              console.log(`Failed to fetch from ${endpoint}:`, fetchError.message);
             }
+          }
+          
+          if (!successfulEndpoint) {
+            console.log("No B2B shipping methods endpoints worked - B2B custom shipping may not be configured");
+            
+            // Add manual entry option as fallback
+            const manualMethod = {
+              id: 'b2b_manual',
+              name: '📦 Custom Shipping (Enter Cost)',
+              cost: 0,
+              estimatedDays: null,
+              type: 'b2b_custom',
+              requiresCost: true
+            };
+            allShippingMethods.push(manualMethod);
+            console.log("Added manual shipping entry option as fallback");
           }
         } else {
           console.log("B2B API token not configured, skipping B2B custom methods");
         }
       } catch (error: any) {
         console.error("Error getting B2B custom methods:", error.message);
+        console.error("Full error:", error);
       }
 
       // 3. Return results (no fallback methods)
