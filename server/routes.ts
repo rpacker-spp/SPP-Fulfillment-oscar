@@ -6273,7 +6273,291 @@ Date Calculation Details:
     }
   });
 
-  // Get shipping rates for a B2B quote - proper B2B Quote API implementation
+  // Create temporary B2B quote for shipping calculation
+  // Implementation Step 1: Create B2B Quote endpoint
+  app.post("/api/b2b/quotes/create-for-shipping", isAuthenticated, async (req, res) => {
+    try {
+      console.log("=== Creating Temporary B2B Quote for Shipping Calculation ===");
+      
+      const { companyId, customerId, lineItems, billingAddress, shippingAddress } = req.body;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      
+      if (!storeHash || !accessToken) {
+        console.error("Missing BigCommerce credentials");
+        return res.status(500).json({ message: "BigCommerce API credentials not configured" });
+      }
+
+      console.log("Creating B2B quote with:", {
+        companyId,
+        customerId,
+        itemCount: lineItems?.length,
+        shippingCity: shippingAddress?.city
+      });
+
+      // B2B Edition API: Create a quote
+      // POST /stores/{store_hash}/v3/b2b/quotes
+      const quoteData = {
+        company_id: companyId,
+        customer_id: customerId || 0,
+        status: "DRAFT", // Draft quote for shipping calculation
+        line_items: lineItems.map((item: any) => ({
+          product_id: parseInt(item.productId),
+          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
+          quantity: parseInt(item.quantity) || 1,
+          list_price: item.price ? parseFloat(item.price) : undefined
+        })),
+        billing_address: {
+          first_name: billingAddress?.firstName || "Quote",
+          last_name: billingAddress?.lastName || "Request",
+          company: billingAddress?.company || "",
+          address1: billingAddress?.street || "",
+          address2: billingAddress?.street2 || "",
+          city: billingAddress?.city || "",
+          state: billingAddress?.state || "",
+          zip: billingAddress?.zipCode || "",
+          country: billingAddress?.country === 'Australia' ? 'AU' : (billingAddress?.country || 'AU'),
+          country_iso2: billingAddress?.country === 'Australia' ? 'AU' : (billingAddress?.country || 'AU'),
+          email: billingAddress?.email || "quote@example.com"
+        },
+        shipping_addresses: [{
+          first_name: shippingAddress?.firstName || "Quote",
+          last_name: shippingAddress?.lastName || "Request",
+          company: shippingAddress?.company || "",
+          address1: shippingAddress?.street || "",
+          address2: shippingAddress?.street2 || "",
+          city: shippingAddress?.city || "",
+          state: shippingAddress?.state || "",
+          zip: shippingAddress?.zipCode || "",
+          country: shippingAddress?.country === 'Australia' ? 'AU' : (shippingAddress?.country || 'AU'),
+          country_iso2: shippingAddress?.country === 'Australia' ? 'AU' : (shippingAddress?.country || 'AU')
+        }]
+      };
+
+      console.log("Sending quote data to B2B API:", JSON.stringify(quoteData, null, 2));
+
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/quotes`,
+        {
+          method: 'POST',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json'
+          },
+          body: JSON.stringify(quoteData)
+        }
+      );
+
+      console.log("B2B Quote creation response status:", response.status);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("B2B Quote creation failed:", response.status, errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to create B2B quote for shipping calculation",
+          error: errorText 
+        });
+      }
+
+      const result = await response.json();
+      console.log("B2B Quote created successfully:", result.data?.id);
+      
+      res.json({
+        quoteId: result.data.id,
+        quoteNumber: result.data.quote_number,
+        message: "Temporary quote created for shipping calculation"
+      });
+      
+    } catch (error: any) {
+      console.error("Error creating B2B quote:", error);
+      res.status(500).json({ message: "Failed to create quote", error: error.message });
+    }
+  });
+
+  // Get shipping rates for a B2B quote
+  // Implementation Step 2: Fetch shipping rates using B2B Quote ID
+  app.get("/api/b2b/quotes/:quoteId/shipping-rates", isAuthenticated, async (req, res) => {
+    try {
+      console.log("=== Fetching B2B Quote Shipping Rates ===");
+      
+      const { quoteId } = req.params;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        console.error("Missing BigCommerce credentials");
+        return res.status(500).json({ message: "BigCommerce API credentials not configured" });
+      }
+
+      console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
+
+      // B2B Edition API: Get available shipping rates for a quote
+      // GET /stores/{store_hash}/v3/b2b/quotes/{quoteId}/shipping-rates
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/quotes/${quoteId}/shipping-rates`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      console.log("B2B Shipping rates response status:", response.status);
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("B2B Shipping rates fetch failed:", response.status, errorText);
+        
+        // If no rates available, return empty array with manual option
+        if (response.status === 404) {
+          console.log("No shipping rates found, returning manual option");
+          return res.json([{
+            id: 'manual_shipping',
+            name: 'Custom Shipping',
+            cost: 0,
+            description: 'Enter shipping cost manually',
+            type: 'manual',
+            requiresCost: true
+          }]);
+        }
+        
+        return res.status(response.status).json({ 
+          message: "Failed to fetch shipping rates",
+          error: errorText 
+        });
+      }
+
+      const result = await response.json();
+      console.log(`Found ${result.data?.length || 0} shipping rates for quote ${quoteId}`);
+      
+      // Format shipping rates for frontend
+      const formattedRates = (result.data || []).map((rate: any) => ({
+        id: rate.id || rate.shipping_method_id,
+        name: rate.name || rate.shipping_method_name,
+        cost: parseFloat(rate.cost || rate.price || 0),
+        description: rate.description || '',
+        carrier: rate.carrier || rate.shipping_provider,
+        estimatedDays: rate.transit_time || rate.estimated_days,
+        type: rate.is_custom ? 'custom' : 'calculated'
+      }));
+      
+      // Always include manual option
+      formattedRates.push({
+        id: 'manual_shipping',
+        name: 'Custom Shipping Method',
+        cost: 0,
+        description: 'Enter custom shipping cost',
+        type: 'manual',
+        requiresCost: true
+      });
+      
+      console.log(`Returning ${formattedRates.length} shipping options`);
+      res.json(formattedRates);
+      
+    } catch (error: any) {
+      console.error("Error fetching B2B shipping rates:", error);
+      res.status(500).json({ message: "Failed to fetch shipping rates", error: error.message });
+    }
+  });
+
+  // Get B2B custom shipping methods
+  app.get("/api/b2b/custom-shipping-methods", isAuthenticated, async (req, res) => {
+    try {
+      console.log("=== Fetching B2B Custom Shipping Methods ===");
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        console.error("Missing BigCommerce credentials");
+        return res.status(500).json({ message: "BigCommerce API credentials not configured" });
+      }
+
+      // B2B Edition API: Get configured custom shipping methods
+      // Note: This endpoint depends on B2B configuration in BigCommerce
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/shipping/methods`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        console.log("No custom B2B shipping methods configured or not available");
+        // Return empty array if no custom methods are configured
+        return res.json([]);
+      }
+
+      const result = await response.json();
+      const customMethods = (result.data || []).filter((method: any) => method.type === 'custom' || method.is_custom);
+      
+      console.log(`Found ${customMethods.length} custom B2B shipping methods`);
+      
+      // Format for frontend
+      const formattedMethods = customMethods.map((method: any) => ({
+        id: method.id,
+        name: method.name,
+        description: method.description || '',
+        requiresCost: true,
+        type: 'b2b_custom'
+      }));
+      
+      res.json(formattedMethods);
+      
+    } catch (error: any) {
+      console.error("Error fetching B2B custom shipping methods:", error);
+      // Return empty array on error to not break the UI
+      res.json([]);
+    }
+  });
+
+  // Clean up temporary B2B quote
+  // Implementation Step 3: Optional cleanup endpoint
+  app.delete("/api/b2b/quotes/:quoteId/cleanup", isAuthenticated, async (req, res) => {
+    try {
+      const { quoteId } = req.params;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce API credentials not configured" });
+      }
+
+      console.log(`Cleaning up temporary B2B Quote ID: ${quoteId}`);
+
+      // Delete the temporary quote
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/quotes/${quoteId}`,
+        {
+          method: 'DELETE',
+          headers: {
+            'X-Auth-Token': accessToken
+          }
+        }
+      );
+
+      if (response.ok) {
+        console.log(`Successfully cleaned up quote ${quoteId}`);
+        res.json({ message: "Quote cleaned up successfully" });
+      } else {
+        // Not critical if cleanup fails
+        console.log(`Could not clean up quote ${quoteId}, may already be deleted`);
+        res.json({ message: "Quote may already be cleaned up" });
+      }
+      
+    } catch (error: any) {
+      console.error("Error cleaning up quote:", error);
+      // Not critical, just log
+      res.json({ message: "Cleanup attempted" });
+    }
+  });
+
+  // DEPRECATED - Old endpoint, will be removed
   app.post("/api/b2b/quote-shipping-rates", isAuthenticated, async (req, res) => {
     try {
       const { quoteId, shippingAddress, lineItems } = req.body;
@@ -6283,7 +6567,7 @@ Date Calculation Details:
         return res.status(500).json({ message: "B2B API token not configured" });
       }
 
-      console.log("=== Getting Shipping Rates for B2B Quote ===");
+      console.log("=== DEPRECATED ENDPOINT - Use /api/b2b/quotes/:quoteId/shipping-rates ===");
       console.log("Quote ID:", quoteId);
       console.log("Shipping Address:", shippingAddress);
       console.log("Line Items:", lineItems);

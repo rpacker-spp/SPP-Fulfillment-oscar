@@ -479,57 +479,124 @@ export default function B2BQuotes() {
     staleTime: 5 * 60 * 1000 // Cache for 5 minutes
   });
 
-  // Fetch calculated shipping rates (when we have address and products)
-  const { data: calculatedRates = [], isLoading: calculatedRatesLoading, refetch: refetchShipping } = useQuery<ShippingMethod[]>({
-    queryKey: ["/api/b2b/shipping-quotes-new", extractedData.shippingAddress, extractedData.products],
-    queryFn: async () => {
-      if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
-          !extractedData.shippingAddress?.state || !extractedData.shippingAddress?.zipCode || 
-          extractedData.products.length === 0) {
-        console.log("Missing shipping address or products for shipping calculation");
-        return [];
-      }
+  // State for B2B shipping rates
+  const [shippingRates, setShippingRates] = useState<ShippingMethod[]>([]);
+  const [isLoadingShippingRates, setIsLoadingShippingRates] = useState(false);
+  const [tempQuoteId, setTempQuoteId] = useState<string | null>(null);
+  const [shippingRatesError, setShippingRatesError] = useState<string | null>(null);
 
-      const queryParams = new URLSearchParams({
-        street: extractedData.shippingAddress.street,
-        city: extractedData.shippingAddress.city,  
-        state: extractedData.shippingAddress.state,
-        zipCode: extractedData.shippingAddress.zipCode,
-        country: extractedData.shippingAddress.country || 'Australia',
-        products: JSON.stringify(extractedData.products.map(p => ({
-          productId: p.b2bProductData?.productId || p.productId,
-          variantId: p.b2bProductData?.variantId || p.variantId,
-          quantity: p.quantity || 1
-        })))
+  // Function to fetch B2B shipping rates using proper B2B Edition API
+  const fetchB2BShippingRates = async () => {
+    console.log("=== Fetching B2B Shipping Rates (New Implementation) ===");
+    
+    // Validate required fields
+    if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
+        !extractedData.shippingAddress?.state || !extractedData.shippingAddress?.zipCode || 
+        extractedData.products.length === 0) {
+      setShippingRatesError("Please fill in all shipping address fields and add at least one product");
+      return;
+    }
+
+    if (quoteMode === 'manual' && !selectedCompanyId) {
+      setShippingRatesError("Please select a B2B company first");
+      return;
+    }
+
+    setIsLoadingShippingRates(true);
+    setShippingRatesError(null);
+    setShippingRates([]);
+
+    try {
+      // Step 1: Create temporary B2B quote
+      console.log("Step 1: Creating temporary B2B quote for shipping calculation");
+      
+      const quoteData = {
+        companyId: selectedCompanyId || null,
+        customerId: null,
+        lineItems: extractedData.products.map(p => ({
+          productId: p.b2bProductData?.productId || p.sku,
+          variantId: p.b2bProductData?.variantId || null,
+          quantity: p.quantity || 1,
+          price: p.price
+        })),
+        billingAddress: {
+          firstName: 'Quote',
+          lastName: 'Request',
+          company: extractedData.billingAddress?.company || '',
+          street: extractedData.billingAddress?.street || '',
+          street2: extractedData.billingAddress?.street2 || '',
+          city: extractedData.billingAddress?.city || '',
+          state: extractedData.billingAddress?.state || '',
+          zipCode: extractedData.billingAddress?.zipCode || '',
+          country: extractedData.billingAddress?.country || 'Australia',
+          email: 'quote@example.com'
+        },
+        shippingAddress: {
+          firstName: 'Quote',
+          lastName: 'Request',
+          company: '',
+          street: extractedData.shippingAddress.street,
+          street2: extractedData.shippingAddress.street2 || '',
+          city: extractedData.shippingAddress.city,
+          state: extractedData.shippingAddress.state,
+          zipCode: extractedData.shippingAddress.zipCode,
+          country: extractedData.shippingAddress.country || 'Australia'
+        }
+      };
+
+      const createQuoteResponse = await fetch('/api/b2b/quotes/create-for-shipping', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(quoteData)
       });
 
-      console.log("🚚 Fetching BigCommerce + B2B shipping quotes with params:", Object.fromEntries(queryParams));
-      const response = await fetch(`/api/b2b/shipping-quotes-new?${queryParams}`);
-      if (!response.ok) {
-        console.warn("Failed to fetch shipping quotes from new API");
-        return [];
+      if (!createQuoteResponse.ok) {
+        const error = await createQuoteResponse.json();
+        throw new Error(error.message || 'Failed to create temporary quote');
       }
-      const result = await response.json();
-      console.log("🚚 Received shipping options:", result.length, "methods");
-      return result;
-    },
-    enabled: !!extractedData.shippingAddress?.street && 
-             !!extractedData.shippingAddress?.city && 
-             !!extractedData.shippingAddress?.state &&
-             !!extractedData.shippingAddress?.zipCode &&
-             !!extractedData.products?.length,
-    staleTime: 5 * 60 * 1000, // 5 minutes
-    refetchOnWindowFocus: false,
-    refetchOnMount: false,
-    refetchInterval: false,
-  });
 
-  // Combine calculated rates and custom methods
+      const { quoteId } = await createQuoteResponse.json();
+      console.log(`Step 1 Complete: Created temporary quote ID: ${quoteId}`);
+      setTempQuoteId(quoteId);
+
+      // Step 2: Fetch shipping rates using the quote ID
+      console.log("Step 2: Fetching shipping rates for quote");
+      
+      const shippingRatesResponse = await fetch(`/api/b2b/quotes/${quoteId}/shipping-rates`);
+      
+      if (!shippingRatesResponse.ok) {
+        const error = await shippingRatesResponse.json();
+        throw new Error(error.message || 'Failed to fetch shipping rates');
+      }
+
+      const rates = await shippingRatesResponse.json();
+      console.log(`Step 2 Complete: Received ${rates.length} shipping rates`);
+      
+      setShippingRates(rates);
+      
+      // Step 3: Clean up temporary quote (optional, non-blocking)
+      if (quoteId) {
+        fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { method: 'DELETE' })
+          .then(() => console.log("Step 3: Cleaned up temporary quote"))
+          .catch(err => console.log("Could not clean up quote:", err));
+      }
+      
+    } catch (error: any) {
+      console.error("Error fetching B2B shipping rates:", error);
+      setShippingRatesError(error.message || "Failed to fetch shipping rates. Please try again.");
+    } finally {
+      setIsLoadingShippingRates(false);
+    }
+  };
+
+  // Combine B2B shipping rates with custom methods
   const allShippingMethods = [
-    ...(calculatedRates || []),
+    ...shippingRates,
     ...(customShippingMethods || [])
   ];
-  const isShippingLoading = calculatedRatesLoading || customMethodsLoading;
+  const isShippingLoading = isLoadingShippingRates || customMethodsLoading;
 
   // Create quote in BigCommerce
   const createQuoteMutation = useMutation({
@@ -691,9 +758,9 @@ export default function B2BQuotes() {
           type: 'b2b_custom'
         };
       }
-    } else if (selectedShipping && calculatedRates.length > 0) {
+    } else if (selectedShipping && shippingRates.length > 0) {
       // Calculated shipping rate
-      shippingMethod = calculatedRates.find(method => method.id === selectedShipping);
+      shippingMethod = shippingRates.find((method: ShippingMethod) => method.id === selectedShipping);
     } else if (extractedData.customShipping?.name && extractedData.customShipping?.cost) {
       // Manual custom shipping entry (fallback)
       shippingMethod = {
@@ -731,7 +798,7 @@ export default function B2BQuotes() {
     
     // Refetch shipping quotes when shipping address changes
     if (addressType === 'shippingAddress') {
-      refetchShipping();
+      fetchB2BShippingRates();
     }
   };
 
@@ -889,7 +956,7 @@ export default function B2BQuotes() {
         }
       }));
       setSameAsBilling(true);
-      refetchShipping();
+      fetchB2BShippingRates();
     }
   };
 
@@ -1777,7 +1844,42 @@ export default function B2BQuotes() {
                   <>
                     <Separator />
                     <div className="space-y-4">
-                      <h3 className="text-lg font-medium">Shipping Options</h3>
+                      <div className="flex items-center justify-between">
+                        <h3 className="text-lg font-medium">Shipping Options</h3>
+                        {extractedData.shippingAddress?.street && extractedData.shippingAddress?.city && 
+                         extractedData.shippingAddress?.state && extractedData.shippingAddress?.zipCode && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={fetchB2BShippingRates}
+                            disabled={isLoadingShippingRates}
+                          >
+                            {isLoadingShippingRates ? (
+                              <>
+                                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                                Getting Rates...
+                              </>
+                            ) : (
+                              <>
+                                <RefreshCw className="h-4 w-4 mr-2" />
+                                Get Shipping Rates
+                              </>
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                      
+                      {shippingRatesError && (
+                        <Alert className="bg-red-50 border-red-200">
+                          <AlertCircle className="h-4 w-4 text-red-600" />
+                          <AlertTitle className="text-red-800">Error</AlertTitle>
+                          <AlertDescription className="text-red-700">
+                            {shippingRatesError}
+                          </AlertDescription>
+                        </Alert>
+                      )}
+                      
                       {!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city ? (
                         <Alert>
                           <AlertCircle className="h-4 w-4" />
@@ -1786,7 +1888,7 @@ export default function B2BQuotes() {
                             Fill in the shipping address above to see available shipping methods and rates.
                           </AlertDescription>
                         </Alert>
-                      ) : isShippingLoading ? (
+                      ) : isShippingLoading || isLoadingShippingRates ? (
                         <div className="flex items-center justify-center p-8">
                           <Loader2 className="h-6 w-6 animate-spin" />
                           <span className="ml-2">Loading shipping options...</span>
@@ -1824,7 +1926,7 @@ export default function B2BQuotes() {
 
                           {!useCustomShipping ? (
                             // Show calculated rates
-                            calculatedRates.length > 0 ? (
+                            shippingRates.length > 0 ? (
                               <div className="space-y-2">
                                 <Label>Select Calculated Rate</Label>
                                 <Select value={selectedShipping} onValueChange={setSelectedShipping}>
@@ -1832,7 +1934,7 @@ export default function B2BQuotes() {
                                     <SelectValue placeholder="Select shipping rate" />
                                   </SelectTrigger>
                                   <SelectContent>
-                                    {calculatedRates.map((method) => (
+                                    {shippingRates.map((method: ShippingMethod) => (
                                       <SelectItem key={method.id} value={method.id}>
                                         <div className="flex flex-col w-full">
                                           <div className="flex justify-between items-center w-full">
@@ -1853,10 +1955,10 @@ export default function B2BQuotes() {
                             ) : (
                               <Alert className="bg-blue-50 border-blue-200">
                                 <AlertCircle className="h-4 w-4 text-blue-600" />
-                                <AlertTitle className="text-blue-800">No Automatic Rates Available</AlertTitle>
+                                <AlertTitle className="text-blue-800">No Shipping Rates Yet</AlertTitle>
                                 <AlertDescription className="text-blue-700">
-                                  Automatic shipping calculation is not available for this quote. 
-                                  Please switch to "Custom Shipping" to manually set shipping options.
+                                  Click the "Get Shipping Rates" button above to fetch available shipping options from BigCommerce B2B API.
+                                  If no rates are available, switch to "Custom Shipping" to manually set shipping options.
                                 </AlertDescription>
                               </Alert>
                             )
