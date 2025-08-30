@@ -6362,6 +6362,59 @@ Date Calculation Details:
 
       console.log("Sending quote data to B2B API:", JSON.stringify(quoteData, null, 2));
 
+      // Validate each product exists in BigCommerce before sending quote
+      console.log("=== Validating Products in BigCommerce ===");
+      const invalidProducts = [];
+      const storeApiToken = process.env.BC_API_TOKEN;
+      
+      for (const product of quoteData.productList) {
+        try {
+          console.log(`Checking product ${product.productId} (${product.sku}) in BigCommerce...`);
+          const productResponse = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${product.productId}`,
+            {
+              headers: {
+                'X-Auth-Token': storeApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          if (!productResponse.ok) {
+            console.error(`❌ Product ${product.productId} (${product.sku}) not found in BigCommerce: ${productResponse.status}`);
+            invalidProducts.push({
+              productId: product.productId,
+              sku: product.sku,
+              name: product.name || `Product ${product.sku}`,
+              error: `Product not found in BigCommerce (Status: ${productResponse.status})`
+            });
+          } else {
+            console.log(`✅ Product ${product.productId} (${product.sku}) found in BigCommerce`);
+          }
+        } catch (error) {
+          console.error(`❌ Error validating product ${product.productId}:`, error);
+          invalidProducts.push({
+            productId: product.productId,
+            sku: product.sku,
+            name: product.name || `Product ${product.sku}`,
+            error: `Validation failed: ${error.message}`
+          });
+        }
+      }
+      
+      if (invalidProducts.length > 0) {
+        console.error("=== INVALID PRODUCTS FOUND ===");
+        console.error("The following products are not available in BigCommerce:", invalidProducts);
+        return res.status(422).json({
+          message: "Some products are not available in the BigCommerce store",
+          invalidProducts: invalidProducts,
+          error: "PRODUCTS_NOT_FOUND"
+        });
+      }
+      
+      console.log("✅ All products validated successfully in BigCommerce");
+
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {

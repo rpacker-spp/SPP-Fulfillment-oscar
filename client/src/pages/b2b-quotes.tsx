@@ -596,6 +596,8 @@ export default function B2BQuotes() {
   const [isLoadingShippingRates, setIsLoadingShippingRates] = useState(false);
   const [tempQuoteId, setTempQuoteId] = useState<string | null>(null);
   const [shippingRatesError, setShippingRatesError] = useState<string | null>(null);
+  const [invalidProducts, setInvalidProducts] = useState<any[]>([]);
+  const [showProductErrors, setShowProductErrors] = useState(false);
 
   // Function to fetch B2B shipping rates using proper B2B Edition API
   const fetchB2BShippingRates = async () => {
@@ -677,6 +679,16 @@ export default function B2BQuotes() {
       if (!createQuoteResponse.ok) {
         const error = await createQuoteResponse.json().catch(() => ({ message: 'Failed to create temporary quote' }));
         console.error("Quote creation failed:", error);
+        
+        // Handle specific error for products not found in store
+        if (error.error === "PRODUCTS_NOT_FOUND" && error.invalidProducts) {
+          console.error("🚨 Products not found in BigCommerce:", error.invalidProducts);
+          setInvalidProducts(error.invalidProducts);
+          setShowProductErrors(true);
+          setShippingRatesError("Some products are not available in the store. Please review and fix the products below.");
+          return;
+        }
+        
         throw new Error(error.message || 'Failed to create temporary quote');
       }
 
@@ -1145,8 +1157,8 @@ export default function B2BQuotes() {
     // }
   };
 
-  // Handle company selection
-  const handleCompanyChange = (companyId: string) => {
+  // Handle company selection and auto-populate billing address
+  const handleCompanyChange = async (companyId: string) => {
     setSelectedCompanyId(companyId);
     setCompanyDropdownOpen(false);
     setSelectedBillingAddressId("");
@@ -1155,26 +1167,87 @@ export default function B2BQuotes() {
     const company = companies?.find(c => c.id === companyId);
     if (company && companyId !== "no-company") {
       console.log("Setting company name from selected company:", company.name);
-      setExtractedData(prev => ({
-        ...prev,
-        companyName: company.name,
-        buyerEmail: company.email || prev.buyerEmail,
-        buyerPhone: company.phone || prev.buyerPhone,
-        // Keep existing address fields as-is, don't auto-populate company names
-        billingAddress: {
-          ...prev.billingAddress,
-          country: prev.billingAddress?.country || 'Australia' // Only default country if not set
-        },
-        shippingAddress: {
-          ...prev.shippingAddress,
-          country: prev.shippingAddress?.country || 'Australia' // Only default country if not set
+      
+      // Fetch detailed company data including billing address
+      try {
+        console.log(`🏢 Fetching company details for ID: ${companyId}`);
+        const response = await fetch(`/api/b2b/companies/${companyId}`);
+        if (response.ok) {
+          const companyData = await response.json();
+          console.log("✅ Company data received:", companyData);
+          
+          setExtractedData(prev => ({
+            ...prev,
+            companyName: company.name,
+            buyerEmail: company.email || prev.buyerEmail,
+            buyerPhone: company.phone || prev.buyerPhone,
+            // Use company's billing address if available
+            billingAddress: companyData.billingAddress ? {
+              firstName: companyData.billingAddress.firstName || "",
+              lastName: companyData.billingAddress.lastName || "",
+              company: company.name,
+              street: companyData.billingAddress.addressLine1 || companyData.billingAddress.street || "",
+              street2: companyData.billingAddress.addressLine2 || companyData.billingAddress.street2 || "",
+              city: companyData.billingAddress.city || "",
+              state: companyData.billingAddress.state || "",
+              zipCode: companyData.billingAddress.zipCode || companyData.billingAddress.postalCode || "",
+              country: companyData.billingAddress.country || "Australia",
+              phone: companyData.billingAddress.phone || ""
+            } : {
+              ...prev.billingAddress,
+              company: company.name,
+              country: prev.billingAddress?.country || 'Australia'
+            },
+            shippingAddress: {
+              ...prev.shippingAddress,
+              country: prev.shippingAddress?.country || 'Australia'
+            }
+          }));
+          
+          if (companyData.billingAddress) {
+            console.log("✅ Company billing address auto-populated from BigCommerce B2B");
+          }
+        } else {
+          console.warn("Failed to fetch company details, using basic company info");
+          setExtractedData(prev => ({
+            ...prev,
+            companyName: company.name,
+            buyerEmail: company.email || prev.buyerEmail,
+            buyerPhone: company.phone || prev.buyerPhone,
+            billingAddress: {
+              ...prev.billingAddress,
+              company: company.name,
+              country: prev.billingAddress?.country || 'Australia'
+            },
+            shippingAddress: {
+              ...prev.shippingAddress,
+              country: prev.shippingAddress?.country || 'Australia'
+            }
+          }));
         }
-      }));
+      } catch (error) {
+        console.error("Error fetching company details:", error);
+        // Fallback to basic company info
+        setExtractedData(prev => ({
+          ...prev,
+          companyName: company.name,
+          buyerEmail: company.email || prev.buyerEmail,
+          buyerPhone: company.phone || prev.buyerPhone,
+          billingAddress: {
+            ...prev.billingAddress,
+            company: company.name,
+            country: prev.billingAddress?.country || 'Australia'
+          },
+          shippingAddress: {
+            ...prev.shippingAddress,
+            country: prev.shippingAddress?.country || 'Australia'
+          }
+        }));
+      }
     } else if (companyId === "no-company") {
       setExtractedData(prev => ({
         ...prev,
         companyName: "",
-        // Don't modify address company fields - leave them as they were entered
         billingAddress: {
           ...prev.billingAddress,
           country: prev.billingAddress?.country || 'Australia'
@@ -2025,6 +2098,68 @@ export default function B2BQuotes() {
                 </div>
 
                 <Separator />
+
+                {/* Invalid Products Alert */}
+                {showProductErrors && invalidProducts.length > 0 && (
+                  <Alert className="border-red-200 bg-red-50">
+                    <AlertCircle className="h-4 w-4 text-red-600" />
+                    <AlertTitle className="text-red-800">Products Not Found in Store</AlertTitle>
+                    <AlertDescription className="text-red-700">
+                      <p className="mb-3">The following products could not be found in BigCommerce and need to be fixed:</p>
+                      <div className="space-y-2">
+                        {invalidProducts.map((product, index) => (
+                          <div key={index} className="flex items-center justify-between p-2 bg-white rounded border border-red-200">
+                            <div>
+                              <p className="font-medium text-sm">{product.name}</p>
+                              <p className="text-xs text-muted-foreground">SKU: {product.sku} | ID: {product.productId}</p>
+                              <p className="text-xs text-red-600">{product.error}</p>
+                            </div>
+                            <div className="flex gap-2">
+                              <Button 
+                                size="sm" 
+                                variant="outline"
+                                onClick={() => {
+                                  // Remove this invalid product from the list
+                                  setExtractedData(prev => ({
+                                    ...prev,
+                                    products: prev.products?.filter(p => p.sku !== product.sku) || []
+                                  }));
+                                  // Remove from invalid products list
+                                  setInvalidProducts(prev => prev.filter((_, i) => i !== index));
+                                  if (invalidProducts.length === 1) {
+                                    setShowProductErrors(false);
+                                  }
+                                }}
+                              >
+                                Remove
+                              </Button>
+                              <Button 
+                                size="sm"
+                                onClick={() => {
+                                  // Remove from invalid list - user can use product search to replace
+                                  setInvalidProducts(prev => prev.filter((_, i) => i !== index));
+                                  if (invalidProducts.length === 1) {
+                                    setShowProductErrors(false);
+                                  }
+                                }}
+                              >
+                                Replace
+                              </Button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <Button 
+                        className="mt-3" 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => setShowProductErrors(false)}
+                      >
+                        Dismiss
+                      </Button>
+                    </AlertDescription>
+                  </Alert>
+                )}
 
                 {/* Products */}
                 <div className="space-y-4">
