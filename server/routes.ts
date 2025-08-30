@@ -7963,6 +7963,11 @@ Date Calculation Details:
       const data = await response.json();
       const quotes = data.data || [];
       
+      // Debug: Log first quote structure to understand B2B API response
+      if (quotes.length > 0) {
+        console.log('Sample B2B quote structure:', JSON.stringify(quotes[0], null, 2));
+      }
+      
       // Map BigCommerce B2B API response to frontend expected structure
       const mappedQuotes = quotes.map((quote: any) => ({
         // Core IDs
@@ -7974,19 +7979,25 @@ Date Calculation Details:
         contactInfo: quote.contactInfo || {},
         buyerName: quote.contactInfo?.name || quote.buyerName,
         buyerEmail: quote.contactInfo?.email || quote.buyerEmail,
-        companyName: quote.contactInfo?.company || quote.companyName,
-        companyId: quote.companyId,
+        // Try multiple possible company name fields from B2B API
+        companyName: quote.company?.companyName || quote.contactInfo?.company || quote.companyName || quote.company?.name || 'No Company',
+        companyId: quote.companyId || quote.company?.id,
         
         // Order details
         poNumber: quote.poNumber,
         status: quote.status || 'pending',
         
-        // Financial details - preserve all amounts
+        // Financial details - calculate proper total including tax
         grandTotal: quote.grandTotal,
         subtotal: quote.subtotal,
         shippingTotal: quote.shippingTotal,
         taxTotal: quote.taxTotal,
-        total: quote.grandTotal || quote.total, // Legacy fallback
+        // Calculate proper total: subtotal + shipping + tax
+        total: quote.grandTotal || (
+          (parseFloat(quote.subtotal || 0) + 
+           parseFloat(quote.shippingTotal || 0) + 
+           parseFloat(quote.taxTotal || 0))
+        ) || quote.total || 0,
         
         // Dates
         createdAt: quote.createdAt,
