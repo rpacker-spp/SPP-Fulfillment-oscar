@@ -6342,11 +6342,17 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      console.log("B2B Quote created successfully:", result.id || result.data?.id);
+      console.log("B2B Quote creation response:", JSON.stringify(result, null, 2));
+      
+      // Extract quote ID from B2B API response structure
+      const quoteId = result.data?.quoteId || result.quoteId || result.id || result.data?.id;
+      const quoteNumber = result.data?.quoteNumber || result.quoteNumber || result.quote_number || result.data?.quote_number;
+      
+      console.log("B2B Quote created successfully - ID:", quoteId, "Number:", quoteNumber);
       
       res.json({
-        quoteId: result.id || result.data?.id,
-        quoteNumber: result.quote_number || result.data?.quote_number,
+        quoteId: quoteId,
+        quoteNumber: quoteNumber,
         message: "Temporary quote created for shipping calculation"
       });
       
@@ -6412,16 +6418,16 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      console.log("B2B calculated shipping rates fetched:", result);
+      console.log("B2B calculated shipping rates response:", JSON.stringify(result, null, 2));
       
       // Extract calculated shipping rates from the B2B API response
       // This contains shipping rates calculated specifically for this quote
-      const shippingData = result.data || result.rates || result || [];
+      const shippingData = Array.isArray(result) ? result : (result.data || result.rates || []);
       
-      // Format shipping rates for frontend
+      // Format shipping rates for frontend display
       let formattedRates = [];
       
-      if (shippingData && shippingData.length > 0) {
+      if (Array.isArray(shippingData) && shippingData.length > 0) {
         formattedRates = shippingData.map((rate: any) => ({
           id: rate.id || rate.shipping_method_id || rate.method_id,
           name: rate.name || rate.shipping_method_name || rate.method_name || 'Standard Shipping',

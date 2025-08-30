@@ -214,8 +214,13 @@ export class B2BShippingService {
 
       if (response.ok) {
         const data = await response.json();
-        console.log('B2B custom shipping methods found:', data);
-        return data.data || data || [];
+        console.log('B2B custom shipping methods response:', JSON.stringify(data, null, 2));
+        
+        // Extract custom shipping methods from response
+        const methods = data.data?.list || data.data || data.list || data || [];
+        console.log('Extracted custom shipping methods:', methods);
+        
+        return Array.isArray(methods) ? methods : [];
       } else {
         const errorText = await response.text();
         console.log(`B2B custom shipping methods endpoint returned:`, response.status, errorText);
