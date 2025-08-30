@@ -9621,9 +9621,10 @@ Date Calculation Details:
           
           // Try SKU search first
           if (product.sku) {
-            const skuResult = await storage.searchProductBySKU(product.sku);
-            if (skuResult) {
-              foundProduct = skuResult;
+            const skuResults = await storage.searchProducts(product.sku);
+            if (skuResults && skuResults.length > 0) {
+              // Find exact SKU match first, otherwise take first result
+              foundProduct = skuResults.find(p => p.sku === product.sku) || skuResults[0];
               console.log(`Found product by SKU ${product.sku}:`, foundProduct.name);
             }
           }
