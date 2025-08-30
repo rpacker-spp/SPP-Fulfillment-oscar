@@ -8100,6 +8100,13 @@ Date Calculation Details:
         (quoteData.contactInfo as any).phone = req.body.buyerPhone;
       }
 
+      // Add company association - companyId at root level is required for B2B
+      if (req.body.companyId) {
+        (quoteData as any).companyId = req.body.companyId;
+        console.log("Adding companyId to quote:", req.body.companyId);
+      }
+      
+      // Also add company name to contactInfo for display purposes
       if (req.body.companyName) {
         (quoteData.contactInfo as any).company = req.body.companyName;
       }

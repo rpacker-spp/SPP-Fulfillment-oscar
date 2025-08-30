@@ -847,6 +847,7 @@ export default function B2BQuotes() {
     
     createQuoteMutation.mutate({
       ...extractedData,
+      companyId: selectedCompanyId && selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       shipping: shippingMethod || undefined
     });
   };
@@ -1312,7 +1313,11 @@ export default function B2BQuotes() {
                         <Input
                           id="company-name"
                           value={extractedData.companyName || ""}
-                          onChange={(e) => handleUpdateField("companyName", e.target.value)}
+                          onChange={(e) => {
+                            handleUpdateField("companyName", e.target.value);
+                            // If manually typing company name, clear the selected company ID
+                            setSelectedCompanyId("");
+                          }}
                         />
                       )}
                     </div>
