@@ -6285,18 +6285,37 @@ Date Calculation Details:
           name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
           email: billingAddress?.email || shippingAddress?.email || "customer@example.com"
         },
-        productList: lineItems.map((item: any) => {
+        productList: lineItems.map((item: any, index: number) => {
           const price = parseFloat(item.price) || 0;
           const quantity = parseInt(item.quantity) || 1;
-          return {
-            sku: item.sku || `SKU-${item.productId}`,
-            productId: parseInt(item.productId),
-            variantId: item.variantId ? parseInt(item.variantId) : 0,
+          // Use correct BigCommerce field mapping - check multiple possible field names
+          const bigcommerceId = item.bigcommerce_id || item.productId || item.bigcommerceId || 0;
+          const variantId = item.variant_id || item.variantId || 0;
+          
+          const productData = {
+            sku: item.sku || `SKU-${bigcommerceId}`,
+            productId: parseInt(bigcommerceId) || 0,
+            variantId: parseInt(variantId) || 0,
             basePrice: price,
             discount: 0,
             offeredPrice: price,
             quantity: quantity
           };
+          
+          console.log(`Product ${index + 1} data for B2B API:`, {
+            originalItem: item,
+            mappedProduct: productData,
+            bigcommerceId: bigcommerceId,
+            variantId: variantId,
+            hasValidIds: bigcommerceId > 0
+          });
+          
+          // Validate product has valid BigCommerce IDs
+          if (!bigcommerceId || bigcommerceId === 0) {
+            console.warn(`⚠️  Product ${item.sku || item.name} has invalid BigCommerce ID: ${bigcommerceId}`);
+          }
+          
+          return productData;
         })
       };
 
@@ -9513,6 +9532,105 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error deleting quote rule:", error);
       res.status(500).json({ message: "Failed to delete quote rule" });
+    }
+  });
+
+  // List all BigCommerce B2B companies
+  app.get("/api/b2b/companies", isAuthenticated, async (req, res) => {
+    try {
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      console.log("Fetching all BigCommerce B2B companies");
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B companies API error:", response.status, errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch companies from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      const companies = data.data || [];
+      
+      console.log(`Found ${companies.length} BigCommerce B2B companies`);
+      
+      res.json(companies);
+    } catch (error) {
+      console.error("Error fetching B2B companies:", error);
+      res.status(500).json({ message: "Failed to fetch B2B companies" });
+    }
+  });
+
+  // Get BigCommerce B2B company details including billing address
+  app.get("/api/b2b/companies/:companyId", isAuthenticated, async (req, res) => {
+    try {
+      const { companyId } = req.params;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      console.log(`Fetching BigCommerce B2B company details for ID: ${companyId}`);
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B company API error:", response.status, errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to fetch company from BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      const company = data.data || data;
+      
+      console.log("BigCommerce B2B company details:", JSON.stringify(company, null, 2));
+      
+      // Map company data including billing address
+      const mappedCompany = {
+        companyId: company.id || company.companyId,
+        companyName: company.companyName || company.name,
+        contactInfo: company.contactInfo || {},
+        billingAddress: company.billingAddress || company.defaultBillingAddress || null,
+        shippingAddresses: company.shippingAddresses || [],
+        defaultCustomerId: company.defaultCustomerId || company.customerId,
+        // Include all original data for debugging
+        originalData: company
+      };
+
+      res.json(mappedCompany);
+    } catch (error) {
+      console.error("Error fetching B2B company:", error);
+      res.status(500).json({ message: "Failed to fetch B2B company details" });
     }
   });
 
