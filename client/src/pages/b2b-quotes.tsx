@@ -497,7 +497,7 @@ export default function B2BQuotes() {
       return;
     }
 
-    if (quoteMode === 'manual' && !selectedCompanyId) {
+    if (isManualMode && !selectedCompanyId) {
       setShippingRatesError("Please select a B2B company first");
       return;
     }
