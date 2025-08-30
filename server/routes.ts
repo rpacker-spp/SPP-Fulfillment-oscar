@@ -6639,39 +6639,32 @@ Date Calculation Details:
         
         try {
           const cartShippingEndpoint = `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping_methods`;
-          
-          const cartHeaders = {
-            'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          };
-          
-          // === COMPREHENSIVE API LOGGING FOR CART SHIPPING ===
-          logApiCall(cartShippingEndpoint, 'GET', cartHeaders);
+          console.log('Cart shipping endpoint:', cartShippingEndpoint);
           
           const cartResponse = await fetch(cartShippingEndpoint, {
             method: 'GET',
-            headers: cartHeaders
+            headers: {
+              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
           });
           
-          const cartResponseText = await cartResponse.text();
-          
-          // === COMPREHENSIVE RESPONSE LOGGING ===
-          logApiResponse(cartShippingEndpoint, cartResponse.status, cartResponse.statusText, cartResponseText);
+          console.log('Cart shipping response status:', cartResponse.status);
           
           if (cartResponse.ok) {
-            let cartShippingData;
-            try {
-              cartShippingData = JSON.parse(cartResponseText);
-            } catch (e) {
-              console.error('Failed to parse cart shipping response as JSON:', e);
-              throw new Error(`Invalid JSON response from cart shipping: ${e.message}`);
-            }
+            const cartShippingData = await cartResponse.json();
+            console.log('Cart shipping data:', JSON.stringify(cartShippingData, null, 2));
             
-            console.log('✅ Cart shipping data parsed successfully:', JSON.stringify(cartShippingData, null, 2));
-            const cartError = await cartResponse.text();
-            console.log('❌ Cart shipping failed:', cartResponse.status, cartError);
-            console.log('Falling back to B2B quote endpoints');
+            const shippingMethods = cartShippingData.data || cartShippingData;
+            
+            if (Array.isArray(shippingMethods) && shippingMethods.length > 0) {
+              console.log(`✅ SUCCESS! Found ${shippingMethods.length} shipping methods from cart`);
+              
+              const formattedRates = shippingMethods.map((method: any, index: number) => ({
+                id: method.id || method.type || `cart_method_${index}`,
+                name: method.name || method.display_name || method.type || 'Shipping Method',
+                cost: parseFloat(method.cost || method.price || method.rate || 0),
                 description: method.description || method.transit_time || '',
                 carrier: method.carrier || method.provider || '',
                 estimatedDays: method.transit_time || method.estimated_days || '',
@@ -6700,24 +6693,28 @@ Date Calculation Details:
       console.log("=== Falling back to B2B Quote Endpoints ===");
       const endpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`;
       
+      console.log('=== B2B Calculated Shipping Methods Request (Fallback) ===');
+      console.log('Endpoint:', endpoint);
+      console.log('Auth Token Present:', !!b2bApiToken);
+      console.log('Cart mapping attempted:', cartMappingFound);
+      console.log('Cart ID found:', cartId);
+      
       const headers = {
         'authToken': b2bApiToken,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
       
-      // === COMPREHENSIVE API LOGGING FOR B2B FALLBACK ===
-      logApiCall(endpoint, 'GET', headers);
-      
       const response = await fetch(endpoint, {
         method: 'GET',
         headers: headers
       });
+
+      console.log('Response Status:', response.status);
+      console.log('Response OK:', response.ok);
       
       const responseText = await response.text();
-      
-      // === COMPREHENSIVE RESPONSE LOGGING ===
-      logApiResponse(endpoint, response.status, response.statusText, responseText);
+      console.log('Raw Response:', responseText);
 
       if (!response.ok) {
         console.error('=== B2B CALCULATED SHIPPING METHODS ERROR ANALYSIS ===');
@@ -6765,43 +6762,40 @@ Date Calculation Details:
         }
         
         console.error('❌ ALL ENDPOINT TESTS FAILED');
+        console.error('🔧 TROUBLESHOOTING STEPS:');
+        console.error('1. Verify quote exists and is not deleted (Quote ID:', quoteId, ')');
+        console.error('2. Check if custom shipping is enabled in B2B Settings > Quotes');
+        console.error('3. Validate API token permissions and scopes');
+        console.error('4. Ensure quote has products and complete addresses');
+        console.error('5. Contact BigCommerce support for correct B2B API endpoints');
         
-        // 🔥 RETURN ACTUAL ERROR TO UI INSTEAD OF MANUAL FALLBACK
-        return res.status(404).json({
-          error: true,
-          message: "BigCommerce B2B Calculated Shipping Methods API Failed",
-          details: responseText,
-          status: response.status,
-          statusText: response.statusText,
-          endpoint: endpoint,
-          quoteId: quoteId,
-          cartId: cartId,
-          cartMappingFound: cartMappingFound,
-          timestamp: new Date().toISOString(),
-          troubleshooting: [
-            "Verify quote exists and is not deleted",
-            "Check if calculated shipping is enabled in B2B Settings → Quotes", 
-            "Validate BC_B2B_API_TOKEN has proper B2B permissions and scopes",
-            "Ensure quote has products and complete addresses",
-            "Contact BigCommerce support for correct B2B API endpoints"
-          ],
-          supportInfo: "Escalate to BigCommerce support with these error details"
-        });
+        // Return manual shipping options as fallback
+        console.log('Returning manual shipping option as fallback');
+        return res.json([{
+          id: 'manual_shipping',
+          name: 'Manual Shipping Entry',
+          cost: 0,
+          description: 'Enter shipping method and cost manually',
+          type: 'manual',
+          requiresCost: true,
+          requiresName: true
+        }]);
       }
 
       let result;
       try {
         result = JSON.parse(responseText);
       } catch (e) {
-        console.error('Failed to parse B2B calculated shipping response as JSON:', e);
-        return res.status(500).json({
-          error: true,
-          message: "Invalid JSON response from BigCommerce B2B calculated shipping API",
-          details: responseText,
-          parseError: e.message,
-          endpoint: endpoint,
-          quoteId: quoteId
-        });
+        console.error('Failed to parse response as JSON:', e);
+        return res.json([{
+          id: 'manual_shipping',
+          name: 'Manual Shipping Entry',
+          cost: 0,
+          description: 'Enter shipping method and cost manually',
+          type: 'manual',
+          requiresCost: true,
+          requiresName: true
+        }]);
       }
       
       console.log('Parsed Response:', JSON.stringify(result, null, 2));
@@ -6842,79 +6836,56 @@ Date Calculation Details:
           return formatted;
         });
       } else {
-        console.error('⚠️ No calculated shipping methods available');
-        console.error('🔍 EMPTY RESPONSE ANALYSIS:');
-        console.error('  Possible reasons:');
-        console.error('  1. Quote was created but shipping calculation failed');
-        console.error('  2. No shipping zones configured for destination');
-        console.error('  3. B2B calculated shipping not properly enabled');
-        console.error('  4. Products in quote don\'t have shipping dimensions/weights');
-        console.error('  5. API endpoint path is incorrect');
-        
-        // 🔥 RETURN ACTUAL ERROR TO UI INSTEAD OF FALLBACK RATES
-        return res.status(404).json({
-          error: true,
-          message: "No calculated shipping methods available for this quote",
-          details: "BigCommerce B2B API returned empty shipping methods array",
-          quoteId: req.params.quoteId,
-          endpoint: endpoint,
-          timestamp: new Date().toISOString(),
-          troubleshooting: [
-            "Verify quote has valid products with shipping dimensions/weights",
-            "Check shipping zones are configured for destination address",
-            "Ensure B2B calculated shipping is enabled in settings",
-            "Validate quote address is complete and valid",
-            "Contact BigCommerce support if issue persists"
-          ],
-          supportInfo: "Quote exists but no shipping methods could be calculated"
-        });
+        // If no shipping methods in quote, provide default Australian shipping options
+        console.log('⚠️ No calculated shipping methods available');
+        console.log('🔍 EMPTY RESPONSE ANALYSIS:');
+        console.log('  Possible reasons:');
+        console.log('  1. Quote was created but shipping calculation failed');
+        console.log('  2. No shipping zones configured for destination');
+        console.log('  3. B2B calculated shipping not properly enabled');
+        console.log('  4. Products in quote don\'t have shipping dimensions/weights');
+        console.log('  5. API endpoint path is incorrect');
+        console.log('🛠️ Providing fallback shipping options');
+        formattedRates = [
+          {
+            id: 'standard_shipping',
+            name: 'Standard Shipping (5-7 business days)',
+            cost: 15.00,
+            description: 'Australia Post Standard',
+            carrier: 'Australia Post',
+            estimatedDays: '5-7',
+            type: 'estimated'
+          },
+          {
+            id: 'express_shipping',
+            name: 'Express Shipping (1-3 business days)',
+            cost: 25.00,
+            description: 'Australia Post Express',
+            carrier: 'Australia Post',
+            estimatedDays: '1-3',
+            type: 'estimated'
+          }
+        ];
       }
       
-      console.log(`✅ Returning ${formattedRates.length} calculated shipping options`);
-      res.json({ error: false, rates: formattedRates });
+      // Always include manual option
+      formattedRates.push({
+        id: 'manual_shipping',
+        name: 'Custom Shipping Method',
+        cost: 0,
+        description: 'Enter custom shipping cost',
+        type: 'manual',
+        requiresCost: true
+      });
+      
+      console.log(`Returning ${formattedRates.length} shipping options`);
+      res.json(formattedRates);
       
     } catch (error: any) {
-      console.error('\n🚨 CRITICAL: Exception in B2B Quote Shipping Rates:', error);
-      
-      // 🔥 RETURN ACTUAL ERROR TO UI INSTEAD OF GENERIC FALLBACK
-      res.status(500).json({
-        error: true,
-        message: "Exception occurred fetching B2B quote shipping rates",
-        details: error.message,
-        stack: error.stack,
-        quoteId: req.params.quoteId,
-        timestamp: new Date().toISOString(),
-        supportInfo: "Provide this complete error log to development team"
-      });
+      console.error("Error fetching B2B shipping rates:", error);
+      res.status(500).json({ message: "Failed to fetch shipping rates", error: error.message });
     }
   });
-
-  // === COMPREHENSIVE API LOGGING UTILITY ===
-  const logApiCall = (endpoint: string, method: string, headers: any, body?: any) => {
-    console.log(`\n🔍 === API CALL LOG: ${method} ${endpoint} ===`);
-    console.log('⏰ Timestamp:', new Date().toISOString());
-    console.log('📋 Headers (secrets redacted):');
-    const safeHeaders = { ...headers };
-    if (safeHeaders.authToken) safeHeaders.authToken = `***${safeHeaders.authToken.slice(-8)}`;
-    if (safeHeaders['X-Auth-Token']) safeHeaders['X-Auth-Token'] = `***${safeHeaders['X-Auth-Token'].slice(-8)}`;
-    console.log(JSON.stringify(safeHeaders, null, 2));
-    if (body) {
-      console.log('📦 Request Body:');
-      console.log(JSON.stringify(body, null, 2));
-    }
-  };
-  
-  const logApiResponse = (endpoint: string, status: number, statusText: string, responseBody: string, error?: any) => {
-    console.log(`\n📡 === API RESPONSE LOG: ${endpoint} ===`);
-    console.log('📊 Response Status:', status, statusText);
-    console.log('📏 Response Body Length:', responseBody.length);
-    console.log('📄 Response Body:');
-    console.log(responseBody);
-    if (error) {
-      console.log('❌ Request Error:', error);
-    }
-    console.log('🔚 === END API LOG ===\n');
-  };
 
   // Get B2B custom shipping methods
   app.get("/api/b2b/custom-shipping-methods", isAuthenticated, async (req, res) => {
@@ -6928,118 +6899,44 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce API credentials not configured" });
       }
 
-      // === TRY B2B EDITION API FIRST ===
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
-      const customShippingEndpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods`;
-      
-      const headers = {
-        'authToken': b2bApiToken,
-        'Accept': 'application/json',
-        'Content-Type': 'application/json'
-      };
-      
-      // === COMPREHENSIVE API LOGGING ===
-      logApiCall(customShippingEndpoint, 'GET', headers);
-      
-      const response = await fetch(customShippingEndpoint, {
-        method: 'GET',
-        headers
-      });
-      
-      const responseText = await response.text();
-      
-      // === COMPREHENSIVE RESPONSE LOGGING ===
-      logApiResponse(customShippingEndpoint, response.status, response.statusText, responseText);
+      // B2B Edition API: Get configured custom shipping methods
+      // Note: This endpoint depends on B2B configuration in BigCommerce
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/shipping/methods`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
 
       if (!response.ok) {
-        console.error('\n🚨 CRITICAL: B2B Custom Shipping Methods API Failed');
-        console.error('Error Details for BigCommerce Support:', {
-          endpoint: customShippingEndpoint,
-          status: response.status,
-          statusText: response.statusText,
-          responseBody: responseText,
-          timestamp: new Date().toISOString(),
-          storeHash: storeHash,
-          hasB2bToken: !!b2bApiToken
-        });
-        
-        // 🔥 RETURN ACTUAL ERROR TO UI INSTEAD OF EMPTY ARRAY
-        return res.status(response.status).json({ 
-          error: true,
-          message: "BigCommerce B2B Custom Shipping Methods API Failed", 
-          details: responseText,
-          status: response.status,
-          statusText: response.statusText,
-          endpoint: customShippingEndpoint,
-          timestamp: new Date().toISOString(),
-          troubleshooting: [
-            "Verify custom shipping methods are configured in BigCommerce B2B Settings → Quotes",
-            "Check BC_B2B_API_TOKEN has proper B2B permissions and scopes",
-            "Confirm B2B Edition is enabled and properly licensed",
-            "Escalate to BigCommerce support with these error details"
-          ],
-          supportInfo: "Provide this complete error log to BigCommerce support"
-        });
+        console.log("No custom B2B shipping methods configured or not available");
+        // Return empty array if no custom methods are configured
+        return res.json([]);
       }
 
-      let result;
-      try {
-        result = JSON.parse(responseText);
-      } catch (e) {
-        console.error('Failed to parse B2B custom shipping response as JSON:', e);
-        return res.status(500).json({
-          error: true,
-          message: "Invalid JSON response from BigCommerce B2B API",
-          details: responseText,
-          parseError: e.message
-        });
-      }
+      const result = await response.json();
+      const customMethods = (result.data || []).filter((method: any) => method.type === 'custom' || method.is_custom);
       
-      console.log('Parsed B2B Custom Shipping Response:', JSON.stringify(result, null, 2));
-      
-      // Extract methods from various possible response structures
-      const customMethods = Array.isArray(result) ? result : 
-                           (result.data?.list || result.data || result.list || result.methods || []);
-      
-      console.log(`✅ Found ${customMethods.length} custom B2B shipping methods`);
-      
-      if (customMethods.length === 0) {
-        console.warn('⚠️ B2B API returned empty custom shipping methods array');
-        console.warn('This indicates no custom shipping methods are configured in B2B Settings');
-        
-        return res.json({
-          error: false,
-          message: "No custom shipping methods configured",
-          methods: [],
-          info: "Configure custom shipping methods in BigCommerce B2B Settings → Quotes"
-        });
-      }
+      console.log(`Found ${customMethods.length} custom B2B shipping methods`);
       
       // Format for frontend
-      const formattedMethods = customMethods.map((method: any, index: number) => ({
-        id: method.id || method.method_id || `custom_${index}`,
-        name: method.name || method.method_name || 'Custom Shipping Method',
-        description: method.description || method.desc || '',
-        cost: parseFloat(method.cost || method.price || 0),
-        requiresCost: method.requiresCost !== false,
+      const formattedMethods = customMethods.map((method: any) => ({
+        id: method.id,
+        name: method.name,
+        description: method.description || '',
+        requiresCost: true,
         type: 'b2b_custom'
       }));
       
-      console.log('🚀 Returning formatted custom shipping methods:', JSON.stringify(formattedMethods, null, 2));
-      res.json({ error: false, methods: formattedMethods });
+      res.json(formattedMethods);
       
     } catch (error: any) {
-      console.error('\n🚨 CRITICAL: Exception in B2B Custom Shipping Methods:', error);
-      
-      // 🔥 RETURN ACTUAL ERROR TO UI INSTEAD OF EMPTY ARRAY
-      res.status(500).json({
-        error: true,
-        message: "Exception occurred fetching B2B custom shipping methods",
-        details: error.message,
-        stack: error.stack,
-        timestamp: new Date().toISOString(),
-        supportInfo: "Provide this complete error log to development team"
-      });
+      console.error("Error fetching B2B custom shipping methods:", error);
+      // Return empty array on error to not break the UI
+      res.json([]);
     }
   });
 
