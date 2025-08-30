@@ -8141,11 +8141,20 @@ Date Calculation Details:
   app.post("/api/b2b-quotes/:id/send", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
+      const { ccEmail } = req.body; // Optional CC email address
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
       if (!b2bApiToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
+
+      // Prepare email configuration according to BigCommerce B2B API
+      const emailConfig = {
+        template: "Database", // Database template with checkout button
+        withAttach: true, // Include quote as attachment
+        language: "en", // English language
+        ...(ccEmail && { ccEmail }) // Include CC email if provided
+      };
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`,
@@ -8155,7 +8164,8 @@ Date Calculation Details:
             'authToken': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
-          }
+          },
+          body: JSON.stringify(emailConfig)
         }
       );
 
@@ -8563,7 +8573,7 @@ Date Calculation Details:
   // Bulk send email for quotes
   app.post("/api/b2b-quotes/bulk/send", isAuthenticated, async (req, res) => {
     try {
-      const { quoteIds } = req.body;
+      const { quoteIds, ccEmail } = req.body; // Optional CC email address for all quotes
       
       if (!Array.isArray(quoteIds) || quoteIds.length === 0) {
         return res.status(400).json({ message: "quoteIds must be a non-empty array" });
@@ -8579,6 +8589,14 @@ Date Calculation Details:
       const results = [];
       const errors = [];
 
+      // Prepare email configuration according to BigCommerce B2B API
+      const emailConfig = {
+        template: "Database", // Database template with checkout button
+        withAttach: true, // Include quote as attachment
+        language: "en", // English language
+        ...(ccEmail && { ccEmail }) // Include CC email if provided
+      };
+
       // Send email for each quote individually
       for (const quoteId of quoteIds) {
         try {
@@ -8590,7 +8608,8 @@ Date Calculation Details:
                 'authToken': b2bApiToken,
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
-              }
+              },
+              body: JSON.stringify(emailConfig)
             }
           );
 

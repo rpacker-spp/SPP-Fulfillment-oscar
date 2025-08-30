@@ -807,9 +807,11 @@ export default function B2BQuotes() {
 
   // Send quote email
   const sendEmailMutation = useMutation({
-    mutationFn: async (quoteId: string) => {
+    mutationFn: async ({ quoteId, ccEmail }: { quoteId: string; ccEmail?: string }) => {
       const response = await fetch(`/api/b2b-quotes/${quoteId}/send`, {
         method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ccEmail }),
       });
       if (!response.ok) throw new Error("Failed to send email");
       return response.json();
@@ -909,11 +911,11 @@ export default function B2BQuotes() {
 
   // Bulk send emails
   const bulkSendEmailMutation = useMutation({
-    mutationFn: async (quoteIds: string[]) => {
+    mutationFn: async ({ quoteIds, ccEmail }: { quoteIds: string[]; ccEmail?: string }) => {
       const response = await fetch("/api/b2b-quotes/bulk/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ quoteIds }),
+        body: JSON.stringify({ quoteIds, ccEmail }),
       });
       if (!response.ok) throw new Error("Failed to send emails");
       return response.json();
@@ -2459,7 +2461,7 @@ export default function B2BQuotes() {
                   {createQuoteMutation.data?.id && (
                     <Button 
                       variant="outline"
-                      onClick={() => sendEmailMutation.mutate(createQuoteMutation.data.id)}
+                      onClick={() => sendEmailMutation.mutate({ quoteId: createQuoteMutation.data.id })}
                       disabled={sendEmailMutation.isPending}
                     >
                       {sendEmailMutation.isPending ? (
@@ -2540,7 +2542,7 @@ export default function B2BQuotes() {
                           variant="outline"
                           onClick={() => {
                             const selectedIds = Array.from(selectedQuotes);
-                            bulkSendEmailMutation.mutate(selectedIds);
+                            bulkSendEmailMutation.mutate({ quoteIds: selectedIds });
                           }}
                           disabled={bulkSendEmailMutation.isPending}
                         >
@@ -2741,7 +2743,7 @@ export default function B2BQuotes() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => sendEmailMutation.mutate(quoteId)}
+                                  onClick={() => sendEmailMutation.mutate({ quoteId })}
                                   disabled={sendEmailMutation.isPending}
                                 >
                                   {sendEmailMutation.isPending ? (
