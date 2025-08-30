@@ -6660,7 +6660,7 @@ Date Calculation Details:
         console.log("=== Attempting Cart-Based Shipping Calculation ===");
         
         try {
-          const cartShippingEndpoint = `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping_methods`;
+          const cartShippingEndpoint = `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping_options`;
           console.log('Cart shipping endpoint:', cartShippingEndpoint);
           
           const cartResponse = await fetch(cartShippingEndpoint, {
