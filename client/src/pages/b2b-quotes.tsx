@@ -497,6 +497,8 @@ export default function B2BQuotes() {
       return;
     }
 
+    // In manual mode, require a company to be selected
+    // In auto extraction mode, company info might be in extracted data
     if (isManualMode && !selectedCompanyId) {
       setShippingRatesError("Please select a B2B company first");
       return;
@@ -510,8 +512,10 @@ export default function B2BQuotes() {
       // Step 1: Create temporary B2B quote
       console.log("Step 1: Creating temporary B2B quote for shipping calculation");
       
+      // Use selectedCompanyId in manual mode, or null in auto extraction mode
+      // B2B API can create temporary quotes without companyId for shipping calculation
       const quoteData = {
-        companyId: selectedCompanyId || null,
+        companyId: selectedCompanyId || null, // Can be null for temporary shipping quotes
         customerId: null,
         lineItems: (extractedData.products || []).map(p => ({
           productId: p.b2bProductData?.productId || p.sku,
