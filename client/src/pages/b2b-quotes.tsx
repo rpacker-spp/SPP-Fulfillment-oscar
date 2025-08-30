@@ -1563,7 +1563,7 @@ export default function B2BQuotes() {
                     {/* Company Field - Top Position */}
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
-                      {isManualMode ? (
+                      {(isManualMode || extractedData.buyerEmail) ? (
                         companiesError ? (
                           <div className="border border-red-300 bg-red-50 rounded-md p-3">
                             <p className="text-sm text-red-800">
@@ -1718,7 +1718,7 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Billing Address</h3>
-                    {isManualMode && selectedCompanyId && selectedCompanyId !== "no-company" && (
+                    {(isManualMode || extractedData.buyerEmail) && selectedCompanyId && selectedCompanyId !== "no-company" && (
                       <Select
                         value={selectedBillingAddressId}
                         onValueChange={(value) => handleAddressSelect('billing', value)}
@@ -1903,7 +1903,7 @@ export default function B2BQuotes() {
                           Same as billing address
                         </Label>
                       </div>
-                      {isManualMode && selectedCompanyId && selectedCompanyId !== "no-company" && !sameAsBilling && (
+                      {(isManualMode || extractedData.buyerEmail) && selectedCompanyId && selectedCompanyId !== "no-company" && !sameAsBilling && (
                         <Select
                           value={selectedShippingAddressId}
                           onValueChange={(value) => handleAddressSelect('shipping', value)}
