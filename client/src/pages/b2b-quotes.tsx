@@ -2269,9 +2269,9 @@ export default function B2BQuotes() {
                                       />
                                       <span className="text-sm text-muted-foreground self-center">%</span>
                                     </div>
-                                    {product.b2bProductData?.calculated_price && (
+                                    {product.b2bProductData?.calculated_price && typeof product.b2bProductData.calculated_price === 'number' && (
                                       <p className="text-xs text-muted-foreground">
-                                        B2B Price: ${product.b2bProductData.calculated_price.toFixed(2)}
+                                        B2B Price: ${Number(product.b2bProductData.calculated_price).toFixed(2)}
                                       </p>
                                     )}
                                   </div>
