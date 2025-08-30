@@ -40,12 +40,15 @@ export default function B2BQuoteRules() {
   const { toast } = useToast();
   const [editingRule, setEditingRule] = useState<QuoteRule | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [formData, setFormData] = useState({
+    ruleType: 'email_domain' as QuoteRule['ruleType'],
+    action: 'set_company' as QuoteRule['action'],
+    enabled: true
+  });
 
   const { data: rules, isLoading: rulesLoading } = useQuery<QuoteRule[]>({
     queryKey: ["/api/b2b-quote-rules"],
-    queryOptions: {
-      enabled: isAuthenticated,
-    },
+    enabled: isAuthenticated,
   });
 
   const createRuleMutation = useMutation({
@@ -134,11 +137,21 @@ export default function B2BQuoteRules() {
 
   const handleEditRule = (rule: QuoteRule) => {
     setEditingRule(rule);
+    setFormData({
+      ruleType: rule.ruleType,
+      action: rule.action,
+      enabled: rule.enabled
+    });
     setIsDialogOpen(true);
   };
 
   const handleCreateRule = () => {
     setEditingRule(null);
+    setFormData({
+      ruleType: 'email_domain',
+      action: 'set_company',
+      enabled: true
+    });
     setIsDialogOpen(true);
   };
 
@@ -150,15 +163,15 @@ export default function B2BQuoteRules() {
 
   const handleSaveRule = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const formData = new FormData(e.currentTarget);
+    const form = new FormData(e.currentTarget);
     const ruleData = {
-      name: formData.get("name") as string,
-      ruleType: formData.get("ruleType") as QuoteRule["ruleType"],
-      condition: formData.get("condition") as string,
-      action: formData.get("action") as QuoteRule["action"],
-      actionValue: formData.get("actionValue") as string,
-      priority: parseInt(formData.get("priority") as string) || 1,
-      enabled: formData.get("enabled") === "true",
+      name: form.get("name") as string,
+      ruleType: formData.ruleType,
+      condition: form.get("condition") as string,
+      action: formData.action,
+      actionValue: form.get("actionValue") as string,
+      priority: parseInt(form.get("priority") as string) || 1,
+      enabled: formData.enabled,
     };
 
     if (editingRule) {
@@ -239,11 +252,11 @@ export default function B2BQuoteRules() {
               <div className="text-center py-8 text-muted-foreground">
                 Loading rules...
               </div>
-            ) : rules && rules.length > 0 ? (
+            ) : rules && Array.isArray(rules) && rules.length > 0 ? (
               <div className="space-y-2">
                 {rules
-                  .sort((a, b) => a.priority - b.priority)
-                  .map((rule) => (
+                  .sort((a: QuoteRule, b: QuoteRule) => a.priority - b.priority)
+                  .map((rule: QuoteRule) => (
                     <div
                       key={rule.id}
                       className="flex items-center gap-3 p-3 border rounded-lg hover:bg-accent/50 transition-colors"
@@ -322,8 +335,8 @@ export default function B2BQuoteRules() {
                 <div className="space-y-2">
                   <Label htmlFor="ruleType">Rule Type</Label>
                   <Select
-                    name="ruleType"
-                    defaultValue={editingRule?.ruleType || "email_domain"}
+                    value={formData.ruleType}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, ruleType: value as QuoteRule['ruleType'] }))}
                   >
                     <SelectTrigger>
                       <SelectValue />
@@ -365,8 +378,8 @@ export default function B2BQuoteRules() {
               <div className="space-y-2">
                 <Label htmlFor="action">Action</Label>
                 <Select
-                  name="action"
-                  defaultValue={editingRule?.action || "set_company"}
+                  value={formData.action}
+                  onValueChange={(value) => setFormData(prev => ({ ...prev, action: value as QuoteRule['action'] }))}
                 >
                   <SelectTrigger>
                     <SelectValue />
@@ -393,18 +406,10 @@ export default function B2BQuoteRules() {
               </div>
 
               <div className="flex items-center space-x-2">
-                <input
-                  type="hidden"
-                  name="enabled"
-                  value={editingRule?.enabled !== false ? "true" : "false"}
-                />
                 <Switch
                   id="enabled"
-                  defaultChecked={editingRule?.enabled !== false}
-                  onCheckedChange={(checked) => {
-                    const input = document.querySelector('input[name="enabled"]') as HTMLInputElement;
-                    if (input) input.value = checked ? "true" : "false";
-                  }}
+                  checked={formData.enabled}
+                  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, enabled: checked }))}
                 />
                 <Label htmlFor="enabled">Enable rule immediately</Label>
               </div>
