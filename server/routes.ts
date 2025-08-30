@@ -8531,9 +8531,12 @@ Date Calculation Details:
       const results = [];
       const errors = [];
 
+      console.log(`Attempting to delete ${quoteIds.length} quotes:`, quoteIds);
+
       // Delete each quote individually (BigCommerce B2B API doesn't support bulk delete)
       for (const quoteId of quoteIds) {
         try {
+          console.log(`Deleting quote ${quoteId}...`);
           const response = await fetch(
             `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
             {
@@ -8547,15 +8550,21 @@ Date Calculation Details:
           );
 
           if (response.ok) {
+            console.log(`Successfully deleted quote ${quoteId}`);
             results.push({ quoteId, success: true });
           } else {
             const errorText = await response.text();
-            errors.push({ quoteId, error: errorText });
+            console.log(`Failed to delete quote ${quoteId}: ${response.status} - ${errorText}`);
+            errors.push({ quoteId, error: `${response.status}: ${errorText}` });
           }
         } catch (error) {
-          errors.push({ quoteId, error: error instanceof Error ? error.message : 'Unknown error' });
+          const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+          console.log(`Exception deleting quote ${quoteId}: ${errorMsg}`);
+          errors.push({ quoteId, error: errorMsg });
         }
       }
+
+      console.log(`Bulk delete completed: ${results.length} deleted, ${errors.length} failed`);
 
       res.json({ 
         success: errors.length === 0,

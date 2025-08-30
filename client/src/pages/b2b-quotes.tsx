@@ -892,11 +892,37 @@ export default function B2BQuotes() {
       if (!response.ok) throw new Error("Failed to delete quotes");
       return response.json();
     },
-    onSuccess: () => {
-      toast({
-        title: "Quotes Deleted",
-        description: `${selectedQuotes.size} quotes have been deleted successfully`,
-      });
+    onSuccess: (data) => {
+      console.log("Bulk delete result:", data);
+      if (data.deleted > 0) {
+        const successMsg = data.failed > 0 
+          ? `${data.deleted} quotes deleted successfully. ${data.failed} failed to delete.`
+          : `${data.deleted} quotes deleted successfully`;
+        
+        toast({
+          title: data.success ? "Quotes Deleted" : "Partial Success",
+          description: successMsg,
+          variant: data.success ? "default" : "default",
+        });
+        
+        // Show details of failures if any
+        if (data.errors && data.errors.length > 0) {
+          console.log("Failed deletions:", data.errors);
+          const failedIds = data.errors.map((e: any) => e.quoteId).join(", ");
+          toast({
+            title: "Some Deletions Failed",
+            description: `Failed to delete quotes: ${failedIds}. Check console for details.`,
+            variant: "destructive",
+          });
+        }
+      } else {
+        toast({
+          title: "Delete Failed",
+          description: "No quotes were deleted. All deletion attempts failed.",
+          variant: "destructive",
+        });
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
       handleSelectNone();
     },
