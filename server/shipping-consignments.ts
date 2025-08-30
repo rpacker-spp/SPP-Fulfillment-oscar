@@ -61,15 +61,25 @@ export class ShippingConsignmentsService {
       );
 
       if (!response.ok) {
-        console.error('Failed to create checkout:', response.status);
-        return null;
+        const errorText = await response.text();
+        console.error('🚨 CHECKOUT CREATION FAILED:');
+        console.error('- Endpoint:', `https://api.bigcommerce.com/stores/${this.storeHash}/v3/checkouts`);
+        console.error('- Status:', response.status, response.statusText);
+        console.error('- Error Response:', errorText);
+        console.error('- Cart ID used:', cartId);
+        console.error('- Auth Token Present:', !!this.accessToken);
+        throw new Error(`Checkout creation failed: ${response.status} - ${errorText}`);
       }
 
       const data = await response.json();
       return data.data.id; // checkout ID
     } catch (error) {
-      console.error('Error creating checkout:', error);
-      return null;
+      console.error('🚨 CHECKOUT CREATION EXCEPTION:');
+      console.error('- Error Type:', error instanceof Error ? error.constructor.name : typeof error);
+      console.error('- Error Message:', error instanceof Error ? error.message : error);
+      console.error('- Cart ID:', cartId);
+      console.error('- Store Hash:', this.storeHash);
+      throw error; // Re-throw to surface to caller
     }
   }
 
@@ -86,9 +96,14 @@ export class ShippingConsignmentsService {
       );
 
       if (!response.ok) {
-        const error = await response.text();
-        console.error('Failed to add consignment:', response.status, error);
-        return null;
+        const errorText = await response.text();
+        console.error('🚨 CONSIGNMENT ADDITION FAILED:');
+        console.error('- Endpoint:', `https://api.bigcommerce.com/stores/${this.storeHash}/v3/checkouts/${checkoutId}/consignments`);
+        console.error('- Status:', response.status, response.statusText);
+        console.error('- Error Response:', errorText);
+        console.error('- Checkout ID:', checkoutId);
+        console.error('- Consignment Data:', JSON.stringify(consignmentData, null, 2));
+        throw new Error(`Consignment addition failed: ${response.status} - ${errorText}`);
       }
 
       const data = await response.json();

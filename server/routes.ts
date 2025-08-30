@@ -6201,8 +6201,23 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error fetching shipping quotes:", error);
       
-      // No fallback methods - return empty array to indicate custom shipping should be used
-      res.json([]);
+      // === SURFACE CUSTOM SHIPPING ERROR DETAILS ===
+      return res.status(500).json({
+        error: 'Custom shipping API request failed',
+        message: 'Failed to connect to BigCommerce B2B custom shipping API',
+        details: {
+          endpoint: 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods',
+          errorType: 'Network/System Error',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+          timestamp: new Date().toISOString(),
+          troubleshooting: [
+            'Check network connectivity',
+            'Verify BigCommerce API status',
+            'Validate authentication credentials',
+            'Retry the request'
+          ]
+        }
+      });
     }
   });
 
@@ -6769,33 +6784,55 @@ Date Calculation Details:
         console.error('4. Ensure quote has products and complete addresses');
         console.error('5. Contact BigCommerce support for correct B2B API endpoints');
         
-        // Return manual shipping options as fallback
-        console.log('Returning manual shipping option as fallback');
-        return res.json([{
-          id: 'manual_shipping',
-          name: 'Manual Shipping Entry',
-          cost: 0,
-          description: 'Enter shipping method and cost manually',
-          type: 'manual',
-          requiresCost: true,
-          requiresName: true
-        }]);
+        // === SURFACE ALL ENDPOINT FAILURES ===
+        console.error('🚨 SURFACING API FAILURES INSTEAD OF SILENT FALLBACK');
+        return res.status(424).json({
+          error: 'All BigCommerce shipping endpoints failed',
+          message: 'Unable to calculate shipping rates - all API endpoints returned errors',
+          details: {
+            primaryEndpoint: endpoint,
+            primaryStatus: response.status,
+            primaryError: responseText,
+            quoteId: quoteId,
+            cartMappingAttempted: cartMappingFound,
+            cartId: cartId,
+            allEndpointsFailed: true,
+            troubleshooting: [
+              'Verify quote exists and is not deleted',
+              'Check if custom shipping is enabled in B2B Settings > Quotes',
+              'Validate API token permissions and scopes',
+              'Ensure quote has complete addresses and products',
+              'Contact BigCommerce support for correct B2B API endpoints'
+            ],
+            suggestedActions: [
+              'Configure custom shipping methods in BigCommerce B2B admin',
+              'Contact BigCommerce support for API documentation',
+              'Use manual shipping entry if calculation APIs are unavailable'
+            ]
+          }
+        });
       }
 
       let result;
       try {
         result = JSON.parse(responseText);
       } catch (e) {
+        console.error('🚨 JSON PARSING ERROR - SURFACING DETAILS');
         console.error('Failed to parse response as JSON:', e);
-        return res.json([{
-          id: 'manual_shipping',
-          name: 'Manual Shipping Entry',
-          cost: 0,
-          description: 'Enter shipping method and cost manually',
-          type: 'manual',
-          requiresCost: true,
-          requiresName: true
-        }]);
+        console.error('Raw response that failed to parse:', responseText);
+        
+        return res.status(422).json({
+          error: 'Invalid JSON response from BigCommerce',
+          message: 'BigCommerce returned malformed JSON for shipping calculation',
+          details: {
+            endpoint: endpoint,
+            httpStatus: response.status,
+            rawResponse: responseText,
+            parseError: e instanceof Error ? e.message : 'Unknown parse error',
+            quoteId: quoteId,
+            timestamp: new Date().toISOString()
+          }
+        });
       }
       
       console.log('Parsed Response:', JSON.stringify(result, null, 2));
@@ -7263,16 +7300,29 @@ Date Calculation Details:
         console.error("Error getting B2B company methods:", error.message);
       }
 
-      // 3. Return results - always include manual option as fallback
+      // 3. Return results - surface error if no methods found instead of silent fallback
       if (allShippingMethods.length === 0) {
-        // If no methods found, add manual entry option
-        allShippingMethods.push({
-          id: 'manual_shipping',
-          name: 'Custom Shipping',
-          cost: 0,
-          estimatedDays: null,
-          type: 'b2b_custom',
-          requiresCost: true
+        console.error('🚨 NO SHIPPING METHODS FOUND - SURFACING ERROR');
+        return res.status(503).json({
+          error: 'No shipping methods available',
+          message: 'No shipping methods could be retrieved from any source',
+          details: {
+            consignmentsApiAttempted: true,
+            b2bCustomMethodsChecked: true,
+            quotesApiTested: true,
+            possibleCauses: [
+              'No custom shipping methods configured in B2B admin',
+              'Quote calculation APIs not working (404 errors)',
+              'Missing cart context for shipping calculation',
+              'Incomplete address or product information'
+            ],
+            nextSteps: [
+              'Configure custom shipping methods in BigCommerce B2B Settings',
+              'Verify quote has complete addresses and products', 
+              'Check BigCommerce API status and permissions',
+              'Contact BigCommerce support for B2B shipping configuration'
+            ]
+          }
         });
       }
       

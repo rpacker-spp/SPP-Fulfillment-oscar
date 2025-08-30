@@ -598,8 +598,34 @@ export default function B2BQuotes() {
       
       if (!shippingRatesResponse.ok) {
         const error = await shippingRatesResponse.json().catch(() => ({ message: 'Failed to fetch shipping rates' }));
-        console.error("Shipping rates fetch failed:", error);
-        throw new Error(error.message || 'Failed to fetch shipping rates');
+        console.error("🚨 SHIPPING RATES API FAILURE - DETAILED DEBUG:");
+        console.error("- Status:", shippingRatesResponse.status, shippingRatesResponse.statusText);
+        console.error("- Quote ID:", quoteId);
+        console.error("- Endpoint:", `/api/b2b/quotes/${quoteId}/shipping-rates`);
+        console.error("- Error Response:", error);
+        
+        // Create detailed error message for UI
+        const debugDetails = error.details ? {
+          endpoint: error.details.primaryEndpoint || error.details.endpoint,
+          status: error.details.primaryStatus || shippingRatesResponse.status,
+          errorType: error.error || 'API Error',
+          troubleshooting: error.details.troubleshooting || [],
+          quoteId: error.details.quoteId || quoteId,
+          cartId: error.details.cartId,
+          allEndpointsFailed: error.details.allEndpointsFailed
+        } : null;
+        
+        const detailedError = debugDetails ? 
+          `API Error: ${debugDetails.errorType}\n` +
+          `Endpoint: ${debugDetails.endpoint}\n` +
+          `Status: ${debugDetails.status}\n` +
+          `Quote ID: ${debugDetails.quoteId}\n` +
+          `Cart ID: ${debugDetails.cartId || 'None'}\n` +
+          `All endpoints failed: ${debugDetails.allEndpointsFailed}\n\n` +
+          `Troubleshooting:\n${debugDetails.troubleshooting.map((step: string, i: number) => `${i + 1}. ${step}`).join('\n')}` :
+          error.message || 'Failed to fetch shipping rates';
+        
+        throw new Error(detailedError);
       }
 
       const rates = await shippingRatesResponse.json();
@@ -623,8 +649,14 @@ export default function B2BQuotes() {
       }
       
     } catch (error: any) {
-      console.error("Error fetching B2B shipping rates:", error);
-      setShippingRatesError(error.message || "Failed to fetch shipping rates. Please try again.");
+      console.error("🚨 B2B SHIPPING RATES ERROR CAPTURED:", error);
+      
+      // Enhanced error display with debug information
+      const detailedErrorMessage = error.message.includes('API Error:') ? 
+        error.message : // Already formatted error from API response
+        `Network Error: ${error.message}\n\nTroubleshooting:\n1. Check network connection\n2. Verify BigCommerce API status\n3. Try refreshing the page`;
+      
+      setShippingRatesError(detailedErrorMessage);
     } finally {
       setIsLoadingShippingRates(false);
     }
@@ -1915,9 +1947,39 @@ export default function B2BQuotes() {
                       {shippingRatesError && (
                         <Alert className="bg-red-50 border-red-200">
                           <AlertCircle className="h-4 w-4 text-red-600" />
-                          <AlertTitle className="text-red-800">Error</AlertTitle>
+                          <AlertTitle className="text-red-800">Shipping Calculation Error</AlertTitle>
                           <AlertDescription className="text-red-700">
-                            {shippingRatesError}
+                            <div className="space-y-3">
+                              {/* Main error message */}
+                              <div className="font-medium">
+                                {shippingRatesError.split('\n')[0]}
+                              </div>
+                              
+                              {/* Debug details if available */}
+                              {shippingRatesError.includes('Endpoint:') && (
+                                <details className="text-xs bg-red-100 p-2 rounded border">
+                                  <summary className="cursor-pointer font-medium hover:text-red-900">
+                                    🔍 Show Technical Details (for debugging)
+                                  </summary>
+                                  <div className="mt-2 space-y-1 font-mono text-xs">
+                                    <pre className="whitespace-pre-wrap">{shippingRatesError}</pre>
+                                  </div>
+                                </details>
+                              )}
+                              
+                              {/* Simple error without debug info */}
+                              {!shippingRatesError.includes('Endpoint:') && (
+                                <div className="text-sm mt-2">
+                                  <strong>Next steps:</strong>
+                                  <ul className="list-disc list-inside mt-1 space-y-1">
+                                    <li>Check all address fields are complete</li>
+                                    <li>Verify products are added to the quote</li>
+                                    <li>Try refreshing the page</li>
+                                    <li>Contact support if the issue persists</li>
+                                  </ul>
+                                </div>
+                              )}
+                            </div>
                           </AlertDescription>
                         </Alert>
                       )}
