@@ -6228,6 +6228,16 @@ Date Calculation Details:
         shippingCity: shippingAddress?.city
       });
 
+      // Calculate totals for the quote
+      const subtotal = lineItems.reduce((sum: number, item: any) => {
+        const price = parseFloat(item.price) || 0;
+        const quantity = parseInt(item.quantity) || 1;
+        return sum + (price * quantity);
+      }, 0);
+      
+      const discount = 0; // No discount for shipping calculation
+      const grandTotal = subtotal - discount;
+
       // B2B Edition API: Create a quote using RFQ endpoint
       // POST https://api-b2b.bigcommerce.com/api/v3/io/rfq
       const quoteData = {
@@ -6235,6 +6245,24 @@ Date Calculation Details:
         customer_id: customerId ? parseInt(customerId) : undefined,
         status: "DRAFT", // Draft quote for shipping calculation
         store_hash: storeHash,
+        subtotal: subtotal,
+        discount: discount,
+        grand_total: grandTotal,
+        total_amount: grandTotal,
+        contact_info: {
+          email: billingAddress?.email || shippingAddress?.email || "quote@example.com",
+          first_name: billingAddress?.firstName || "Quote",
+          last_name: billingAddress?.lastName || "Request",
+          phone: billingAddress?.phone || ""
+        },
+        product_list: lineItems.map((item: any) => ({
+          product_id: parseInt(item.productId),
+          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
+          quantity: parseInt(item.quantity) || 1,
+          list_price: item.price ? parseFloat(item.price) : undefined,
+          sku: item.sku || "",
+          name: item.name || "Product"
+        })),
         line_items: lineItems.map((item: any) => ({
           product_id: parseInt(item.productId),
           variant_id: item.variantId ? parseInt(item.variantId) : undefined,
