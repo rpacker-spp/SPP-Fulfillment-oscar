@@ -1,0 +1,85 @@
+Hello! I'm Comet Assistant, and I'll be orchestrating this BigCommerce B2B shipping debugging session as your senior software engineer. I'll interpret logs, explain errors, suggest solutions, and request clarifications as needed, while the Replit agent will handle code execution and diagnostics.
+
+## BigCommerce B2B Shipping Method Debug Protocol
+
+### Context & Roles:
+- **Comet Assistant**: Analysis, interpretation, solution guidance, and debugging orchestration
+- **Replit Agent**: Code execution, file modifications, and diagnostic commands
+- **Goal**: Resolve empty/404 responses for both custom and calculated shipping methods
+
+### Debug Checklist:
+
+#### 1. API Credentials & Endpoints Verification
+```bash
+# Check environment variables
+echo "BC_B2B_API_TOKEN: ${BC_B2B_API_TOKEN:0:10}..."
+echo "BIGCOMMERCE_STORE_HASH: $BIGCOMMERCE_STORE_HASH"
+echo "API Base URL: https://api-b2b.bigcommerce.com/api/v3/io"
+```
+
+#### 2. Custom Shipping Methods Debug
+**Endpoint**: `GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods`
+**Headers**: 
+- `Authorization: Bearer {BC_B2B_API_TOKEN}`
+- `Content-Type: application/json`
+
+**Sample Debug Log**:
+```javascript
+// Add this logging to custom shipping fetch
+console.log('=== CUSTOM SHIPPING DEBUG ===');
+console.log('URL:', customShippingUrl);
+console.log('Headers:', JSON.stringify(headers, null, 2));
+console.log('Request time:', new Date().toISOString());
+
+// After response
+console.log('Response status:', response.status);
+console.log('Response headers:', JSON.stringify([...response.headers.entries()]));
+console.log('Response body:', await response.clone().text());
+```
+
+#### 3. Calculated Shipping Methods Debug
+**Workflow**: Create quote → Get quote ID → Fetch calculated rates
+**Endpoint**: `GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/{quoteId}/calculated-shipping-methods`
+
+**Sample Debug Log**:
+```javascript
+// Quote creation debug
+console.log('=== QUOTE CREATION DEBUG ===');
+console.log('Quote payload:', JSON.stringify(quotePayload, null, 2));
+console.log('Quote response:', JSON.stringify(quoteResponse, null, 2));
+console.log('Extracted quote ID:', quoteId);
+
+// Calculated shipping debug
+console.log('=== CALCULATED SHIPPING DEBUG ===');
+console.log('Quote ID used:', quoteId);
+console.log('Calculated shipping URL:', calculatedShippingUrl);
+console.log('Request time:', new Date().toISOString());
+console.log('Response:', await response.clone().text());
+```
+
+#### 4. UI/Output Verification
+- Custom methods: Display as dropdown with manual price entry
+- Calculated methods: Display with auto-populated prices from API
+- Error states: Show clear messaging for empty responses or failures
+
+#### 5. Manual Testing Reminders
+- Verify B2B custom shipping is enabled in BigCommerce admin
+- Confirm shipping zones and methods are configured
+- Test with valid quote data (customer, products, addresses)
+- Check API token permissions and scopes
+
+#### 6. Escalation Triggers
+If APIs still return empty arrays or 404s after fixes:
+- Log full request/response cycles
+- Verify API endpoint documentation compliance
+- Check BigCommerce B2B admin configuration
+- Validate API credentials and permissions
+
+### Debug Loop Protocol:
+1. Replit Agent: Execute debugging code and provide logs
+2. Comet Assistant: Analyze logs and identify issues
+3. Replit Agent: Implement suggested fixes
+4. Test and verify resolution
+5. Repeat until resolved
+
+**Please start by running the credential verification commands and adding comprehensive logging to both shipping method endpoints. Post all debug outputs here for my analysis.**

@@ -6448,29 +6448,52 @@ Date Calculation Details:
       
       console.log('Parsed Response:', JSON.stringify(result, null, 2));
       
-      // Extract calculated shipping methods from the B2B API response
-      const shippingData = Array.isArray(result) ? result : 
-                          (result.data?.list || result.data || result.list || result.methods || []);
+      // === RESPONSE EXTRACTION DEBUGGING ===
+      console.log('🔍 EXTRACTION DEBUG:');
+      console.log('- Is result array?', Array.isArray(result));
+      console.log('- result.data?.list:', result.data?.list);
+      console.log('- result.data:', result.data);
+      console.log('- result.list:', result.list);
+      console.log('- result.methods:', result.methods);
+      console.log('- result.rates:', result.rates);
+      console.log('- result (root):', Array.isArray(result) ? result : 'Not array');
       
-      console.log('Extracted shipping data:', JSON.stringify(shippingData, null, 2));
+      const shippingData = Array.isArray(result) ? result : 
+                          (result.data?.list || result.data || result.list || result.methods || result.rates || []);
+      
+      console.log('Final extracted shipping data:', JSON.stringify(shippingData, null, 2));
+      console.log('Shipping data count:', Array.isArray(shippingData) ? shippingData.length : 'Not array');
       
       // Format shipping rates for frontend display
       let formattedRates = [];
       
       if (Array.isArray(shippingData) && shippingData.length > 0) {
-        console.log(`Found ${shippingData.length} calculated shipping methods`);
-        formattedRates = shippingData.map((rate: any, index: number) => ({
-          id: rate.id || rate.shipping_method_id || rate.method_id || `method_${index}`,
-          name: rate.name || rate.shipping_method_name || rate.method_name || 'Shipping Method',
-          cost: parseFloat(rate.cost || rate.price || rate.amount || 0),
-          description: rate.description || '',
-          carrier: rate.carrier || rate.shipping_provider || '',
-          estimatedDays: rate.transit_time || rate.estimated_days || '',
-          type: rate.is_custom ? 'custom' : 'calculated'
-        }));
+        console.log(`✅ Found ${shippingData.length} calculated shipping methods`);
+        formattedRates = shippingData.map((rate: any, index: number) => {
+          console.log(`📦 Processing rate ${index + 1}:`, JSON.stringify(rate, null, 2));
+          const formatted = {
+            id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || `method_${index}`,
+            name: rate.name || rate.shipping_method_name || rate.method_name || rate.methodName || 'Shipping Method',
+            cost: parseFloat(rate.cost || rate.price || rate.amount || rate.rate || 0),
+            description: rate.description || rate.desc || '',
+            carrier: rate.carrier || rate.shipping_provider || rate.provider || '',
+            estimatedDays: rate.transit_time || rate.estimated_days || rate.transitTime || rate.estimatedDays || '',
+            type: rate.is_custom ? 'custom' : 'calculated'
+          };
+          console.log(`✓ Formatted rate ${index + 1}:`, formatted);
+          return formatted;
+        });
       } else {
         // If no shipping methods in quote, provide default Australian shipping options
-        console.log("No shipping methods in quote, providing default options");
+        console.log('⚠️ No calculated shipping methods available');
+        console.log('🔍 EMPTY RESPONSE ANALYSIS:');
+        console.log('  Possible reasons:');
+        console.log('  1. Quote was created but shipping calculation failed');
+        console.log('  2. No shipping zones configured for destination');
+        console.log('  3. B2B calculated shipping not properly enabled');
+        console.log('  4. Products in quote don\'t have shipping dimensions/weights');
+        console.log('  5. API endpoint path is incorrect');
+        console.log('🛠️ Providing fallback shipping options');
         formattedRates = [
           {
             id: 'standard_shipping',
