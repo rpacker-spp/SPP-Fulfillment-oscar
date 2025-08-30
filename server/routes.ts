@@ -6285,11 +6285,49 @@ Date Calculation Details:
           name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
           email: billingAddress?.email || shippingAddress?.email || "customer@example.com"
         },
-        productList: lineItems.map((item: any, index: number) => {
+        productList: await Promise.all(lineItems.map(async (item: any, index: number) => {
           const price = parseFloat(item.price) || 0;
           const quantity = parseInt(item.quantity) || 1;
           // Use correct BigCommerce field mapping - check multiple possible field names
-          const bigcommerceId = item.bigcommerce_id || item.productId || item.bigcommerceId || 0;
+          // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
+          let bigcommerceId = item.bigcommerce_id || item.productId || item.bigcommerceId || 0;
+          
+          // If bigcommerce_id appears to be a SKU (numeric string), look up the actual product ID
+          if (bigcommerceId && typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId)) {
+            console.log(`⚠️  Detected potential SKU instead of product ID: ${bigcommerceId}. Looking up actual BigCommerce ID...`);
+            
+            try {
+              // Try to fetch the actual product by SKU to get the real BigCommerce ID
+              const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+              const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+              const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+              
+              if (clientId && accessToken && storeHash) {
+                const response = await fetch(
+                  `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${bigcommerceId}`,
+                  {
+                    headers: {
+                      'X-Auth-Client': clientId,
+                      'X-Auth-Token': accessToken,
+                      'Accept': 'application/json'
+                    }
+                  }
+                );
+                
+                if (response.ok) {
+                  const data = await response.json();
+                  if (data.data && data.data.length > 0) {
+                    const actualProductId = data.data[0].id;
+                    console.log(`✅ Found actual BigCommerce ID ${actualProductId} for SKU ${bigcommerceId}`);
+                    bigcommerceId = actualProductId;
+                  }
+                }
+              }
+            } catch (e) {
+              console.error('Error looking up actual product ID:', e);
+            }
+          }
+          
           const variantId = item.variant_id || item.variantId || 0;
           
           const productData = {
@@ -6317,7 +6355,7 @@ Date Calculation Details:
           }
           
           return productData;
-        })
+        }))
       };
 
       // Add optional fields if provided
@@ -9763,21 +9801,21 @@ Date Calculation Details:
           
           if (foundProduct) {
             enrichedProducts.push({
-              productId: foundProduct.bigcommerce_id,
-              variantId: foundProduct.variant_id,
+              productId: foundProduct.bigcommerceId,
+              variantId: foundProduct.variantId,
               sku: foundProduct.sku,
               name: foundProduct.name,
               quantity: product.quantity || 1,
-              price: foundProduct.calculated_price || foundProduct.price || 0,
+              price: foundProduct.calculatedPrice || foundProduct.price || 0,
               originalSearchTerm: product.searchTerm || product.name,
               // Add B2B product data structure for shipping calculation compatibility
               b2bProductData: {
-                productId: foundProduct.bigcommerce_id,
-                variantId: foundProduct.variant_id,
+                productId: foundProduct.bigcommerceId,
+                variantId: foundProduct.variantId,
                 sku: foundProduct.sku,
                 name: foundProduct.name,
-                calculated_price: foundProduct.calculated_price || foundProduct.price || 0,
-                image_url: foundProduct.image_url
+                calculated_price: foundProduct.calculatedPrice || foundProduct.price || 0,
+                image_url: foundProduct.imageUrl
               }
             });
           } else {
