@@ -24,15 +24,23 @@ import {
 
 interface QuoteRule {
   id: number;
-  name: string;
-  ruleType: 'email_domain' | 'keyword' | 'regex' | 'customer_type';
-  condition: string;
-  action: 'set_company' | 'set_discount' | 'set_priority' | 'set_shipping' | 'set_custom_field';
-  actionValue: string;
+  ruleName: string;
+  ruleType: string;
+  conditions: Array<{
+    field: string;
+    operator: string;
+    value: any;
+  }>;
+  actions: Array<{
+    type: string;
+    value: number;
+    valueType: string;
+    description?: string;
+  }>;
   priority: number;
-  enabled: boolean;
+  isActive: boolean;
   createdAt: string;
-  createdBy: string;
+  createdBy?: number;
 }
 
 export default function B2BQuoteRules() {
@@ -41,9 +49,12 @@ export default function B2BQuoteRules() {
   const [editingRule, setEditingRule] = useState<QuoteRule | null>(null);
   const [isDialogOpen, setIsDialogOpen] = useState(false);
   const [formData, setFormData] = useState({
-    ruleType: 'email_domain' as QuoteRule['ruleType'],
-    action: 'set_company' as QuoteRule['action'],
-    enabled: true
+    ruleType: 'shipping',
+    field: 'customer_email',
+    operator: 'contains',
+    actionType: 'add_shipping',
+    valueType: 'fixed',
+    isActive: true
   });
 
   const { data: rules, isLoading: rulesLoading } = useQuery<QuoteRule[]>({
@@ -131,16 +142,21 @@ export default function B2BQuoteRules() {
     },
   });
 
-  const handleToggleRule = (id: number, enabled: boolean) => {
-    updateRuleMutation.mutate({ id, updates: { enabled } });
+  const handleToggleRule = (id: number, isActive: boolean) => {
+    updateRuleMutation.mutate({ id, updates: { isActive } });
   };
 
   const handleEditRule = (rule: QuoteRule) => {
     setEditingRule(rule);
+    const condition = rule.conditions?.[0];
+    const action = rule.actions?.[0];
     setFormData({
       ruleType: rule.ruleType,
-      action: rule.action,
-      enabled: rule.enabled
+      field: condition?.field || 'customer_email',
+      operator: condition?.operator || 'contains',
+      actionType: action?.type || 'add_shipping',
+      valueType: action?.valueType || 'fixed',
+      isActive: rule.isActive
     });
     setIsDialogOpen(true);
   };
@@ -148,9 +164,12 @@ export default function B2BQuoteRules() {
   const handleCreateRule = () => {
     setEditingRule(null);
     setFormData({
-      ruleType: 'email_domain',
-      action: 'set_company',
-      enabled: true
+      ruleType: 'shipping',
+      field: 'customer_email',
+      operator: 'contains',
+      actionType: 'add_shipping',
+      valueType: 'fixed',
+      isActive: true
     });
     setIsDialogOpen(true);
   };
@@ -164,14 +183,23 @@ export default function B2BQuoteRules() {
   const handleSaveRule = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    
     const ruleData = {
-      name: form.get("name") as string,
+      ruleName: form.get("ruleName") as string,
       ruleType: formData.ruleType,
-      condition: form.get("condition") as string,
-      action: formData.action,
-      actionValue: form.get("actionValue") as string,
+      conditions: [{
+        field: formData.field,
+        operator: formData.operator,
+        value: form.get("conditionValue") as string
+      }],
+      actions: [{
+        type: formData.actionType,
+        value: parseFloat(form.get("actionValue") as string) || 0,
+        valueType: formData.valueType,
+        description: form.get("actionDescription") as string || undefined
+      }],
       priority: parseInt(form.get("priority") as string) || 1,
-      enabled: formData.enabled,
+      isActive: formData.isActive,
     };
 
     if (editingRule) {
@@ -184,26 +212,6 @@ export default function B2BQuoteRules() {
     }
   };
 
-  const getRuleTypeLabel = (type: string) => {
-    switch (type) {
-      case 'email_domain': return 'Email Domain';
-      case 'keyword': return 'Keyword Match';
-      case 'regex': return 'Regex Pattern';
-      case 'customer_type': return 'Customer Type';
-      default: return type;
-    }
-  };
-
-  const getActionLabel = (action: string) => {
-    switch (action) {
-      case 'set_company': return 'Set Company Name';
-      case 'set_discount': return 'Apply Discount';
-      case 'set_priority': return 'Set Priority';
-      case 'set_shipping': return 'Set Shipping Method';
-      case 'set_custom_field': return 'Set Custom Field';
-      default: return action;
-    }
-  };
 
   if (authLoading) {
     return <div>Loading...</div>;
@@ -263,22 +271,23 @@ export default function B2BQuoteRules() {
                     >
                       <div className="flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-medium">{rule.name}</span>
+                          <span className="font-medium">{rule.ruleName}</span>
                           <Badge variant="secondary" className="text-xs">
                             Priority {rule.priority}
                           </Badge>
-                          <Badge variant={rule.enabled ? "default" : "outline"}>
-                            {rule.enabled ? "Active" : "Disabled"}
+                          <Badge variant={rule.isActive ? "default" : "outline"}>
+                            {rule.isActive ? "Active" : "Disabled"}
                           </Badge>
                         </div>
                         <div className="text-sm text-muted-foreground mt-1">
-                          <span className="font-medium">{getRuleTypeLabel(rule.ruleType)}:</span>{" "}
-                          {rule.condition} → {getActionLabel(rule.action)}: {rule.actionValue}
+                          <span className="font-medium">{rule.ruleType}:</span>{" "}
+                          {rule.conditions?.[0]?.field} {rule.conditions?.[0]?.operator} {rule.conditions?.[0]?.value} → 
+                          {rule.actions?.[0]?.type}: {rule.actions?.[0]?.value} ({rule.actions?.[0]?.valueType})
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
                         <Switch
-                          checked={rule.enabled}
+                          checked={rule.isActive}
                           onCheckedChange={(checked) => handleToggleRule(rule.id, checked)}
                         />
                         <Button
@@ -321,11 +330,11 @@ export default function B2BQuoteRules() {
           <form onSubmit={handleSaveRule}>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <Label htmlFor="name">Rule Name</Label>
+                <Label htmlFor="ruleName">Rule Name</Label>
                 <Input
-                  id="name"
-                  name="name"
-                  defaultValue={editingRule?.name}
+                  id="ruleName"
+                  name="ruleName"
+                  defaultValue={editingRule?.ruleName}
                   placeholder="e.g., Acme Corp Domain Rule"
                   required
                 />
@@ -336,16 +345,16 @@ export default function B2BQuoteRules() {
                   <Label htmlFor="ruleType">Rule Type</Label>
                   <Select
                     value={formData.ruleType}
-                    onValueChange={(value) => setFormData(prev => ({ ...prev, ruleType: value as QuoteRule['ruleType'] }))}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, ruleType: value }))}
                   >
                     <SelectTrigger>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="email_domain">Email Domain</SelectItem>
-                      <SelectItem value="keyword">Keyword Match</SelectItem>
-                      <SelectItem value="regex">Regex Pattern</SelectItem>
-                      <SelectItem value="customer_type">Customer Type</SelectItem>
+                      <SelectItem value="shipping">Shipping</SelectItem>
+                      <SelectItem value="discount">Discount</SelectItem>
+                      <SelectItem value="markup">Markup</SelectItem>
+                      <SelectItem value="minimum_order">Minimum Order</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -364,34 +373,92 @@ export default function B2BQuoteRules() {
                 </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="condition">Condition</Label>
-                <Input
-                  id="condition"
-                  name="condition"
-                  defaultValue={editingRule?.condition}
-                  placeholder="e.g., @acme.com or PO-2025-*"
-                  required
-                />
+              <div className="grid grid-cols-3 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="field">Field</Label>
+                  <Select
+                    value={formData.field}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, field: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="customer_email">Customer Email</SelectItem>
+                      <SelectItem value="customer_type">Customer Type</SelectItem>
+                      <SelectItem value="order_total">Order Total</SelectItem>
+                      <SelectItem value="quantity">Quantity</SelectItem>
+                      <SelectItem value="product_category">Product Category</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="operator">Operator</Label>
+                  <Select
+                    value={formData.operator}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, operator: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="equals">Is</SelectItem>
+                      <SelectItem value="not_equals">Is Not</SelectItem>
+                      <SelectItem value="contains">Contains</SelectItem>
+                      <SelectItem value="starts_with">Starts With</SelectItem>
+                      <SelectItem value="greater_than">Greater Than</SelectItem>
+                      <SelectItem value="less_than">Less Than</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="conditionValue">Value</Label>
+                  <Input
+                    id="conditionValue"
+                    name="conditionValue"
+                    defaultValue={editingRule?.conditions?.[0]?.value}
+                    placeholder="e.g., @acme.com or 100"
+                    required
+                  />
+                </div>
               </div>
 
-              <div className="space-y-2">
-                <Label htmlFor="action">Action</Label>
-                <Select
-                  value={formData.action}
-                  onValueChange={(value) => setFormData(prev => ({ ...prev, action: value as QuoteRule['action'] }))}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="set_company">Set Company Name</SelectItem>
-                    <SelectItem value="set_discount">Apply Discount</SelectItem>
-                    <SelectItem value="set_priority">Set Priority</SelectItem>
-                    <SelectItem value="set_shipping">Set Shipping Method</SelectItem>
-                    <SelectItem value="set_custom_field">Set Custom Field</SelectItem>
-                  </SelectContent>
-                </Select>
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="actionType">Action Type</Label>
+                  <Select
+                    value={formData.actionType}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, actionType: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="add_shipping">Add Shipping</SelectItem>
+                      <SelectItem value="apply_discount">Apply Discount</SelectItem>
+                      <SelectItem value="apply_markup">Apply Markup</SelectItem>
+                      <SelectItem value="add_fee">Add Fee</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="valueType">Value Type</Label>
+                  <Select
+                    value={formData.valueType}
+                    onValueChange={(value) => setFormData(prev => ({ ...prev, valueType: value }))}
+                  >
+                    <SelectTrigger>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="fixed">Fixed Amount</SelectItem>
+                      <SelectItem value="percentage">Percentage</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
               </div>
 
               <div className="space-y-2">
@@ -399,19 +466,31 @@ export default function B2BQuoteRules() {
                 <Input
                   id="actionValue"
                   name="actionValue"
-                  defaultValue={editingRule?.actionValue}
-                  placeholder="e.g., Acme Corporation or 10%"
+                  type="number"
+                  step="0.01"
+                  defaultValue={editingRule?.actions?.[0]?.value}
+                  placeholder="e.g., 15.00 or 10"
                   required
+                />
+              </div>
+              
+              <div className="space-y-2">
+                <Label htmlFor="actionDescription">Description (Optional)</Label>
+                <Input
+                  id="actionDescription"
+                  name="actionDescription"
+                  defaultValue={editingRule?.actions?.[0]?.description}
+                  placeholder="e.g., Standard shipping fee"
                 />
               </div>
 
               <div className="flex items-center space-x-2">
                 <Switch
-                  id="enabled"
-                  checked={formData.enabled}
-                  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, enabled: checked }))}
+                  id="isActive"
+                  checked={formData.isActive}
+                  onCheckedChange={(checked) => setFormData(prev => ({ ...prev, isActive: checked }))}
                 />
-                <Label htmlFor="enabled">Enable rule immediately</Label>
+                <Label htmlFor="isActive">Enable rule immediately</Label>
               </div>
             </div>
             <DialogFooter>
