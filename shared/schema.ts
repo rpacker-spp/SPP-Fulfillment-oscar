@@ -565,6 +565,9 @@ export const b2bQuotes = pgTable("b2b_quotes", {
   totalAmount: numeric("total_amount"),
   notes: text("notes"),
   processedBy: integer("processed_by").references(() => authorizedUsers.id),
+  // BigCommerce Cart Integration - Links B2B quote to BigCommerce cart for shipping calculations
+  bigcommerceCartId: text("bigcommerce_cart_id"),
+  bigcommerceQuoteId: text("bigcommerce_quote_id"),
 });
 
 export const b2bQuoteItems = pgTable("b2b_quote_items", {

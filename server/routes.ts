@@ -16,7 +16,8 @@ import {
   type BigCommerceProductDetails,
   type User,
   type AuthorizedUser,
-  products
+  products,
+  b2bQuotes
 } from "@shared/schema";
 import { sql, inArray } from "drizzle-orm";
 import { setupAuth, isAuthenticated } from "./replitAuth";
@@ -6350,10 +6351,196 @@ Date Calculation Details:
       
       console.log("B2B Quote created successfully - ID:", quoteId, "Number:", quoteNumber);
       
+      // === STEP 2: CREATE BIGCOMMERCE CART FOR SHIPPING CALCULATIONS ===
+      console.log("=== Creating BigCommerce Cart for Quote:", quoteId, "===");
+      
+      let cartId = null;
+      let cartCreationError = null;
+      
+      try {
+        // Prepare cart data with same line items as quote
+        const cartLineItems = lineItems.map((item: any) => ({
+          quantity: parseInt(item.quantity) || 1,
+          product_id: parseInt(item.productId),
+          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
+          list_price: parseFloat(item.price) || 0
+        }));
+        
+        const cartData = {
+          line_items: cartLineItems,
+          customer_id: customerId ? parseInt(customerId) : undefined,
+          channel_id: 1
+        };
+        
+        console.log("Creating cart with data:", JSON.stringify(cartData, null, 2));
+        
+        // Create BigCommerce cart using Store Management API
+        const cartResponse = await fetch(
+          `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
+          {
+            method: 'POST',
+            headers: {
+              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(cartData)
+          }
+        );
+        
+        console.log("Cart creation response status:", cartResponse.status);
+        
+        if (cartResponse.ok) {
+          const cartResult = await cartResponse.json();
+          cartId = cartResult.data?.id;
+          console.log("✅ BigCommerce Cart created successfully - ID:", cartId);
+          
+          // Add billing address if provided
+          if (billingAddress?.street && billingAddress?.city && cartId) {
+            try {
+              const billingAddressData = {
+                first_name: billingAddress.firstName || "Customer",
+                last_name: billingAddress.lastName || "Customer",
+                company: billingAddress.company || "",
+                address1: billingAddress.street,
+                address2: billingAddress.street2 || "",
+                city: billingAddress.city,
+                state_or_province: billingAddress.state || "",
+                postal_code: billingAddress.zip || "",
+                country_code: billingAddress.country || "AU",
+                phone: billingAddress.phone || "",
+                email: billingAddress.email || shippingAddress?.email || "customer@example.com"
+              };
+              
+              const billingResponse = await fetch(
+                `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/billing-address`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  },
+                  body: JSON.stringify(billingAddressData)
+                }
+              );
+              
+              if (billingResponse.ok) {
+                console.log("✅ Billing address added to cart");
+              } else {
+                console.log("⚠️ Failed to add billing address to cart:", billingResponse.status);
+              }
+            } catch (e) {
+              console.log("⚠️ Error adding billing address:", e);
+            }
+          }
+          
+          // Add shipping address if provided
+          if (shippingAddress?.street && shippingAddress?.city && cartId) {
+            try {
+              const shippingAddressData = {
+                first_name: shippingAddress.firstName || billingAddress?.firstName || "Customer",
+                last_name: shippingAddress.lastName || billingAddress?.lastName || "Customer",
+                company: shippingAddress.company || billingAddress?.company || "",
+                address1: shippingAddress.street,
+                address2: shippingAddress.street2 || "",
+                city: shippingAddress.city,
+                state_or_province: shippingAddress.state || "",
+                postal_code: shippingAddress.zip || "",
+                country_code: shippingAddress.country || "AU",
+                phone: shippingAddress.phone || billingAddress?.phone || ""
+              };
+              
+              const shippingResponse = await fetch(
+                `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/consignments`,
+                {
+                  method: 'POST',
+                  headers: {
+                    'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  },
+                  body: JSON.stringify([{
+                    shipping_address: shippingAddressData,
+                    line_items: cartLineItems.map((item, index) => ({
+                      item_id: `temp_${index}`,
+                      quantity: item.quantity
+                    }))
+                  }])
+                }
+              );
+              
+              if (shippingResponse.ok) {
+                console.log("✅ Shipping address added to cart");
+              } else {
+                console.log("⚠️ Failed to add shipping address to cart:", shippingResponse.status);
+              }
+            } catch (e) {
+              console.log("⚠️ Error adding shipping address:", e);
+            }
+          }
+          
+        } else {
+          const cartError = await cartResponse.text();
+          console.error("❌ Cart creation failed:", cartResponse.status, cartError);
+          cartCreationError = cartError;
+        }
+        
+      } catch (error: any) {
+        console.error("❌ Error creating cart:", error.message);
+        cartCreationError = error.message;
+      }
+      
+      // === STEP 3: STORE CART-TO-QUOTE MAPPING ===
+      if (cartId && quoteId) {
+        try {
+          console.log("=== Storing Cart-to-Quote Mapping ===");
+          await db.insert(b2bQuotes).values({
+            bigcommerceQuoteId: quoteId.toString(),
+            bigcommerceCartId: cartId.toString(),
+            emailContent: "Cart-linked quote for shipping calculation",
+            status: "processing",
+            customerEmail: billingAddress?.email || shippingAddress?.email || "customer@example.com",
+            customerName: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
+            customerCompany: billingAddress?.company || "",
+            shippingAddress: shippingAddress ? {
+              street: shippingAddress.street,
+              city: shippingAddress.city,
+              state: shippingAddress.state || "",
+              zip: shippingAddress.zip || "",
+              country: shippingAddress.country || "AU"
+            } : undefined,
+            billingAddress: billingAddress ? {
+              street: billingAddress.street,
+              city: billingAddress.city,
+              state: billingAddress.state || "",
+              zip: billingAddress.zip || "",
+              country: billingAddress.country || "AU"
+            } : undefined,
+            totalAmount: grandTotal.toString()
+          });
+          
+          console.log("✅ Quote-to-cart mapping stored in database");
+        } catch (dbError) {
+          console.error("⚠️ Failed to store quote-cart mapping:", dbError);
+        }
+      }
+      
+      // Return comprehensive response
       res.json({
         quoteId: quoteId,
         quoteNumber: quoteNumber,
-        message: "Temporary quote created for shipping calculation"
+        cartId: cartId,
+        cartLinked: !!cartId,
+        cartCreationError: cartCreationError,
+        message: cartId ? 
+          "Quote and cart created successfully - ready for shipping calculations" : 
+          "Quote created but cart creation failed - shipping calculations may not work",
+        debug: {
+          quoteCreated: !!quoteId,
+          cartCreated: !!cartId,
+          mappingStored: !!(cartId && quoteId)
+        }
       });
       
     } catch (error: any) {
@@ -6424,13 +6611,93 @@ Date Calculation Details:
 
       console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
 
-      // B2B Edition API: Get calculated shipping methods for a specific quote
-      // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/{quoteId}/calculated-shipping-methods
+      // === STEP 1: LOOKUP CART ID FROM QUOTE MAPPING ===
+      let cartId = null;
+      let cartMappingFound = false;
+      
+      try {
+        console.log("=== Looking up cart mapping for quote:", quoteId, "===");
+        const quoteMapping = await db.select()
+          .from(b2bQuotes)
+          .where(sql`bigcommerce_quote_id = ${quoteId}`)
+          .limit(1);
+        
+        if (quoteMapping.length > 0 && quoteMapping[0].bigcommerceCartId) {
+          cartId = quoteMapping[0].bigcommerceCartId;
+          cartMappingFound = true;
+          console.log("✅ Found cart mapping - Cart ID:", cartId);
+        } else {
+          console.log("⚠️ No cart mapping found for quote:", quoteId);
+        }
+      } catch (error) {
+        console.error("❌ Error looking up cart mapping:", error);
+      }
+
+      // === STEP 2: TRY CART-BASED SHIPPING CALCULATION FIRST ===
+      if (cartId && cartMappingFound) {
+        console.log("=== Attempting Cart-Based Shipping Calculation ===");
+        
+        try {
+          const cartShippingEndpoint = `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping_methods`;
+          console.log('Cart shipping endpoint:', cartShippingEndpoint);
+          
+          const cartResponse = await fetch(cartShippingEndpoint, {
+            method: 'GET',
+            headers: {
+              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          console.log('Cart shipping response status:', cartResponse.status);
+          
+          if (cartResponse.ok) {
+            const cartShippingData = await cartResponse.json();
+            console.log('Cart shipping data:', JSON.stringify(cartShippingData, null, 2));
+            
+            const shippingMethods = cartShippingData.data || cartShippingData;
+            
+            if (Array.isArray(shippingMethods) && shippingMethods.length > 0) {
+              console.log(`✅ SUCCESS! Found ${shippingMethods.length} shipping methods from cart`);
+              
+              const formattedRates = shippingMethods.map((method: any, index: number) => ({
+                id: method.id || method.type || `cart_method_${index}`,
+                name: method.name || method.display_name || method.type || 'Shipping Method',
+                cost: parseFloat(method.cost || method.price || method.rate || 0),
+                description: method.description || method.transit_time || '',
+                carrier: method.carrier || method.provider || '',
+                estimatedDays: method.transit_time || method.estimated_days || '',
+                type: 'calculated',
+                source: 'cart'
+              }));
+              
+              console.log('🚀 Returning cart-based shipping rates');
+              return res.json(formattedRates);
+            } else {
+              console.log('📄 Cart returned empty shipping methods, falling back to B2B quote endpoints');
+            }
+          } else {
+            const cartError = await cartResponse.text();
+            console.log('❌ Cart shipping failed:', cartResponse.status, cartError);
+            console.log('Falling back to B2B quote endpoints');
+          }
+          
+        } catch (cartError) {
+          console.error('❌ Cart shipping calculation error:', cartError);
+          console.log('Falling back to B2B quote endpoints');
+        }
+      }
+
+      // === STEP 3: FALLBACK TO B2B QUOTE ENDPOINTS ===
+      console.log("=== Falling back to B2B Quote Endpoints ===");
       const endpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`;
       
-      console.log('=== B2B Calculated Shipping Methods Request ===');
+      console.log('=== B2B Calculated Shipping Methods Request (Fallback) ===');
       console.log('Endpoint:', endpoint);
       console.log('Auth Token Present:', !!b2bApiToken);
+      console.log('Cart mapping attempted:', cartMappingFound);
+      console.log('Cart ID found:', cartId);
       
       const headers = {
         'authToken': b2bApiToken,
