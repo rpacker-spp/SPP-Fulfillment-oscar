@@ -6362,14 +6362,8 @@ Date Calculation Details:
 
       console.log("Sending quote data to B2B API:", JSON.stringify(quoteData, null, 2));
 
-      // Product validation temporarily disabled due to API authentication issues
-      // The B2B API will still catch invalid products and return appropriate errors
-      console.log("⚠️ Product validation temporarily disabled - proceeding with B2B quote creation");
-      console.log("📋 Products being sent to B2B API:", quoteData.productList.map(p => ({
-        id: p.productId,
-        sku: p.sku,
-        hasValidId: p.productId > 0
-      })));
+      // Skip product validation - proceed directly to B2B quote creation
+      console.log("📋 Creating B2B quote with products:", quoteData.productList.map(p => `${p.sku} (ID: ${p.productId})`));
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
@@ -9777,16 +9771,8 @@ Date Calculation Details:
               originalSearchTerm: product.searchTerm || product.name
             });
           } else {
-            // Product not found - include it anyway with original data
-            enrichedProducts.push({
-              sku: product.sku || '',
-              name: product.name || product.searchTerm || 'Unknown Product',
-              quantity: product.quantity || 1,
-              price: product.price || 0,
-              originalSearchTerm: product.searchTerm || product.name,
-              notFound: true
-            });
-            console.log(`Product not found: ${product.sku || product.name}`);
+            // Product not found - log but DO NOT add to product list
+            console.log(`⚠️ Product not found in database: ${product.sku || product.name || product.searchTerm} - will not be added to quote`);
           }
         }
         
