@@ -1199,11 +1199,8 @@ export default function B2BQuotes() {
               ...prev.billingAddress,
               company: company.name,
               country: prev.billingAddress?.country || 'Australia'
-            },
-            shippingAddress: {
-              ...prev.shippingAddress,
-              country: prev.shippingAddress?.country || 'Australia'
             }
+            // DO NOT update shipping address - extracted shipping address has highest priority
           }));
           
           if (companyData.billingAddress) {
@@ -1220,11 +1217,8 @@ export default function B2BQuotes() {
               ...prev.billingAddress,
               company: company.name,
               country: prev.billingAddress?.country || 'Australia'
-            },
-            shippingAddress: {
-              ...prev.shippingAddress,
-              country: prev.shippingAddress?.country || 'Australia'
             }
+            // DO NOT update shipping address - extracted shipping address has highest priority
           }));
         }
       } catch (error) {
