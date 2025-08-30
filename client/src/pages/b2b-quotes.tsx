@@ -888,31 +888,28 @@ export default function B2BQuotes() {
         companyName: company.name,
         buyerEmail: company.email || prev.buyerEmail,
         buyerPhone: company.phone || prev.buyerPhone,
-        // Auto-populate company name in address fields if not already set
+        // Keep existing address fields as-is, don't auto-populate company names
         billingAddress: {
           ...prev.billingAddress,
-          company: prev.billingAddress?.company || company.name,
-          country: 'Australia' // Default to Australia
+          country: prev.billingAddress?.country || 'Australia' // Only default country if not set
         },
         shippingAddress: {
           ...prev.shippingAddress,
-          company: prev.shippingAddress?.company || company.name,
-          country: 'Australia' // Default to Australia
+          country: prev.shippingAddress?.country || 'Australia' // Only default country if not set
         }
       }));
     } else if (companyId === "no-company") {
       setExtractedData(prev => ({
         ...prev,
         companyName: "",
+        // Don't modify address company fields - leave them as they were entered
         billingAddress: {
           ...prev.billingAddress,
-          company: "", // Clear company field when no company selected
-          country: 'Australia' // Default to Australia
+          country: prev.billingAddress?.country || 'Australia'
         },
         shippingAddress: {
           ...prev.shippingAddress,
-          company: "", // Clear company field when no company selected
-          country: 'Australia' // Default to Australia
+          country: prev.shippingAddress?.country || 'Australia'
         }
       }));
     }
