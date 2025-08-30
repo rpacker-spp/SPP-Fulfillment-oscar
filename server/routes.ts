@@ -8327,75 +8327,14 @@ Date Calculation Details:
           frontendPrice: product.price,
           b2bProductData: product.b2bProductData
         });
-        const taxCode = product.b2bProductData?.tax_code || product.taxCode || 'GST';
         
-        // Use frontend price as fallback
-        let catalogPrice = parseFloat(product.priceOverride || product.price || 0);
+        // SIMPLIFIED: Just use the frontend price directly (GST-inclusive)
+        // The frontend already has the correct B2B prices from BigCommerce
+        const basePrice = parseFloat(product.priceOverride || product.price || 0);
+        const offeredPrice = basePrice;
         
-        // Try to fetch actual BigCommerce catalog price
-        console.log(`🔍 Attempting to fetch catalog price for product:`, {
+        console.log(`✅ Product ${index + 1} prices:`, {
           sku: product.sku,
-          hasClientId: !!process.env.BIGCOMMERCE_CLIENT_ID,
-          hasAccessToken: !!process.env.BIGCOMMERCE_ACCESS_TOKEN,
-          hasStoreHash: !!(process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH)
-        });
-        try {
-          const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
-          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-          const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-          
-          if (clientId && accessToken && storeHash && product.sku) {
-            console.log(`📡 Making BigCommerce API call for SKU: ${product.sku}`);
-            console.log(`   URL: https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`);
-            const response = await fetch(
-              `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`,
-              {
-                headers: {
-                  'X-Auth-Client': clientId,
-                  'X-Auth-Token': accessToken,
-                  'Accept': 'application/json'
-                }
-              }
-            );
-            
-            if (response.ok) {
-              const apiData = await response.json();
-              console.log(`📋 BigCommerce API response for ${product.sku}:`, {
-                hasData: !!apiData.data,
-                dataLength: apiData.data?.length,
-                firstProduct: apiData.data?.[0],
-                price: apiData.data?.[0]?.price
-              });
-              if (apiData.data && apiData.data.length > 0 && apiData.data[0].price) {
-                catalogPrice = parseFloat(apiData.data[0].price);
-                console.log(`💰 Using BigCommerce catalog price for ${product.sku}: $${catalogPrice}`);
-              } else {
-                console.warn(`⚠️  No valid price found in BigCommerce response for ${product.sku}`);
-              }
-            } else {
-              console.error(`❌ BigCommerce API error for ${product.sku}: ${response.status} ${response.statusText}`);
-            }
-          } else {
-            console.warn(`❌ Missing credentials or SKU for catalog price fetch:`, {
-              hasClientId: !!clientId,
-              hasAccessToken: !!accessToken,
-              hasStoreHash: !!storeHash,
-              hasSku: !!product.sku,
-              sku: product.sku
-            });
-          }
-        } catch (error) {
-          console.error(`❌ Error fetching catalog price for ${product.sku}:`, error);
-          console.warn(`⚠️  Could not fetch catalog price for ${product.sku}, using frontend price: $${catalogPrice}`);
-        }
-        
-        // Use original GST-inclusive prices directly (no conversion needed)
-        const basePrice = catalogPrice;
-        const offeredPrice = catalogPrice;
-        
-        console.log(`✅ Product ${index + 1} final prices:`, {
-          sku: product.sku,
-          catalogPrice,
           basePrice,
           offeredPrice
         });
