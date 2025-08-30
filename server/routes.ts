@@ -6271,6 +6271,16 @@ Date Calculation Details:
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: expiredAt, // Required field in YYYY-MM-DD format
         channelId: 1, // Default channel ID
+        // Add required currency field per B2B documentation
+        currency: {
+          token: "$",
+          location: "left",
+          currencyCode: "AUD",
+          decimalToken: ".",
+          decimalPlaces: 2,
+          thousandsToken: ",",
+          currencyExchangeRate: "1.0"
+        },
         contactInfo: {
           name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
           email: billingAddress?.email || shippingAddress?.email || "customer@example.com"
@@ -6417,90 +6427,10 @@ Date Calculation Details:
           cartId = cartResult.data?.id;
           console.log("✅ BigCommerce Cart created successfully - ID:", cartId);
           
-          // Add billing address if provided
-          if (billingAddress?.street && billingAddress?.city && cartId) {
-            try {
-              const billingAddressData = {
-                first_name: billingAddress.firstName || "Customer",
-                last_name: billingAddress.lastName || "Customer",
-                company: billingAddress.company || "",
-                address1: billingAddress.street,
-                address2: billingAddress.street2 || "",
-                city: billingAddress.city,
-                state_or_province: billingAddress.state || "",
-                postal_code: billingAddress.zip || "",
-                country_code: billingAddress.country || "AU",
-                phone: billingAddress.phone || "",
-                email: billingAddress.email || shippingAddress?.email || "customer@example.com"
-              };
-              
-              const billingResponse = await fetch(
-                `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/billing-address`,
-                {
-                  method: 'POST',
-                  headers: {
-                    'X-Auth-Token': b2bAccessToken, // Using dedicated B2B access token
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                  },
-                  body: JSON.stringify(billingAddressData)
-                }
-              );
-              
-              if (billingResponse.ok) {
-                console.log("✅ Billing address added to cart");
-              } else {
-                console.log("⚠️ Failed to add billing address to cart:", billingResponse.status);
-              }
-            } catch (e) {
-              console.log("⚠️ Error adding billing address:", e);
-            }
-          }
-          
-          // Add shipping address if provided
-          if (shippingAddress?.street && shippingAddress?.city && cartId) {
-            try {
-              const shippingAddressData = {
-                first_name: shippingAddress.firstName || billingAddress?.firstName || "Customer",
-                last_name: shippingAddress.lastName || billingAddress?.lastName || "Customer",
-                company: shippingAddress.company || billingAddress?.company || "",
-                address1: shippingAddress.street,
-                address2: shippingAddress.street2 || "",
-                city: shippingAddress.city,
-                state_or_province: shippingAddress.state || "",
-                postal_code: shippingAddress.zip || "",
-                country_code: shippingAddress.country || "AU",
-                phone: shippingAddress.phone || billingAddress?.phone || ""
-              };
-              
-              const shippingResponse = await fetch(
-                `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/consignments`,
-                {
-                  method: 'POST',
-                  headers: {
-                    'X-Auth-Token': b2bAccessToken, // Using dedicated B2B access token
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                  },
-                  body: JSON.stringify([{
-                    shipping_address: shippingAddressData,
-                    line_items: cartLineItems.map((item, index) => ({
-                      item_id: `temp_${index}`,
-                      quantity: item.quantity
-                    }))
-                  }])
-                }
-              );
-              
-              if (shippingResponse.ok) {
-                console.log("✅ Shipping address added to cart");
-              } else {
-                console.log("⚠️ Failed to add shipping address to cart:", shippingResponse.status);
-              }
-            } catch (e) {
-              console.log("⚠️ Error adding shipping address:", e);
-            }
-          }
+          // NOTE: Per BigCommerce documentation, addresses should be added via consignments API
+          // during shipping calculation, not directly to the cart.
+          // Removing direct address operations that were causing 404 errors.
+          console.log("📝 Cart created. Addresses will be handled via consignments during shipping calculation.");
           
         } else {
           const cartError = await cartResponse.text();
@@ -6633,9 +6563,11 @@ Date Calculation Details:
 
       console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
 
-      // === STEP 1: LOOKUP CART ID FROM QUOTE MAPPING ===
+      // === STEP 1: LOOKUP CART ID AND QUOTE DATA FROM MAPPING ===
       let cartId = null;
       let cartMappingFound = false;
+      let shippingAddress: any = null;
+      let billingAddress: any = null;
       
       try {
         console.log("=== Looking up cart mapping for quote:", quoteId, "===");
@@ -6648,6 +6580,18 @@ Date Calculation Details:
           cartId = quoteMapping[0].bigcommerceCartId;
           cartMappingFound = true;
           console.log("✅ Found cart mapping - Cart ID:", cartId);
+          
+          // Extract addresses from stored quote data
+          if (quoteMapping[0].shippingAddress) {
+            shippingAddress = typeof quoteMapping[0].shippingAddress === 'string' 
+              ? JSON.parse(quoteMapping[0].shippingAddress) 
+              : quoteMapping[0].shippingAddress;
+          }
+          if (quoteMapping[0].billingAddress) {
+            billingAddress = typeof quoteMapping[0].billingAddress === 'string'
+              ? JSON.parse(quoteMapping[0].billingAddress)
+              : quoteMapping[0].billingAddress;
+          }
         } else {
           console.log("⚠️ No cart mapping found for quote:", quoteId);
         }
@@ -6655,58 +6599,98 @@ Date Calculation Details:
         console.error("❌ Error looking up cart mapping:", error);
       }
 
-      // === STEP 2: TRY CART-BASED SHIPPING CALCULATION FIRST ===
+      // === STEP 2: TRY CONSIGNMENTS-BASED SHIPPING CALCULATION ===
       if (cartId && cartMappingFound) {
-        console.log("=== Attempting Cart-Based Shipping Calculation ===");
+        console.log("=== Attempting Consignments-Based Shipping Calculation ===");
         
         try {
-          const cartShippingEndpoint = `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}/shipping_options`;
-          console.log('Cart shipping endpoint:', cartShippingEndpoint);
+          // Use the ShippingConsignmentsService for proper workflow
+          const consignmentsService = new ShippingConsignmentsService();
           
-          const cartResponse = await fetch(cartShippingEndpoint, {
-            method: 'GET',
-            headers: {
-              'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '', // Using dedicated B2B access token
-              'Accept': 'application/json',
-              'Content-Type': 'application/json'
+          // Prepare shipping address for consignments with proper fallbacks
+          const consignmentAddress = {
+            first_name: shippingAddress?.firstName || billingAddress?.firstName || "Customer",
+            last_name: shippingAddress?.lastName || billingAddress?.lastName || "Customer",
+            company: shippingAddress?.company || billingAddress?.company || "",
+            address1: shippingAddress?.street || billingAddress?.street || "123 Main St",
+            address2: shippingAddress?.street2 || billingAddress?.street2 || "",
+            city: shippingAddress?.city || billingAddress?.city || "Brisbane",
+            state_or_province: shippingAddress?.state || billingAddress?.state || "Queensland",
+            state_or_province_code: shippingAddress?.state || billingAddress?.state || "QLD",
+            postal_code: shippingAddress?.zip || billingAddress?.zip || "4000",
+            country_code: shippingAddress?.country || billingAddress?.country || "AU",
+            phone: shippingAddress?.phone || billingAddress?.phone || "",
+            email: shippingAddress?.email || billingAddress?.email || "customer@example.com"
+          };
+          
+          // Get line items from the cart
+          const cartDetailResponse = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
+            {
+              headers: {
+                'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '',
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
             }
-          });
+          );
           
-          console.log('Cart shipping response status:', cartResponse.status);
-          
-          if (cartResponse.ok) {
-            const cartShippingData = await cartResponse.json();
-            console.log('Cart shipping data:', JSON.stringify(cartShippingData, null, 2));
-            
-            const shippingMethods = cartShippingData.data || cartShippingData;
-            
-            if (Array.isArray(shippingMethods) && shippingMethods.length > 0) {
-              console.log(`✅ SUCCESS! Found ${shippingMethods.length} shipping methods from cart`);
-              
-              const formattedRates = shippingMethods.map((method: any, index: number) => ({
-                id: method.id || method.type || `cart_method_${index}`,
-                name: method.name || method.display_name || method.type || 'Shipping Method',
-                cost: parseFloat(method.cost || method.price || method.rate || 0),
-                description: method.description || method.transit_time || '',
-                carrier: method.carrier || method.provider || '',
-                estimatedDays: method.transit_time || method.estimated_days || '',
-                type: 'calculated',
-                source: 'cart'
-              }));
-              
-              console.log('🚀 Returning cart-based shipping rates');
-              return res.json(formattedRates);
-            } else {
-              console.log('📄 Cart returned empty shipping methods, falling back to B2B quote endpoints');
-            }
+          let consignmentLineItems = [];
+          if (cartDetailResponse.ok) {
+            const cartDetails = await cartDetailResponse.json();
+            const physicalItems = cartDetails.data?.line_items?.physical_items || [];
+            consignmentLineItems = physicalItems.map((item: any) => ({
+              item_id: item.id,
+              quantity: item.quantity
+            }));
+            console.log(`Found ${consignmentLineItems.length} items in cart for consignment`);
           } else {
-            const cartError = await cartResponse.text();
-            console.log('❌ Cart shipping failed:', cartResponse.status, cartError);
-            console.log('Falling back to B2B quote endpoints');
+            console.log('⚠️ Could not fetch cart details for line items');
+            throw new Error('Unable to fetch cart line items');
           }
           
-        } catch (cartError) {
-          console.error('❌ Cart shipping calculation error:', cartError);
+          if (consignmentLineItems.length === 0) {
+            console.log('⚠️ No line items found for consignment, falling back');
+            throw new Error('No line items available for consignment');
+          }
+          
+          console.log('📦 Calculating shipping with consignments API...');
+          const shippingOptions = await consignmentsService.calculateShippingQuotes(
+            cartId,
+            consignmentAddress,
+            consignmentLineItems
+          );
+          
+          if (shippingOptions && shippingOptions.length > 0) {
+            console.log(`✅ SUCCESS! Found ${shippingOptions.length} shipping methods from consignments`);
+            
+            const formattedRates = shippingOptions.map((option: any, index: number) => ({
+              id: option.id || `consignment_${index}`,
+              name: option.description || option.type || 'Shipping Method',
+              cost: parseFloat(option.cost || 0),
+              description: option.additional_description || option.description || '',
+              carrier: option.provider || '',
+              estimatedDays: option.transit_time || '',
+              type: 'calculated',
+              source: 'consignments'
+            }));
+            
+            // Clean up checkout if created
+            if (shippingOptions[0]?.checkout_id) {
+              try {
+                await consignmentsService.deleteCheckout(shippingOptions[0].checkout_id);
+              } catch (cleanupError) {
+                console.log('Checkout cleanup failed (non-critical):', cleanupError);
+              }
+            }
+            
+            console.log('🚀 Returning consignments-based shipping rates');
+            return res.json(formattedRates);
+          } else {
+            console.log('📄 Consignments returned empty shipping methods, falling back to B2B quote endpoints');
+          }
+        } catch (error) {
+          console.error('❌ Consignments shipping calculation error:', error);
           console.log('Falling back to B2B quote endpoints');
         }
       }
@@ -8016,6 +8000,16 @@ Date Calculation Details:
           return `${month}/${day}/${year}`;
         })(), // 30 days from now in MM/DD/YYYY format
         channelId: 1,
+        // Add required currency field per B2B documentation
+        currency: {
+          token: "$",
+          location: "left",
+          currencyCode: "AUD",
+          decimalToken: ".",
+          decimalPlaces: 2,
+          thousandsToken: ",",
+          currencyExchangeRate: "1.0"
+        },
         contactInfo: {
           name: req.body.buyerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim(),
           email: req.body.buyerEmail
