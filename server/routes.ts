@@ -6362,6 +6362,51 @@ Date Calculation Details:
     }
   });
 
+  // === SYSTEMATIC ENDPOINT TESTING FUNCTION ===
+  const testCalculatedShippingEndpoints = async (quoteId: string, authToken: string) => {
+    const alternativeEndpoints = [
+      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping-rates`,
+      `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/shipping-methods`,
+      `https://api-b2b.bigcommerce.com/api/v2/rfq/${quoteId}/shipping-rates`,
+      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/shipping-rates`,
+      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/rates`,
+      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/rates`,
+      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`
+    ];
+
+    for (const endpoint of alternativeEndpoints) {
+      try {
+        console.log(`\n🔍 Testing endpoint: ${endpoint}`);
+        const response = await fetch(endpoint, {
+          headers: {
+            'authToken': authToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+        
+        console.log(`Status: ${response.status} ${response.statusText}`);
+        const responseText = await response.text();
+        console.log(`Response length: ${responseText.length}`);
+        console.log(`Response preview: ${responseText.substring(0, 200)}${responseText.length > 200 ? '...' : ''}`);
+        
+        if (response.status === 200) {
+          console.log(`✅ FOUND WORKING ENDPOINT: ${endpoint}`);
+          try {
+            const data = JSON.parse(responseText);
+            return { endpoint, data };
+          } catch (e) {
+            console.log(`⚠️ Valid status but invalid JSON: ${e}`);
+          }
+        }
+      } catch (error: any) {
+        console.log(`❌ Error testing ${endpoint}: ${error.message}`);
+      }
+    }
+    
+    return null;
+  };
+
   // Get shipping rates for a B2B quote
   // Implementation Step 2: Fetch quote details to get shipping options
   app.get("/api/b2b/quotes/:quoteId/shipping-rates", isAuthenticated, async (req, res) => {
@@ -6405,19 +6450,59 @@ Date Calculation Details:
       console.log('Raw Response:', responseText);
 
       if (!response.ok) {
-        console.error('=== B2B Calculated Shipping Methods Error ===');
+        console.error('=== B2B CALCULATED SHIPPING METHODS ERROR ANALYSIS ===');
         console.error('Status:', response.status);
+        console.error('Status Text:', response.statusText);
         console.error('Error Response:', responseText);
-        console.error('Debug Info:');
-        console.error('- Quote ID:', quoteId);
-        console.error('- Endpoint:', endpoint);
-        console.error('Possible issues:');
-        console.error('1. Quote does not exist or was deleted');
-        console.error('2. Custom shipping not enabled in B2B Settings > Quotes');
-        console.error('3. Invalid API token or insufficient permissions');
-        console.error('4. Quote needs products and addresses before calculating rates');
+        console.error('🔍 DIAGNOSTIC INFO:');
+        console.error('- Quote ID used:', quoteId);
+        console.error('- Failed endpoint:', endpoint);
+        console.error('- Request method: GET');
+        console.error('- Auth token length:', b2bApiToken?.length);
+        console.error('- Store hash:', process.env.BIGCOMMERCE_STORE_HASH);
         
-        // Return manual option as fallback
+        // === SYSTEMATIC ENDPOINT TESTING ===
+        console.log('🧪 SYSTEMATIC ENDPOINT TESTING INITIATED:');
+        const testResult = await testCalculatedShippingEndpoints(quoteId, b2bApiToken);
+        
+        if (testResult) {
+          console.log('✅ FOUND WORKING ENDPOINT!');
+          console.log('Working endpoint:', testResult.endpoint);
+          console.log('Response data:', JSON.stringify(testResult.data, null, 2));
+          
+          // Process the successful result
+          const workingData = testResult.data;
+          const shippingData = Array.isArray(workingData) ? workingData : 
+                             (workingData.data?.list || workingData.data || workingData.list || workingData.methods || workingData.rates || []);
+          
+          console.log('Final extracted shipping data:', JSON.stringify(shippingData, null, 2));
+          
+          if (Array.isArray(shippingData) && shippingData.length > 0) {
+            console.log(`✅ Found ${shippingData.length} calculated shipping methods from working endpoint`);
+            const formattedRates = shippingData.map((rate: any, index: number) => ({
+              id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || `method_${index}`,
+              name: rate.name || rate.shipping_method_name || rate.method_name || rate.methodName || 'Shipping Method',
+              cost: parseFloat(rate.cost || rate.price || rate.amount || rate.rate || 0),
+              description: rate.description || rate.desc || '',
+              carrier: rate.carrier || rate.shipping_provider || rate.provider || '',
+              estimatedDays: rate.transit_time || rate.estimated_days || rate.transitTime || rate.estimatedDays || '',
+              type: rate.is_custom ? 'custom' : 'calculated'
+            }));
+            
+            console.log('🚀 Returning calculated shipping rates from working endpoint');
+            return res.json(formattedRates);
+          }
+        }
+        
+        console.error('❌ ALL ENDPOINT TESTS FAILED');
+        console.error('🔧 TROUBLESHOOTING STEPS:');
+        console.error('1. Verify quote exists and is not deleted (Quote ID:', quoteId, ')');
+        console.error('2. Check if custom shipping is enabled in B2B Settings > Quotes');
+        console.error('3. Validate API token permissions and scopes');
+        console.error('4. Ensure quote has products and complete addresses');
+        console.error('5. Contact BigCommerce support for correct B2B API endpoints');
+        
+        // Return manual shipping options as fallback
         console.log('Returning manual shipping option as fallback');
         return res.json([{
           id: 'manual_shipping',
