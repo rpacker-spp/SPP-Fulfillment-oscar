@@ -8035,39 +8035,51 @@ Date Calculation Details:
         quantity: parseInt(product.quantity || 1)
       }));
       
-      // Calculate subtotal (all prices are tax-inclusive)
-      const subtotal = parseFloat(products.reduce((sum: any, item: any) => sum + ((item.quantity || 1) * (item.priceOverride || item.price || 0)), 0).toFixed(2));
+      // Calculate tax-exclusive amounts for BigCommerce B2B API
+      // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
+      
       const discount = 0;
       const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
       
-      // Calculate tax from tax-inclusive prices
-      // For Australian GST: Tax = (Inclusive Price / 11)
+      // Calculate tax-exclusive subtotal and tax amounts
+      let subtotalExcTax = 0;
       let productTax = 0;
+      
       products.forEach((product: any) => {
         // Check if product has GST tax code (assuming GST products have tax)
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || 'GST';
+        const itemTotalIncTax = (product.quantity || 1) * (product.priceOverride || product.price || 0);
+        
         if (taxCode === 'GST' || taxCode === 'gst' || !taxCode || taxCode === '') {
-          // Product has GST - extract 10% tax from inclusive price
-          const itemTotal = (product.quantity || 1) * (product.priceOverride || product.price || 0);
-          productTax += itemTotal / 11; // Tax = Price / 11 for 10% GST
+          // Product has GST - extract tax-exclusive amount and tax
+          const itemTotalExcTax = itemTotalIncTax / 1.1; // Remove 10% GST
+          const itemTax = itemTotalIncTax - itemTotalExcTax;
+          subtotalExcTax += itemTotalExcTax;
+          productTax += itemTax;
+        } else {
+          // No GST - use full amount as tax-exclusive
+          subtotalExcTax += itemTotalIncTax;
         }
       });
       
-      // Shipping always has 10% GST (tax-inclusive)
-      const shippingTax = shippingCostIncTax / 11; // Tax = Price / 11 for 10% GST
+      // Shipping tax calculation (assuming 10% GST on shipping)
+      const shippingCostExcTax = shippingCostIncTax / 1.1;
+      const shippingTax = shippingCostIncTax - shippingCostExcTax;
       
-      // Total tax
+      // Round to 2 decimal places
+      const subtotal = parseFloat(subtotalExcTax.toFixed(2));
+      const shippingTotal = parseFloat(shippingCostExcTax.toFixed(2));
       const taxTotal = parseFloat((productTax + shippingTax).toFixed(2));
       
-      // Grand total (all prices are already tax-inclusive)
-      const grandTotal = subtotal - discount + shippingCostIncTax;
+      // Grand total = tax-exclusive subtotal + tax-exclusive shipping + total tax - discount
+      const grandTotal = parseFloat((subtotal + shippingTotal + taxTotal - discount).toFixed(2));
 
       // Create quote data in BigCommerce B2B format based on documentation
       const quoteData = {
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        shippingTotal: shippingCostIncTax, // Shipping total (tax-inclusive)
+        shippingTotal: shippingTotal, // Shipping total (tax-exclusive)
         taxTotal: taxTotal, // Total tax amount extracted from inclusive prices
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
@@ -8167,8 +8179,8 @@ Date Calculation Details:
 
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
       console.log("Calculated totals:");
-      console.log("  - Subtotal (inc tax):", subtotal);
-      console.log("  - Shipping (inc tax):", shippingCostIncTax);
+      console.log("  - Subtotal (exc tax):", subtotal);
+      console.log("  - Shipping (exc tax):", shippingTotal);
       console.log("  - Tax Total:", taxTotal);
       console.log("  - Grand Total (inc tax):", grandTotal);
 
