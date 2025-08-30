@@ -1563,7 +1563,7 @@ export default function B2BQuotes() {
                     {/* Company Field - Top Position */}
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
-                      {(isManualMode || extractedData.buyerEmail) ? (
+                      {(isManualMode || activeTab === "review") ? (
                         companiesError ? (
                           <div className="border border-red-300 bg-red-50 rounded-md p-3">
                             <p className="text-sm text-red-800">
