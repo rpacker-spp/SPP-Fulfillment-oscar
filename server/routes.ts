@@ -6249,12 +6249,12 @@ Date Calculation Details:
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        userEmail: billingAddress?.email || shippingAddress?.email || "quote@example.com",
+        userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: expiredAt, // Required field in YYYY-MM-DD format
         channelId: 1, // Default channel ID
         contactInfo: {
           name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
-          email: billingAddress?.email || shippingAddress?.email || "quote@example.com"
+          email: billingAddress?.email || shippingAddress?.email || "customer@example.com"
         },
         productList: lineItems.map((item: any) => {
           const price = parseFloat(item.price) || 0;
@@ -7476,7 +7476,7 @@ Date Calculation Details:
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        userEmail: req.body.buyerEmail,
+        userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days from now
         channelId: 1,
         contactInfo: {
