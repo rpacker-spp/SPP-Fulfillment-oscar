@@ -56,6 +56,7 @@ interface B2BProduct {
   productName: string;
   calculated_price: number;
   cost_price: number;
+  price: number; // Added missing price property
   inventory_level: number;
   purchasing_disabled: boolean;
   minQuantity: number;
@@ -259,12 +260,16 @@ interface ExtractedData {
   
   // Billing Address
   billingAddress?: {
+    firstName?: string;
+    lastName?: string;
+    company?: string;
     street?: string;
     street2?: string;
     city?: string;
     state?: string;
     zipCode?: string;
     country?: string;
+    phone?: string;
   };
   
   // Shipping Address
@@ -627,7 +632,7 @@ export default function B2BQuotes() {
       console.log("Shipping Methods:", rates);
       
       if (rates.length > 0 && rates[0].type !== 'manual') {
-        console.log("Available calculated rates:", rates.map(r => `${r.name}: $${r.cost}`).join(", "));
+        console.log("Available calculated rates:", rates.map((r: ShippingMethod) => `${r.name}: $${r.cost}`).join(", "));
       } else {
         console.log("No calculated rates available, manual entry required");
       }
@@ -850,7 +855,6 @@ export default function B2BQuotes() {
     
     createQuoteMutation.mutate({
       ...extractedData,
-      companyId: selectedCompanyId && selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       companyName: finalCompanyName, // Ensure company name from selected company is passed
       shipping: shippingMethod || undefined
     });
@@ -1449,7 +1453,17 @@ export default function B2BQuotes() {
                         label="Street Address"
                         value={extractedData.billingAddress?.street || ""}
                         onChange={(value) => handleUpdateAddressField("billingAddress", "street", value)}
-                        savedAddresses={companyAddresses?.filter(a => a.type === 'billing' || a.type === 'both') || []}
+                        savedAddresses={companyAddresses?.filter(a => 
+                          (a.type === 'billing' || a.type === 'both') && 
+                          a.street && a.city && a.state && a.zipCode
+                        ).map(a => ({
+                          street: a.street!,
+                          street2: a.street2,
+                          city: a.city!,
+                          state: a.state!,
+                          zipCode: a.zipCode!,
+                          country: a.country || 'Australia'
+                        })) || []}
                         onAddressSelect={(suggestion) => {
                           if (suggestion.structured) {
                             // Update all address fields based on the suggestion
@@ -1631,7 +1645,17 @@ export default function B2BQuotes() {
                         value={extractedData.shippingAddress?.street || ""}
                         onChange={(value) => handleUpdateAddressField("shippingAddress", "street", value)}
                         disabled={sameAsBilling}
-                        savedAddresses={companyAddresses?.filter(a => a.type === 'shipping' || a.type === 'both') || []}
+                        savedAddresses={companyAddresses?.filter(a => 
+                          (a.type === 'shipping' || a.type === 'both') && 
+                          a.street && a.city && a.state && a.zipCode
+                        ).map(a => ({
+                          street: a.street!,
+                          street2: a.street2,
+                          city: a.city!,
+                          state: a.state!,
+                          zipCode: a.zipCode!,
+                          country: a.country || 'Australia'
+                        })) || []}
                         onAddressSelect={(suggestion) => {
                           if (suggestion.structured) {
                             // Update all address fields based on the suggestion
