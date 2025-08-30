@@ -9632,7 +9632,7 @@ Date Calculation Details:
           // If not found by SKU, try searching by name or search term
           if (!foundProduct && (product.searchTerm || product.name)) {
             const searchQuery = product.searchTerm || product.name;
-            const searchResults = await storage.searchProducts(searchQuery, 5);
+            const searchResults = await storage.searchProducts(searchQuery);
             if (searchResults && searchResults.length > 0) {
               foundProduct = searchResults[0];
               console.log(`Found product by search "${searchQuery}":`, foundProduct.name);
