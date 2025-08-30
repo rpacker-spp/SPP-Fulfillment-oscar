@@ -6238,62 +6238,78 @@ Date Calculation Details:
       const discount = 0; // No discount for shipping calculation
       const grandTotal = subtotal - discount;
 
-      // B2B Edition API: Create a quote using RFQ endpoint
+      // Set expiration date to 30 days from now in ISO format (YYYY-MM-DD)
+      const expiredDate = new Date();
+      expiredDate.setDate(expiredDate.getDate() + 30);
+      const expiredAt = expiredDate.toISOString().split('T')[0];
+
+      // B2B Edition API: Create a quote using RFQ endpoint with correct field names
       // POST https://api-b2b.bigcommerce.com/api/v3/io/rfq
       const quoteData = {
-        company_id: companyId ? parseInt(companyId) : undefined,
-        customer_id: customerId ? parseInt(customerId) : undefined,
-        status: "DRAFT", // Draft quote for shipping calculation
-        store_hash: storeHash,
-        subtotal: subtotal,
+        grandTotal: grandTotal,
         discount: discount,
-        grand_total: grandTotal,
-        total_amount: grandTotal,
-        contact_info: {
-          email: billingAddress?.email || shippingAddress?.email || "quote@example.com",
-          first_name: billingAddress?.firstName || "Quote",
-          last_name: billingAddress?.lastName || "Request",
-          phone: billingAddress?.phone || ""
+        subtotal: subtotal,
+        userEmail: billingAddress?.email || shippingAddress?.email || "quote@example.com",
+        expiredAt: expiredAt, // Required field in YYYY-MM-DD format
+        channelId: 1, // Default channel ID
+        contactInfo: {
+          name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
+          email: billingAddress?.email || shippingAddress?.email || "quote@example.com"
         },
-        product_list: lineItems.map((item: any) => ({
-          product_id: parseInt(item.productId),
-          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
-          quantity: parseInt(item.quantity) || 1,
-          list_price: item.price ? parseFloat(item.price) : undefined,
-          sku: item.sku || "",
-          name: item.name || "Product"
-        })),
-        line_items: lineItems.map((item: any) => ({
-          product_id: parseInt(item.productId),
-          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
-          quantity: parseInt(item.quantity) || 1,
-          list_price: item.price ? parseFloat(item.price) : undefined
-        })),
-        billing_address: {
-          first_name: billingAddress?.firstName || "Quote",
-          last_name: billingAddress?.lastName || "Request",
+        productList: lineItems.map((item: any) => {
+          const price = parseFloat(item.price) || 0;
+          const quantity = parseInt(item.quantity) || 1;
+          return {
+            sku: item.sku || `SKU-${item.productId}`,
+            productId: parseInt(item.productId),
+            variantId: item.variantId ? parseInt(item.variantId) : 0,
+            basePrice: price,
+            discount: 0,
+            offeredPrice: price,
+            quantity: quantity
+          };
+        })
+      };
+
+      // Add optional fields if provided
+      if (companyId) {
+        (quoteData as any).companyId = parseInt(companyId);
+      }
+      
+      if (customerId) {
+        (quoteData as any).customerId = parseInt(customerId);
+      }
+
+      // Add billing address if provided
+      if (billingAddress?.street && billingAddress?.city) {
+        (quoteData as any).billingAddress = {
+          firstName: billingAddress?.firstName || "Quote",
+          lastName: billingAddress?.lastName || "Request",
           company: billingAddress?.company || "",
-          address1: billingAddress?.street || "",
-          address2: billingAddress?.street2 || "",
+          addressLine1: billingAddress?.street || "",
+          addressLine2: billingAddress?.street2 || "",
           city: billingAddress?.city || "",
           state: billingAddress?.state || "",
-          zip: billingAddress?.zipCode || "",
-          country: billingAddress?.country === 'Australia' ? 'AU' : (billingAddress?.country || 'AU'),
-          country_iso2: billingAddress?.country === 'Australia' ? 'AU' : (billingAddress?.country || 'AU'),
-          email: billingAddress?.email || "quote@example.com"
-        },
-        shipping_addresses: [{
-          first_name: shippingAddress?.firstName || "Quote",
-          last_name: shippingAddress?.lastName || "Request",
+          zipCode: billingAddress?.zipCode || "",
+          country: billingAddress?.country || "Australia",
+          phone: billingAddress?.phone || ""
+        };
+      }
+
+      // Add shipping address if provided
+      if (shippingAddress?.street && shippingAddress?.city) {
+        (quoteData as any).shippingAddress = {
+          firstName: shippingAddress?.firstName || "Quote",
+          lastName: shippingAddress?.lastName || "Request",
           company: shippingAddress?.company || "",
-          address1: shippingAddress?.street || "",
-          address2: shippingAddress?.street2 || "",
+          addressLine1: shippingAddress?.street || "",
+          addressLine2: shippingAddress?.street2 || "",
           city: shippingAddress?.city || "",
           state: shippingAddress?.state || "",
-          zip: shippingAddress?.zipCode || "",
-          country: shippingAddress?.country === 'Australia' ? 'AU' : (shippingAddress?.country || 'AU'),
-          country_iso2: shippingAddress?.country === 'Australia' ? 'AU' : (shippingAddress?.country || 'AU')
-        }]
+          zipCode: shippingAddress?.zipCode || "",
+          country: shippingAddress?.country || "Australia",
+          phone: shippingAddress?.phone || ""
+        }
       };
 
       console.log("Sending quote data to B2B API:", JSON.stringify(quoteData, null, 2));
