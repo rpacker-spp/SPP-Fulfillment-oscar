@@ -8106,9 +8106,11 @@ Date Calculation Details:
         console.log("Adding companyId to quote:", req.body.companyId);
       }
       
-      // Also add company name to contactInfo for display purposes
+      // Add company name at root level for BigCommerce B2B
       if (req.body.companyName) {
-        (quoteData.contactInfo as any).company = req.body.companyName;
+        (quoteData as any).companyName = req.body.companyName;
+        (quoteData.contactInfo as any).company = req.body.companyName; // Also add to contactInfo for display
+        console.log("Adding companyName to quote:", req.body.companyName);
       }
 
       if (req.body.billingAddress || req.body.shippingAddress) {
