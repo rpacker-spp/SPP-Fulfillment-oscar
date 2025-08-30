@@ -908,13 +908,16 @@ export default function B2BQuotes() {
       setExtractedData(prev => ({
         ...prev,
         shippingAddress: {
-          ...prev.shippingAddress,
-          street: prev.billingAddress?.street,
-          street2: prev.billingAddress?.street2,
-          city: prev.billingAddress?.city,
-          state: prev.billingAddress?.state,
-          zipCode: prev.billingAddress?.zipCode,
-          country: prev.billingAddress?.country
+          firstName: prev.billingAddress?.firstName || "",
+          lastName: prev.billingAddress?.lastName || "",
+          company: prev.billingAddress?.company || "",
+          street: prev.billingAddress?.street || "",
+          street2: prev.billingAddress?.street2 || "",
+          city: prev.billingAddress?.city || "",
+          state: prev.billingAddress?.state || "",
+          zipCode: prev.billingAddress?.zipCode || "",
+          country: prev.billingAddress?.country || "Australia",
+          phone: prev.billingAddress?.phone || prev.shippingAddress?.phone || ""
         }
       }));
     }
