@@ -8375,15 +8375,9 @@ Date Calculation Details:
           console.warn(`⚠️  Could not fetch catalog price for ${product.sku}, using frontend price: $${catalogPrice}`);
         }
         
-        // Convert to tax-exclusive prices if GST applies
-        let basePrice, offeredPrice;
-        if (taxCode === 'GST' || taxCode === 'gst' || !taxCode || taxCode === '') {
-          basePrice = parseFloat((catalogPrice / 1.1).toFixed(2));
-          offeredPrice = parseFloat((catalogPrice / 1.1).toFixed(2));
-        } else {
-          basePrice = catalogPrice;
-          offeredPrice = catalogPrice;
-        }
+        // Use original GST-inclusive prices directly (no conversion needed)
+        const basePrice = catalogPrice;
+        const offeredPrice = catalogPrice;
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
         let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
@@ -8451,10 +8445,10 @@ Date Calculation Details:
       let subtotalExcTax = 0;
       let productTax = 0;
       
-      // Calculate totals using the same catalog prices used in productList
+      // Calculate totals using GST-inclusive prices (no conversion needed)
       productList.forEach((productItem: any) => {
-        const itemTotalExcTax = productItem.quantity * productItem.basePrice;
-        const itemTotalIncTax = productItem.quantity * (productItem.basePrice * 1.1); // Add 10% GST
+        const itemTotalIncTax = productItem.quantity * productItem.basePrice; // Already includes GST
+        const itemTotalExcTax = itemTotalIncTax / 1.1; // Extract GST-exclusive amount for tax calculation
         const itemTax = itemTotalIncTax - itemTotalExcTax;
         
         subtotalExcTax += itemTotalExcTax;
