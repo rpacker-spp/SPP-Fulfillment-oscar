@@ -839,15 +839,25 @@ export default function B2BQuotes() {
         name: extractedData.customShipping.name,
         cost: extractedData.customShipping.cost,
         type: 'custom_manual',
-        estimatedDays: null
+        estimatedDays: undefined
       };
     }
     
     console.log("Creating quote with shipping method:", shippingMethod);
     
+    const selectedCompany = companies?.find(c => c.id === selectedCompanyId);
+    const finalCompanyName = extractedData.companyName || (selectedCompany ? selectedCompany.name : undefined);
+    
+    console.log("Quote creation data:", {
+      companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
+      companyName: finalCompanyName,
+      buyerEmail: extractedData.buyerEmail
+    });
+    
     createQuoteMutation.mutate({
       ...extractedData,
       companyId: selectedCompanyId && selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
+      companyName: finalCompanyName, // Ensure company name from selected company is passed
       shipping: shippingMethod || undefined
     });
   };
@@ -883,6 +893,7 @@ export default function B2BQuotes() {
     
     const company = companies?.find(c => c.id === companyId);
     if (company && companyId !== "no-company") {
+      console.log("Setting company name from selected company:", company.name);
       setExtractedData(prev => ({
         ...prev,
         companyName: company.name,
