@@ -596,20 +596,51 @@ export default function B2BQuotes() {
       
       console.log("Rates Response Status:", shippingRatesResponse.status);
       
+      const shippingResponseData = await shippingRatesResponse.json();
+      console.log("Raw shipping response:", shippingResponseData);
+      
       if (!shippingRatesResponse.ok) {
-        const error = await shippingRatesResponse.json().catch(() => ({ message: 'Failed to fetch shipping rates' }));
-        console.error("Shipping rates fetch failed:", error);
-        throw new Error(error.message || 'Failed to fetch shipping rates');
+        console.error("Shipping rates fetch failed:", shippingResponseData);
+        
+        // 🔥 HANDLE NEW ERROR RESPONSE FORMAT
+        if (shippingResponseData.error) {
+          const errorDetails = [
+            `Status: ${shippingResponseData.status} ${shippingResponseData.statusText}`,
+            `Endpoint: ${shippingResponseData.endpoint}`,
+            `Details: ${shippingResponseData.details}`,
+            `Quote ID: ${shippingResponseData.quoteId}`
+          ].filter(Boolean).join('\n');
+          
+          const troubleshootingSteps = shippingResponseData.troubleshooting ? 
+            '\n\nTroubleshooting:\n' + shippingResponseData.troubleshooting.map(step => `• ${step}`).join('\n') : '';
+          
+          throw new Error(`${shippingResponseData.message}\n\n${errorDetails}${troubleshootingSteps}`);
+        }
+        
+        throw new Error(shippingResponseData.message || 'Failed to fetch shipping rates');
       }
 
-      const rates = await shippingRatesResponse.json();
-      console.log(`Step 2 Complete: Received ${rates.length} shipping methods`);
+      // 🔥 HANDLE NEW SUCCESS RESPONSE FORMAT
+      let rates;
+      if (shippingResponseData.error === false && shippingResponseData.rates) {
+        // New format: { error: false, rates: [...] }
+        rates = shippingResponseData.rates;
+        console.log(`Step 2 Complete: Received ${rates.length} shipping methods (new format)`);
+      } else if (Array.isArray(shippingResponseData)) {
+        // Legacy format: direct array
+        rates = shippingResponseData;
+        console.log(`Step 2 Complete: Received ${rates.length} shipping methods (legacy format)`);
+      } else {
+        console.error("Unexpected response format:", shippingResponseData);
+        throw new Error("Unexpected response format from shipping rates API");
+      }
+      
       console.log("Shipping Methods:", rates);
       
       if (rates.length > 0 && rates[0].type !== 'manual') {
         console.log("Available calculated rates:", rates.map(r => `${r.name}: $${r.cost}`).join(", "));
       } else {
-        console.log("No calculated rates available, manual entry required");
+        console.log("No calculated rates available");
       }
       
       setShippingRates(rates);
