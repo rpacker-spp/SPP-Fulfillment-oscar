@@ -7967,9 +7967,43 @@ Date Calculation Details:
       if (quotes.length > 0) {
         console.log('Sample B2B quote structure:', JSON.stringify(quotes[0], null, 2));
       }
+
+      // Function to fetch detailed quote information including tax and shipping
+      const fetchQuoteDetails = async (quoteId: number) => {
+        try {
+          const detailResponse = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
+            {
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+          
+          if (detailResponse.ok) {
+            const detailData = await detailResponse.json();
+            return detailData.data;
+          }
+        } catch (error) {
+          console.error(`Error fetching details for quote ${quoteId}:`, error);
+        }
+        return null;
+      };
+
+      // Fetch details for all quotes to get proper totals
+      const quotesWithDetails = await Promise.all(
+        quotes.map(async (quote: any) => {
+          const details = await fetchQuoteDetails(quote.quoteId);
+          return { ...quote, details };
+        })
+      );
       
       // Map BigCommerce B2B API response to frontend expected structure
-      const mappedQuotes = quotes.map((quote: any) => ({
+      const mappedQuotes = quotesWithDetails.map((quote: any) => {
+        const details = quote.details || {};
+        return {
         // Core IDs
         quoteId: quote.quoteId || quote.id,
         quoteNumber: quote.quoteNumber,
@@ -7977,33 +8011,33 @@ Date Calculation Details:
         
         // Contact information
         contactInfo: quote.contactInfo || {},
-        buyerName: quote.contactInfo?.name || quote.buyerName,
-        buyerEmail: quote.contactInfo?.email || quote.buyerEmail,
-        // Try multiple possible company name fields from B2B API
-        companyName: quote.company?.companyName || quote.contactInfo?.company || quote.companyName || quote.company?.name || 'No Company',
+        buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
+        buyerEmail: quote.contactInfo?.email || quote.buyerEmail || quote.createdBy,
+        // Company name is directly in the 'company' field from B2B API
+        companyName: quote.company || quote.contactInfo?.company || quote.companyName || 'No Company',
         companyId: quote.companyId || quote.company?.id,
         
         // Order details
         poNumber: quote.poNumber,
         status: quote.status || 'pending',
         
-        // Financial details - calculate proper total including tax
-        grandTotal: quote.grandTotal,
-        subtotal: quote.subtotal,
-        shippingTotal: quote.shippingTotal,
-        taxTotal: quote.taxTotal,
-        // Calculate proper total: subtotal + shipping + tax
-        total: quote.grandTotal || (
-          (parseFloat(quote.subtotal || 0) + 
-           parseFloat(quote.shippingTotal || 0) + 
-           parseFloat(quote.taxTotal || 0))
-        ) || quote.total || 0,
+        // Financial details - use detailed quote information for accurate totals
+        grandTotal: details.grandTotal || quote.grandTotal,
+        subtotal: details.subtotal || quote.subtotal,
+        shippingTotal: details.shippingTotal || quote.shippingTotal,
+        taxTotal: details.taxTotal || quote.taxTotal,
+        // Calculate proper total: grandTotal from details or calculated from components
+        total: details.grandTotal || details.total || (
+          (parseFloat(details.subtotal || quote.subtotal || 0) + 
+           parseFloat(details.shippingTotal || 0) + 
+           parseFloat(details.taxTotal || 0))
+        ) || quote.subtotal || 0,
         
-        // Dates
-        createdAt: quote.createdAt,
-        updatedAt: quote.updatedAt,
-        expiresAt: quote.expiresAt,
-        expiredAt: quote.expiredAt,
+        // Dates - convert Unix timestamps to ISO strings
+        createdAt: quote.createdAt ? new Date(quote.createdAt * 1000).toISOString() : null,
+        updatedAt: quote.updatedAt ? new Date(quote.updatedAt * 1000).toISOString() : null,
+        expiresAt: quote.expiredAt ? new Date(quote.expiredAt * 1000).toISOString() : null,
+        expiredAt: quote.expiredAt ? new Date(quote.expiredAt * 1000).toISOString() : null,
         
         // Products
         productList: quote.productList || [],
@@ -8020,7 +8054,8 @@ Date Calculation Details:
         userEmail: quote.userEmail,
         channelId: quote.channelId,
         currency: quote.currency
-      }));
+      };
+    });
       
       console.log(`Mapped ${mappedQuotes.length} quotes from BigCommerce B2B API`);
       res.json(mappedQuotes);
