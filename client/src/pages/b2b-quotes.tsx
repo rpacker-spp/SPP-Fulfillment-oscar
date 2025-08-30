@@ -1337,8 +1337,12 @@ export default function B2BQuotes() {
         }
       }
       
-      // Only auto-select if no address is already selected
-      if (!selectedShippingAddressId) {
+      // Only auto-select if no address is already selected AND no extracted shipping address exists
+      // CRITICAL: Never overwrite extracted shipping addresses from emails
+      const hasExtractedShippingAddress = extractedData.shippingAddress && 
+        (extractedData.shippingAddress.street || extractedData.shippingAddress.city);
+      
+      if (!selectedShippingAddressId && !hasExtractedShippingAddress) {
         // Find default shipping address
         const defaultShippingAddr = companyAddresses.find(addr => 
           addr.isDefault && (addr.type === 'shipping' || addr.type === 'both')
