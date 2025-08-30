@@ -14,6 +14,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
@@ -42,7 +43,9 @@ import {
   MapPin,
   Search,
   Check,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Eye,
+  MoreHorizontal
 } from "lucide-react";
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
@@ -366,24 +369,84 @@ interface ShippingMethod {
 }
 
 interface Quote {
-  id: string;
-  buyerName: string;
-  buyerEmail: string;
+  quoteId: string;
+  quoteNumber?: string;
+  id?: string;
+  
+  // Contact information (mapped from BigCommerce B2B API)
+  contactInfo?: {
+    name?: string;
+    email?: string;
+    company?: string;
+    phone?: string;
+  };
+  
+  // Legacy fields (for backward compatibility)
+  buyerName?: string;
+  buyerEmail?: string;
   companyName?: string;
+  companyId?: string;
+  
   poNumber?: string;
-  status: 'draft' | 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired';
-  total: number;
-  createdAt: string;
+  status: 'draft' | 'sent' | 'viewed' | 'accepted' | 'declined' | 'expired' | 'pending';
+  
+  // Financial details
+  grandTotal?: number;
+  subtotal?: number;
+  shippingTotal?: number;
+  taxTotal?: number;
+  total?: number; // Legacy field
+  
+  // Dates
+  createdAt?: string;
+  updatedAt?: string;
   expiresAt?: string;
-  products: Array<{
+  expiredAt?: string;
+  
+  // Products
+  productList?: Array<{
+    sku: string;
+    productId?: number;
+    variantId?: number;
+    basePrice?: number;
+    offeredPrice?: number;
+    quantity: number;
+    discount?: number;
+  }>;
+  
+  // Legacy products field
+  products?: Array<{
     sku: string;
     name: string;
     quantity: number;
     price: number;
   }>;
+  
+  // Shipping
+  shippingMethod?: {
+    name?: string;
+    cost?: number;
+    type?: string;
+    estimatedDays?: number;
+  };
+  
+  // Legacy shipping field
   shipping?: {
     method: string;
     cost: number;
+  };
+  
+  // Additional BigCommerce B2B fields
+  userEmail?: string;
+  channelId?: number;
+  currency?: {
+    token: string;
+    location: string;
+    currencyCode: string;
+    decimalToken: string;
+    decimalPlaces: number;
+    thousandsToken: string;
+    currencyExchangeRate: string;
   };
 }
 
@@ -727,6 +790,56 @@ export default function B2BQuotes() {
       toast({
         title: "Email Failed",
         description: error instanceof Error ? error.message : "Failed to send email",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Duplicate quote
+  const duplicateQuoteMutation = useMutation({
+    mutationFn: async (quoteId: string) => {
+      const response = await fetch(`/api/b2b-quotes/${quoteId}/duplicate`, {
+        method: "POST",
+      });
+      if (!response.ok) throw new Error("Failed to duplicate quote");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Quote Duplicated",
+        description: "Quote has been duplicated successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Duplicate Failed",
+        description: error instanceof Error ? error.message : "Failed to duplicate quote",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Delete quote
+  const deleteQuoteMutation = useMutation({
+    mutationFn: async (quoteId: string) => {
+      const response = await fetch(`/api/b2b-quotes/${quoteId}`, {
+        method: "DELETE",
+      });
+      if (!response.ok) throw new Error("Failed to delete quote");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Quote Deleted",
+        description: "Quote has been deleted successfully",
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+    },
+    onError: (error) => {
+      toast({
+        title: "Delete Failed",
+        description: error instanceof Error ? error.message : "Failed to delete quote",
         variant: "destructive",
       });
     },
@@ -2259,39 +2372,192 @@ export default function B2BQuotes() {
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
                 ) : quotes && quotes.length > 0 ? (
-                  <div className="space-y-2">
-                    {quotes.map((quote) => (
-                      <div key={quote.id} className="flex items-center justify-between p-4 border rounded-lg">
-                        <div>
-                          <div className="font-medium">
-                            {quote.buyerName} - {quote.companyName || "No Company"}
-                          </div>
-                          <div className="text-sm text-muted-foreground">
-                            {quote.buyerEmail} • ${Number(quote.total || 0).toFixed(2)}
-                          </div>
-                          <div className="text-xs text-muted-foreground">
-                            Created: {new Date(quote.createdAt).toLocaleDateString()}
-                          </div>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <Badge variant={
-                            quote.status === 'accepted' ? 'default' :
-                            quote.status === 'sent' ? 'secondary' :
-                            quote.status === 'declined' ? 'destructive' :
-                            'outline'
-                          }>
-                            {quote.status}
-                          </Badge>
-                          <Button size="icon" variant="ghost">
-                            <Copy className="h-4 w-4" />
-                          </Button>
-                          <Button size="icon" variant="ghost">
-                            <Send className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <Accordion type="single" collapsible className="space-y-4">
+                    {quotes.map((quote) => {
+                      // Get display values with fallbacks for different field structures
+                      const quoteId = quote.quoteId || quote.id || '';
+                      const quoteNumber = quote.quoteNumber || `Q${quoteId}`;
+                      const buyerName = quote.contactInfo?.name || quote.buyerName || 'Unknown Buyer';
+                      const buyerEmail = quote.contactInfo?.email || quote.buyerEmail || '';
+                      const companyName = quote.contactInfo?.company || quote.companyName || 'No Company';
+                      const totalAmount = quote.grandTotal || quote.total || 0;
+                      const createdDate = quote.createdAt || quote.updatedAt || '';
+                      const expiresDate = quote.expiredAt || quote.expiresAt || '';
+                      const poNumber = quote.poNumber || '';
+                      
+                      // Get products from either field structure
+                      const products = quote.productList || quote.products || [];
+                      const shipping = quote.shippingMethod || quote.shipping;
+                      
+                      return (
+                        <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1">
+                          <AccordionTrigger className="px-4 py-3 hover:no-underline">
+                            <div className="flex items-center justify-between w-full mr-4">
+                              <div className="text-left">
+                                <div className="font-medium text-base">
+                                  {quoteNumber} - {buyerName}
+                                </div>
+                                <div className="text-sm text-muted-foreground mt-1">
+                                  <span className="font-medium text-blue-600">{companyName}</span>
+                                  {buyerEmail && <span> • {buyerEmail}</span>}
+                                  {poNumber && <span> • PO: {poNumber}</span>}
+                                </div>
+                                <div className="text-sm text-muted-foreground">
+                                  <span className="font-semibold text-green-600">
+                                    ${Number(totalAmount).toFixed(2)} AUD
+                                  </span>
+                                  {shipping && <span> • Shipping: {shipping.name || shipping.method}</span>}
+                                </div>
+                                <div className="text-xs text-muted-foreground mt-1">
+                                  Created: {createdDate ? new Date(createdDate).toLocaleDateString() : 'Unknown'}
+                                  {expiresDate && <span> • Expires: {new Date(expiresDate).toLocaleDateString()}</span>}
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <Badge variant={
+                                  quote.status === 'accepted' ? 'default' :
+                                  quote.status === 'sent' ? 'secondary' :
+                                  quote.status === 'declined' ? 'destructive' :
+                                  quote.status === 'pending' ? 'outline' :
+                                  'outline'
+                                }>
+                                  {quote.status}
+                                </Badge>
+                              </div>
+                            </div>
+                          </AccordionTrigger>
+                          <AccordionContent className="px-4 pb-4">
+                            <div className="space-y-4">
+                              {/* Products Section */}
+                              {products.length > 0 && (
+                                <div>
+                                  <h4 className="font-medium text-sm mb-2 text-gray-700">Products ({products.length} items)</h4>
+                                  <div className="space-y-2">
+                                    {products.map((product, index) => (
+                                      <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
+                                        <div className="flex-1">
+                                          <div className="font-medium text-sm">
+                                            {product.sku || 'No SKU'}
+                                            {product.name && <span className="text-muted-foreground"> - {product.name}</span>}
+                                          </div>
+                                          <div className="text-xs text-muted-foreground">
+                                            Qty: {product.quantity}
+                                            {product.basePrice && <span> • Base: ${Number(product.basePrice).toFixed(2)}</span>}
+                                            {product.offeredPrice && <span> • Offered: ${Number(product.offeredPrice).toFixed(2)}</span>}
+                                            {product.price && <span> • Price: ${Number(product.price).toFixed(2)}</span>}
+                                          </div>
+                                        </div>
+                                        <div className="text-sm font-medium">
+                                          ${Number((product.offeredPrice || product.price || 0) * product.quantity).toFixed(2)}
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Shipping Section */}
+                              {shipping && (
+                                <div>
+                                  <h4 className="font-medium text-sm mb-2 text-gray-700">Shipping</h4>
+                                  <div className="flex items-center justify-between p-2 bg-blue-50 rounded">
+                                    <div className="flex-1">
+                                      <div className="font-medium text-sm">
+                                        {shipping.name || shipping.method || 'Shipping'}
+                                      </div>
+                                      <div className="text-xs text-muted-foreground">
+                                        {shipping.type && <span>Type: {shipping.type}</span>}
+                                        {shipping.estimatedDays && <span> • {shipping.estimatedDays} days</span>}
+                                      </div>
+                                    </div>
+                                    <div className="text-sm font-medium">
+                                      ${Number(shipping.cost || 0).toFixed(2)}
+                                    </div>
+                                  </div>
+                                </div>
+                              )}
+                              
+                              {/* Totals Section */}
+                              <div className="border-t pt-3">
+                                <div className="space-y-1 text-sm">
+                                  {quote.subtotal && (
+                                    <div className="flex justify-between">
+                                      <span>Subtotal:</span>
+                                      <span>${Number(quote.subtotal).toFixed(2)}</span>
+                                    </div>
+                                  )}
+                                  {quote.shippingTotal && (
+                                    <div className="flex justify-between">
+                                      <span>Shipping:</span>
+                                      <span>${Number(quote.shippingTotal).toFixed(2)}</span>
+                                    </div>
+                                  )}
+                                  {quote.taxTotal && (
+                                    <div className="flex justify-between">
+                                      <span>Tax (GST):</span>
+                                      <span>${Number(quote.taxTotal).toFixed(2)}</span>
+                                    </div>
+                                  )}
+                                  <div className="flex justify-between font-semibold text-base border-t pt-1">
+                                    <span>Total:</span>
+                                    <span>${Number(totalAmount).toFixed(2)} AUD</span>
+                                  </div>
+                                </div>
+                              </div>
+                              
+                              {/* Action Buttons */}
+                              <div className="flex gap-2 pt-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => duplicateQuoteMutation.mutate(quoteId)}
+                                  disabled={duplicateQuoteMutation.isPending}
+                                >
+                                  {duplicateQuoteMutation.isPending ? (
+                                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Copy className="mr-1 h-3 w-3" />
+                                  )}
+                                  Duplicate
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => sendEmailMutation.mutate(quoteId)}
+                                  disabled={sendEmailMutation.isPending}
+                                >
+                                  {sendEmailMutation.isPending ? (
+                                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Send className="mr-1 h-3 w-3" />
+                                  )}
+                                  Send Email
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    if (window.confirm('Are you sure you want to delete this quote? This action cannot be undone.')) {
+                                      deleteQuoteMutation.mutate(quoteId);
+                                    }
+                                  }}
+                                  disabled={deleteQuoteMutation.isPending}
+                                  className="text-red-600 hover:text-red-700"
+                                >
+                                  {deleteQuoteMutation.isPending ? (
+                                    <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                                  ) : (
+                                    <Trash2 className="mr-1 h-3 w-3" />
+                                  )}
+                                  Delete
+                                </Button>
+                              </div>
+                            </div>
+                          </AccordionContent>
+                        </AccordionItem>
+                      );
+                    })}
+                  </Accordion>
                 ) : (
                   <div className="text-center p-8 text-muted-foreground">
                     No quotes found

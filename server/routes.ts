@@ -7961,7 +7961,58 @@ Date Calculation Details:
       }
 
       const data = await response.json();
-      res.json(data.data || []);
+      const quotes = data.data || [];
+      
+      // Map BigCommerce B2B API response to frontend expected structure
+      const mappedQuotes = quotes.map((quote: any) => ({
+        // Core IDs
+        quoteId: quote.quoteId || quote.id,
+        quoteNumber: quote.quoteNumber,
+        id: quote.quoteId || quote.id,
+        
+        // Contact information
+        contactInfo: quote.contactInfo || {},
+        buyerName: quote.contactInfo?.name || quote.buyerName,
+        buyerEmail: quote.contactInfo?.email || quote.buyerEmail,
+        companyName: quote.contactInfo?.company || quote.companyName,
+        companyId: quote.companyId,
+        
+        // Order details
+        poNumber: quote.poNumber,
+        status: quote.status || 'pending',
+        
+        // Financial details - preserve all amounts
+        grandTotal: quote.grandTotal,
+        subtotal: quote.subtotal,
+        shippingTotal: quote.shippingTotal,
+        taxTotal: quote.taxTotal,
+        total: quote.grandTotal || quote.total, // Legacy fallback
+        
+        // Dates
+        createdAt: quote.createdAt,
+        updatedAt: quote.updatedAt,
+        expiresAt: quote.expiresAt,
+        expiredAt: quote.expiredAt,
+        
+        // Products
+        productList: quote.productList || [],
+        products: quote.products || quote.productList || [], // Legacy fallback
+        
+        // Shipping
+        shippingMethod: quote.shippingMethod,
+        shipping: quote.shippingMethod ? {
+          method: quote.shippingMethod.name,
+          cost: quote.shippingMethod.cost
+        } : undefined,
+        
+        // Additional fields
+        userEmail: quote.userEmail,
+        channelId: quote.channelId,
+        currency: quote.currency
+      }));
+      
+      console.log(`Mapped ${mappedQuotes.length} quotes from BigCommerce B2B API`);
+      res.json(mappedQuotes);
     } catch (error) {
       console.error("Error fetching B2B quotes:", error);
       res.status(500).json({ message: "Failed to fetch B2B quotes" });
@@ -8006,6 +8057,122 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error fetching B2B quote:", error);
       res.status(500).json({ message: "Failed to fetch B2B quote" });
+    }
+  });
+
+  // Duplicate quote in BigCommerce B2B
+  app.post("/api/b2b-quotes/:id/duplicate", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      // First, get the original quote
+      const getResponse = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
+        {
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!getResponse.ok) {
+        return res.status(404).json({ message: "Original quote not found" });
+      }
+
+      const originalQuote = await getResponse.json();
+      const quote = originalQuote.data || originalQuote;
+
+      // Create duplicate quote with new expiration date
+      const duplicateData = {
+        ...quote,
+        // Remove ID fields so BigCommerce creates a new quote
+        quoteId: undefined,
+        id: undefined,
+        quoteNumber: undefined,
+        // Update expiration date to 30 days from now
+        expiredAt: (() => {
+          const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
+          const day = String(expiredDate.getDate()).padStart(2, '0');
+          const year = String(expiredDate.getFullYear());
+          return `${month}/${day}/${year}`;
+        })(),
+        status: 'draft' // Reset status to draft
+      };
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
+        {
+          method: 'POST',
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(duplicateData)
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to duplicate quote in BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || data);
+    } catch (error) {
+      console.error("Error duplicating B2B quote:", error);
+      res.status(500).json({ message: "Failed to duplicate B2B quote" });
+    }
+  });
+
+  // Send quote email in BigCommerce B2B
+  app.post("/api/b2b-quotes/:id/send", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`,
+        {
+          method: 'POST',
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error("BigCommerce B2B API error:", errorText);
+        return res.status(response.status).json({ 
+          message: "Failed to send quote email via BigCommerce B2B",
+          error: errorText 
+        });
+      }
+
+      const data = await response.json();
+      res.json(data.data || { success: true });
+    } catch (error) {
+      console.error("Error sending B2B quote email:", error);
+      res.status(500).json({ message: "Failed to send B2B quote email" });
     }
   });
 
