@@ -636,8 +636,10 @@ export default function B2BQuotes() {
         companyId: selectedCompanyId || null, // Can be null for temporary shipping quotes
         customerId: null,
         lineItems: (extractedData.products || []).map(p => ({
-          productId: p.b2bProductData?.productId || p.sku,
-          variantId: p.b2bProductData?.variantId || null,
+          productId: p.b2bProductData?.productId || p.productId || p.sku,
+          variantId: p.b2bProductData?.variantId || p.variantId || null,
+          sku: p.sku,
+          bigcommerce_id: p.productId || p.b2bProductData?.productId,
           quantity: p.quantity || 1,
           price: p.price
         })),
