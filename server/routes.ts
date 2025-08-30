@@ -8313,7 +8313,20 @@ Date Calculation Details:
       
       // First pass: calculate tax-exclusive prices for products with proper product ID lookup
       // NEW APPROACH: Fetch actual BigCommerce catalog prices to ensure total accuracy
+      console.log('📦 Processing products for quote:', products.map(p => ({
+        sku: p.sku,
+        name: p.name,
+        frontendPrice: p.price,
+        priceOverride: p.priceOverride
+      })));
+      
       const productList = await Promise.all(products.map(async (product: any, index: number) => {
+        console.log(`\n🔄 Processing product ${index + 1}:`, {
+          sku: product.sku,
+          name: product.name,
+          frontendPrice: product.price,
+          b2bProductData: product.b2bProductData
+        });
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || 'GST';
         
         // Use frontend price as fallback
@@ -8333,6 +8346,7 @@ Date Calculation Details:
           
           if (clientId && accessToken && storeHash && product.sku) {
             console.log(`📡 Making BigCommerce API call for SKU: ${product.sku}`);
+            console.log(`   URL: https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`);
             const response = await fetch(
               `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`,
               {
@@ -8378,6 +8392,13 @@ Date Calculation Details:
         // Use original GST-inclusive prices directly (no conversion needed)
         const basePrice = catalogPrice;
         const offeredPrice = catalogPrice;
+        
+        console.log(`✅ Product ${index + 1} final prices:`, {
+          sku: product.sku,
+          catalogPrice,
+          basePrice,
+          offeredPrice
+        });
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
         let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
@@ -8570,6 +8591,13 @@ Date Calculation Details:
         console.log("Adding shipping method:", (quoteData as any).shippingMethod);
       }
 
+      // Debug: Show what prices we're actually using for calculation
+      console.log('\n📊 Product prices being used for totals:');
+      productList.forEach((p: any, i: number) => {
+        const itemTotal = p.quantity * p.basePrice;
+        console.log(`  Product ${i+1} (${p.sku}): $${p.basePrice} x ${p.quantity} = $${itemTotal.toFixed(2)}`);
+      });
+      
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
       console.log("Calculated totals:");
       console.log("  - Subtotal (exc tax):", subtotal);
