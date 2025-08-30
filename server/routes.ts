@@ -6292,9 +6292,9 @@ Date Calculation Details:
           // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
           let bigcommerceId = item.bigcommerce_id || item.productId || item.bigcommerceId || 0;
           
-          // If bigcommerce_id appears to be a SKU (numeric string), look up the actual product ID
-          if (bigcommerceId && typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId)) {
-            console.log(`⚠️  Detected potential SKU instead of product ID: ${bigcommerceId}. Looking up actual BigCommerce ID...`);
+          // If no valid product ID found, use SKU to look up the actual product ID  
+          if ((bigcommerceId === 0 || (typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId))) && item.sku) {
+            console.log(`⚠️  [Shipping Calc] No valid product ID found (${bigcommerceId}). Looking up BigCommerce ID using SKU: ${item.sku}...`);
             
             try {
               // Try to fetch the actual product by SKU to get the real BigCommerce ID
@@ -6304,7 +6304,7 @@ Date Calculation Details:
               
               if (clientId && accessToken && storeHash) {
                 const response = await fetch(
-                  `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${bigcommerceId}`,
+                  `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${item.sku}`,
                   {
                     headers: {
                       'X-Auth-Client': clientId,
@@ -6318,13 +6318,13 @@ Date Calculation Details:
                   const data = await response.json();
                   if (data.data && data.data.length > 0) {
                     const actualProductId = data.data[0].id;
-                    console.log(`✅ Found actual BigCommerce ID ${actualProductId} for SKU ${bigcommerceId}`);
+                    console.log(`✅ Found actual BigCommerce ID ${actualProductId} for SKU ${item.sku}`);
                     bigcommerceId = actualProductId;
                   }
                 }
               }
             } catch (e) {
-              console.error('Error looking up actual product ID:', e);
+              console.error(`❌ Error looking up product ID for SKU ${item.sku}:`, e);
             }
           }
           
@@ -8329,9 +8329,9 @@ Date Calculation Details:
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
         let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
         
-        // If bigcommerce_id appears to be a SKU (numeric string), look up the actual product ID
-        if (bigcommerceId && typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId)) {
-          console.log(`⚠️  Detected potential SKU instead of product ID: ${bigcommerceId}. Looking up actual BigCommerce ID...`);
+        // If no valid product ID found, use SKU to look up the actual product ID
+        if ((bigcommerceId === 0 || (typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId))) && product.sku) {
+          console.log(`⚠️  [Quote Creation] No valid product ID found (${bigcommerceId}). Looking up BigCommerce ID using SKU: ${product.sku}...`);
           
           try {
             // Try to fetch the actual product by SKU to get the real BigCommerce ID
@@ -8341,7 +8341,7 @@ Date Calculation Details:
             
             if (clientId && accessToken && storeHash) {
               const response = await fetch(
-                `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${bigcommerceId}`,
+                `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`,
                 {
                   headers: {
                     'X-Auth-Client': clientId,
@@ -8355,16 +8355,16 @@ Date Calculation Details:
                 const apiData = await response.json();
                 if (apiData.data && apiData.data.length > 0) {
                   const actualProductId = apiData.data[0].id;
-                  console.log(`✅ Found actual BigCommerce product ID: ${actualProductId} for SKU: ${bigcommerceId}`);
+                  console.log(`✅ Found actual BigCommerce product ID: ${actualProductId} for SKU: ${product.sku}`);
                   bigcommerceId = actualProductId;
                 } else {
-                  console.warn(`⚠️  No product found for SKU: ${bigcommerceId}, using 0`);
+                  console.warn(`⚠️  No product found for SKU: ${product.sku}, using 0`);
                   bigcommerceId = 0;
                 }
               }
             }
           } catch (error) {
-            console.error(`❌ Error looking up product ID for SKU ${bigcommerceId}:`, error);
+            console.error(`❌ Error looking up product ID for SKU ${product.sku}:`, error);
           }
         }
         
