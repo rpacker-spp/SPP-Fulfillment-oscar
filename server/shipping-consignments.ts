@@ -35,7 +35,8 @@ export class ShippingConsignmentsService {
 
   constructor() {
     this.storeHash = process.env.BC_STORE_HASH || '';
-    this.accessToken = process.env.BC_ACCESS_TOKEN || '';
+    // Use dedicated B2B access token for B2B cart operations
+    this.accessToken = process.env.BC_B2B_ACCESS_TOKEN || '';
     this.clientId = process.env.BC_CLIENT_ID || '';
   }
 

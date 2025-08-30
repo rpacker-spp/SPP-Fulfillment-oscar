@@ -6389,13 +6389,20 @@ Date Calculation Details:
         
         console.log("Creating cart with data:", JSON.stringify(cartData, null, 2));
         
-        // Create BigCommerce cart using Store Management API
+        // Create BigCommerce cart using Store Management API with dedicated B2B token
+        const b2bAccessToken = process.env.BC_B2B_ACCESS_TOKEN;
+        
+        if (!b2bAccessToken) {
+          throw new Error('BC_B2B_ACCESS_TOKEN not configured for B2B cart operations');
+        }
+        
+        console.log('🛒 CREATING B2B CART with dedicated token');
         const cartResponse = await fetch(
           `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
           {
             method: 'POST',
             headers: {
-              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+              'X-Auth-Token': b2bAccessToken, // Using dedicated B2B access token
               'Content-Type': 'application/json',
               'Accept': 'application/json'
             },
@@ -6432,7 +6439,7 @@ Date Calculation Details:
                 {
                   method: 'POST',
                   headers: {
-                    'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                    'X-Auth-Token': b2bAccessToken, // Using dedicated B2B access token
                     'Content-Type': 'application/json',
                     'Accept': 'application/json'
                   },
@@ -6471,7 +6478,7 @@ Date Calculation Details:
                 {
                   method: 'POST',
                   headers: {
-                    'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+                    'X-Auth-Token': b2bAccessToken, // Using dedicated B2B access token
                     'Content-Type': 'application/json',
                     'Accept': 'application/json'
                   },
@@ -6659,7 +6666,7 @@ Date Calculation Details:
           const cartResponse = await fetch(cartShippingEndpoint, {
             method: 'GET',
             headers: {
-              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
+              'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '', // Using dedicated B2B access token
               'Accept': 'application/json',
               'Content-Type': 'application/json'
             }
@@ -7427,14 +7434,14 @@ Date Calculation Details:
 
       console.log("Creating cart with line items:", cartData.line_items);
 
-      // Create cart
+      // Create cart using dedicated B2B access token
       const cartResponse = await fetch(
         `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
         {
           method: 'POST',
           headers: {
             'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-            'X-Auth-Token': accessToken,
+            'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '', // Using dedicated B2B access token
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -7504,14 +7511,14 @@ Date Calculation Details:
         if (shippingOptions.length > 0 && shippingOptions[0].checkout_id) {
           await consignmentsService.deleteCheckout(shippingOptions[0].checkout_id);
         }
-        // Delete the cart
+        // Delete the cart using dedicated B2B access token
         await fetch(
           `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
           {
             method: 'DELETE',
             headers: {
               'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-              'X-Auth-Token': accessToken
+              'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '' // Using dedicated B2B access token
             }
           }
         );
