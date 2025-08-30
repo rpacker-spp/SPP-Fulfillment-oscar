@@ -6373,8 +6373,9 @@ Date Calculation Details:
 
       console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
 
-      // B2B Edition API: Get shipping rates for the quote (Step 2 after quote creation)
+      // B2B Edition API: Get calculated shipping rates for a specific quote
       // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/{quoteId}/shipping/rates
+      // This endpoint calculates shipping rates for the specific quote items and addresses
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping/rates`,
         {
@@ -6411,10 +6412,10 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      console.log("B2B shipping rates fetched:", result);
+      console.log("B2B calculated shipping rates fetched:", result);
       
-      // Extract shipping rates from the B2B API response
-      // The response should contain available shipping rates for the quote
+      // Extract calculated shipping rates from the B2B API response
+      // This contains shipping rates calculated specifically for this quote
       const shippingData = result.data || result.rates || result || [];
       
       // Format shipping rates for frontend

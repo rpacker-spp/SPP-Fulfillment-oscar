@@ -197,9 +197,10 @@ export class B2BShippingService {
     }
 
     try {
-      // B2B Edition API: Get all custom shipping methods
+      // B2B Edition API: Get all CUSTOM shipping methods (Workflow 1)
       // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods
-      // These are NOT quote-specific - they're available at any stage
+      // These are pre-configured custom methods - NOT quote-specific, available at any stage
+      // This is separate from calculated shipping rates which require a quote ID
       
       console.log('Fetching B2B custom shipping methods from:', 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods');
       
