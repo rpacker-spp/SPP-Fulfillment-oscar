@@ -8469,13 +8469,14 @@ Date Calculation Details:
 
       let foundProducts: any[] = [];
 
-      // Step 1: Search using regular BigCommerce API (same logic as product lookup)
-      console.log(`Step 1: Searching BigCommerce API for: ${searchQuery}`);
+      // Step 1: Priority-based search with improved order
+      console.log(`Step 1: Priority search for: ${searchQuery}`);
 
-      // Try GTIN search first
+      // PRIORITY 1: Try SKU search first (exact match)
+      console.log('Priority 1: Searching by SKU...');
       try {
-        const gtinResponse = await fetch(
-          `${apiPath}catalog/products?gtin=${encodeURIComponent(searchQuery)}&include=variants,images`,
+        const skuResponse = await fetch(
+          `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images`,
           {
             headers: {
               'X-Auth-Client': clientId,
@@ -8486,20 +8487,27 @@ Date Calculation Details:
           }
         );
         
-        if (gtinResponse.ok) {
-          const data = await gtinResponse.json();
+        if (skuResponse.ok) {
+          const data = await skuResponse.json();
           foundProducts = data.data || [];
-          console.log(`GTIN search found ${foundProducts.length} products`);
+          console.log(`SKU search found ${foundProducts.length} products`);
+          
+          if (foundProducts.length > 0) {
+            console.log(`✓ Found exact SKU matches, returning results`);
+          }
         }
       } catch (error) {
-        console.error('GTIN search error:', error);
+        console.error('SKU search error:', error);
       }
 
-      // Try UPC search if no GTIN results
+      // PRIORITY 2: Try GTIN/UPC/EAN search if no SKU results
       if (foundProducts.length === 0) {
+        console.log('Priority 2: Searching by GTIN/UPC/EAN...');
+        
+        // Try GTIN first
         try {
-          const upcResponse = await fetch(
-            `${apiPath}catalog/products?upc=${encodeURIComponent(searchQuery)}&include=variants,images`,
+          const gtinResponse = await fetch(
+            `${apiPath}catalog/products?gtin=${encodeURIComponent(searchQuery)}&include=variants,images`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -8510,51 +8518,54 @@ Date Calculation Details:
             }
           );
           
-          if (upcResponse.ok) {
-            const data = await upcResponse.json();
+          if (gtinResponse.ok) {
+            const data = await gtinResponse.json();
             foundProducts = data.data || [];
-            console.log(`UPC search found ${foundProducts.length} products`);
+            console.log(`GTIN search found ${foundProducts.length} products`);
           }
         } catch (error) {
-          console.error('UPC search error:', error);
+          console.error('GTIN search error:', error);
         }
-      }
 
-      // Try SKU search if no barcode results - prioritize exact SKU matches
-      if (foundProducts.length === 0) {
-        try {
-          const skuResponse = await fetch(
-            `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images`,
-            {
-              headers: {
-                'X-Auth-Client': clientId,
-                'X-Auth-Token': accessToken,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
+        // Try UPC if no GTIN results
+        if (foundProducts.length === 0) {
+          try {
+            const upcResponse = await fetch(
+              `${apiPath}catalog/products?upc=${encodeURIComponent(searchQuery)}&include=variants,images`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
               }
-            }
-          );
-          
-          if (skuResponse.ok) {
-            const data = await skuResponse.json();
-            foundProducts = data.data || [];
-            console.log(`SKU search found ${foundProducts.length} products`);
+            );
             
-            // If we found exact SKU matches, don't do keyword search
-            if (foundProducts.length > 0) {
-              console.log(`Found exact SKU matches, skipping keyword search`);
+            if (upcResponse.ok) {
+              const data = await upcResponse.json();
+              foundProducts = data.data || [];
+              console.log(`UPC search found ${foundProducts.length} products`);
             }
+          } catch (error) {
+            console.error('UPC search error:', error);
           }
-        } catch (error) {
-          console.error('SKU search error:', error);
+        }
+
+        if (foundProducts.length > 0) {
+          console.log(`✓ Found GTIN/UPC matches, returning results`);
         }
       }
 
-      // Try keyword search if no exact matches
+      // PRIORITY 3: Product name search if no exact matches
       if (foundProducts.length === 0) {
+        console.log('Priority 3: Searching by product name...');
+        
+        // First try searching for products that START with the search term
+        console.log('Priority 3a: Searching names that start with query...');
         try {
-          const keywordResponse = await fetch(
-            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
+          const startResponse = await fetch(
+            `${apiPath}catalog/products?name:like=${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -8565,13 +8576,69 @@ Date Calculation Details:
             }
           );
           
-          if (keywordResponse.ok) {
-            const data = await keywordResponse.json();
+          if (startResponse.ok) {
+            const data = await startResponse.json();
             foundProducts = data.data || [];
-            console.log(`Keyword search found ${foundProducts.length} products`);
+            console.log(`Name-starts-with search found ${foundProducts.length} products`);
           }
         } catch (error) {
-          console.error('Keyword search error:', error);
+          console.error('Name starts-with search error:', error);
+        }
+        
+        // If no results from "starts with" search, try broader wildcard search
+        if (foundProducts.length === 0) {
+          console.log('Priority 3b: Broadening to wildcard name search...');
+          try {
+            const wildcardResponse = await fetch(
+              `${apiPath}catalog/products?name:like=*${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            
+            if (wildcardResponse.ok) {
+              const data = await wildcardResponse.json();
+              foundProducts = data.data || [];
+              console.log(`Wildcard name search found ${foundProducts.length} products`);
+            }
+          } catch (error) {
+            console.error('Wildcard name search error:', error);
+          }
+        }
+        
+        // Fallback to generic keyword search if name searches fail
+        if (foundProducts.length === 0) {
+          console.log('Priority 3c: Fallback to keyword search...');
+          try {
+            const keywordResponse = await fetch(
+              `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            
+            if (keywordResponse.ok) {
+              const data = await keywordResponse.json();
+              foundProducts = data.data || [];
+              console.log(`Keyword search found ${foundProducts.length} products`);
+            }
+          } catch (error) {
+            console.error('Keyword search error:', error);
+          }
+        }
+        
+        if (foundProducts.length > 0) {
+          console.log(`✓ Found name/keyword matches, returning results`);
         }
       }
 
