@@ -469,11 +469,27 @@ export default function B2BQuotes() {
   const { data: customShippingMethods = [], isLoading: customMethodsLoading } = useQuery<ShippingMethod[]>({
     queryKey: ["/api/b2b/custom-shipping-methods"],
     queryFn: async () => {
-      console.log("Fetching B2B custom shipping methods...");
+      console.log("=== Fetching B2B Custom Shipping Methods ===");
+      console.log("Endpoint: /api/b2b/custom-shipping-methods");
+      console.log("Time:", new Date().toISOString());
+      
       const response = await fetch("/api/b2b/custom-shipping-methods");
-      if (!response.ok) return [];
+      console.log("Response Status:", response.status);
+      
+      if (!response.ok) {
+        console.error("Custom shipping methods fetch failed:", response.status);
+        return [];
+      }
+      
       const data = await response.json();
-      console.log("Custom shipping methods:", data);
+      console.log("Custom Shipping Methods Response:", data);
+      console.log("Methods Count:", Array.isArray(data) ? data.length : 0);
+      
+      if (Array.isArray(data) && data.length === 0) {
+        console.warn("No custom shipping methods configured in BigCommerce B2B");
+        console.log("Please check: Settings > Quotes > Custom Shipping in B2B control panel");
+      }
+      
       return data;
     },
     staleTime: 5 * 60 * 1000 // Cache for 5 minutes
@@ -510,7 +526,11 @@ export default function B2BQuotes() {
 
     try {
       // Step 1: Create temporary B2B quote
+      console.log("=== B2B Calculated Shipping Methods Request ===");
       console.log("Step 1: Creating temporary B2B quote for shipping calculation");
+      console.log("Products:", extractedData.products?.length || 0);
+      console.log("Shipping to:", extractedData.shippingAddress?.city, extractedData.shippingAddress?.state);
+      console.log("Endpoint: /api/b2b/quotes/create-for-shipping");
       
       // Use selectedCompanyId in manual mode, or null in auto extraction mode
       // B2B API can create temporary quotes without companyId for shipping calculation
@@ -556,8 +576,11 @@ export default function B2BQuotes() {
         body: JSON.stringify(quoteData)
       });
 
+      console.log("Create Response Status:", createQuoteResponse.status);
+      
       if (!createQuoteResponse.ok) {
         const error = await createQuoteResponse.json().catch(() => ({ message: 'Failed to create temporary quote' }));
+        console.error("Quote creation failed:", error);
         throw new Error(error.message || 'Failed to create temporary quote');
       }
 
@@ -565,25 +588,37 @@ export default function B2BQuotes() {
       console.log(`Step 1 Complete: Created temporary quote ID: ${quoteId}`);
       setTempQuoteId(quoteId);
 
-      // Step 2: Fetch shipping rates using the quote ID
-      console.log("Step 2: Fetching shipping rates for quote");
+      // Step 2: Fetch calculated shipping methods using the quote ID
+      console.log("Step 2: Fetching calculated shipping methods for quote");
+      console.log(`Endpoint: /api/b2b/quotes/${quoteId}/shipping-rates`);
       
       const shippingRatesResponse = await fetch(`/api/b2b/quotes/${quoteId}/shipping-rates`);
       
+      console.log("Rates Response Status:", shippingRatesResponse.status);
+      
       if (!shippingRatesResponse.ok) {
         const error = await shippingRatesResponse.json().catch(() => ({ message: 'Failed to fetch shipping rates' }));
+        console.error("Shipping rates fetch failed:", error);
         throw new Error(error.message || 'Failed to fetch shipping rates');
       }
 
       const rates = await shippingRatesResponse.json();
-      console.log(`Step 2 Complete: Received ${rates.length} shipping rates`);
+      console.log(`Step 2 Complete: Received ${rates.length} shipping methods`);
+      console.log("Shipping Methods:", rates);
+      
+      if (rates.length > 0 && rates[0].type !== 'manual') {
+        console.log("Available calculated rates:", rates.map(r => `${r.name}: $${r.cost}`).join(", "));
+      } else {
+        console.log("No calculated rates available, manual entry required");
+      }
       
       setShippingRates(rates);
       
       // Step 3: Clean up temporary quote (optional, non-blocking)
       if (quoteId) {
+        console.log("Step 3: Cleaning up temporary quote");
         fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { method: 'DELETE' })
-          .then(() => console.log("Step 3: Cleaned up temporary quote"))
+          .then(() => console.log("Step 3 Complete: Cleaned up temporary quote"))
           .catch(err => console.log("Could not clean up quote:", err));
       }
       

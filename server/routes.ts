@@ -6379,58 +6379,89 @@ Date Calculation Details:
 
       console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
 
-      // B2B Edition API: Get calculated shipping rates for a specific quote
-      // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/{quoteId}/shipping/rates
-      // This endpoint calculates shipping rates for the specific quote items and addresses
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping/rates`,
-        {
-          headers: {
-            'authToken': b2bApiToken,
-            'Accept': 'application/json'
-          }
-        }
-      );
+      // B2B Edition API: Get calculated shipping methods for a specific quote
+      // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/{quoteId}/calculated-shipping-methods
+      const endpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`;
+      
+      console.log('=== B2B Calculated Shipping Methods Request ===');
+      console.log('Endpoint:', endpoint);
+      console.log('Auth Token Present:', !!b2bApiToken);
+      
+      const headers = {
+        'authToken': b2bApiToken,
+        'Accept': 'application/json',
+        'Content-Type': 'application/json'
+      };
+      
+      const response = await fetch(endpoint, {
+        method: 'GET',
+        headers: headers
+      });
 
-      console.log("B2B Shipping rates response status:", response.status);
+      console.log('Response Status:', response.status);
+      console.log('Response OK:', response.ok);
+      
+      const responseText = await response.text();
+      console.log('Raw Response:', responseText);
 
       if (!response.ok) {
-        const errorText = await response.text();
-        console.error("B2B Shipping rates fetch failed:", response.status, errorText);
+        console.error('=== B2B Calculated Shipping Methods Error ===');
+        console.error('Status:', response.status);
+        console.error('Error Response:', responseText);
+        console.error('Debug Info:');
+        console.error('- Quote ID:', quoteId);
+        console.error('- Endpoint:', endpoint);
+        console.error('Possible issues:');
+        console.error('1. Quote does not exist or was deleted');
+        console.error('2. Custom shipping not enabled in B2B Settings > Quotes');
+        console.error('3. Invalid API token or insufficient permissions');
+        console.error('4. Quote needs products and addresses before calculating rates');
         
-        // If quote not found, return manual option
-        if (response.status === 404) {
-          console.log("Quote not found, returning manual option");
-          return res.json([{
-            id: 'manual_shipping',
-            name: 'Custom Shipping',
-            cost: 0,
-            description: 'Enter shipping cost manually',
-            type: 'manual',
-            requiresCost: true
-          }]);
-        }
-        
-        return res.status(response.status).json({ 
-          message: "Failed to fetch shipping rates",
-          error: errorText 
-        });
+        // Return manual option as fallback
+        console.log('Returning manual shipping option as fallback');
+        return res.json([{
+          id: 'manual_shipping',
+          name: 'Manual Shipping Entry',
+          cost: 0,
+          description: 'Enter shipping method and cost manually',
+          type: 'manual',
+          requiresCost: true,
+          requiresName: true
+        }]);
       }
 
-      const result = await response.json();
-      console.log("B2B calculated shipping rates response:", JSON.stringify(result, null, 2));
+      let result;
+      try {
+        result = JSON.parse(responseText);
+      } catch (e) {
+        console.error('Failed to parse response as JSON:', e);
+        return res.json([{
+          id: 'manual_shipping',
+          name: 'Manual Shipping Entry',
+          cost: 0,
+          description: 'Enter shipping method and cost manually',
+          type: 'manual',
+          requiresCost: true,
+          requiresName: true
+        }]);
+      }
       
-      // Extract calculated shipping rates from the B2B API response
-      // This contains shipping rates calculated specifically for this quote
-      const shippingData = Array.isArray(result) ? result : (result.data || result.rates || []);
+      console.log('Parsed Response:', JSON.stringify(result, null, 2));
+      
+      // Extract calculated shipping methods from the B2B API response
+      const shippingData = Array.isArray(result) ? result : 
+                          (result.data?.list || result.data || result.list || result.methods || []);
+      
+      console.log('Extracted shipping data:', JSON.stringify(shippingData, null, 2));
       
       // Format shipping rates for frontend display
       let formattedRates = [];
       
       if (Array.isArray(shippingData) && shippingData.length > 0) {
-        formattedRates = shippingData.map((rate: any) => ({
-          id: rate.id || rate.shipping_method_id || rate.method_id,
-          name: rate.name || rate.shipping_method_name || rate.method_name || 'Standard Shipping',
+        console.log(`Found ${shippingData.length} calculated shipping methods`);
+        formattedRates = shippingData.map((rate: any, index: number) => ({
+          id: rate.id || rate.shipping_method_id || rate.method_id || `method_${index}`,
+          name: rate.name || rate.shipping_method_name || rate.method_name || 'Shipping Method',
           cost: parseFloat(rate.cost || rate.price || rate.amount || 0),
           description: rate.description || '',
           carrier: rate.carrier || rate.shipping_provider || '',
