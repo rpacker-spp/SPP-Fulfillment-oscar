@@ -6223,10 +6223,10 @@ Date Calculation Details:
 
 
   // Create temporary B2B quote for shipping calculation
-  // Implementation Step 1: Create B2B Quote endpoint using B2B Edition API
+  // B2B Edition: Custom shipping methods only (no calculated shipping)
   app.post("/api/b2b/quotes/create-for-shipping", isAuthenticated, async (req, res) => {
     try {
-      console.log("=== Creating Temporary B2B Quote for Shipping Calculation ===");
+      console.log("=== Creating B2B Quote for Custom Shipping Methods ===");
       
       const { companyId, customerId, lineItems, billingAddress, shippingAddress } = req.body;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
@@ -6366,49 +6366,21 @@ Date Calculation Details:
       
       console.log("B2B Quote created successfully - ID:", quoteId, "Number:", quoteNumber);
       
-      // === STEP 2: CREATE BIGCOMMERCE CART FOR SHIPPING CALCULATIONS ===
-      console.log("=== Creating BigCommerce Cart for Quote:", quoteId, "===");
+      // === B2B EDITION: USES CUSTOM SHIPPING METHODS ONLY ===
+      // Based on B2B documentation, shipping calculation uses pre-configured custom methods
+      // No cart creation or calculated shipping APIs needed
+      console.log("✅ B2B Quote created successfully for custom shipping");
+      console.log("Quote ID:", quoteId);
       
-      let cartId = null;
-      let cartCreationError = null;
+      // B2B Edition workflow: Quote → Custom Shipping Methods (configured in admin)
+      let cartId = null; // Not needed for B2B custom shipping
       
-      try {
-        // Prepare cart data with same line items as quote
-        const cartLineItems = lineItems.map((item: any) => ({
-          quantity: parseInt(item.quantity) || 1,
-          product_id: parseInt(item.productId),
-          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
-          list_price: parseFloat(item.price) || 0
-        }));
-        
-        const cartData = {
-          line_items: cartLineItems,
-          customer_id: customerId ? parseInt(customerId) : undefined,
-          channel_id: 1
-        };
-        
-        console.log("Creating cart with data:", JSON.stringify(cartData, null, 2));
-        
-        // Create BigCommerce cart using Store Management API
-        const cartResponse = await fetch(
-          `https://api.bigcommerce.com/stores/${storeHash}/v3/carts`,
-          {
-            method: 'POST',
-            headers: {
-              'X-Auth-Token': process.env.BIGCOMMERCE_ACCESS_TOKEN || '',
-              'Content-Type': 'application/json',
-              'Accept': 'application/json'
-            },
-            body: JSON.stringify(cartData)
-          }
-        );
-        
-        console.log("Cart creation response status:", cartResponse.status);
-        
-        if (cartResponse.ok) {
-          const cartResult = await cartResponse.json();
-          cartId = cartResult.data?.id;
-          console.log("✅ BigCommerce Cart created successfully - ID:", cartId);
+      // Store quote-to-cart mapping in database for reference
+      if (quoteId) {
+        await dbStorage.updateB2BQuote(quoteId.toString(), {
+          bigcommerceCartId: cartId
+        });
+        console.log("📋 Quote ready for custom shipping methods");
           
           // Add billing address if provided
           if (billingAddress?.street && billingAddress?.city && cartId) {
@@ -6565,16 +6537,9 @@ Date Calculation Details:
   });
 
   // === SYSTEMATIC ENDPOINT TESTING FUNCTION ===
-  const testCalculatedShippingEndpoints = async (quoteId: string, authToken: string) => {
-    const alternativeEndpoints = [
-      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping-rates`,
-      `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/shipping-methods`,
-      `https://api-b2b.bigcommerce.com/api/v2/rfq/${quoteId}/shipping-rates`,
-      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/shipping-rates`,
-      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/rates`,
-      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/rates`,
-      `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`
-    ];
+  // === CORRECT B2B SHIPPING ENDPOINT (Per Documentation) ===
+  // Based on B2B Edition documentation, quotes use custom shipping methods only
+  // There is no "calculated shipping" endpoint - only custom methods configured in admin
 
     for (const endpoint of alternativeEndpoints) {
       try {
