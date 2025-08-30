@@ -6238,10 +6238,13 @@ Date Calculation Details:
       const discount = 0; // No discount for shipping calculation
       const grandTotal = subtotal - discount;
 
-      // Set expiration date to 30 days from now in ISO format (YYYY-MM-DD)
+      // Set expiration date to 30 days from now in MM/DD/YY format as required by B2B API
       const expiredDate = new Date();
       expiredDate.setDate(expiredDate.getDate() + 30);
-      const expiredAt = expiredDate.toISOString().split('T')[0];
+      const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
+      const day = String(expiredDate.getDate()).padStart(2, '0');
+      const year = String(expiredDate.getFullYear()).slice(-2);
+      const expiredAt = `${month}/${day}/${year}`;
 
       // B2B Edition API: Create a quote using RFQ endpoint with correct field names
       // POST https://api-b2b.bigcommerce.com/api/v3/io/rfq
@@ -7477,7 +7480,13 @@ Date Calculation Details:
         discount: discount,
         subtotal: subtotal,
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
-        expiredAt: req.body.expiredAt || new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0], // 30 days from now
+        expiredAt: req.body.expiredAt || (() => {
+          const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
+          const day = String(expiredDate.getDate()).padStart(2, '0');
+          const year = String(expiredDate.getFullYear()).slice(-2);
+          return `${month}/${day}/${year}`;
+        })(), // 30 days from now in MM/DD/YY format
         channelId: 1,
         contactInfo: {
           name: req.body.buyerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim(),
