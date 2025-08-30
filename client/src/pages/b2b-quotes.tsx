@@ -1023,7 +1023,7 @@ export default function B2BQuotes() {
       }
       return response.json();
     },
-    enabled: isAuthenticated && isManualMode,
+    enabled: isAuthenticated && (isManualMode || activeTab === "review"),
     retry: 1,
   });
   
