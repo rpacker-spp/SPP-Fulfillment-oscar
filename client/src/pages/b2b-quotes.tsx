@@ -1747,7 +1747,7 @@ export default function B2BQuotes() {
                               .map((address) => (
                                 <SelectItem key={address.id} value={address.id}>
                                   {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
-                                  {address.street}, {address.city}
+                                  {address.firstName} {address.lastName} - {address.street}, {address.city}
                                 </SelectItem>
                               ))
                           ) : (
@@ -1932,7 +1932,7 @@ export default function B2BQuotes() {
                                 .map((address) => (
                                   <SelectItem key={address.id} value={address.id}>
                                     {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
-                                    {address.street}, {address.city}
+                                    {address.firstName} {address.lastName} - {address.street}, {address.city}
                                   </SelectItem>
                                 ))
                             ) : (
