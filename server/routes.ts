@@ -6334,9 +6334,10 @@ Date Calculation Details:
             sku: item.sku || `SKU-${bigcommerceId}`,
             productId: parseInt(bigcommerceId) || 0,
             variantId: parseInt(variantId) || 0,
-            basePrice: price,
-            discount: 0,
-            offeredPrice: price,
+            // Let BigCommerce use catalog prices for shipping calculation too
+            // basePrice: price,
+            // discount: 0,
+            // offeredPrice: price,
             quantity: quantity
           };
           
@@ -8374,9 +8375,10 @@ Date Calculation Details:
           sku: product.sku,
           productId: parseInt(bigcommerceId) || 0,
           variantId: parseInt(variantId) || 0,
-          basePrice: basePrice,
-          discount: 0,
-          offeredPrice: offeredPrice,
+          // Let BigCommerce use catalog prices - removes "Grand total amount not match" error
+          // basePrice: basePrice,
+          // discount: 0,
+          // offeredPrice: offeredPrice,
           quantity: parseInt(product.quantity || 1)
         };
       }));
