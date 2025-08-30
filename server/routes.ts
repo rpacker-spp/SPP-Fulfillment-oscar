@@ -8310,8 +8310,8 @@ Date Calculation Details:
       // Calculate totals and format products with ALL required B2B fields
       const products = req.body.products || [];
       
-      // First pass: calculate tax-exclusive prices for products
-      const productList = products.map((product: any) => {
+      // First pass: calculate tax-exclusive prices for products with proper product ID lookup
+      const productList = await Promise.all(products.map(async (product: any, index: number) => {
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || 'GST';
         const priceIncTax = parseFloat(product.priceOverride || product.price || 0);
         const basePriceIncTax = parseFloat(product.price || 0);
@@ -8326,16 +8326,60 @@ Date Calculation Details:
           offeredPrice = priceIncTax;
         }
         
+        // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
+        let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
+        
+        // If bigcommerce_id appears to be a SKU (numeric string), look up the actual product ID
+        if (bigcommerceId && typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId)) {
+          console.log(`⚠️  Detected potential SKU instead of product ID: ${bigcommerceId}. Looking up actual BigCommerce ID...`);
+          
+          try {
+            // Try to fetch the actual product by SKU to get the real BigCommerce ID
+            const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+            const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+            const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+            
+            if (clientId && accessToken && storeHash) {
+              const response = await fetch(
+                `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${bigcommerceId}`,
+                {
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Accept': 'application/json'
+                  }
+                }
+              );
+              
+              if (response.ok) {
+                const apiData = await response.json();
+                if (apiData.data && apiData.data.length > 0) {
+                  const actualProductId = apiData.data[0].id;
+                  console.log(`✅ Found actual BigCommerce product ID: ${actualProductId} for SKU: ${bigcommerceId}`);
+                  bigcommerceId = actualProductId;
+                } else {
+                  console.warn(`⚠️  No product found for SKU: ${bigcommerceId}, using 0`);
+                  bigcommerceId = 0;
+                }
+              }
+            }
+          } catch (error) {
+            console.error(`❌ Error looking up product ID for SKU ${bigcommerceId}:`, error);
+          }
+        }
+        
+        const variantId = product.variant_id || product.variantId || 0;
+        
         return {
           sku: product.sku,
-          productId: parseInt(product.b2bProductData?.productId || product.productId || 0),
-          variantId: parseInt(product.b2bProductData?.variantId || product.variantId || 0),
+          productId: parseInt(bigcommerceId) || 0,
+          variantId: parseInt(variantId) || 0,
           basePrice: basePrice,
           discount: 0,
           offeredPrice: offeredPrice,
           quantity: parseInt(product.quantity || 1)
         };
-      });
+      }));
       
       // Calculate tax-exclusive amounts for BigCommerce B2B API
       // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
