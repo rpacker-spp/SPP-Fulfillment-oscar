@@ -80,18 +80,18 @@ interface QuoteLineItem {
   b2bProductData?: B2BProduct;
 }
 
-// Product Search Dialog Component
-function ProductSearchDialog({ 
+// Inline Product Search Component
+function InlineProductSearch({ 
   companyId, 
   onSelectProduct 
 }: { 
   companyId?: string;
   onSelectProduct: (product: B2BProduct) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
   const [searching, setSearching] = useState(false);
   const [products, setProducts] = useState<B2BProduct[]>([]);
+  const [isExpanded, setIsExpanded] = useState(false);
 
   const searchProducts = debounce(async (search: string) => {
     if (!search.trim()) {
@@ -123,9 +123,9 @@ function ProductSearchDialog({
 
   const selectProduct = (product: B2BProduct) => {
     onSelectProduct(product);
-    setOpen(false);
     setSearchTerm("");
     setProducts([]);
+    setIsExpanded(false);
   };
 
   const formatVariantOptions = (options: any[]) => {
@@ -133,99 +133,104 @@ function ProductSearchDialog({
     return options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ');
   };
 
+  const handleFocus = () => {
+    setIsExpanded(true);
+  };
+
+  const handleBlur = () => {
+    // Delay hiding results to allow clicks
+    setTimeout(() => {
+      if (!searchTerm.trim()) {
+        setIsExpanded(false);
+        setProducts([]);
+      }
+    }, 200);
+  };
+
   return (
-    <>
-      <Button 
-        size="sm" 
-        variant="outline" 
-        onClick={() => setOpen(true)}
-      >
-        <Search className="mr-2 h-4 w-4" />
-        Search Products
-      </Button>
-      
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl max-h-[80vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle>Search Products</DialogTitle>
-            <DialogDescription>
-              Search for products from your BigCommerce catalog with B2B pricing
-            </DialogDescription>
-          </DialogHeader>
-          
-          <div className="p-4">
-            <Input
-              placeholder="Search by SKU, barcode, MPN, GTIN, or product name..."
-              value={searchTerm}
-              onChange={(e) => handleSearch(e.target.value)}
-              className="mb-4"
-              autoFocus
-            />
-            
+    <div className="space-y-4">
+      <div className="relative">
+        <div className="flex items-center space-x-2">
+          <div className="relative flex-1">
+            <div className="relative">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search by SKU, barcode, or product name..."
+                value={searchTerm}
+                onChange={(e) => handleSearch(e.target.value)}
+                onFocus={handleFocus}
+                onBlur={handleBlur}
+                className="pl-10"
+              />
+            </div>
+          </div>
+          {searchTerm && (
+            <Button 
+              size="sm" 
+              variant="outline"
+              onClick={() => {
+                setSearchTerm("");
+                setProducts([]);
+                setIsExpanded(false);
+              }}
+            >
+              Clear
+            </Button>
+          )}
+        </div>
+        
+        {(isExpanded || searchTerm) && (
+          <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-background border rounded-lg shadow-lg">
             {searching && (
-              <div className="flex items-center justify-center py-8">
-                <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-                <span className="ml-2">Searching products...</span>
+              <div className="flex items-center justify-center py-6">
+                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                <span className="ml-2 text-sm">Searching...</span>
+              </div>
+            )}
+            
+            {!searching && searchTerm && products.length === 0 && (
+              <div className="p-4 text-center text-muted-foreground text-sm">
+                No products found for "{searchTerm}"
               </div>
             )}
             
             {!searching && products.length > 0 && (
-              <div className="space-y-2 max-h-[400px] overflow-y-auto">
+              <div className="space-y-1 max-h-[300px] overflow-y-auto p-2">
                 {products.map((product) => (
                   <div key={`${product.productId}-${product.variantId}`}>
-                    {/* Main Product */}
                     <div
-                      className="p-4 border rounded-lg hover:bg-accent cursor-pointer transition-colors"
+                      className="p-3 rounded hover:bg-accent cursor-pointer transition-colors"
                       onClick={() => selectProduct(product)}
                     >
-                      <div className="flex gap-4">
+                      <div className="flex gap-3">
                         {product.image_url && (
                           <img 
                             src={product.image_url} 
                             alt={product.productName}
-                            className="w-16 h-16 object-cover rounded"
+                            className="w-12 h-12 object-cover rounded"
                           />
                         )}
-                        <div className="flex-1">
-                          <div className="flex justify-between items-start">
-                            <div className="flex-1">
-                              <p className="font-medium text-lg">{product.productName}</p>
-                              <p className="text-sm text-muted-foreground">
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-start justify-between">
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-sm truncate">{product.productName}</p>
+                              <p className="text-xs text-muted-foreground">
                                 SKU: {product.sku}
                               </p>
-                              {product.option_values && product.option_values.length > 0 && (
-                                <div className="text-sm text-blue-600 font-medium bg-blue-50 px-2 py-1 rounded mt-1 inline-block">
-                                  {product.option_values.map((opt, idx) => {
-                                    try {
-                                      return `${opt?.option_display_name || 'Option'}: ${opt?.label || 'Unknown'}`;
-                                    } catch (e) {
-                                      console.error('Error formatting variant option:', e, opt);
-                                      return '';
-                                    }
-                                  }).filter(Boolean).join(', ')}
-                                </div>
-                              )}
-                              <div className="flex gap-4 mt-1 text-sm text-muted-foreground">
-                                <span>Stock: {product.inventory_level || 0}</span>
-                                {product.minQuantity > 0 && (
-                                  <span>Min Qty: {product.minQuantity}</span>
-                                )}
-                                {product.maxQuantity > 0 && (
-                                  <span>Max Qty: {product.maxQuantity}</span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <p className="font-bold text-lg text-green-600">
-                                ${Number(product.calculated_price || 0).toFixed(2)}
-                              </p>
-                              {product.cost_price > 0 && product.cost_price !== product.calculated_price && (
-                                <p className="text-sm text-muted-foreground line-through">
-                                  ${Number(product.cost_price).toFixed(2)}
+                              {formatVariantOptions(product.option_values) && (
+                                <p className="text-xs text-muted-foreground mt-1">
+                                  {formatVariantOptions(product.option_values)}
                                 </p>
                               )}
-                              {product.purchasing_disabled && (
-                                <p className="text-xs text-red-500 mt-1">Purchasing Disabled</p>
+                            </div>
+                            <div className="text-right ml-3">
+                              <p className="font-medium text-sm">
+                                ${product.calculated_price?.toFixed(2) || product.price?.toFixed(2) || '0.00'}
+                              </p>
+                              {product.calculated_price && product.calculated_price !== product.price && (
+                                <p className="text-xs text-muted-foreground line-through">
+                                  ${product.price?.toFixed(2)}
+                                </p>
                               )}
                             </div>
                           </div>
@@ -236,21 +241,10 @@ function ProductSearchDialog({
                 ))}
               </div>
             )}
-            
-            {!searching && searchTerm && products.length === 0 && (
-              <div className="text-center py-8">
-                <p className="text-muted-foreground mb-2">
-                  No products found for "{searchTerm}"
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Try searching by SKU, barcode, MPN, GTIN, or product name
-                </p>
-              </div>
-            )}
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -1749,7 +1743,7 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Products</h3>
-                    <ProductSearchDialog 
+                    <InlineProductSearch 
                       companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
                       onSelectProduct={(product) => {
                         setExtractedData(prev => ({
