@@ -6928,30 +6928,71 @@ Date Calculation Details:
   app.get("/api/b2b/custom-shipping-methods", isAuthenticated, async (req, res) => {
     try {
       console.log("=== Fetching B2B Custom Shipping Methods ===");
-      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      console.log('Endpoint: /api/b2b/custom-shipping-methods');
+      console.log('Time:', new Date().toISOString());
+
+      // === CORRECT B2B EDITION API ENDPOINT ===
+      // Using proper B2B Edition API as per documentation:
+      // https://developer.bigcommerce.com/b2b-edition/apis/rest-management/quote/quotes#get-all-b2b-quote-custom-shipping-methods
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
       
-      if (!storeHash || !accessToken) {
-        console.error("Missing BigCommerce credentials");
-        return res.status(500).json({ message: "BigCommerce API credentials not configured" });
-      }
-
-      // B2B Edition API: Get configured custom shipping methods
-      // Note: This endpoint depends on B2B configuration in BigCommerce
-      const response = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/shipping/methods`,
-        {
-          headers: {
-            'X-Auth-Token': accessToken,
-            'Accept': 'application/json'
+      if (!b2bApiToken) {
+        console.error('❌ Missing BC_B2B_API_TOKEN for B2B Edition API');
+        return res.status(500).json({ 
+          error: 'B2B API token missing',
+          message: 'BC_B2B_API_TOKEN environment variable not configured',
+          details: {
+            requiredToken: 'BC_B2B_API_TOKEN',
+            apiDocumentation: 'https://developer.bigcommerce.com/b2b-edition/apis/rest-management/quote/quotes#get-all-b2b-quote-custom-shipping-methods'
           }
+        });
+      }
+      
+      const endpoint = 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods';
+      console.log('🚀 USING CORRECT B2B EDITION API:');
+      console.log('- Endpoint:', endpoint);
+      console.log('- Auth Token Present:', !!b2bApiToken);
+      
+      const response = await fetch(endpoint, {
+        headers: {
+          'authToken': b2bApiToken, // B2B Edition uses 'authToken', not 'X-Auth-Token'
+          'Accept': 'application/json'
         }
-      );
+      });
 
+      console.log('📋 RESPONSE STATUS:', response.status, response.statusText);
+      
       if (!response.ok) {
-        console.log("No custom B2B shipping methods configured or not available");
-        // Return empty array if no custom methods are configured
-        return res.json([]);
+        const errorText = await response.text();
+        console.error('🚨 B2B CUSTOM SHIPPING METHODS API FAILED:');
+        console.error('- Endpoint:', endpoint);
+        console.error('- Status:', response.status, response.statusText);
+        console.error('- Error Response:', errorText);
+        console.error('- Auth Token Present:', !!b2bApiToken);
+        
+        return res.status(response.status).json({
+          error: 'B2B custom shipping methods API failed',
+          message: 'Failed to fetch custom shipping methods from BigCommerce B2B Edition',
+          details: {
+            endpoint: endpoint,
+            status: response.status,
+            statusText: response.statusText,
+            errorResponse: errorText,
+            authTokenConfigured: !!b2bApiToken,
+            possibleCauses: [
+              'B2B Edition not enabled in your BigCommerce store',
+              'Invalid or expired BC_B2B_API_TOKEN',
+              'No custom shipping methods configured in B2B admin',
+              'API endpoint access restrictions'
+            ],
+            suggestedActions: [
+              'Verify B2B Edition is enabled in BigCommerce',
+              'Check BC_B2B_API_TOKEN configuration',
+              'Configure custom shipping methods in B2B Settings > Quotes',
+              'Contact BigCommerce support for B2B Edition setup'
+            ]
+          }
+        });
       }
 
       const result = await response.json();
@@ -6971,9 +7012,26 @@ Date Calculation Details:
       res.json(formattedMethods);
       
     } catch (error: any) {
-      console.error("Error fetching B2B custom shipping methods:", error);
-      // Return empty array on error to not break the UI
-      res.json([]);
+      console.error('🚨 B2B CUSTOM SHIPPING METHODS EXCEPTION:');
+      console.error('- Error Type:', error instanceof Error ? error.constructor.name : typeof error);
+      console.error('- Error Message:', error instanceof Error ? error.message : error);
+      
+      return res.status(500).json({
+        error: 'B2B custom shipping methods request failed',
+        message: 'Failed to connect to BigCommerce B2B Edition API',
+        details: {
+          endpoint: 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods',
+          errorType: 'Network/System Error',
+          errorMessage: error instanceof Error ? error.message : 'Unknown error',
+          timestamp: new Date().toISOString(),
+          troubleshooting: [
+            'Check network connectivity',
+            'Verify BigCommerce B2B Edition API status',
+            'Validate BC_B2B_API_TOKEN configuration',
+            'Retry the request'
+          ]
+        }
+      });
     }
   });
 
