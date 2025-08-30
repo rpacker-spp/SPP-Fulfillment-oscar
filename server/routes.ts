@@ -8025,15 +8025,33 @@ Date Calculation Details:
 
       // Calculate totals and format products with ALL required B2B fields
       const products = req.body.products || [];
-      const productList = products.map((product: any) => ({
-        sku: product.sku,
-        productId: parseInt(product.b2bProductData?.productId || product.productId || 0),
-        variantId: parseInt(product.b2bProductData?.variantId || product.variantId || 0),
-        basePrice: parseFloat(product.price || 0),
-        discount: 0,
-        offeredPrice: parseFloat(product.priceOverride || product.price || 0),
-        quantity: parseInt(product.quantity || 1)
-      }));
+      
+      // First pass: calculate tax-exclusive prices for products
+      const productList = products.map((product: any) => {
+        const taxCode = product.b2bProductData?.tax_code || product.taxCode || 'GST';
+        const priceIncTax = parseFloat(product.priceOverride || product.price || 0);
+        const basePriceIncTax = parseFloat(product.price || 0);
+        
+        // Convert to tax-exclusive prices if GST applies
+        let basePrice, offeredPrice;
+        if (taxCode === 'GST' || taxCode === 'gst' || !taxCode || taxCode === '') {
+          basePrice = parseFloat((basePriceIncTax / 1.1).toFixed(2));
+          offeredPrice = parseFloat((priceIncTax / 1.1).toFixed(2));
+        } else {
+          basePrice = basePriceIncTax;
+          offeredPrice = priceIncTax;
+        }
+        
+        return {
+          sku: product.sku,
+          productId: parseInt(product.b2bProductData?.productId || product.productId || 0),
+          variantId: parseInt(product.b2bProductData?.variantId || product.variantId || 0),
+          basePrice: basePrice,
+          discount: 0,
+          offeredPrice: offeredPrice,
+          quantity: parseInt(product.quantity || 1)
+        };
+      });
       
       // Calculate tax-exclusive amounts for BigCommerce B2B API
       // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
@@ -8169,7 +8187,7 @@ Date Calculation Details:
       if (req.body.shipping) {
         (quoteData as any).shippingMethod = {
           name: req.body.shipping.name,
-          cost: shippingCostIncTax, // Use the tax-inclusive shipping cost
+          cost: shippingTotal, // Use the tax-exclusive shipping cost
           type: req.body.shipping.type || 'custom',
           estimatedDays: req.body.shipping.estimatedDays || null
         };
