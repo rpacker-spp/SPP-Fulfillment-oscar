@@ -6752,15 +6752,40 @@ Date Calculation Details:
           
           if (Array.isArray(shippingData) && shippingData.length > 0) {
             console.log(`✅ Found ${shippingData.length} calculated shipping methods from working endpoint`);
-            const formattedRates = shippingData.map((rate: any, index: number) => ({
-              id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || `method_${index}`,
-              name: rate.name || rate.shipping_method_name || rate.method_name || rate.methodName || 'Shipping Method',
-              cost: parseFloat(rate.cost || rate.price || rate.amount || rate.rate || 0),
-              description: rate.description || rate.desc || '',
-              carrier: rate.carrier || rate.shipping_provider || rate.provider || '',
-              estimatedDays: rate.transit_time || rate.estimated_days || rate.transitTime || rate.estimatedDays || '',
-              type: rate.is_custom ? 'custom' : 'calculated'
-            }));
+            const formattedRates = shippingData.map((rate: any, index: number) => {
+              // Extract shipping method name from description
+              let methodName = 'Shipping Method';
+              const description = rate.description || rate.desc || '';
+              
+              if (description) {
+                // Parse the shipping method name from the description
+                if (description.includes('Ship To Store')) {
+                  methodName = 'Ship To Store';
+                } else if (description.includes('Australia Post')) {
+                  // Extract "Australia Post (Parcel Post)" or "Australia Post (Express Post)"
+                  const match = description.match(/Australia Post \([^)]+\)/i);
+                  methodName = match ? match[0] : 'Australia Post';
+                } else if (description.includes('Courier')) {
+                  // Extract "Courier (Aramex)" or "Courier (Sendle)"
+                  const match = description.match(/Courier \([^)]+\)/i);
+                  methodName = match ? match[0] : 'Courier';
+                } else {
+                  // For other cases, take everything before the first parenthesis
+                  const parts = description.split('(');
+                  methodName = parts[0].trim() || description;
+                }
+              }
+              
+              return {
+                id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || rate.shippingMethodId || `method_${index}`,
+                name: methodName,
+                cost: parseFloat(rate.cost || rate.price || rate.amount || rate.rate || 0),
+                description: description,
+                carrier: rate.carrier || rate.shipping_provider || rate.provider || '',
+                estimatedDays: rate.transit_time || rate.estimated_days || rate.transitTime || rate.estimatedDays || '',
+                type: rate.is_custom ? 'custom' : 'calculated'
+              };
+            });
             
             console.log('🚀 Returning calculated shipping rates from working endpoint');
             return res.json(formattedRates);
@@ -6851,11 +6876,35 @@ Date Calculation Details:
         console.log(`✅ Found ${shippingData.length} calculated shipping methods`);
         formattedRates = shippingData.map((rate: any, index: number) => {
           console.log(`📦 Processing rate ${index + 1}:`, JSON.stringify(rate, null, 2));
+          
+          // Extract shipping method name from description
+          let methodName = 'Shipping Method';
+          const description = rate.description || rate.desc || '';
+          
+          if (description) {
+            // Parse the shipping method name from the description
+            if (description.includes('Ship To Store')) {
+              methodName = 'Ship To Store';
+            } else if (description.includes('Australia Post')) {
+              // Extract "Australia Post (Parcel Post)" or "Australia Post (Express Post)"
+              const match = description.match(/Australia Post \([^)]+\)/i);
+              methodName = match ? match[0] : 'Australia Post';
+            } else if (description.includes('Courier')) {
+              // Extract "Courier (Aramex)" or "Courier (Sendle)"
+              const match = description.match(/Courier \([^)]+\)/i);
+              methodName = match ? match[0] : 'Courier';
+            } else {
+              // For other cases, take everything before the first parenthesis
+              const parts = description.split('(');
+              methodName = parts[0].trim() || description;
+            }
+          }
+          
           const formatted = {
-            id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || `method_${index}`,
-            name: rate.name || rate.shipping_method_name || rate.method_name || rate.methodName || 'Shipping Method',
+            id: rate.id || rate.shipping_method_id || rate.method_id || rate.methodId || rate.shippingMethodId || `method_${index}`,
+            name: methodName,
             cost: parseFloat(rate.cost || rate.price || rate.amount || rate.rate || 0),
-            description: rate.description || rate.desc || '',
+            description: description,
             carrier: rate.carrier || rate.shipping_provider || rate.provider || '',
             estimatedDays: rate.transit_time || rate.estimated_days || rate.transitTime || rate.estimatedDays || '',
             type: rate.is_custom ? 'custom' : 'calculated'
