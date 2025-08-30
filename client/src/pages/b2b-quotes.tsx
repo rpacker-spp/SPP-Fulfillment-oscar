@@ -492,7 +492,7 @@ export default function B2BQuotes() {
     // Validate required fields
     if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
         !extractedData.shippingAddress?.state || !extractedData.shippingAddress?.zipCode || 
-        extractedData.products.length === 0) {
+        !extractedData.products || extractedData.products.length === 0) {
       setShippingRatesError("Please fill in all shipping address fields and add at least one product");
       return;
     }
@@ -513,7 +513,7 @@ export default function B2BQuotes() {
       const quoteData = {
         companyId: selectedCompanyId || null,
         customerId: null,
-        lineItems: extractedData.products.map(p => ({
+        lineItems: (extractedData.products || []).map(p => ({
           productId: p.b2bProductData?.productId || p.sku,
           variantId: p.b2bProductData?.variantId || null,
           quantity: p.quantity || 1,
@@ -553,7 +553,7 @@ export default function B2BQuotes() {
       });
 
       if (!createQuoteResponse.ok) {
-        const error = await createQuoteResponse.json();
+        const error = await createQuoteResponse.json().catch(() => ({ message: 'Failed to create temporary quote' }));
         throw new Error(error.message || 'Failed to create temporary quote');
       }
 
@@ -567,7 +567,7 @@ export default function B2BQuotes() {
       const shippingRatesResponse = await fetch(`/api/b2b/quotes/${quoteId}/shipping-rates`);
       
       if (!shippingRatesResponse.ok) {
-        const error = await shippingRatesResponse.json();
+        const error = await shippingRatesResponse.json().catch(() => ({ message: 'Failed to fetch shipping rates' }));
         throw new Error(error.message || 'Failed to fetch shipping rates');
       }
 
@@ -796,10 +796,10 @@ export default function B2BQuotes() {
       }
     }));
     
-    // Refetch shipping quotes when shipping address changes
-    if (addressType === 'shippingAddress') {
-      fetchB2BShippingRates();
-    }
+    // Don't auto-fetch shipping rates, wait for user to click button
+    // if (addressType === 'shippingAddress') {
+    //   fetchB2BShippingRates();
+    // }
   };
 
   // Handle company selection
