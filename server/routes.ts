@@ -6307,7 +6307,8 @@ Date Calculation Details:
             mappedProduct: productData,
             bigcommerceId: bigcommerceId,
             variantId: variantId,
-            hasValidIds: bigcommerceId > 0
+            hasValidIds: bigcommerceId > 0,
+            warnings: bigcommerceId === 0 ? '❌ INVALID ID - will cause API error' : '✅ Valid ID'
           });
           
           // Validate product has valid BigCommerce IDs
@@ -9768,7 +9769,16 @@ Date Calculation Details:
               name: foundProduct.name,
               quantity: product.quantity || 1,
               price: foundProduct.calculated_price || foundProduct.price || 0,
-              originalSearchTerm: product.searchTerm || product.name
+              originalSearchTerm: product.searchTerm || product.name,
+              // Add B2B product data structure for shipping calculation compatibility
+              b2bProductData: {
+                productId: foundProduct.bigcommerce_id,
+                variantId: foundProduct.variant_id,
+                sku: foundProduct.sku,
+                name: foundProduct.name,
+                calculated_price: foundProduct.calculated_price || foundProduct.price || 0,
+                image_url: foundProduct.image_url
+              }
             });
           } else {
             // Product not found - log but DO NOT add to product list
