@@ -2157,10 +2157,10 @@ export default function B2BQuotes() {
                               <div className="mt-2 pt-2 border-t">
                                 <div className="flex justify-between items-center">
                                   <span className="text-sm text-muted-foreground">
-                                    Line Total: {product.quantity || 1} × ${(product.priceOverride || product.price || 0).toFixed(2)}
+                                    Line Total: {product.quantity || 1} × ${Number(product.priceOverride || product.price || 0).toFixed(2)}
                                   </span>
                                   <span className="font-medium text-lg">
-                                    ${((product.quantity || 1) * (product.priceOverride || product.price || 0)).toFixed(2)}
+                                    ${((product.quantity || 1) * Number(product.priceOverride || product.price || 0)).toFixed(2)}
                                   </span>
                                 </div>
                               </div>
