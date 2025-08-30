@@ -1181,8 +1181,9 @@ export default function B2BQuotes() {
           setExtractedData(prev => ({
             ...prev,
             companyName: company.name,
-            buyerEmail: company.email || prev.buyerEmail,
-            buyerPhone: company.phone || prev.buyerPhone,
+            // DON'T update contact details - preserve extracted values
+            // buyerEmail: company.email || prev.buyerEmail,
+            // buyerPhone: company.phone || prev.buyerPhone,
             // Use company's billing address if available
             billingAddress: companyData.billingAddress ? {
               firstName: companyData.billingAddress.firstName || "",
@@ -1211,8 +1212,9 @@ export default function B2BQuotes() {
           setExtractedData(prev => ({
             ...prev,
             companyName: company.name,
-            buyerEmail: company.email || prev.buyerEmail,
-            buyerPhone: company.phone || prev.buyerPhone,
+            // DON'T update contact details - preserve extracted values
+            // buyerEmail: company.email || prev.buyerEmail,
+            // buyerPhone: company.phone || prev.buyerPhone,
             billingAddress: {
               ...prev.billingAddress,
               company: company.name,
@@ -1227,8 +1229,9 @@ export default function B2BQuotes() {
         setExtractedData(prev => ({
           ...prev,
           companyName: company.name,
-          buyerEmail: company.email || prev.buyerEmail,
-          buyerPhone: company.phone || prev.buyerPhone,
+          // DON'T update contact details - preserve extracted values
+          // buyerEmail: company.email || prev.buyerEmail,
+          // buyerPhone: company.phone || prev.buyerPhone,
           billingAddress: {
             ...prev.billingAddress,
             company: company.name,
