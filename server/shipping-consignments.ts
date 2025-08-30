@@ -197,33 +197,17 @@ export class B2BShippingService {
     }
 
     try {
-      // Try multiple possible endpoints for B2B shipping
-      const endpoints = [
-        'https://api-b2b.bigcommerce.com/api/v3/io/shipping-methods',
-        'https://api-b2b.bigcommerce.com/api/v2/shipping-methods',
-        'https://api-b2b.bigcommerce.com/api/shipping/methods'
-      ];
-
-      for (const endpoint of endpoints) {
-        console.log(`Trying B2B endpoint: ${endpoint}`);
-        
-        const response = await fetch(endpoint, {
-          headers: {
-            'authToken': this.b2bApiToken,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (response.ok) {
-          const data = await response.json();
-          console.log('B2B shipping methods found:', data);
-          return data.data || data || [];
-        } else {
-          console.log(`B2B endpoint ${endpoint} returned:`, response.status);
-        }
-      }
-
+      // NOTE: B2B Edition custom shipping methods are quote-specific
+      // According to BigCommerce B2B documentation:
+      // 1. Custom shipping must be enabled in Settings › Quotes in B2B Edition control panel
+      // 2. Shipping rates are fetched per-quote using /api/v3/io/rfq/{quote_id}/shipping/rates
+      // 3. General shipping methods endpoints are not available - rates are quote-specific
+      
+      console.log('B2B custom shipping methods are quote-specific only.');
+      console.log('To enable: Go to B2B Edition Settings › Quotes › Enable custom shipping methods');
+      
+      // Return empty array since B2B shipping is quote-specific
+      // Real shipping rates will be fetched after creating a quote
       return [];
     } catch (error) {
       console.error('B2B shipping methods error:', error);

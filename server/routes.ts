@@ -6238,12 +6238,12 @@ Date Calculation Details:
       const discount = 0; // No discount for shipping calculation
       const grandTotal = subtotal - discount;
 
-      // Set expiration date to 30 days from now in MM/DD/YY format as required by B2B API
+      // Set expiration date to 30 days from now in MM/DD/YYYY format as required by B2B API
       const expiredDate = new Date();
       expiredDate.setDate(expiredDate.getDate() + 30);
       const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
       const day = String(expiredDate.getDate()).padStart(2, '0');
-      const year = String(expiredDate.getFullYear()).slice(-2);
+      const year = String(expiredDate.getFullYear());
       const expiredAt = `${month}/${day}/${year}`;
 
       // B2B Edition API: Create a quote using RFQ endpoint with correct field names
@@ -6373,10 +6373,10 @@ Date Calculation Details:
 
       console.log(`Fetching shipping rates for B2B Quote ID: ${quoteId}`);
 
-      // B2B Edition API: Get quote details which may include shipping options
-      // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/{id}
+      // B2B Edition API: Get shipping rates for the quote (Step 2 after quote creation)
+      // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/{quoteId}/shipping/rates
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping/rates`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -6411,11 +6411,11 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      console.log("Quote details fetched:", result);
+      console.log("B2B shipping rates fetched:", result);
       
-      // Extract shipping options from the quote details
-      // The quote may have shipping_methods or we may need to calculate rates
-      const shippingData = result.shipping_methods || result.shipping_options || [];
+      // Extract shipping rates from the B2B API response
+      // The response should contain available shipping rates for the quote
+      const shippingData = result.data || result.rates || result || [];
       
       // Format shipping rates for frontend
       let formattedRates = [];
@@ -7484,9 +7484,9 @@ Date Calculation Details:
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
           const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
           const day = String(expiredDate.getDate()).padStart(2, '0');
-          const year = String(expiredDate.getFullYear()).slice(-2);
+          const year = String(expiredDate.getFullYear());
           return `${month}/${day}/${year}`;
-        })(), // 30 days from now in MM/DD/YY format
+        })(), // 30 days from now in MM/DD/YYYY format
         channelId: 1,
         contactInfo: {
           name: req.body.buyerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim(),
