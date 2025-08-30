@@ -45,7 +45,10 @@ import {
   Check,
   ChevronsUpDown,
   Eye,
-  MoreHorizontal
+  MoreHorizontal,
+  CheckSquare,
+  Square,
+  Archive
 } from "lucide-react";
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
@@ -495,6 +498,37 @@ export default function B2BQuotes() {
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
   const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
+  
+  // Bulk actions state
+  const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
+  const [showBulkActions, setShowBulkActions] = useState(false);
+
+  // Bulk selection helpers
+  const handleSelectQuote = (quoteId: string, checked: boolean) => {
+    const newSelected = new Set(selectedQuotes);
+    if (checked) {
+      newSelected.add(quoteId);
+    } else {
+      newSelected.delete(quoteId);
+    }
+    setSelectedQuotes(newSelected);
+    setShowBulkActions(newSelected.size > 0);
+  };
+
+  const handleSelectAll = (availableQuotes: Quote[]) => {
+    if (availableQuotes && availableQuotes.length > 0) {
+      const allQuoteIds = new Set(availableQuotes.map(quote => quote.quoteId || quote.id || ''));
+      setSelectedQuotes(allQuoteIds);
+      setShowBulkActions(true);
+    }
+  };
+
+  const handleSelectNone = () => {
+    setSelectedQuotes(new Set());
+    setShowBulkActions(false);
+  };
+
+  // These will be defined after the quotes query
 
 
   // Extract data from email using OpenAI
@@ -845,11 +879,99 @@ export default function B2BQuotes() {
     },
   });
 
+  // Bulk delete quotes
+  const bulkDeleteMutation = useMutation({
+    mutationFn: async (quoteIds: string[]) => {
+      const response = await fetch("/api/b2b-quotes/bulk/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteIds }),
+      });
+      if (!response.ok) throw new Error("Failed to delete quotes");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Quotes Deleted",
+        description: `${selectedQuotes.size} quotes have been deleted successfully`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+      handleSelectNone();
+    },
+    onError: (error) => {
+      toast({
+        title: "Bulk Delete Failed",
+        description: error instanceof Error ? error.message : "Failed to delete quotes",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk send emails
+  const bulkSendEmailMutation = useMutation({
+    mutationFn: async (quoteIds: string[]) => {
+      const response = await fetch("/api/b2b-quotes/bulk/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteIds }),
+      });
+      if (!response.ok) throw new Error("Failed to send emails");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Emails Sent",
+        description: `Emails sent for ${selectedQuotes.size} quotes`,
+      });
+      handleSelectNone();
+    },
+    onError: (error) => {
+      toast({
+        title: "Bulk Email Failed",
+        description: error instanceof Error ? error.message : "Failed to send emails",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk archive quotes (if supported by BigCommerce B2B)
+  const bulkArchiveMutation = useMutation({
+    mutationFn: async (quoteIds: string[]) => {
+      const response = await fetch("/api/b2b-quotes/bulk/archive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ quoteIds }),
+      });
+      if (!response.ok) throw new Error("Failed to archive quotes");
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "Quotes Archived",
+        description: `${selectedQuotes.size} quotes have been archived successfully`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+      handleSelectNone();
+    },
+    onError: (error) => {
+      toast({
+        title: "Bulk Archive Failed",
+        description: error instanceof Error ? error.message : "Failed to archive quotes",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Fetch existing quotes
   const { data: quotes, isLoading: quotesLoading } = useQuery<Quote[]>({
     queryKey: ["/api/b2b-quotes"],
     enabled: isAuthenticated,
   });
+
+  // Compute selection state after quotes are loaded
+  const isAllSelected = quotes && quotes.length > 0 && selectedQuotes.size === quotes.length;
+  const isSomeSelected = selectedQuotes.size > 0 && selectedQuotes.size < (quotes?.length || 0);
+
 
   // Fetch B2B companies (all companies, no search query)
   const { data: allCompanies, isLoading: companiesLoading, error: companiesError } = useQuery<B2BCompany[]>({
@@ -2366,6 +2488,95 @@ export default function B2BQuotes() {
                   View and manage existing quotes
                 </CardDescription>
               </CardHeader>
+              
+              {/* Bulk Actions Toolbar */}
+              {quotes && quotes.length > 0 && (
+                <div className="border-b px-6 py-3">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <Checkbox
+                        checked={isAllSelected}
+                        onCheckedChange={(checked) => {
+                          if (checked) {
+                            handleSelectAll(quotes);
+                          } else {
+                            handleSelectNone();
+                          }
+                        }}
+                        ref={(ref) => {
+                          if (ref) {
+                            ref.indeterminate = isSomeSelected && !isAllSelected;
+                          }
+                        }}
+                      />
+                      <span className="text-sm font-medium">
+                        {selectedQuotes.size === 0 ? 'Select All' : 
+                         selectedQuotes.size === quotes.length ? 'All Selected' :
+                         `${selectedQuotes.size} of ${quotes.length} Selected`}
+                      </span>
+                    </div>
+                    
+                    {showBulkActions && (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const selectedIds = Array.from(selectedQuotes);
+                            bulkArchiveMutation.mutate(selectedIds);
+                          }}
+                          disabled={bulkArchiveMutation.isPending}
+                        >
+                          {bulkArchiveMutation.isPending ? (
+                            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                          ) : (
+                            <Archive className="mr-1 h-3 w-3" />
+                          )}
+                          Archive ({selectedQuotes.size})
+                        </Button>
+                        
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const selectedIds = Array.from(selectedQuotes);
+                            bulkSendEmailMutation.mutate(selectedIds);
+                          }}
+                          disabled={bulkSendEmailMutation.isPending}
+                        >
+                          {bulkSendEmailMutation.isPending ? (
+                            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                          ) : (
+                            <Mail className="mr-1 h-3 w-3" />
+                          )}
+                          Send Email ({selectedQuotes.size})
+                        </Button>
+                        
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            if (window.confirm(`Are you sure you want to delete ${selectedQuotes.size} quotes? This action cannot be undone.`)) {
+                              const selectedIds = Array.from(selectedQuotes);
+                              bulkDeleteMutation.mutate(selectedIds);
+                            }
+                          }}
+                          disabled={bulkDeleteMutation.isPending}
+                          className="text-red-600 hover:text-red-700"
+                        >
+                          {bulkDeleteMutation.isPending ? (
+                            <Loader2 className="mr-1 h-3 w-3 animate-spin" />
+                          ) : (
+                            <Trash2 className="mr-1 h-3 w-3" />
+                          )}
+                          Delete ({selectedQuotes.size})
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              
               <CardContent>
                 {quotesLoading ? (
                   <div className="flex items-center justify-center p-8">
@@ -2393,10 +2604,16 @@ export default function B2BQuotes() {
                         <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1">
                           <AccordionTrigger className="px-4 py-3 hover:no-underline">
                             <div className="flex items-center justify-between w-full mr-4">
-                              <div className="text-left">
-                                <div className="font-medium text-base">
-                                  {quoteNumber} - {buyerName}
-                                </div>
+                              <div className="flex items-center gap-3 text-left">
+                                <Checkbox
+                                  checked={selectedQuotes.has(quoteId)}
+                                  onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
+                                  onClick={(e) => e.stopPropagation()}
+                                />
+                                <div>
+                                  <div className="font-medium text-base">
+                                    {quoteNumber} - {buyerName}
+                                  </div>
                                 <div className="text-sm text-muted-foreground mt-1">
                                   <span className="font-medium text-blue-600">{companyName}</span>
                                   {buyerEmail && <span> • {buyerEmail}</span>}
@@ -2411,6 +2628,7 @@ export default function B2BQuotes() {
                                 <div className="text-xs text-muted-foreground mt-1">
                                   Created: {createdDate ? new Date(createdDate).toLocaleDateString() : 'Unknown'}
                                   {expiresDate && <span> • Expires: {new Date(expiresDate).toLocaleDateString()}</span>}
+                                </div>
                                 </div>
                               </div>
                               <div className="flex items-center gap-2">

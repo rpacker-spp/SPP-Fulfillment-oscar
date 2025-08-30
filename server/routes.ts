@@ -8504,6 +8504,181 @@ Date Calculation Details:
     }
   });
 
+  // Bulk delete quotes
+  app.post("/api/b2b-quotes/bulk/delete", isAuthenticated, async (req, res) => {
+    try {
+      const { quoteIds } = req.body;
+      
+      if (!Array.isArray(quoteIds) || quoteIds.length === 0) {
+        return res.status(400).json({ message: "quoteIds must be a non-empty array" });
+      }
+
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      if (!b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const results = [];
+      const errors = [];
+
+      // Delete each quote individually (BigCommerce B2B API doesn't support bulk delete)
+      for (const quoteId of quoteIds) {
+        try {
+          const response = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
+            {
+              method: 'DELETE',
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+
+          if (response.ok) {
+            results.push({ quoteId, success: true });
+          } else {
+            const errorText = await response.text();
+            errors.push({ quoteId, error: errorText });
+          }
+        } catch (error) {
+          errors.push({ quoteId, error: error instanceof Error ? error.message : 'Unknown error' });
+        }
+      }
+
+      res.json({ 
+        success: errors.length === 0,
+        deleted: results.length,
+        failed: errors.length,
+        results,
+        errors
+      });
+    } catch (error) {
+      console.error("Error bulk deleting B2B quotes:", error);
+      res.status(500).json({ message: "Failed to bulk delete B2B quotes" });
+    }
+  });
+
+  // Bulk send email for quotes
+  app.post("/api/b2b-quotes/bulk/send", isAuthenticated, async (req, res) => {
+    try {
+      const { quoteIds } = req.body;
+      
+      if (!Array.isArray(quoteIds) || quoteIds.length === 0) {
+        return res.status(400).json({ message: "quoteIds must be a non-empty array" });
+      }
+
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const results = [];
+      const errors = [];
+
+      // Send email for each quote individually
+      for (const quoteId of quoteIds) {
+        try {
+          const response = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/send?store_hash=${storeHash}`,
+            {
+              method: 'POST',
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              }
+            }
+          );
+
+          if (response.ok) {
+            results.push({ quoteId, success: true });
+          } else {
+            const errorText = await response.text();
+            errors.push({ quoteId, error: errorText });
+          }
+        } catch (error) {
+          errors.push({ quoteId, error: error instanceof Error ? error.message : 'Unknown error' });
+        }
+      }
+
+      res.json({ 
+        success: errors.length === 0,
+        sent: results.length,
+        failed: errors.length,
+        results,
+        errors
+      });
+    } catch (error) {
+      console.error("Error bulk sending B2B quote emails:", error);
+      res.status(500).json({ message: "Failed to bulk send B2B quote emails" });
+    }
+  });
+
+  // Bulk archive quotes (if supported by BigCommerce B2B)
+  app.post("/api/b2b-quotes/bulk/archive", isAuthenticated, async (req, res) => {
+    try {
+      const { quoteIds } = req.body;
+      
+      if (!Array.isArray(quoteIds) || quoteIds.length === 0) {
+        return res.status(400).json({ message: "quoteIds must be a non-empty array" });
+      }
+
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!storeHash || !b2bApiToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      const results = [];
+      const errors = [];
+
+      // Archive each quote individually by updating status
+      for (const quoteId of quoteIds) {
+        try {
+          const response = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}?store_hash=${storeHash}`,
+            {
+              method: 'PATCH',
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              },
+              body: JSON.stringify({
+                status: 'archived'
+              })
+            }
+          );
+
+          if (response.ok) {
+            results.push({ quoteId, success: true });
+          } else {
+            const errorText = await response.text();
+            errors.push({ quoteId, error: errorText });
+          }
+        } catch (error) {
+          errors.push({ quoteId, error: error instanceof Error ? error.message : 'Unknown error' });
+        }
+      }
+
+      res.json({ 
+        success: errors.length === 0,
+        archived: results.length,
+        failed: errors.length,
+        results,
+        errors
+      });
+    } catch (error) {
+      console.error("Error bulk archiving B2B quotes:", error);
+      res.status(500).json({ message: "Failed to bulk archive B2B quotes" });
+    }
+  });
+
   // Add items to quote in BigCommerce B2B
   app.post("/api/b2b-quotes/:id/items", isAuthenticated, async (req, res) => {
     try {
