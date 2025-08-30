@@ -8037,14 +8037,15 @@ Date Calculation Details:
       
       const subtotal = parseFloat(products.reduce((sum: any, item: any) => sum + ((item.quantity || 1) * (item.priceOverride || item.price || 0)), 0).toFixed(2));
       const discount = 0;
-      const grandTotal = subtotal - discount;
       const shippingCost = parseFloat(req.body.shipping?.cost || 0);
+      const grandTotal = subtotal - discount + shippingCost;  // Include shipping in grand total
 
       // Create quote data in BigCommerce B2B format based on documentation
       const quoteData = {
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
+        shippingTotal: shippingCost, // Add shipping total field
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -8133,7 +8134,7 @@ Date Calculation Details:
       }
 
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
-      console.log("Calculated totals - Subtotal:", subtotal, "Shipping Cost:", shippingCost, "Grand Total:", grandTotal);
+      console.log("Calculated totals - Subtotal:", subtotal, "Shipping Cost:", shippingCost, "Grand Total (with shipping):", grandTotal);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
