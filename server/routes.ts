@@ -7036,19 +7036,24 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      const customMethods = (result.data || []).filter((method: any) => method.type === 'custom' || method.is_custom);
+      console.log('Raw API Response:', JSON.stringify(result, null, 2));
+      
+      // The API returns an array of objects with customShippingMethodName field
+      const customMethods = result.data || [];
       
       console.log(`Found ${customMethods.length} custom B2B shipping methods`);
       
-      // Format for frontend
-      const formattedMethods = customMethods.map((method: any) => ({
-        id: method.id,
-        name: method.name,
-        description: method.description || '',
+      // Map the actual custom shipping methods from BigCommerce
+      const formattedMethods = customMethods.map((method: any, index: number) => ({
+        id: `custom_${index + 1}`, // Generate IDs since API doesn't provide them
+        name: method.customShippingMethodName || `Custom Method ${index + 1}`,
+        description: method.customShippingMethodName || '',
         requiresCost: true,
         type: 'b2b_custom'
       }));
       
+      // Return the actual custom shipping methods from BigCommerce
+      console.log('Returning custom methods:', formattedMethods);
       res.json(formattedMethods);
       
     } catch (error: any) {
