@@ -8405,27 +8405,33 @@ Date Calculation Details:
       let subtotalExcTax = 0;
       let productTax = 0;
       
-      // Calculate totals using GST-inclusive prices (no conversion needed)
+      // Calculate totals - BigCommerce expects subtotal to match sum of product prices
+      // If we send GST-inclusive prices, subtotal should also be GST-inclusive
+      let subtotalIncTax = 0;
       productList.forEach((productItem: any) => {
         const itemTotalIncTax = productItem.quantity * productItem.basePrice; // Already includes GST
-        const itemTotalExcTax = itemTotalIncTax / 1.1; // Extract GST-exclusive amount for tax calculation
-        const itemTax = itemTotalIncTax - itemTotalExcTax;
-        
-        subtotalExcTax += itemTotalExcTax;
-        productTax += itemTax;
+        subtotalIncTax += itemTotalIncTax;
       });
+      
+      // Calculate tax-exclusive amounts for internal use
+      subtotalExcTax = subtotalIncTax / 1.1;
+      productTax = subtotalIncTax - subtotalExcTax;
       
       // Shipping tax calculation (assuming 10% GST on shipping)
       const shippingCostExcTax = shippingCostIncTax / 1.1;
       const shippingTax = shippingCostIncTax - shippingCostExcTax;
       
-      // Round to 2 decimal places
-      const subtotal = parseFloat(subtotalExcTax.toFixed(2));
-      const shippingTotal = parseFloat(shippingCostExcTax.toFixed(2));
-      const taxTotal = parseFloat((productTax + shippingTax).toFixed(2));
+      // BigCommerce B2B expects subtotal to be GST-inclusive (matching product prices)
+      const subtotal = parseFloat(subtotalIncTax.toFixed(2)); // GST-inclusive subtotal
+      const shippingTotal = parseFloat(shippingCostIncTax.toFixed(2)); // GST-inclusive shipping
       
-      // Grand total = tax-exclusive subtotal + tax-exclusive shipping + total tax - discount
-      const grandTotal = parseFloat((subtotal + shippingTotal + taxTotal - discount).toFixed(2));
+      // Tax is calculated on the total (products + shipping)
+      const totalExcTax = (subtotalIncTax + shippingCostIncTax) / 1.1;
+      const taxTotal = parseFloat(((subtotalIncTax + shippingCostIncTax) - totalExcTax).toFixed(2));
+      
+      // Grand total = subtotal + shipping (both inc tax) - discount
+      // Note: Tax is already included in subtotal and shipping
+      const grandTotal = parseFloat((subtotal + shippingTotal - discount).toFixed(2));
 
       // Create quote data in BigCommerce B2B format based on documentation
       const quoteData = {
@@ -8522,7 +8528,7 @@ Date Calculation Details:
       if (req.body.shipping) {
         (quoteData as any).shippingMethod = {
           name: req.body.shipping.name,
-          cost: shippingTotal, // Use the tax-exclusive shipping cost
+          cost: shippingTotal, // Now using GST-inclusive shipping cost
           type: req.body.shipping.type || 'custom',
           estimatedDays: req.body.shipping.estimatedDays || null
         };
