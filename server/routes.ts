@@ -8328,15 +8328,22 @@ Date Calculation Details:
           b2bProductData: product.b2bProductData
         });
         
-        // SIMPLIFIED: Just use the frontend price directly (GST-inclusive)
-        // The frontend already has the correct B2B prices from BigCommerce
-        const basePrice = parseFloat(product.priceOverride || product.price || 0);
+        // Extract GST-exclusive price based on tax code
+        const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
+        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
+        
+        // If product has GST, extract the ex-GST price
+        // If no GST, use price as-is
+        const basePrice = taxCode === 'GST' ? frontendPrice / 1.1 : frontendPrice;
         const offeredPrice = basePrice;
         
         console.log(`✅ Product ${index + 1} prices:`, {
           sku: product.sku,
-          basePrice,
-          offeredPrice
+          taxCode: taxCode,
+          frontendPrice: frontendPrice,
+          basePrice: basePrice,
+          offeredPrice: offeredPrice,
+          priceLogic: taxCode === 'GST' ? 'GST removed (÷1.1)' : 'No GST'
         });
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
@@ -8405,33 +8412,49 @@ Date Calculation Details:
       let subtotalExcTax = 0;
       let productTax = 0;
       
-      // Calculate totals - BigCommerce expects subtotal to match sum of product prices
-      // If we send GST-inclusive prices, subtotal should also be GST-inclusive
+      // Calculate totals - only apply GST to products with "GST" tax code
       let subtotalIncTax = 0;
-      productList.forEach((productItem: any) => {
-        const itemTotalIncTax = productItem.quantity * productItem.basePrice; // Already includes GST
-        subtotalIncTax += itemTotalIncTax;
+      let taxableAmount = 0; // Amount that has GST
+      let nonTaxableAmount = 0; // Amount without GST
+      
+      productList.forEach((productItem: any, index: number) => {
+        const product = products[index];
+        const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
+        const itemTotal = productItem.quantity * productItem.basePrice;
+        
+        console.log(`Product ${index + 1} tax calculation:`, {
+          sku: productItem.sku,
+          taxCode: taxCode,
+          hasGST: taxCode === 'GST',
+          itemTotal: itemTotal
+        });
+        
+        subtotalIncTax += itemTotal;
+        
+        // Only products with "GST" tax code have tax included
+        if (taxCode === 'GST') {
+          taxableAmount += itemTotal;
+        } else {
+          nonTaxableAmount += itemTotal;
+        }
       });
       
-      // Calculate tax-exclusive amounts for internal use
-      subtotalExcTax = subtotalIncTax / 1.1;
-      productTax = subtotalIncTax - subtotalExcTax;
+      // Calculate tax only on taxable products
+      const taxableExcTax = taxableAmount / 1.1; // Extract ex-GST amount for GST products
+      productTax = taxableAmount - taxableExcTax; // Tax only on GST products
+      subtotalExcTax = taxableExcTax + nonTaxableAmount; // Ex-tax subtotal
       
       // Shipping tax calculation (assuming 10% GST on shipping)
       const shippingCostExcTax = shippingCostIncTax / 1.1;
       const shippingTax = shippingCostIncTax - shippingCostExcTax;
       
-      // BigCommerce B2B expects subtotal to be GST-inclusive (matching product prices)
-      const subtotal = parseFloat(subtotalIncTax.toFixed(2)); // GST-inclusive subtotal
-      const shippingTotal = parseFloat(shippingCostIncTax.toFixed(2)); // GST-inclusive shipping
+      // BigCommerce B2B expects GST-exclusive prices with tax calculated separately
+      const subtotal = parseFloat(subtotalExcTax.toFixed(2)); // GST-exclusive subtotal
+      const shippingTotal = parseFloat(shippingCostExcTax.toFixed(2)); // GST-exclusive shipping
+      const taxTotal = parseFloat((productTax + shippingTax).toFixed(2)); // Combined tax
       
-      // Tax is calculated on the total (products + shipping)
-      const totalExcTax = (subtotalIncTax + shippingCostIncTax) / 1.1;
-      const taxTotal = parseFloat(((subtotalIncTax + shippingCostIncTax) - totalExcTax).toFixed(2));
-      
-      // Grand total = subtotal + shipping (both inc tax) - discount
-      // Note: Tax is already included in subtotal and shipping
-      const grandTotal = parseFloat((subtotal + shippingTotal - discount).toFixed(2));
+      // Grand total = ex-tax subtotal + ex-tax shipping + tax - discount
+      const grandTotal = parseFloat((subtotal + shippingTotal + taxTotal - discount).toFixed(2));
 
       // Create quote data in BigCommerce B2B format based on documentation
       const quoteData = {
@@ -8537,18 +8560,27 @@ Date Calculation Details:
       }
 
       // Debug: Show what prices we're actually using for calculation
-      console.log('\n📊 Product prices being used for totals:');
+      console.log('\n📊 Final pricing breakdown:');
+      console.log('Products (GST-exclusive prices in productList):');
       productList.forEach((p: any, i: number) => {
+        const product = products[i];
+        const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
         const itemTotal = p.quantity * p.basePrice;
-        console.log(`  Product ${i+1} (${p.sku}): $${p.basePrice} x ${p.quantity} = $${itemTotal.toFixed(2)}`);
+        console.log(`  ${p.sku}: $${p.basePrice.toFixed(2)} x ${p.quantity} = $${itemTotal.toFixed(2)} (Tax Code: ${taxCode || 'None'})`);
       });
+      console.log('\nTax Calculation:');
+      console.log(`  Taxable products (with GST): $${taxableAmount.toFixed(2)}`);
+      console.log(`  Non-taxable products: $${nonTaxableAmount.toFixed(2)}`);
+      console.log(`  Product tax (10% on GST items): $${productTax.toFixed(2)}`);
+      console.log(`  Shipping (always has GST): $${shippingCostIncTax.toFixed(2)}`);
+      console.log(`  Shipping tax: $${shippingTax.toFixed(2)}`);
       
       console.log("Transformed quote data:", JSON.stringify(quoteData, null, 2));
-      console.log("Calculated totals:");
+      console.log("\nFinal totals sent to BigCommerce:");
       console.log("  - Subtotal (exc tax):", subtotal);
       console.log("  - Shipping (exc tax):", shippingTotal);
       console.log("  - Tax Total:", taxTotal);
-      console.log("  - Grand Total (inc tax):", grandTotal);
+      console.log("  - Grand Total:", grandTotal);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
