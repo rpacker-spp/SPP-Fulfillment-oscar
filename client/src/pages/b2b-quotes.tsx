@@ -675,6 +675,8 @@ export default function B2BQuotes() {
         companyName = quoteDetails.contactInfo.companyName || '';
         companyPhone = quoteDetails.contactInfo.phoneNumber || '';
         console.log('📧 EXTRACTED EMAIL from contactInfo:', buyerEmail);
+        console.log('📧 EMAIL CHECK - buyerEmail variable value:', buyerEmail || 'EMPTY/NULL');
+        console.log('📧 EMAIL CHECK - contactInfo.email raw:', quoteDetails.contactInfo.email || 'MISSING');
       }
 
       // Extract from companyInfo (primary source for company details)
@@ -940,11 +942,21 @@ export default function B2BQuotes() {
         referenceNumber: referenceNumber
       });
       
+      console.log('📋 STATE UPDATE DEBUG - BEFORE setExtractedData:');
+      console.log('  - buyerEmail variable:', buyerEmail || 'EMPTY');
+      console.log('  - buyerName variable:', buyerName || 'EMPTY');
+      console.log('  - billingAddress.street:', billingAddress.street || 'EMPTY');
+      console.log('  - shippingAddress.street:', shippingAddress.street || 'EMPTY');
+      
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
         productsCount: items.length, // FIXED: Now using products field
         referenceNumbers: { poNumber, referenceNumber },
-        shippingData: quoteDetails.shippingMethod
+        shippingData: quoteDetails.shippingMethod,
+        addressDebug: { 
+          billingStreet: billingAddress.street,
+          shippingStreet: shippingAddress.street 
+        }
       });
       
       console.log('🛒 Final product list for UI:', items);
