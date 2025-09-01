@@ -8058,7 +8058,7 @@ Date Calculation Details:
         console.log('Sample B2B quote structure:', JSON.stringify(quotes[0], null, 2));
       }
 
-      // Function to fetch detailed quote information including tax and shipping
+      // Function to fetch detailed quote information including products and shipping
       const fetchQuoteDetails = async (quoteId: number) => {
         try {
           const detailResponse = await fetch(
@@ -8074,6 +8074,7 @@ Date Calculation Details:
           
           if (detailResponse.ok) {
             const detailData = await detailResponse.json();
+            console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
             return detailData.data;
           }
         } catch (error) {
