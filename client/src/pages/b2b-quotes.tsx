@@ -696,11 +696,11 @@ export default function B2BQuotes() {
           firstName: billing.firstName || '',
           lastName: billing.lastName || '',
           company: billing.company || companyName,
-          street: billing.address || '',
-          street2: billing.apartment || '',
+          street: billing.addressLine1 || billing.address || billing.street || '',
+          street2: billing.addressLine2 || billing.apartment || billing.street2 || '',
           city: billing.city || '',
           state: billing.state || '',
-          zipCode: billing.zipCode || '',
+          zipCode: billing.zipCode || billing.postalCode || '',
           country: billing.country || 'Australia',
           phone: billing.phoneNumber || billing.phone || companyPhone
         };
@@ -727,11 +727,11 @@ export default function B2BQuotes() {
           firstName: shipping.firstName || '',
           lastName: shipping.lastName || '',
           company: shipping.company || companyName,
-          street: shipping.address || '',
-          street2: shipping.apartment || '',
+          street: shipping.addressLine1 || shipping.address || shipping.street || '',
+          street2: shipping.addressLine2 || shipping.apartment || shipping.street2 || '',
           city: shipping.city || '',
           state: shipping.state || '',
-          zipCode: shipping.zipCode || '',
+          zipCode: shipping.zipCode || shipping.postalCode || '',
           country: shipping.country || 'Australia',
           phone: shipping.phoneNumber || shipping.phone || companyPhone
         };
@@ -890,7 +890,7 @@ export default function B2BQuotes() {
       
       // SINGLE STATE UPDATE - Consolidate all data extraction into one update  
       // FORCE COMPLETE RESET to ensure clean state for new quote
-      const newExtractedData = {
+      setExtractedData({
         // Contact information
         buyerName: buyerName,
         buyerEmail: buyerEmail,
@@ -904,10 +904,7 @@ export default function B2BQuotes() {
         // Reference numbers
         poNumber: poNumber,
         referenceNumber: referenceNumber
-      };
-      
-      console.log('📋 ABOUT TO SET EXTRACTED DATA:', newExtractedData);
-      setExtractedData(newExtractedData);
+      });
       
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
