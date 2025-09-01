@@ -3103,7 +3103,6 @@ export default function B2BQuotes() {
                                   <span className="font-semibold text-green-600">
                                     ${Number(totalAmount).toFixed(2)} AUD
                                   </span>
-                                  {shipping && <span> • Shipping: {shipping.name || shipping.method}</span>}
                                 </div>
                                 <div className="text-xs text-muted-foreground mt-1">
                                   Created: {createdDate ? new Date(createdDate).toLocaleDateString() : 'Unknown'}
