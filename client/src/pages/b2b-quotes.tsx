@@ -3088,7 +3088,7 @@ export default function B2BQuotes() {
                               className="mt-1"
                             />
                             <AccordionTrigger className="flex-1 hover:no-underline py-0">
-                              <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center justify-between w-full pr-6">
                                 <div className="flex items-center gap-3 text-left">
                                   <div>
                                   <div className="font-medium text-base">
@@ -3110,7 +3110,7 @@ export default function B2BQuotes() {
                                 </div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex items-center gap-2 mr-2">
                                 <Badge variant={
                                   quote.status === 'accepted' ? 'default' :
                                   quote.status === 'sent' ? 'secondary' :
