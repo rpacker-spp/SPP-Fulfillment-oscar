@@ -8207,9 +8207,9 @@ Date Calculation Details:
 
       console.log(`🔍 Fetching quote details for ID: ${id} using Get Quote Details API`);
 
-      // Use the correct Get Quote Details endpoint per BigCommerce documentation
+      // Use the working rfq endpoint (same as fetchQuoteDetails function)
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           headers: {
             'authToken': b2bApiToken,
