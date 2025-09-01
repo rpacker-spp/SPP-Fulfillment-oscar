@@ -564,7 +564,6 @@ export default function B2BQuotes() {
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
   const [sameAsBilling, setSameAsBilling] = useState(false);
-  const [userModifiedShipping, setUserModifiedShipping] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
@@ -582,49 +581,11 @@ export default function B2BQuotes() {
   // Edit mode state
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
   
-  // DEBUG: Track extractedData changes to catch when data gets lost
-  useEffect(() => {
-    if (editingQuoteId) {
-      console.log('🔍 EXTRACTED DATA CHANGED in edit mode:');
-      console.log('  - Buyer Email:', extractedData.buyerEmail || 'MISSING');
-      console.log('  - Buyer Name:', extractedData.buyerName || 'MISSING');
-      console.log('  - Products Count:', extractedData.products?.length || 0);
-      console.log('  - Shipping Address Street:', extractedData.shippingAddress?.street || 'MISSING');
-      console.log('  - Billing Address Street:', extractedData.billingAddress?.street || 'MISSING');
-      
-      // Check button enable conditions with current state
-      const hasEmail = !!extractedData.buyerEmail;
-      const hasProducts = !!(extractedData.products && extractedData.products.length > 0);
-      const hasShipping = !!(selectedShipping || useCustomShipping || extractedData.customShipping?.name);
-      
-      console.log('🔘 CURRENT BUTTON CONDITIONS:');
-      console.log('  - Email check:', hasEmail);
-      console.log('  - Products check:', hasProducts);
-      console.log('  - Shipping check:', hasShipping);
-      console.log('  - Button enabled:', hasEmail && hasProducts && hasShipping);
-    }
-  }, [extractedData, editingQuoteId, selectedShipping, useCustomShipping]);
-
   // Function to load quote data for editing - USE EXISTING DETAILED DATA
   const loadQuoteForEditing = (quote: any) => {
     try {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
       console.log('Raw quote object:', JSON.stringify(quote, null, 2));
-      
-      // EMERGENCY DEBUG: Check if this is Brad's quote
-      if (quote.quoteNumber === 'QN008176' || quote.quoteId === 513810) {
-        console.log('🚨 THIS IS BRAD\'S QUOTE - DETAILED ANALYSIS:');
-        console.log('Quote Number:', quote.quoteNumber);
-        console.log('Quote ID:', quote.quoteId);
-        console.log('Quote Title:', quote.quoteTitle);
-        console.log('Raw structure keys:', Object.keys(quote));
-        if (quote.details) {
-          console.log('Details structure keys:', Object.keys(quote.details));
-          console.log('Details billing address:', quote.details.billingAddress);
-          console.log('Details shipping address:', quote.details.shippingAddress);
-          console.log('Details contact info:', quote.details.contactInfo);
-        }
-      }
       
       // CRITICAL: Access details field OR fallback to basic quote data
       // Some quotes have rich details field, others have data in the main quote object
@@ -649,24 +610,6 @@ export default function B2BQuotes() {
       console.log('contactInfo:', quoteDetails.contactInfo || {});
       console.log('companyInfo:', quoteDetails.companyInfo || {});
       console.log('billingAddress:', quoteDetails.billingAddress || {});
-      console.log('shippingAddress:', quoteDetails.shippingAddress || {});
-      
-      // DEBUG: Check ALL possible email and address fields in quote
-      console.log('🔍 EMAIL FIELD SEARCH:');
-      console.log('  - contactInfo.email:', quoteDetails.contactInfo?.email);
-      console.log('  - companyInfo.companyEmail:', quoteDetails.companyInfo?.companyEmail);
-      console.log('  - billingAddress.email:', quoteDetails.billingAddress?.email);
-      console.log('  - shippingAddress.email:', quoteDetails.shippingAddress?.email);
-      console.log('  - buyerEmail:', quoteDetails.buyerEmail);
-      console.log('  - email:', quoteDetails.email);
-      
-      console.log('🔍 ADDRESS FIELD SEARCH:');
-      console.log('  - billingAddress.address:', quoteDetails.billingAddress?.address);
-      console.log('  - billingAddress.addressLine1:', quoteDetails.billingAddress?.addressLine1);
-      console.log('  - billingAddress.street:', quoteDetails.billingAddress?.street);
-      console.log('  - shippingAddress.address:', quoteDetails.shippingAddress?.address);
-      console.log('  - shippingAddress.addressLine1:', quoteDetails.shippingAddress?.addressLine1);
-      console.log('  - shippingAddress.street:', quoteDetails.shippingAddress?.street);
 
       // Extract from contactInfo first (per BigCommerce documentation)
       if (quoteDetails.contactInfo) {
@@ -674,9 +617,6 @@ export default function B2BQuotes() {
         buyerEmail = quoteDetails.contactInfo.email || '';
         companyName = quoteDetails.contactInfo.companyName || '';
         companyPhone = quoteDetails.contactInfo.phoneNumber || '';
-        console.log('📧 EXTRACTED EMAIL from contactInfo:', buyerEmail);
-        console.log('📧 EMAIL CHECK - buyerEmail variable value:', buyerEmail || 'EMPTY/NULL');
-        console.log('📧 EMAIL CHECK - contactInfo.email raw:', quoteDetails.contactInfo.email || 'MISSING');
       }
 
       // Extract from companyInfo (primary source for company details)
@@ -732,11 +672,11 @@ export default function B2BQuotes() {
           firstName: billing.firstName || '',
           lastName: billing.lastName || '',
           company: billing.company || companyName,
-          street: billing.addressLine1 || billing.address || billing.street || '',
-          street2: billing.addressLine2 || billing.apartment || billing.street2 || '',
+          street: billing.address || '',
+          street2: billing.apartment || '',
           city: billing.city || '',
           state: billing.state || '',
-          zipCode: billing.zipCode || billing.postalCode || '',
+          zipCode: billing.zipCode || '',
           country: billing.country || 'Australia',
           phone: billing.phoneNumber || billing.phone || companyPhone
         };
@@ -763,11 +703,11 @@ export default function B2BQuotes() {
           firstName: shipping.firstName || '',
           lastName: shipping.lastName || '',
           company: shipping.company || companyName,
-          street: shipping.addressLine1 || shipping.address || shipping.street || '',
-          street2: shipping.addressLine2 || shipping.apartment || shipping.street2 || '',
+          street: shipping.address || '',
+          street2: shipping.apartment || '',
           city: shipping.city || '',
           state: shipping.state || '',
-          zipCode: shipping.zipCode || shipping.postalCode || '',
+          zipCode: shipping.zipCode || '',
           country: shipping.country || 'Australia',
           phone: shipping.phoneNumber || shipping.phone || companyPhone
         };
@@ -942,21 +882,11 @@ export default function B2BQuotes() {
         referenceNumber: referenceNumber
       });
       
-      console.log('📋 STATE UPDATE DEBUG - BEFORE setExtractedData:');
-      console.log('  - buyerEmail variable:', buyerEmail || 'EMPTY');
-      console.log('  - buyerName variable:', buyerName || 'EMPTY');
-      console.log('  - billingAddress.street:', billingAddress.street || 'EMPTY');
-      console.log('  - shippingAddress.street:', shippingAddress.street || 'EMPTY');
-      
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
         productsCount: items.length, // FIXED: Now using products field
         referenceNumbers: { poNumber, referenceNumber },
-        shippingData: quoteDetails.shippingMethod,
-        addressDebug: { 
-          billingStreet: billingAddress.street,
-          shippingStreet: shippingAddress.street 
-        }
+        shippingData: quoteDetails.shippingMethod
       });
       
       console.log('🛒 Final product list for UI:', items);
@@ -973,9 +903,8 @@ export default function B2BQuotes() {
         companyName: companyName
       });
       
-      // Set editing mode FIRST and reset shipping modification flag
+      // Set editing mode FIRST
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
-      setUserModifiedShipping(false); // Reset so quote shipping loads initially
       
       // Set company ID in dropdown  
       if (companyId) {
@@ -990,51 +919,61 @@ export default function B2BQuotes() {
       
       // CRITICAL: Set shipping method AFTER main data update to prevent conflicts
       setTimeout(() => {
-        // Only configure shipping from quote if user hasn't manually changed it
-        if (!userModifiedShipping) {
-          console.log('🔄 INITIAL LOAD - Setting shipping from quote');
-          // Reset shipping state first
-          setSelectedShipping("");
-          setSelectedCustomMethod("");  
-          setCustomShippingCost("");
-          setUseCustomShipping(false);
-          setShippingRatesError("");
+        // Reset shipping state first
+        setSelectedShipping("");
+        setSelectedCustomMethod("");  
+        setCustomShippingCost("");
+        setUseCustomShipping(false);
+        setShippingRatesError("");
+        
+        // Configure shipping from quote data
+        if (shippingMethodToSet) {
+          console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
           
-          // Configure shipping from quote data
-          if (shippingMethodToSet) {
-            console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
+          if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
+            console.log('🎯 Setting CUSTOM shipping method (delayed)');
+            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+            const methodCost = shippingMethodToSet.cost?.toString() || '0';
             
-            if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
-              console.log('🎯 Setting CUSTOM shipping method (delayed)');
-              const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
-              const methodCost = shippingMethodToSet.cost?.toString() || '0';
-              
-              setUseCustomShipping(true);
-              setSelectedCustomMethod(methodId);
-              setCustomShippingCost(methodCost);
-              
-              console.log('✅ Custom shipping configured (delayed):', {
-                useCustomShipping: true,
-                selectedCustomMethod: methodId,
-                customShippingCost: methodCost,
-                methodDescription: shippingMethodToSet.description || shippingMethodToSet.name
-              });
-            } else {
-              console.log('🎯 Setting STANDARD shipping method (delayed)');
-              const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
-              setSelectedShipping(methodId);
-              console.log('✅ Standard shipping configured (delayed):', methodId);
-            }
+            setUseCustomShipping(true);
+            setSelectedCustomMethod(methodId);
+            setCustomShippingCost(methodCost);
+            
+            console.log('✅ Custom shipping configured (delayed):', {
+              useCustomShipping: true,
+              selectedCustomMethod: methodId,
+              customShippingCost: methodCost,
+              methodDescription: shippingMethodToSet.description || shippingMethodToSet.name
+            });
+          } else {
+            console.log('🎯 Setting STANDARD shipping method (delayed)');
+            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+            setSelectedShipping(methodId);
+            console.log('✅ Standard shipping configured (delayed):', methodId);
           }
-        } else {
-          console.log('🔒 USER MODIFIED SHIPPING - Preserving user selections');
         }
         
         // Switch to review tab
         setActiveTab("review");
         console.log('📋 Switched to review tab after all state updates');
         
-        // State check will happen after React updates - no setTimeout closure issues
+        // Force a final check of current extractedData state
+        setTimeout(() => {
+          console.log('🔍 FORCING STATE CHECK - Current extractedData:', extractedData);
+          console.log('🔍 Products in state:', extractedData.products?.length || 'NONE');
+          console.log('🔍 First product details:', extractedData.products?.[0]);
+          
+          // DEBUG: Check button disable conditions
+          const hasEmail = !!extractedData.buyerEmail;
+          const hasProducts = !!(extractedData.products && extractedData.products.length > 0);
+          const hasShipping = !!(selectedShipping || useCustomShipping || extractedData.customShipping?.name);
+          
+          console.log('🔘 BUTTON DISABLE CONDITIONS:');
+          console.log('  - Has email:', hasEmail, '(email:', extractedData.buyerEmail, ')');
+          console.log('  - Has products:', hasProducts, '(count:', extractedData.products?.length || 0, ')');
+          console.log('  - Has shipping:', hasShipping, '(selectedShipping:', selectedShipping, 'useCustomShipping:', useCustomShipping, 'customShipping:', extractedData.customShipping?.name, ')');
+          console.log('  - Button should be ENABLED:', hasEmail && hasProducts && hasShipping);
+        }, 50);
       }, 200);
       
       // Log final extracted data for debugging
@@ -1739,21 +1678,11 @@ export default function B2BQuotes() {
     const selectedCompany = companies?.find(c => c.id === selectedCompanyId);
     const finalCompanyName = extractedData.companyName || (selectedCompany ? selectedCompany.name : undefined);
     
-    // DEBUG: Show all current shipping state
-    console.log("📦 SHIPPING STATE CHECK:");
-    console.log("  - selectedShipping:", selectedShipping);
-    console.log("  - useCustomShipping:", useCustomShipping);
-    console.log("  - selectedCustomMethod:", selectedCustomMethod);
-    console.log("  - customShippingCost:", customShippingCost);
-    console.log("  - extractedData.customShipping:", extractedData.customShipping);
-    console.log("  - final shippingMethod:", shippingMethod);
-    
     console.log(`Quote ${editingQuoteId ? 'update' : 'creation'} data:`, {
       quoteId: editingQuoteId,
       companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       companyName: finalCompanyName,
-      buyerEmail: extractedData.buyerEmail,
-      shippingIncluded: !!shippingMethod
+      buyerEmail: extractedData.buyerEmail
     });
     
     const quoteData = {
@@ -3069,7 +2998,6 @@ export default function B2BQuotes() {
                                 setUseCustomShipping(false);
                                 setSelectedCustomMethod("");
                                 setCustomShippingCost("");
-                                setUserModifiedShipping(true); // Track user modification
                               }}
                             >
                               <Truck className="h-4 w-4 mr-1" />
@@ -3082,7 +3010,6 @@ export default function B2BQuotes() {
                               onClick={() => {
                                 setUseCustomShipping(true);
                                 setSelectedShipping("");
-                                setUserModifiedShipping(true); // Track user modification
                               }}
                             >
                               <Package className="h-4 w-4 mr-1" />
@@ -3095,10 +3022,7 @@ export default function B2BQuotes() {
                             shippingRates.length > 0 ? (
                               <div className="space-y-2">
                                 <Label>Select Calculated Rate</Label>
-                                <Select value={selectedShipping} onValueChange={(value) => {
-                                  setSelectedShipping(value);
-                                  setUserModifiedShipping(true); // Track user modification
-                                }}>
+                                <Select value={selectedShipping} onValueChange={setSelectedShipping}>
                                   <SelectTrigger>
                                     <SelectValue placeholder="Select shipping rate" />
                                   </SelectTrigger>
@@ -3138,10 +3062,7 @@ export default function B2BQuotes() {
                                 <>
                                   <div>
                                     <Label htmlFor="custom-method">Select Custom Method</Label>
-                                    <Select value={selectedCustomMethod} onValueChange={(value) => {
-                                      setSelectedCustomMethod(value);
-                                      setUserModifiedShipping(true); // Track user modification
-                                    }}>
+                                    <Select value={selectedCustomMethod} onValueChange={setSelectedCustomMethod}>
                                       <SelectTrigger className="w-full">
                                         <SelectValue placeholder="Choose custom shipping method" />
                                       </SelectTrigger>
