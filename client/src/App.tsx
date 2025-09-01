@@ -155,17 +155,22 @@ function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <div className="min-h-screen bg-gray-50">
-          <HeaderNavigation />
-          <main className="container mx-auto px-4 py-6">
-            <ErrorBoundary>
-              <Router />
-            </ErrorBoundary>
-          </main>
-          <PWAInstallPrompt />
-          <OfflineIndicator />
-          <AppUpdatePrompt />
-        </div>
+        <TooltipProvider>
+          <div className="min-h-screen bg-gray-50">
+            <HeaderNavigation />
+            <main className="container mx-auto px-4 py-6">
+              <ErrorBoundary>
+                <Router />
+              </ErrorBoundary>
+            </main>
+            <PWAInstallPrompt />
+            <OfflineIndicator />
+            <AppUpdatePrompt />
+            <ServiceWorkerUpdater />
+            <GlobalErrorHandler />
+          </div>
+          <Toaster />
+        </TooltipProvider>
       </QueryClientProvider>
     </ErrorBoundary>
   );

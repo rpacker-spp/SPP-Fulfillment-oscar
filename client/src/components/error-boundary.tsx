@@ -1,5 +1,7 @@
 import React from "react";
 import { AlertTriangle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { ErrorMascot } from "@/components/error-mascot";
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -33,17 +35,12 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
       return (
         <div className="flex items-center justify-center min-h-64 p-4">
-          <div className="text-center">
-            <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
-            <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
-            <p className="text-gray-600 mb-4">The application encountered an unexpected error</p>
-            <button 
-              onClick={() => window.location.reload()}
-              className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
-            >
-              Reload Page
-            </button>
-          </div>
+          <ErrorMascot
+            error={this.state.error || "The application encountered an unexpected error"}
+            errorType="generic"
+            onRetry={() => window.location.reload()}
+            onDismiss={() => this.setState({ hasError: false })}
+          />
         </div>
       );
     }
