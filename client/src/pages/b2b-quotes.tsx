@@ -641,130 +641,127 @@ export default function B2BQuotes() {
         buyerName = titleParts[0] || quoteDetails.quoteTitle;
       }
       
-      console.log('Extracted contact details from complete quote data:', { buyerName, buyerEmail, companyName, companyPhone });
+      console.log('Extracted contact details from complete quote data:', { buyerName, buyerEmail, companyName, companyPhone, companyId });
       
-      // Populate contact information using extracted data
-      setExtractedData(prev => ({
-        ...prev,
-        buyerName: buyerName,
-        buyerEmail: buyerEmail,
-        companyName: companyName,
-        buyerPhone: companyPhone
-      }));
-      
-      console.log('Updated extractedData with contact info');
-      
-      // Extract addresses from complete quote details (billingAddress and shippingAddress)
+      // Prepare billing address data
+      let billingAddress = {
+        firstName: '',
+        lastName: '',
+        company: companyName,
+        street: '',
+        street2: '',
+        city: '',
+        state: '',
+        zipCode: '',
+        country: 'Australia',
+        phone: companyPhone
+      };
+
       if (quoteDetails.billingAddress) {
         const billing = quoteDetails.billingAddress;
         console.log('Mapping billing address from complete quote:', billing);
-        
-        setExtractedData(prev => ({
-          ...prev,
-          billingAddress: {
-            firstName: billing.firstName || '',
-            lastName: billing.lastName || '',
-            company: billing.company || companyName,
-            street: billing.address || '',
-            street2: billing.apartment || '',
-            city: billing.city || '',
-            state: billing.state || '',
-            zipCode: billing.zipCode || '',
-            country: billing.country || 'Australia',
-            phone: billing.phoneNumber || billing.phone || companyPhone
-          }
-        }));
-        
-        console.log('Updated billing address from complete quote data');
+        billingAddress = {
+          firstName: billing.firstName || '',
+          lastName: billing.lastName || '',
+          company: billing.company || companyName,
+          street: billing.address || '',
+          street2: billing.apartment || '',
+          city: billing.city || '',
+          state: billing.state || '',
+          zipCode: billing.zipCode || '',
+          country: billing.country || 'Australia',
+          phone: billing.phoneNumber || billing.phone || companyPhone
+        };
       }
-      
+
+      // Prepare shipping address data
+      let shippingAddress = {
+        firstName: '',
+        lastName: '',
+        company: companyName,
+        street: '',
+        street2: '',
+        city: '',
+        state: '',
+        zipCode: '',
+        country: 'Australia',
+        phone: companyPhone
+      };
+
       if (quoteDetails.shippingAddress) {
         const shipping = quoteDetails.shippingAddress;
         console.log('Mapping shipping address from complete quote:', shipping);
-        
-        setExtractedData(prev => ({
-          ...prev,
-          shippingAddress: {
-            firstName: shipping.firstName || '',
-            lastName: shipping.lastName || '',
-            company: shipping.company || companyName,
-            street: shipping.address || '',
-            street2: shipping.apartment || '',
-            city: shipping.city || '',
-            state: shipping.state || '',
-            zipCode: shipping.zipCode || '',
-            country: shipping.country || 'Australia',
-            phone: shipping.phoneNumber || shipping.phone || companyPhone
-          }
-        }));
-        
-        console.log('Updated shipping address from complete quote data');
+        shippingAddress = {
+          firstName: shipping.firstName || '',
+          lastName: shipping.lastName || '',
+          company: shipping.company || companyName,
+          street: shipping.address || '',
+          street2: shipping.apartment || '',
+          city: shipping.city || '',
+          state: shipping.state || '',
+          zipCode: shipping.zipCode || '',
+          country: shipping.country || 'Australia',
+          phone: shipping.phoneNumber || shipping.phone || companyPhone
+        };
       }
       
-      // Fallback: Extract addresses from companyInfo if no direct addresses
+      // Fallback: Use companyInfo for missing address data
       if (quoteDetails.companyInfo && Object.keys(quoteDetails.companyInfo).length > 0) {
         const companyInfo = quoteDetails.companyInfo;
         console.log('Fallback: Mapping company info to addresses:', companyInfo);
         
-        if (!quoteDetails.shippingAddress) {
-          setExtractedData(prev => ({
-            ...prev,
-            shippingAddress: {
-              street: companyInfo.companyAddress || '',
-              street2: '',
-              city: companyInfo.companyCity || '',
-              state: companyInfo.companyState || '',
-              zipCode: companyInfo.companyZipCode || '',
-              country: companyInfo.companyCountry || 'Australia',
-              firstName: '',
-              lastName: '',
-              company: companyInfo.companyName || '',
-              phone: companyInfo.phoneNumber || ''
-            }
-          }));
+        if (!quoteDetails.shippingAddress && (!shippingAddress.street && !shippingAddress.city)) {
+          shippingAddress = {
+            street: companyInfo.companyAddress || '',
+            street2: '',
+            city: companyInfo.companyCity || '',
+            state: companyInfo.companyState || '',
+            zipCode: companyInfo.companyZipCode || '',
+            country: companyInfo.companyCountry || 'Australia',
+            firstName: '',
+            lastName: '',
+            company: companyInfo.companyName || '',
+            phone: companyInfo.phoneNumber || ''
+          };
         }
         
-        if (!quoteDetails.billingAddress) {
-          setExtractedData(prev => ({
-            ...prev,
-            billingAddress: {
-              street: companyInfo.companyAddress || '',
-              street2: '',
-              city: companyInfo.companyCity || '',
-              state: companyInfo.companyState || '',
-              zipCode: companyInfo.companyZipCode || '',
-              country: companyInfo.companyCountry || 'Australia',
-              firstName: '',
-              lastName: '',
-              company: companyInfo.companyName || '',
-              phone: companyInfo.phoneNumber || ''
-            }
-          }));
+        if (!quoteDetails.billingAddress && (!billingAddress.street && !billingAddress.city)) {
+          billingAddress = {
+            street: companyInfo.companyAddress || '',
+            street2: '',
+            city: companyInfo.companyCity || '',
+            state: companyInfo.companyState || '',
+            zipCode: companyInfo.companyZipCode || '',
+            country: companyInfo.companyCountry || 'Australia',
+            firstName: '',
+            lastName: '',
+            company: companyInfo.companyName || '',
+            phone: companyInfo.phoneNumber || ''
+          };
         }
       }
       
-      // Populate products from complete quote details
+      // Prepare products list from complete quote details
+      let items: any[] = [];
       if (quoteDetails.productList && quoteDetails.productList.length > 0) {
         console.log('Mapping products from complete quote:', quoteDetails.productList.length, 'items');
+        console.log('Sample product data:', quoteDetails.productList[0]);
         
-        setExtractedData(prev => ({
-          ...prev,
-          items: quoteDetails.productList.map((product: any) => ({
-            sku: product.sku || '',
-            description: product.productName || product.name || '',
-            quantity: product.quantity || 1,
-            unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
-            notes: product.notes || '',
-            productId: product.productId || '',
-            variantId: product.variantId || ''
-          }))
+        items = quoteDetails.productList.map((product: any) => ({
+          sku: product.sku || '',
+          description: product.productName || product.name || '',
+          quantity: product.quantity || 1,
+          unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
+          notes: product.notes || '',
+          productId: product.productId || '',
+          variantId: product.variantId || ''
         }));
         
-        console.log('Updated extractedData with products');
+        console.log('Mapped products:', items);
       }
       
-      // Populate shipping method from complete quote details
-      if (quoteDetails.shippingMethod) {
+      // Handle shipping method selection from complete quote details
+      if (quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0) {
         console.log('Setting shipping method from complete quote:', quoteDetails.shippingMethod);
         
         // Check if it's a custom shipping method
@@ -801,13 +798,30 @@ export default function B2BQuotes() {
         referenceNumber = quoteDetails.quoteTitle;
       }
       
+      // SINGLE STATE UPDATE - Consolidate all data extraction into one update
       setExtractedData(prev => ({
         ...prev,
+        // Contact information
+        buyerName: buyerName,
+        buyerEmail: buyerEmail,
+        companyName: companyName,
+        buyerPhone: companyPhone,
+        // Addresses
+        billingAddress: billingAddress,
+        shippingAddress: shippingAddress,
+        // Products (CRITICAL: This should populate the product list)
+        items: items,
+        // Reference numbers
         poNumber: poNumber,
         referenceNumber: referenceNumber
       }));
       
-      console.log('Updated reference numbers:', { poNumber, referenceNumber });
+      console.log('Single state update completed with:', { 
+        contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
+        itemsCount: items.length,
+        referenceNumbers: { poNumber, referenceNumber },
+        shippingData: quoteDetails.shippingMethod
+      });
       
       // Set editing mode and switch to review tab
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quoteDetails.id?.toString());
