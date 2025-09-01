@@ -8515,14 +8515,23 @@ Date Calculation Details:
 
       // Add shipping information if provided (API method or custom manual entry)
       if (req.body.shipping) {
+        const originalShippingCost = req.body.shipping.cost;
+        const parsedShippingCost = parseFloat(req.body.shipping.cost || 0);
+        
+        console.log("🚚 SHIPPING COST TRACKING:");
+        console.log(`  Original from frontend: ${originalShippingCost} (${typeof originalShippingCost})`);
+        console.log(`  Parsed for BigCommerce: ${parsedShippingCost} (${typeof parsedShippingCost})`);
+        console.log(`  Should remain unchanged (GST-inclusive): ${parsedShippingCost}`);
+        
         (quoteData as any).shippingMethod = {
           name: req.body.shipping.name,
-          cost: parseFloat(req.body.shipping.cost || 0), // Use shipping cost from request
+          cost: parsedShippingCost, // Use exact GST-inclusive cost from user input
           type: req.body.shipping.type || 'custom',
           estimatedDays: req.body.shipping.estimatedDays || null
         };
         
-        console.log("Adding shipping method:", (quoteData as any).shippingMethod);
+        console.log("🚚 Final shipping method sent to BigCommerce:", (quoteData as any).shippingMethod);
+        console.log("🚚 BigCommerce will receive GST-inclusive cost:", parsedShippingCost);
       }
 
       // Debug: Show calculation using SAME VALUES as productList
