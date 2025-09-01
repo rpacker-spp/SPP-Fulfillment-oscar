@@ -585,40 +585,57 @@ export default function B2BQuotes() {
   const loadQuoteForEditing = (quote: any) => {
     try {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
-      console.log('Complete quote data already available:', JSON.stringify(quote, null, 2));
+      console.log('Quote with details field:', JSON.stringify(quote, null, 2));
       
-      // Use the existing quote data (already contains detailed information from backend mapping)
-      const quoteDetails = quote;
+      // Use the details field which contains complete BigCommerce quote data
+      const quoteDetails = quote.details || quote;
       console.log('Current extractedData before loading:', extractedData);
       
-      // Extract contact information from actual BigCommerce data locations
-      // The data is actually in billingAddress, not companyInfo or quoteTitle
+      // Extract contact information from complete BigCommerce quote details
       let buyerName = '';
       let buyerEmail = '';
       let companyName = '';
       let companyPhone = '';
-      
-      // Extract contact information from complete quote details (now we have real data)
-      // Use contactInfo from complete quote details (this is the correct BigCommerce field)
+      let companyId = '';
+
+      console.log('Extracting from complete quote details structure');
+      console.log('contactInfo:', quoteDetails.contactInfo || {});
+      console.log('companyInfo:', quoteDetails.companyInfo || {});
+      console.log('billingAddress:', quoteDetails.billingAddress || {});
+
+      // Extract from contactInfo first (per BigCommerce documentation)
       if (quoteDetails.contactInfo) {
-        console.log('Extracting from contactInfo (complete quote data):', quoteDetails.contactInfo);
         buyerName = quoteDetails.contactInfo.name || '';
         buyerEmail = quoteDetails.contactInfo.email || '';
         companyName = quoteDetails.contactInfo.companyName || '';
         companyPhone = quoteDetails.contactInfo.phoneNumber || '';
       }
-      
-      // Fallback to billingAddress if contactInfo is incomplete
-      if ((!buyerName || !buyerEmail) && quoteDetails.billingAddress) {
-        console.log('Using billingAddress as fallback:', quoteDetails.billingAddress);
-        const billing = quoteDetails.billingAddress;
-        if (!buyerName) buyerName = `${billing.firstName || ''} ${billing.lastName || ''}`.trim();
-        if (!buyerEmail) buyerEmail = billing.email || '';
-        if (!companyName) companyName = billing.company || '';
-        if (!companyPhone) companyPhone = billing.phoneNumber || billing.phone || '';
+
+      // Extract from companyInfo (primary source for company details)
+      if (quoteDetails.companyInfo) {
+        companyId = quoteDetails.companyInfo.companyId || quoteDetails.companyInfo.bcId || '';
+        if (!companyName) companyName = quoteDetails.companyInfo.companyName || '';
+        if (!companyPhone) companyPhone = quoteDetails.companyInfo.phoneNumber || '';
+        // Use company email if buyer email not found
+        if (!buyerEmail) {
+          buyerEmail = quoteDetails.companyInfo.companyEmail || '';
+        }
       }
-      
-      // Additional fallbacks for missing data
+
+      // Use billingAddress as fallback for contact information
+      if (quoteDetails.billingAddress) {
+        if (!buyerName) {
+          buyerName = `${quoteDetails.billingAddress.firstName || ''} ${quoteDetails.billingAddress.lastName || ''}`.trim();
+        }
+        if (!buyerEmail) {
+          buyerEmail = quoteDetails.billingAddress.email || '';
+        }
+        if (!companyPhone) {
+          companyPhone = quoteDetails.billingAddress.phoneNumber || '';
+        }
+      }
+
+      // Try extracting buyer name from quote title as last resort
       if (!buyerName && quoteDetails.quoteTitle) {
         const titleParts = quoteDetails.quoteTitle.split(' - ');
         buyerName = titleParts[0] || quoteDetails.quoteTitle;
@@ -762,8 +779,9 @@ export default function B2BQuotes() {
       }
       
       // Set selected company ID from complete quote details
-      if (quoteDetails.companyInfo?.bcId) {
-        setSelectedCompanyId(quoteDetails.companyInfo.bcId.toString());
+      if (companyId) {
+        console.log('Setting company ID from quote details:', companyId);
+        setSelectedCompanyId(companyId.toString());
       }
       
       // Extract reference numbers and PO numbers from complete quote details
