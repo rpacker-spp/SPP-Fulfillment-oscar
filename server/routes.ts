@@ -8714,7 +8714,40 @@ Date Calculation Details:
       const data = await response.json();
       console.log("BigCommerce B2B API success response:", JSON.stringify(data, null, 2));
       
-      res.json(data.data || data);
+      // Extract the quote ID from the response
+      const createdQuoteId = data.data?.quoteId || data.quoteId;
+      
+      // Fetch the quote details to get the quote number
+      let quoteNumber = null;
+      if (createdQuoteId) {
+        try {
+          const quoteDetailsResponse = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${createdQuoteId}`,
+            {
+              headers: {
+                'authToken': b2bApiToken,
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (quoteDetailsResponse.ok) {
+            const quoteDetails = await quoteDetailsResponse.json();
+            quoteNumber = quoteDetails.data?.quoteNumber || quoteDetails.quoteNumber;
+            console.log(`Fetched quote number: ${quoteNumber} for quote ID: ${createdQuoteId}`);
+          }
+        } catch (error) {
+          console.log("Could not fetch quote details for quote number:", error);
+        }
+      }
+      
+      // Return the response with quote number included
+      const responseData = {
+        ...(data.data || data),
+        quoteNumber: quoteNumber
+      };
+      
+      res.json(responseData);
     } catch (error) {
       console.error("Error creating B2B quote:", error);
       console.error("Error stack:", error instanceof Error ? error.stack : 'No stack trace');

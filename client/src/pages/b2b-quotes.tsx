@@ -932,7 +932,7 @@ export default function B2BQuotes() {
       console.log("Quote created successfully:", data);
       toast({
         title: editingQuoteId ? "Quote Updated" : "Quote Created",
-        description: `Quote #${data.quoteId || data.id} has been ${editingQuoteId ? 'updated in' : 'saved to'} BigCommerce`,
+        description: `Quote ${data.quoteNumber || `#${data.quoteId || data.id}`} has been ${editingQuoteId ? 'updated in' : 'saved to'} BigCommerce`,
       });
       
       // Clear editing mode if we were editing
@@ -978,7 +978,7 @@ export default function B2BQuotes() {
       console.log("Quote updated successfully:", data);
       toast({
         title: "Quote Updated",
-        description: `Quote #${data.quoteNumber} has been updated in BigCommerce`,
+        description: `Quote ${data.quoteNumber || `#${data.quoteId || data.id}`} has been updated in BigCommerce`,
       });
       
       // Clear editing mode
