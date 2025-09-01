@@ -976,15 +976,6 @@ export default function B2BQuotes() {
         }, 50);
       }, 200);
       
-      // FINAL: Double-check state after ALL updates by triggering re-render
-      setTimeout(() => {
-        console.log('🔄 FORCING RE-RENDER CHECK');
-        setExtractedData(current => {
-          console.log('Current extractedData during force check:', current);
-          return current; // Return unchanged but trigger re-render
-        });
-      }, 200);
-      
       // Log final extracted data for debugging
       console.log('=== QUOTE LOADING COMPLETED ===');
       console.log('✅ Products loaded:', items.length, 'items');
