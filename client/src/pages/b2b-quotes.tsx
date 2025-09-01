@@ -889,7 +889,11 @@ export default function B2BQuotes() {
       
       console.log('🛒 Final product list for UI:', items);
       
-      // Set editing mode and switch to review tab
+      // DEBUG: Check shipping method data availability
+      console.log('🚛 Shipping method from quote:', quoteDetails.shippingMethod);
+      console.log('🚛 Has shipping method?', !!(quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0));
+      
+      // Set editing mode FIRST
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
       
       // Set company ID in dropdown  
@@ -911,21 +915,46 @@ export default function B2BQuotes() {
         console.log('🚛 Configuring shipping from quote:', shippingMethod);
         
         if (shippingMethod.type === 'custom' || shippingMethod.isCustom) {
+          console.log('🎯 Setting CUSTOM shipping method');
           setUseCustomShipping(true);
-          setSelectedCustomMethod(shippingMethod.id || shippingMethod.b2bId || '');
-          setCustomShippingCost(shippingMethod.cost?.toString() || '0');
+          const methodId = shippingMethod.id || shippingMethod.b2bId || '';
+          const methodCost = shippingMethod.cost?.toString() || '0';
+          setSelectedCustomMethod(methodId);
+          setCustomShippingCost(methodCost);
           console.log('✅ Custom shipping configured:', {
-            method: shippingMethod.id || shippingMethod.b2bId,
-            cost: shippingMethod.cost
+            useCustomShipping: true,
+            selectedCustomMethod: methodId,
+            customShippingCost: methodCost,
+            methodDescription: shippingMethod.description || shippingMethod.name
           });
         } else {
+          console.log('🎯 Setting STANDARD shipping method');
           setUseCustomShipping(false);
-          setSelectedShipping(shippingMethod.id || shippingMethod.b2bId || '');
-          console.log('✅ Standard shipping configured:', shippingMethod.id || shippingMethod.b2bId);
+          const methodId = shippingMethod.id || shippingMethod.b2bId || '';
+          setSelectedShipping(methodId);
+          console.log('✅ Standard shipping configured:', {
+            useCustomShipping: false,
+            selectedShipping: methodId,
+            methodDescription: shippingMethod.description || shippingMethod.name
+          });
         }
+      } else {
+        console.log('⚠️ No shipping method found in quote data');
       }
       
-      setActiveTab("review");
+      // IMPORTANT: Set tab AFTER all state has been updated
+      setTimeout(() => {
+        setActiveTab("review");
+        console.log('📋 Switched to review tab after state updates');
+        
+        // Final state verification
+        console.log('🔍 FINAL STATE CHECK:');
+        console.log('- Products in extractedData:', extractedData.products?.length || 'NONE');
+        console.log('- useCustomShipping:', useCustomShipping);
+        console.log('- selectedCustomMethod:', selectedCustomMethod);
+        console.log('- customShippingCost:', customShippingCost);
+        console.log('- selectedShipping:', selectedShipping);
+      }, 100);
       
       // Log final extracted data for debugging
       console.log('=== QUOTE LOADING COMPLETED ===');
