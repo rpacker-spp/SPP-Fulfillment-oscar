@@ -588,74 +588,140 @@ export default function B2BQuotes() {
       console.log('Raw quote data:', JSON.stringify(quote, null, 2));
       console.log('Current extractedData before loading:', extractedData);
       
-      // Extract contact information from BigCommerce structure per official API docs
-      // Extract buyer name from quoteTitle (e.g., "Ronald Byrnes - Successful Trial P/O 44924")
+      // Extract contact information from actual BigCommerce data locations
+      // The data is actually in billingAddress, not companyInfo or quoteTitle
       let buyerName = '';
-      if (quote.contactInfo?.name) {
-        buyerName = quote.contactInfo.name; // Official API field
-      } else if (quote.quoteTitle) {
+      let buyerEmail = '';
+      let companyName = '';
+      let companyPhone = '';
+      
+      // Extract from billingAddress (where the actual data is)
+      if (quote.billingAddress) {
+        const billing = quote.billingAddress;
+        buyerName = `${billing.firstName || ''} ${billing.lastName || ''}`.trim();
+        buyerEmail = billing.email || '';
+        companyName = billing.company || '';
+        companyPhone = billing.phoneNumber || billing.phone || '';
+      }
+      
+      // Fallback to other sources if billingAddress is empty
+      if (!buyerName && quote.contactInfo?.name) {
+        buyerName = quote.contactInfo.name;
+      }
+      if (!buyerName && quote.quoteTitle) {
         const titleParts = quote.quoteTitle.split(' - ');
         buyerName = titleParts[0] || quote.quoteTitle;
       }
+      if (!buyerEmail && quote.contactInfo?.email) {
+        buyerEmail = quote.contactInfo.email;
+      }
+      if (!companyName && quote.companyInfo?.companyName) {
+        companyName = quote.companyInfo.companyName;
+      }
+      if (!companyPhone && quote.companyInfo?.phoneNumber) {
+        companyPhone = quote.companyInfo.phoneNumber;
+      }
       
-      // Use customer email from companyInfo, NOT sales rep email from salesRepInfo
-      const buyerEmail = quote.contactInfo?.email || quote.companyInfo?.companyEmail || '';
-      const companyName = quote.companyInfo?.companyName || '';
-      const companyPhone = quote.companyInfo?.phoneNumber || '';
+      console.log('Extracted contact details from billingAddress:', { buyerName, buyerEmail, companyName, companyPhone });
       
-      console.log('Extracted contact details:', { buyerName, buyerEmail, companyName, companyPhone });
-      
-      // Populate contact information using actual BigCommerce fields
-      // Map to the individual fields that the form is bound to
+      // Populate contact information using extracted data
       setExtractedData(prev => ({
         ...prev,
         buyerName: buyerName,
-        buyerEmail: buyerEmail, // This is the CUSTOMER email, not sales rep
+        buyerEmail: buyerEmail,
         companyName: companyName,
         buyerPhone: companyPhone
       }));
       
       console.log('Updated extractedData with contact info');
       
-      // Extract addresses from companyInfo (BigCommerce structure)
-      if (quote.companyInfo) {
-        const companyInfo = quote.companyInfo;
-        console.log('Mapping company info to shipping address:', companyInfo);
+      // Extract addresses from actual BigCommerce data (billingAddress and shippingAddress)
+      if (quote.billingAddress) {
+        const billing = quote.billingAddress;
+        console.log('Mapping billing address from quote:', billing);
+        
+        setExtractedData(prev => ({
+          ...prev,
+          billingAddress: {
+            firstName: billing.firstName || '',
+            lastName: billing.lastName || '',
+            company: billing.company || companyName,
+            street: billing.address || '',
+            street2: billing.apartment || '',
+            city: billing.city || '',
+            state: billing.state || '',
+            zipCode: billing.zipCode || '',
+            country: billing.country || 'Australia',
+            phone: billing.phoneNumber || billing.phone || ''
+          }
+        }));
+        
+        console.log('Updated billing address from quote data');
+      }
+      
+      if (quote.shippingAddress) {
+        const shipping = quote.shippingAddress;
+        console.log('Mapping shipping address from quote:', shipping);
         
         setExtractedData(prev => ({
           ...prev,
           shippingAddress: {
-            street: companyInfo.companyAddress || '',
-            street2: '',
-            city: companyInfo.companyCity || '',
-            state: companyInfo.companyState || '',
-            zipCode: companyInfo.companyZipCode || '', // Form uses zipCode, not zip
-            country: companyInfo.companyCountry || 'Australia',
-            firstName: '',
-            lastName: '',
-            company: companyInfo.companyName || '',
-            phone: companyInfo.phoneNumber || ''
+            firstName: shipping.firstName || '',
+            lastName: shipping.lastName || '',
+            company: shipping.company || companyName,
+            street: shipping.address || '',
+            street2: shipping.apartment || '',
+            city: shipping.city || '',
+            state: shipping.state || '',
+            zipCode: shipping.zipCode || '',
+            country: shipping.country || 'Australia',
+            phone: shipping.phoneNumber || shipping.phone || ''
           }
         }));
         
-        // Use same as billing if no separate billing address
-        setExtractedData(prev => ({
-          ...prev,
-          billingAddress: {
-            street: companyInfo.companyAddress || '',
-            street2: '',
-            city: companyInfo.companyCity || '',
-            state: companyInfo.companyState || '',
-            zipCode: companyInfo.companyZipCode || '', // Form uses zipCode, not zip
-            country: companyInfo.companyCountry || 'Australia',
-            firstName: '',
-            lastName: '',
-            company: companyInfo.companyName || '',
-            phone: companyInfo.phoneNumber || ''
-          }
-        }));
+        console.log('Updated shipping address from quote data');
+      }
+      
+      // Fallback: Extract addresses from companyInfo if no direct addresses
+      if (quote.companyInfo && Object.keys(quote.companyInfo).length > 0) {
+        const companyInfo = quote.companyInfo;
+        console.log('Fallback: Mapping company info to addresses:', companyInfo);
         
-        console.log('Updated extractedData after address mapping');
+        if (!quote.shippingAddress) {
+          setExtractedData(prev => ({
+            ...prev,
+            shippingAddress: {
+              street: companyInfo.companyAddress || '',
+              street2: '',
+              city: companyInfo.companyCity || '',
+              state: companyInfo.companyState || '',
+              zipCode: companyInfo.companyZipCode || '',
+              country: companyInfo.companyCountry || 'Australia',
+              firstName: '',
+              lastName: '',
+              company: companyInfo.companyName || '',
+              phone: companyInfo.phoneNumber || ''
+            }
+          }));
+        }
+        
+        if (!quote.billingAddress) {
+          setExtractedData(prev => ({
+            ...prev,
+            billingAddress: {
+              street: companyInfo.companyAddress || '',
+              street2: '',
+              city: companyInfo.companyCity || '',
+              state: companyInfo.companyState || '',
+              zipCode: companyInfo.companyZipCode || '',
+              country: companyInfo.companyCountry || 'Australia',
+              firstName: '',
+              lastName: '',
+              company: companyInfo.companyName || '',
+              phone: companyInfo.phoneNumber || ''
+            }
+          }));
+        }
       }
       
       // Populate products from BigCommerce productList
