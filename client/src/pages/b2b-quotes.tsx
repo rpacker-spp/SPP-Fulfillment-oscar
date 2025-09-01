@@ -798,9 +798,11 @@ export default function B2BQuotes() {
           
           return {
             sku: product.sku || '',
-            description: productDescription,
+            name: productDescription, // CRITICAL: UI expects 'name' field for display
+            description: productDescription, // Keep description for compatibility
             quantity: product.quantity || 1,
             unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
+            price: product.offeredPrice || product.price || product.basePrice || 0, // UI expects 'price' field
             notes: product.notes || '',
             productId: product.productId || '',
             variantId: product.variantId || '',
@@ -809,8 +811,8 @@ export default function B2BQuotes() {
               ...product,
               image_url: product.imageUrl,
               description: productDescription,
-              price: product.offeredPrice || product.price || product.basePrice || 0,
-              name: productDescription // Ensure name field is available
+              name: productDescription,
+              price: product.offeredPrice || product.price || product.basePrice || 0
             }
           };
         });
@@ -893,6 +895,14 @@ export default function B2BQuotes() {
       console.log('🚛 Shipping method from quote:', quoteDetails.shippingMethod);
       console.log('🚛 Has shipping method?', !!(quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0));
       
+      // DEBUG: Check what the extractedData state will look like AFTER update
+      console.log('📋 About to update extractedData with:', {
+        hasProducts: items.length > 0,
+        firstProduct: items[0],
+        contactEmail: buyerEmail,
+        companyName: companyName
+      });
+      
       // Set editing mode FIRST
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
       
@@ -946,6 +956,22 @@ export default function B2BQuotes() {
         // Switch to review tab
         setActiveTab("review");
         console.log('📋 Switched to review tab after all state updates');
+        
+        // Force a final check of current extractedData state
+        setTimeout(() => {
+          console.log('🔍 FORCING STATE CHECK - Current extractedData:', extractedData);
+          console.log('🔍 Products in state:', extractedData.products?.length || 'NONE');
+          console.log('🔍 First product details:', extractedData.products?.[0]);
+        }, 50);
+      }, 200);
+      
+      // FINAL: Double-check state after ALL updates by triggering re-render
+      setTimeout(() => {
+        console.log('🔄 FORCING RE-RENDER CHECK');
+        setExtractedData(current => {
+          console.log('Current extractedData during force check:', current);
+          return current; // Return unchanged but trigger re-render
+        });
       }, 200);
       
       // Log final extracted data for debugging
