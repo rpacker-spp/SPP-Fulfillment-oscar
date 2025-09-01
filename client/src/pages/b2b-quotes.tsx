@@ -588,22 +588,34 @@ export default function B2BQuotes() {
       console.log('Raw quote data:', JSON.stringify(quote, null, 2));
       console.log('Current extractedData before loading:', extractedData);
       
-      // Extract contact information from BigCommerce structure
-      // BigCommerce uses salesRepInfo for sales rep and companyInfo for buyer
-      const buyerName = quote.quoteTitle || ''; // BigCommerce uses quoteTitle for buyer name
-      const buyerEmail = quote.salesRepInfo?.salesRepEmail || quote.companyInfo?.companyEmail || '';
+      // Extract contact information from BigCommerce structure per official API docs
+      // Extract buyer name from quoteTitle (e.g., "Ronald Byrnes - Successful Trial P/O 44924")
+      let buyerName = '';
+      if (quote.contactInfo?.name) {
+        buyerName = quote.contactInfo.name; // Official API field
+      } else if (quote.quoteTitle) {
+        const titleParts = quote.quoteTitle.split(' - ');
+        buyerName = titleParts[0] || quote.quoteTitle;
+      }
+      
+      // Use customer email from companyInfo, NOT sales rep email from salesRepInfo
+      const buyerEmail = quote.contactInfo?.email || quote.companyInfo?.companyEmail || '';
       const companyName = quote.companyInfo?.companyName || '';
       const companyPhone = quote.companyInfo?.phoneNumber || '';
+      
+      console.log('Extracted contact details:', { buyerName, buyerEmail, companyName, companyPhone });
       
       // Populate contact information using actual BigCommerce fields
       // Map to the individual fields that the form is bound to
       setExtractedData(prev => ({
         ...prev,
         buyerName: buyerName,
-        buyerEmail: buyerEmail,
+        buyerEmail: buyerEmail, // This is the CUSTOMER email, not sales rep
         companyName: companyName,
         buyerPhone: companyPhone
       }));
+      
+      console.log('Updated extractedData with contact info');
       
       // Extract addresses from companyInfo (BigCommerce structure)
       if (quote.companyInfo) {
