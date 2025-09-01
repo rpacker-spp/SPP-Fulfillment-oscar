@@ -674,6 +674,7 @@ export default function B2BQuotes() {
         buyerEmail = quoteDetails.contactInfo.email || '';
         companyName = quoteDetails.contactInfo.companyName || '';
         companyPhone = quoteDetails.contactInfo.phoneNumber || '';
+        console.log('📧 EXTRACTED EMAIL from contactInfo:', buyerEmail);
       }
 
       // Extract from companyInfo (primary source for company details)
