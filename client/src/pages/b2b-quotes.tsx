@@ -505,7 +505,7 @@ export default function B2BQuotes() {
   
   // Search and filter state
   const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [companyFilter, setCompanyFilter] = useState("all");
 
   // Bulk selection helpers
   const handleSelectQuote = (quoteId: string, checked: boolean) => {
@@ -2668,26 +2668,28 @@ export default function B2BQuotes() {
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    <Select value={statusFilter} onValueChange={setStatusFilter}>
-                      <SelectTrigger className="w-40">
-                        <SelectValue placeholder="Filter by status" />
+                    <Select value={companyFilter} onValueChange={setCompanyFilter}>
+                      <SelectTrigger className="w-48">
+                        <SelectValue placeholder="Filter by company" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="all">All Status</SelectItem>
-                        <SelectItem value="pending">Pending</SelectItem>
-                        <SelectItem value="sent">Sent</SelectItem>
-                        <SelectItem value="accepted">Accepted</SelectItem>
-                        <SelectItem value="declined">Declined</SelectItem>
-                        <SelectItem value="expired">Expired</SelectItem>
+                        <SelectItem value="all">All Companies</SelectItem>
+                        {quotes && Array.from(new Set(quotes.map(quote => 
+                          quote.contactInfo?.company || quote.companyName || quote.company || 'No Company'
+                        ).filter(Boolean))).sort().map(company => (
+                          <SelectItem key={company} value={company}>
+                            {company}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
-                    {(searchTerm || statusFilter !== "all") && (
+                    {(searchTerm || companyFilter !== "all") && (
                       <Button 
                         variant="outline" 
                         size="sm"
                         onClick={() => {
                           setSearchTerm("");
-                          setStatusFilter("all");
+                          setCompanyFilter("all");
                         }}
                       >
                         Clear Filters
@@ -2792,12 +2794,12 @@ export default function B2BQuotes() {
                   </div>
                 ) : quotes && quotes.length > 0 ? (
                   (() => {
-                    // Apply search and status filters
+                    // Apply search and company filters
                     const filteredQuotes = quotes.filter((quote) => {
-                      // Status filter
-                      if (statusFilter !== "all") {
-                        const quoteStatus = quote.status?.toString().toLowerCase();
-                        if (quoteStatus !== statusFilter.toLowerCase()) {
+                      // Company filter
+                      if (companyFilter !== "all") {
+                        const quoteCompany = quote.contactInfo?.company || quote.companyName || quote.company || 'No Company';
+                        if (quoteCompany !== companyFilter) {
                           return false;
                         }
                       }
@@ -2829,13 +2831,13 @@ export default function B2BQuotes() {
                       return (
                         <div className="text-center p-8 text-muted-foreground">
                           <div className="mb-2">No quotes found matching your search</div>
-                          {(searchTerm || statusFilter !== "all") && (
+                          {(searchTerm || companyFilter !== "all") && (
                             <Button 
                               variant="outline" 
                               size="sm"
                               onClick={() => {
                                 setSearchTerm("");
-                                setStatusFilter("all");
+                                setCompanyFilter("all");
                               }}
                             >
                               Clear Filters
@@ -2847,7 +2849,7 @@ export default function B2BQuotes() {
                     
                     return (
                       <div className="space-y-4">
-                        {(searchTerm || statusFilter !== "all") && (
+                        {(searchTerm || companyFilter !== "all") && (
                           <div className="px-6 text-sm text-muted-foreground">
                             Showing {filteredQuotes.length} of {quotes.length} quotes
                           </div>
