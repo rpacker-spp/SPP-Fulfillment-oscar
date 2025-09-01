@@ -502,6 +502,10 @@ export default function B2BQuotes() {
   // Bulk actions state
   const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
   const [showBulkActions, setShowBulkActions] = useState(false);
+  
+  // Search and filter state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
 
   // Bulk selection helpers
   const handleSelectQuote = (quoteId: string, checked: boolean) => {
@@ -2649,6 +2653,50 @@ export default function B2BQuotes() {
                 </CardDescription>
               </CardHeader>
               
+              {/* Search and Filter Controls */}
+              <div className="border-b px-6 py-4">
+                <div className="flex flex-col sm:flex-row gap-4">
+                  <div className="flex-1">
+                    <div className="relative">
+                      <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 h-4 w-4" />
+                      <Input
+                        placeholder="Search quotes by number, buyer name, company, or email..."
+                        value={searchTerm}
+                        onChange={(e) => setSearchTerm(e.target.value)}
+                        className="pl-10"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger className="w-40">
+                        <SelectValue placeholder="Filter by status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Status</SelectItem>
+                        <SelectItem value="pending">Pending</SelectItem>
+                        <SelectItem value="sent">Sent</SelectItem>
+                        <SelectItem value="accepted">Accepted</SelectItem>
+                        <SelectItem value="declined">Declined</SelectItem>
+                        <SelectItem value="expired">Expired</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {(searchTerm || statusFilter !== "all") && (
+                      <Button 
+                        variant="outline" 
+                        size="sm"
+                        onClick={() => {
+                          setSearchTerm("");
+                          setStatusFilter("all");
+                        }}
+                      >
+                        Clear Filters
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </div>
+              
               {/* Bulk Actions Toolbar */}
               {quotes && quotes.length > 0 && (
                 <div className="border-b px-6 py-3">
@@ -2743,8 +2791,69 @@ export default function B2BQuotes() {
                     <Loader2 className="h-6 w-6 animate-spin" />
                   </div>
                 ) : quotes && quotes.length > 0 ? (
-                  <Accordion type="single" collapsible className="space-y-4">
-                    {quotes.map((quote) => {
+                  (() => {
+                    // Apply search and status filters
+                    const filteredQuotes = quotes.filter((quote) => {
+                      // Status filter
+                      if (statusFilter !== "all") {
+                        const quoteStatus = quote.status?.toString().toLowerCase();
+                        if (quoteStatus !== statusFilter.toLowerCase()) {
+                          return false;
+                        }
+                      }
+                      
+                      // Search filter
+                      if (searchTerm.trim()) {
+                        const term = searchTerm.toLowerCase();
+                        const searchableFields = [
+                          quote.quoteNumber,
+                          quote.contactInfo?.name,
+                          quote.buyerName,
+                          quote.referenceNumber,
+                          quote.quoteTitle,
+                          quote.contactInfo?.email,
+                          quote.buyerEmail,
+                          quote.contactInfo?.company,
+                          quote.companyName,
+                          quote.company,
+                          quote.poNumber
+                        ].filter(Boolean).map(field => field?.toString().toLowerCase());
+                        
+                        return searchableFields.some(field => field?.includes(term));
+                      }
+                      
+                      return true;
+                    });
+                    
+                    if (filteredQuotes.length === 0) {
+                      return (
+                        <div className="text-center p-8 text-muted-foreground">
+                          <div className="mb-2">No quotes found matching your search</div>
+                          {(searchTerm || statusFilter !== "all") && (
+                            <Button 
+                              variant="outline" 
+                              size="sm"
+                              onClick={() => {
+                                setSearchTerm("");
+                                setStatusFilter("all");
+                              }}
+                            >
+                              Clear Filters
+                            </Button>
+                          )}
+                        </div>
+                      );
+                    }
+                    
+                    return (
+                      <div className="space-y-4">
+                        {(searchTerm || statusFilter !== "all") && (
+                          <div className="px-6 text-sm text-muted-foreground">
+                            Showing {filteredQuotes.length} of {quotes.length} quotes
+                          </div>
+                        )}
+                        <Accordion type="single" collapsible className="space-y-4">
+                          {filteredQuotes.map((quote) => {
                       // Get display values with fallbacks for different field structures
                       const quoteId = quote.quoteId || quote.id || '';
                       const quoteNumber = quote.quoteNumber || `Q${quoteId}`;
@@ -2960,8 +3069,11 @@ export default function B2BQuotes() {
                           </AccordionContent>
                         </AccordionItem>
                       );
-                    })}
-                  </Accordion>
+                          })}
+                        </Accordion>
+                      </div>
+                    );
+                  })()
                 ) : (
                   <div className="text-center p-8 text-muted-foreground">
                     No quotes found
