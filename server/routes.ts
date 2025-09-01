@@ -7202,7 +7202,7 @@ Date Calculation Details:
       }
       
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
         {
           method: 'DELETE',
           headers: {
