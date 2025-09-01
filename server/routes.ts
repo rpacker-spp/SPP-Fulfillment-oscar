@@ -8090,18 +8090,31 @@ Date Calculation Details:
       
       // Debug: Specific investigation for QN008198 data mapping issue
       const qn008198 = quotes.find((q: any) => q.quoteNumber === 'QN008198');
+      const qn007946 = quotes.find((q: any) => q.quoteNumber === 'QN007946');
+      
+      console.log('🔍 TARGET QUOTES SEARCH RESULTS:');
+      console.log('  QN008198 found:', !!qn008198, qn008198 ? `(ID: ${qn008198.quoteId || qn008198.id})` : '');
+      console.log('  QN007946 found:', !!qn007946, qn007946 ? `(ID: ${qn007946.quoteId || qn007946.id})` : '');
+      
       if (qn008198) {
-        console.log('🔍 QN008198 DEBUG - Raw quote object:', JSON.stringify(qn008198, null, 2));
-        console.log('🔍 QN008198 DEBUG - Company fields:', {
+        console.log('🎯 QN008198 INITIAL DATA:', {
+          quoteId: qn008198.quoteId,
+          quoteNumber: qn008198.quoteNumber,
           company: qn008198.company,
           companyInfo: qn008198.companyInfo,
-          contactInfo: qn008198.contactInfo
+          contactInfo: qn008198.contactInfo,
+          totalAmount: qn008198.totalAmount
         });
-        console.log('🔍 QN008198 DEBUG - Quote ID mapping:', {
-          quoteId: qn008198.quoteId,
-          id: qn008198.id,
-          quoteNumber: qn008198.quoteNumber,
-          quoteTitle: qn008198.quoteTitle
+      }
+      
+      if (qn007946) {
+        console.log('🎯 QN007946 INITIAL DATA:', {
+          quoteId: qn007946.quoteId,
+          quoteNumber: qn007946.quoteNumber,
+          company: qn007946.company,
+          companyInfo: qn007946.companyInfo,
+          contactInfo: qn007946.contactInfo,
+          totalAmount: qn007946.totalAmount
         });
       }
       
@@ -8143,21 +8156,24 @@ Date Calculation Details:
             console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
             
             // Debug specific quotes: QN008198, QN007946, and other problematic ones
-            const debugQuotes = ['QN008198', 'QN007946', 'QN008053'];
+            const debugQuotes = ['QN008198', 'QN007946', 'QN008053', 'QN008193', 'QN008194'];
             if (debugQuotes.includes(detailData.data?.quoteNumber)) {
-              console.log(`🔍 ${detailData.data.quoteNumber} DETAILED DEBUG - Company mapping:`, {
+              console.log(`🎯 ${detailData.data.quoteNumber} COMPLETE DETAILED DEBUG:`, {
                 'quoteId': quoteId,
                 'quoteNumber': detailData.data.quoteNumber,
                 'details.companyInfo': detailData.data.companyInfo,
                 'details.companyInfo.companyName': detailData.data.companyInfo?.companyName,
                 'quote.company': detailData.data.company,
-                'contactInfo.company': detailData.data.contactInfo?.company,
+                'contactInfo': detailData.data.contactInfo,
+                'contactInfo.name': detailData.data.contactInfo?.name,
+                'contactInfo.email': detailData.data.contactInfo?.email,
                 'totalAmount': detailData.data.totalAmount,
                 'grandTotal': detailData.data.grandTotal,
                 'subtotal': detailData.data.subtotal,
                 'firstProductSku': detailData.data.productList?.[0]?.sku,
                 'firstProductName': detailData.data.productList?.[0]?.productName,
-                'quoteTitle': detailData.data.quoteTitle
+                'quoteTitle': detailData.data.quoteTitle,
+                'isEmpty_companyInfo': !detailData.data.companyInfo || Object.keys(detailData.data.companyInfo).length === 0
               });
             }
             
