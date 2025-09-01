@@ -8115,6 +8115,7 @@ Date Calculation Details:
       const localQuoteIds = new Set(localQuotes.map(q => q.bigcommerceQuoteId).filter(Boolean));
       
       // Map BigCommerce B2B API response to frontend expected structure
+      // CRITICAL: Preserve ALL BigCommerce fields needed for quote editing
       const mappedQuotes = quotesWithDetails.map((quote: any) => {
         const details = quote.details || {};
         const quoteIdStr = (quote.quoteId || quote.id)?.toString();
@@ -8127,7 +8128,17 @@ Date Calculation Details:
         id: quote.quoteId || quote.id,
         isAppCreated, // Flag to indicate if this quote was created in our app
         
-        // Contact information
+        // PRESERVE ALL BIGCOMMERCE B2B API FIELDS FOR EDITING
+        // BigCommerce original fields (needed for editing)
+        quoteTitle: details.quoteTitle || quote.quoteTitle,
+        companyInfo: details.companyInfo || quote.companyInfo,
+        salesRepInfo: details.salesRepInfo || quote.salesRepInfo,
+        billingAddress: details.billingAddress || quote.billingAddress,
+        shippingAddress: details.shippingAddress || quote.shippingAddress,
+        referenceNumber: details.referenceNumber || quote.referenceNumber,
+        totalAmount: details.totalAmount || quote.totalAmount,
+        
+        // Contact information (legacy mapping for display)
         contactInfo: quote.contactInfo || {},
         buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
         // Fix: Don't use createdBy (sales rep email) as fallback for customer email
@@ -8137,7 +8148,7 @@ Date Calculation Details:
         companyId: quote.companyId || quote.company?.id,
         
         // Order details
-        poNumber: quote.poNumber,
+        poNumber: details.poNumber || quote.poNumber,
         status: quote.status || 'pending',
         
         // Financial details - use detailed quote information for accurate totals
@@ -8168,7 +8179,6 @@ Date Calculation Details:
           method: (details.shippingMethod || quote.shippingMethod)?.name,
           cost: (details.shippingMethod || quote.shippingMethod)?.cost
         } : undefined,
-        shippingAddress: details.shippingAddress || quote.shippingAddress,
         
         // Additional fields
         userEmail: quote.userEmail,
