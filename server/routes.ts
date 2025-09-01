@@ -8552,6 +8552,20 @@ Date Calculation Details:
       console.log(`  - Tax Total: ${taxTotal}`);
       console.log(`  - Grand Total: ${grandTotal}`);
 
+      // Add detailed validation before sending to BigCommerce
+      console.log("\n🔍 DETAILED VALIDATION BEFORE SENDING TO BIGCOMMERCE:");
+      console.log("🔢 Calculation Check:");
+      const calculatedSubtotal = quoteData.productList.reduce((sum: number, item: any) => {
+        return sum + (parseFloat(item.offeredPrice) * parseInt(item.quantity));
+      }, 0);
+      console.log(`   Product subtotal: ${calculatedSubtotal} (should match subtotal: ${quoteData.subtotal})`);
+      console.log(`   Grand total breakdown: ${calculatedSubtotal} + ${quoteData.shippingTotal} + ${quoteData.taxTotal} - ${quoteData.discount} = ${calculatedSubtotal + quoteData.shippingTotal + quoteData.taxTotal - quoteData.discount}`);
+      console.log(`   Sent grand total: ${quoteData.grandTotal}`);
+      console.log(`   ✅ Match: ${Math.abs((calculatedSubtotal + quoteData.shippingTotal + quoteData.taxTotal - quoteData.discount) - quoteData.grandTotal) < 0.01}`);
+
+      console.log("\n📦 Request payload to BigCommerce:");
+      console.log(JSON.stringify(quoteData, null, 2));
+
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {
@@ -8571,11 +8585,31 @@ Date Calculation Details:
       if (!response.ok) {
         const errorText = await response.text();
         console.error("BigCommerce B2B API error response:", errorText);
+        
+        // Try to get more detailed error information
+        console.log("\n🚨 BIGCOMMERCE VALIDATION ERROR:");
+        console.log("Expected calculation: subtotal + shipping + tax - discount = grandTotal");
+        console.log(`Our calculation: ${quoteData.subtotal} + ${quoteData.shippingTotal} + ${quoteData.taxTotal} - ${quoteData.discount} = ${quoteData.grandTotal}`);
+        console.log(`ProductList sum: ${calculatedSubtotal} (offeredPrice × quantity)`);
+        
         return res.status(response.status).json({ 
           message: "Failed to create quote in BigCommerce B2B",
           error: errorText,
           status: response.status,
-          details: "Check server logs for full request/response details"
+          details: "Check server logs for full request/response details",
+          debug: {
+            ourSubtotal: quoteData.subtotal,
+            calculatedSubtotal: calculatedSubtotal,
+            shippingTotal: quoteData.shippingTotal,
+            taxTotal: quoteData.taxTotal,
+            grandTotal: quoteData.grandTotal,
+            productList: quoteData.productList.map((p: any) => ({
+              sku: p.sku,
+              offeredPrice: p.offeredPrice,
+              quantity: p.quantity,
+              lineTotal: p.offeredPrice * p.quantity
+            }))
+          }
         });
       }
 
