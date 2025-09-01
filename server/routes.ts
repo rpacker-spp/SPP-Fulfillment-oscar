@@ -8104,6 +8104,12 @@ Date Calculation Details:
       if (duplicates.length > 0) {
         console.log('🚨 DUPLICATE QUOTE NUMBERS FOUND:', duplicates);
       }
+      
+      // Debug: Show ID/Number mapping for all quotes to identify patterns
+      console.log('📊 QUOTE ID/NUMBER MAPPING:');
+      quotes.slice(0, 10).forEach((q: any) => {
+        console.log(`  ${q.quoteNumber} | ID: ${q.quoteId || q.id} | Company: ${q.company || q.companyInfo?.companyName || 'N/A'}`);
+      });
 
       // Function to fetch detailed quote information including products and shipping
       const fetchQuoteDetails = async (quoteId: number) => {
@@ -8123,13 +8129,17 @@ Date Calculation Details:
             const detailData = await detailResponse.json();
             console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
             
-            // Debug specific quote QN008198 data mapping
-            if (detailData.data?.quoteNumber === 'QN008198') {
-              console.log('🔍 QN008198 DETAILED DEBUG - Company mapping:', {
+            // Debug specific quote QN008198 data mapping and check for other key quotes
+            if (detailData.data?.quoteNumber === 'QN008198' || detailData.data?.quoteNumber?.includes('QN008')) {
+              console.log(`🔍 ${detailData.data.quoteNumber} DETAILED DEBUG - Company mapping:`, {
+                'quoteId': quoteId,
+                'quoteNumber': detailData.data.quoteNumber,
                 'details.companyInfo': detailData.data.companyInfo,
                 'details.companyInfo.companyName': detailData.data.companyInfo?.companyName,
                 'quote.company': detailData.data.company,
-                'contactInfo.company': detailData.data.contactInfo?.company
+                'contactInfo.company': detailData.data.contactInfo?.company,
+                'totalAmount': detailData.data.totalAmount,
+                'firstProductSku': detailData.data.productList?.[0]?.sku
               });
             }
             
