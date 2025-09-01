@@ -3217,18 +3217,12 @@ export default function B2BQuotes() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => {
-                                    // Check if this quote was created in our app
-                                    if (quote.isAppCreated) {
-                                      // Load quote data for editing in our app
-                                      loadQuoteForEditing(quote);
-                                    } else {
-                                      // Open external BigCommerce editor for externally created quotes
-                                      window.open(`https://superpharmacyplus.com.au/#/quoteDetail/${quoteId}`, '_blank');
-                                    }
+                                    // Load quote data for editing in our app (works for all quotes)
+                                    loadQuoteForEditing(quote);
                                   }}
                                 >
                                   <Edit className="mr-1 h-3 w-3" />
-                                  {quote.isAppCreated ? 'Edit Quote' : 'Edit in BigCommerce'}
+                                  Edit Quote
                                 </Button>
                                 <Button
                                   size="sm"
