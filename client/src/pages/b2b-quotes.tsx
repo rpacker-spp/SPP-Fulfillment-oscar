@@ -962,6 +962,17 @@ export default function B2BQuotes() {
           console.log('🔍 FORCING STATE CHECK - Current extractedData:', extractedData);
           console.log('🔍 Products in state:', extractedData.products?.length || 'NONE');
           console.log('🔍 First product details:', extractedData.products?.[0]);
+          
+          // DEBUG: Check button disable conditions
+          const hasEmail = !!extractedData.buyerEmail;
+          const hasProducts = !!(extractedData.products && extractedData.products.length > 0);
+          const hasShipping = !!(selectedShipping || useCustomShipping || extractedData.customShipping?.name);
+          
+          console.log('🔘 BUTTON DISABLE CONDITIONS:');
+          console.log('  - Has email:', hasEmail, '(email:', extractedData.buyerEmail, ')');
+          console.log('  - Has products:', hasProducts, '(count:', extractedData.products?.length || 0, ')');
+          console.log('  - Has shipping:', hasShipping, '(selectedShipping:', selectedShipping, 'useCustomShipping:', useCustomShipping, 'customShipping:', extractedData.customShipping?.name, ')');
+          console.log('  - Button should be ENABLED:', hasEmail && hasProducts && hasShipping);
         }, 50);
       }, 200);
       
