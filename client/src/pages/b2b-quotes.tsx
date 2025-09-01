@@ -3074,7 +3074,7 @@ export default function B2BQuotes() {
                       const quoteId = quote.quoteId || quote.id || '';
                       const quoteNumber = quote.quoteNumber || `Q${quoteId}`;
                       
-                      // Fix buyer name extraction - proper concatenation with fallbacks
+                      // Fix buyer name extraction - extract actual person name from quoteTitle
                       let buyerName = 'Unknown Buyer';
                       if (quote.contactInfo?.name) {
                         buyerName = quote.contactInfo.name;
@@ -3082,12 +3082,15 @@ export default function B2BQuotes() {
                         buyerName = `${quote.billingAddress.firstName} ${quote.billingAddress.lastName}`;
                       } else if (quote.billingAddress?.firstName) {
                         buyerName = quote.billingAddress.firstName;
-                      } else if (quote.buyerName) {
+                      } else if (quote.quoteTitle) {
+                        // Extract person name from quoteTitle (e.g., "Ronald Byrnes - Successful Trial P/O 44924" -> "Ronald Byrnes")
+                        const titleParts = quote.quoteTitle.split(' - ');
+                        buyerName = titleParts[0] || quote.quoteTitle;
+                      } else if (quote.buyerName && quote.buyerName !== quote.quoteTitle && !quote.buyerName.match(/^\d+$/)) {
+                        // Only use buyerName if it's not the same as quoteTitle and not just a number (SKU)
                         buyerName = quote.buyerName;
                       } else if (quote.referenceNumber) {
                         buyerName = quote.referenceNumber;
-                      } else if (quote.quoteTitle) {
-                        buyerName = quote.quoteTitle;
                       }
                       
                       // Use the contact email, not the sales rep email
