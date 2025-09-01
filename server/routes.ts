@@ -8409,11 +8409,11 @@ Date Calculation Details:
       const discount = 0;
       const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
       
-      // COPY THE EXACT WORKING PATTERN FROM SHIPPING QUOTE CREATION
-      // Calculate subtotal exactly like lines 6248-6252 (working version)
-      const subtotal = products.reduce((sum: number, product: any) => {
-        const price = parseFloat(product.priceOverride || product.price || 0);
-        const quantity = parseInt(product.quantity) || 1;
+      // COPY THE EXACT WORKING PATTERN - Use productList values for subtotal
+      // This ensures subtotal matches sum of (offeredPrice × quantity) from productList
+      const subtotal = productList.reduce((sum: number, item: any) => {
+        const price = parseFloat(item.offeredPrice) || 0;
+        const quantity = parseInt(item.quantity) || 1;
         return sum + (price * quantity);
       }, 0);
       
@@ -8527,13 +8527,13 @@ Date Calculation Details:
         console.log("Adding shipping method:", (quoteData as any).shippingMethod);
       }
 
-      // Debug: Show the simple calculation (copied from working version)
-      console.log('\n📊 SIMPLE CALCULATION (like working shipping quotes):');
-      products.forEach((product: any, i: number) => {
-        const price = parseFloat(product.priceOverride || product.price || 0);
-        const quantity = parseInt(product.quantity) || 1;
+      // Debug: Show calculation using SAME VALUES as productList
+      console.log('\n📊 CALCULATION USING PRODUCTLIST VALUES (ensures matching subtotal):');
+      productList.forEach((item: any) => {
+        const price = parseFloat(item.offeredPrice) || 0;
+        const quantity = parseInt(item.quantity) || 1;
         const itemTotal = price * quantity;
-        console.log(`  ${product.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
+        console.log(`  ${item.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
       });
       console.log(`\nSimple totals (no tax complexity):`);
       console.log(`  Subtotal: $${subtotal.toFixed(2)}`);
