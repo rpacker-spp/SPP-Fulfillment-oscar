@@ -8072,10 +8072,16 @@ Date Calculation Details:
       const data = await response.json();
       const quotes = data.data || [];
       
+      console.log(`📦 Total quotes returned from BigCommerce B2B API: ${quotes.length}`);
+      
       // Debug: Log first quote structure to understand B2B API response
       if (quotes.length > 0) {
         console.log('Sample B2B quote structure:', JSON.stringify(quotes[0], null, 2));
       }
+      
+      // List all quote numbers for reference
+      const allQuoteNumbers = quotes.map((q: any) => q.quoteNumber).filter(Boolean);
+      console.log('📋 All quote numbers returned:', allQuoteNumbers);
       
       // Debug: Specific investigation for QN008198 data mapping issue
       const qn008198 = quotes.find((q: any) => q.quoteNumber === 'QN008198');
@@ -8107,8 +8113,10 @@ Date Calculation Details:
       
       // Debug: Show ID/Number mapping for all quotes to identify patterns
       console.log('📊 QUOTE ID/NUMBER MAPPING:');
-      quotes.slice(0, 10).forEach((q: any) => {
-        console.log(`  ${q.quoteNumber} | ID: ${q.quoteId || q.id} | Company: ${q.company || q.companyInfo?.companyName || 'N/A'}`);
+      quotes.forEach((q: any) => {
+        const interesting = ['QN008198', 'QN007946', 'QN008053'].includes(q.quoteNumber);
+        const prefix = interesting ? '🎯' : '  ';
+        console.log(`${prefix} ${q.quoteNumber} | ID: ${q.quoteId || q.id} | Company: ${q.company || q.companyInfo?.companyName || 'N/A'} | Total: ${q.totalAmount || q.grandTotal || 'N/A'}`);
       });
 
       // Function to fetch detailed quote information including products and shipping
@@ -8129,8 +8137,9 @@ Date Calculation Details:
             const detailData = await detailResponse.json();
             console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
             
-            // Debug specific quote QN008198 data mapping and check for other key quotes
-            if (detailData.data?.quoteNumber === 'QN008198' || detailData.data?.quoteNumber?.includes('QN008')) {
+            // Debug specific quotes: QN008198, QN007946, and other problematic ones
+            const debugQuotes = ['QN008198', 'QN007946', 'QN008053'];
+            if (debugQuotes.includes(detailData.data?.quoteNumber)) {
               console.log(`🔍 ${detailData.data.quoteNumber} DETAILED DEBUG - Company mapping:`, {
                 'quoteId': quoteId,
                 'quoteNumber': detailData.data.quoteNumber,
@@ -8139,7 +8148,11 @@ Date Calculation Details:
                 'quote.company': detailData.data.company,
                 'contactInfo.company': detailData.data.contactInfo?.company,
                 'totalAmount': detailData.data.totalAmount,
-                'firstProductSku': detailData.data.productList?.[0]?.sku
+                'grandTotal': detailData.data.grandTotal,
+                'subtotal': detailData.data.subtotal,
+                'firstProductSku': detailData.data.productList?.[0]?.sku,
+                'firstProductName': detailData.data.productList?.[0]?.productName,
+                'quoteTitle': detailData.data.quoteTitle
               });
             }
             
