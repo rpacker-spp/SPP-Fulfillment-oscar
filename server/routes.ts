@@ -6288,7 +6288,9 @@ Date Calculation Details:
           currencyExchangeRate: "1.0"
         },
         contactInfo: {
-          name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
+          name: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim() ||
+                `${shippingAddress?.firstName || ""} ${shippingAddress?.lastName || ""}`.trim() ||
+                'Shipping Quote Request',
           email: billingAddress?.email || shippingAddress?.email || "customer@example.com"
         },
         productList: await Promise.all(lineItems.map(async (item: any, index: number) => {
@@ -6344,7 +6346,12 @@ Date Calculation Details:
             basePrice: price,
             discount: 0,
             offeredPrice: price,
-            quantity: quantity
+            quantity: quantity,
+            // Add product name for complete details
+            productName: item.name || item.productName || `Product ${item.sku}`,
+            // Add optional product details if available
+            ...(item.imageUrl && { imageUrl: item.imageUrl }),
+            ...(item.productUrl && { productUrl: item.productUrl })
           };
           
           console.log(`Product ${index + 1} data for B2B API:`, {
@@ -8438,7 +8445,19 @@ Date Calculation Details:
           basePrice: basePrice,
           discount: 0,
           offeredPrice: offeredPrice,
-          quantity: parseInt(product.quantity || 1)
+          quantity: parseInt(product.quantity || 1),
+          // Add missing product details for complete information
+          productName: product.name || product.productName || `Product ${product.sku}`,
+          imageUrl: product.imageUrl || product.image_url || '',
+          productUrl: product.productUrl || product.product_url || '',
+          // Add any product options/variants if available
+          ...(product.options && product.options.length > 0 && { options: product.options }),
+          // Additional BigCommerce fields for complete product data
+          ...(product.b2bProductData && {
+            type: product.b2bProductData.type || 'physical',
+            inventoryLevel: product.b2bProductData.inventoryLevel || 0,
+            inventoryTracking: product.b2bProductData.inventoryTracking || 'none'
+          })
         };
       }));
       
@@ -8482,8 +8501,16 @@ Date Calculation Details:
           currencyExchangeRate: "1.0"
         },
         contactInfo: {
-          name: req.body.buyerName || `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim(),
-          email: req.body.buyerEmail
+          name: req.body.buyerName || 
+                `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
+                `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
+                req.body.contactName ||
+                'Quote Request',
+          email: req.body.buyerEmail || 
+                 req.body.billingAddress?.email || 
+                 req.body.shippingAddress?.email || 
+                 req.body.contactEmail ||
+                 'customer@example.com'
         },
         productList: productList
       };
@@ -8547,7 +8574,8 @@ Date Calculation Details:
       }
 
       // Add shipping information if provided (API method or custom manual entry)
-      if (req.body.shipping) {
+      // Enhanced validation to prevent "undefined" shipping issues
+      if (req.body.shipping && req.body.shipping.name) {
         const originalShippingCost = req.body.shipping.cost;
         const parsedShippingCost = parseFloat(req.body.shipping.cost || 0);
         
@@ -8556,15 +8584,24 @@ Date Calculation Details:
         console.log(`  Parsed for BigCommerce: ${parsedShippingCost} (${typeof parsedShippingCost})`);
         console.log(`  Should remain unchanged (GST-inclusive): ${parsedShippingCost}`);
         
+        // Ensure all shipping fields have valid values (prevent "undefined" in API)
         (quoteData as any).shippingMethod = {
-          name: req.body.shipping.name,
+          name: req.body.shipping.name || req.body.shipping.method || 'Standard Shipping',
           cost: parsedShippingCost, // Use exact GST-inclusive cost from user input
           type: req.body.shipping.type || 'custom',
-          estimatedDays: req.body.shipping.estimatedDays || null
+          estimatedDays: req.body.shipping.estimatedDays || req.body.shipping.estimated_days || null,
+          // Add additional BigCommerce B2B shipping fields if available
+          ...(req.body.shipping.id && { id: req.body.shipping.id }),
+          ...(req.body.shipping.description && { description: req.body.shipping.description }),
+          ...(req.body.shipping.carrier && { carrier: req.body.shipping.carrier }),
+          ...(req.body.shipping.service && { service: req.body.shipping.service })
         };
         
         console.log("🚚 Final shipping method sent to BigCommerce:", (quoteData as any).shippingMethod);
         console.log("🚚 BigCommerce will receive GST-inclusive cost:", parsedShippingCost);
+      } else if (req.body.shipping) {
+        console.warn("⚠️ Shipping data provided but missing required 'name' field:", req.body.shipping);
+        // Don't add shipping method if name is missing to prevent API errors
       }
 
       // Debug: Show calculation using SAME VALUES as productList
