@@ -55,6 +55,7 @@ import {
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { useTitle } from "@/hooks/useTitle";
+import { EmailConfirmationModal, type EmailConfig } from "@/components/email-confirmation-modal";
 
 // B2B Product interface for API responses
 interface B2BProduct {
@@ -564,6 +565,13 @@ export default function B2BQuotes() {
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
   const [sameAsBilling, setSameAsBilling] = useState(false);
+  const [emailModalOpen, setEmailModalOpen] = useState(false);
+  const [selectedQuoteForEmail, setSelectedQuoteForEmail] = useState<{
+    quoteId: string;
+    quoteNumber?: string;
+    buyerEmail?: string;
+    buyerName?: string;
+  } | null>(null);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
@@ -1373,24 +1381,37 @@ export default function B2BQuotes() {
     },
   });
 
-  // Send quote email
+  // Send quote email with enhanced configuration
   const sendEmailMutation = useMutation({
-    mutationFn: async ({ quoteId, ccEmail }: { quoteId: string; ccEmail?: string }) => {
+    mutationFn: async ({ quoteId, emailConfig }: { quoteId: string; emailConfig: EmailConfig }) => {
+      console.log("Sending quote email with config:", { quoteId, emailConfig });
       const response = await fetch(`/api/b2b-quotes/${quoteId}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ccEmail }),
+        body: JSON.stringify({
+          toAddress: emailConfig.toAddress,
+          ccEmail: emailConfig.ccAddress,
+          template: emailConfig.template,
+          withAttach: emailConfig.attachPdf,
+          language: emailConfig.language
+        }),
       });
-      if (!response.ok) throw new Error("Failed to send email");
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({ message: "Failed to send email" }));
+        throw new Error(errorData.message || "Failed to send email");
+      }
       return response.json();
     },
     onSuccess: () => {
+      setEmailModalOpen(false);
+      setSelectedQuoteForEmail(null);
       toast({
         title: "Quote Sent",
-        description: "Quote email has been sent to the customer",
+        description: "Quote email has been sent successfully",
       });
     },
     onError: (error) => {
+      console.error("Email sending error:", error);
       toast({
         title: "Email Failed",
         description: error instanceof Error ? error.message : "Failed to send email",
@@ -3202,22 +3223,19 @@ export default function B2BQuotes() {
                       onClick={() => {
                         const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId;
                         if (quoteId) {
-                          sendEmailMutation.mutate({ quoteId });
+                          setSelectedQuoteForEmail({
+                            quoteId: quoteId.toString(),
+                            quoteNumber: `Quote ${quoteId}`,
+                            buyerEmail: extractedData.buyerEmail || "",
+                            buyerName: extractedData.buyerName || ""
+                          });
+                          setEmailModalOpen(true);
                         }
                       }}
                       disabled={sendEmailMutation.isPending}
                     >
-                      {sendEmailMutation.isPending ? (
-                        <>
-                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Send className="mr-2 h-4 w-4" />
-                          Email Quote to Customer
-                        </>
-                      )}
+                      <Send className="mr-2 h-4 w-4" />
+                      Email Quote to Customer
                     </Button>
                   )}
                 </div>
@@ -3619,7 +3637,15 @@ export default function B2BQuotes() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => sendEmailMutation.mutate({ quoteId })}
+                                  onClick={() => {
+                                    setSelectedQuoteForEmail({
+                                      quoteId,
+                                      quoteNumber: quote.quoteNumber || `Quote ${quoteId}`,
+                                      buyerEmail: quote.contactInfo?.email || quote.billingAddress?.email || "",
+                                      buyerName: quote.contactInfo?.name || `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim()
+                                    });
+                                    setEmailModalOpen(true);
+                                  }}
                                   disabled={sendEmailMutation.isPending}
                                 >
                                   {sendEmailMutation.isPending ? (
@@ -3667,6 +3693,25 @@ export default function B2BQuotes() {
           </TabsContent>
         </Tabs>
       </div>
+      
+      {/* Email Confirmation Modal */}
+      <EmailConfirmationModal
+        isOpen={emailModalOpen}
+        onClose={() => {
+          setEmailModalOpen(false);
+          setSelectedQuoteForEmail(null);
+        }}
+        onSend={(emailConfig) => {
+          if (selectedQuoteForEmail) {
+            sendEmailMutation.mutate({
+              quoteId: selectedQuoteForEmail.quoteId,
+              emailConfig
+            });
+          }
+        }}
+        isLoading={sendEmailMutation.isPending}
+        quoteInfo={selectedQuoteForEmail || undefined}
+      />
     </div>
   );
 }

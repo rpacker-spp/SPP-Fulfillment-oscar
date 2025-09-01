@@ -8325,18 +8325,20 @@ Date Calculation Details:
   app.post("/api/b2b-quotes/:id/send", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const { ccEmail } = req.body; // Optional CC email address
+      const { toAddress, ccEmail, template = "Database", withAttach = true, language = "en" } = req.body;
       const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      console.log("Email configuration received:", { toAddress, ccEmail, template, withAttach, language });
       
       if (!b2bApiToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Prepare email configuration according to BigCommerce B2B API
+      // Prepare email configuration according to BigCommerce B2B API requirements
       const emailConfig = {
-        template: "Database", // Database template with checkout button
-        withAttach: true, // Include quote as attachment
-        language: "en", // English language
+        template, // Template selection (Database, Simple, Custom)
+        withAttach, // Include quote as attachment (PDF)
+        language, // Email language
         ...(ccEmail && { ccEmail }) // Include CC email if provided
       };
 
