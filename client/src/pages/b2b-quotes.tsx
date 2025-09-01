@@ -2788,7 +2788,8 @@ export default function B2BQuotes() {
                   <Button 
                     onClick={handleCreateQuote}
                     disabled={(createQuoteMutation.isPending || updateQuoteMutation.isPending) || !extractedData.buyerEmail || 
-                             (!extractedData.products || extractedData.products.length === 0)}
+                             (!extractedData.products || extractedData.products.length === 0) || 
+                             (!shippingMethod && !extractedData.customShipping?.name)}
                   >
                     {(createQuoteMutation.isPending || updateQuoteMutation.isPending) ? (
                       <>
@@ -3099,7 +3100,7 @@ export default function B2BQuotes() {
                               onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
                               className="mt-1"
                             />
-                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-20 [&>svg]:hidden">
+                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-4">
                               <div className="flex items-center text-left w-full">
                                 <div>
                                   <div className="font-medium text-base">
