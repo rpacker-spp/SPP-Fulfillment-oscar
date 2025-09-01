@@ -28,9 +28,9 @@ export interface EmailConfig {
 }
 
 const EMAIL_TEMPLATES = [
-  { value: "Database", label: "Database (with checkout button)" },
-  { value: "Simple", label: "Simple template" },
-  { value: "Custom", label: "Custom template" }
+  { value: "simple", label: "Simple template" },
+  { value: "default", label: "Default template" },
+  { value: "standard", label: "Standard template" }
 ];
 
 const LANGUAGES = [
@@ -48,7 +48,7 @@ export function EmailConfirmationModal({
 }: EmailConfirmationModalProps) {
   const [toAddress, setToAddress] = useState(quoteInfo?.buyerEmail || "");
   const [ccAddress, setCcAddress] = useState("");
-  const [template, setTemplate] = useState("Database");
+  const [template, setTemplate] = useState("simple");
   const [attachPdf, setAttachPdf] = useState(true);
   const [language, setLanguage] = useState("en");
 
