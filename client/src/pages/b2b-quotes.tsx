@@ -3484,7 +3484,9 @@ export default function B2BQuotes() {
                       const buyerEmail = quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
                       const companyName = quote.companyInfo?.companyName || quote.contactInfo?.company || quote.billingAddress?.company || quote.company || quote.companyName || 'No Company';
                       // Calculate total including shipping - use actual totalAmount from BigCommerce B2B
-                      const totalAmount = quote.totalAmount || quote.grandTotal || (quote.subtotal || 0) + (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
+                      const subtotal = quote.subtotal || 0;
+                      const shippingCost = (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
+                      const totalAmount = quote.totalAmount || quote.grandTotal || subtotal + shippingCost;
                       const createdDate = quote.createdAt || quote.updatedAt || '';
                       const expiresDate = quote.expiredAt || quote.expiresAt || '';
                       const poNumber = quote.poNumber || '';
