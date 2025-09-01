@@ -8406,33 +8406,23 @@ Date Calculation Details:
       // Calculate tax-exclusive amounts for BigCommerce B2B API
       // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
       
-      const discount = 0;
-      const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
-      
-      // COPY THE EXACT WORKING PATTERN - Use productList values for subtotal
-      // This ensures subtotal matches sum of (offeredPrice × quantity) from productList
+      // COPY EXACT WORKING SHIPPING QUOTE PATTERN (lines 6248-6255)
       const subtotal = productList.reduce((sum: number, item: any) => {
         const price = parseFloat(item.offeredPrice) || 0;
         const quantity = parseInt(item.quantity) || 1;
         return sum + (price * quantity);
       }, 0);
       
-      // Calculate shipping GST (as you requested)
-      const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
-      const shippingTotal = shippingCostIncTax / 1.1; // GST-exclusive shipping
-      const shippingTax = shippingCostIncTax - shippingTotal; // GST on shipping
-      const taxTotal = shippingTax; // Only shipping has tax (products don't have GST tax code)
-      
-      // Grand total = subtotal + shipping + tax - discount
-      const grandTotal = subtotal + shippingTotal + taxTotal - discount;
+      const discount = 0; // No discount for quote creation
+      const grandTotal = subtotal - discount; // Simple working calculation
 
-      // Include tax fields as other parts of system expect them
+      // Create quote data in EXACT WORKING FORMAT (no tax/shipping fields)
       const quoteData = {
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        shippingTotal: shippingTotal, // GST-exclusive shipping
-        taxTotal: taxTotal, // GST on shipping
+        // NO shippingTotal field (like working version)
+        // NO taxTotal field (like working version)
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -8537,20 +8527,16 @@ Date Calculation Details:
         const itemTotal = price * quantity;
         console.log(`  ${item.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
       });
-      console.log(`\nPROPER TAX CALCULATION (as requested):`);
+      console.log(`\nREVERTED TO EXACT WORKING PATTERN:`);
       console.log(`  Subtotal: $${subtotal.toFixed(2)} (products only)`);
-      console.log(`  Shipping inc GST: $${shippingCostIncTax.toFixed(2)}`);
-      console.log(`  Shipping exc GST: $${shippingTotal.toFixed(2)}`);
-      console.log(`  Shipping GST: $${shippingTax.toFixed(2)}`);
-      console.log(`  Tax Total: $${taxTotal.toFixed(2)}`);
-      console.log(`  Grand Total: $${grandTotal.toFixed(2)}`);
+      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (simple: subtotal - discount)`);
+      console.log(`  Discount: $${discount.toFixed(2)}`);
       
-      console.log("Quote data (WITH TAX FIELDS):", JSON.stringify(quoteData, null, 2));
-      console.log("\nSent to BigCommerce:");
+      console.log("Quote data (EXACT WORKING FORMAT):", JSON.stringify(quoteData, null, 2));
+      console.log("\nSent to BigCommerce (LIKE WORKING SHIPPING QUOTES):");
       console.log(`  - Subtotal: ${subtotal}`);
-      console.log(`  - Shipping (exc GST): ${shippingTotal}`); 
-      console.log(`  - Tax Total: ${taxTotal}`);
       console.log(`  - Grand Total: ${grandTotal}`);
+      console.log(`  - Discount: ${discount}`);
 
       // Add detailed validation before sending to BigCommerce
       console.log("\n🔍 DETAILED VALIDATION BEFORE SENDING TO BIGCOMMERCE:");
@@ -8559,9 +8545,9 @@ Date Calculation Details:
         return sum + (parseFloat(item.offeredPrice) * parseInt(item.quantity));
       }, 0);
       console.log(`   Product subtotal: ${calculatedSubtotal} (should match subtotal: ${quoteData.subtotal})`);
-      console.log(`   Grand total breakdown: ${calculatedSubtotal} + ${quoteData.shippingTotal} + ${quoteData.taxTotal} - ${quoteData.discount} = ${calculatedSubtotal + quoteData.shippingTotal + quoteData.taxTotal - quoteData.discount}`);
+      console.log(`   Simple calculation: ${calculatedSubtotal} - ${quoteData.discount} = ${calculatedSubtotal - quoteData.discount}`);
       console.log(`   Sent grand total: ${quoteData.grandTotal}`);
-      console.log(`   ✅ Match: ${Math.abs((calculatedSubtotal + quoteData.shippingTotal + quoteData.taxTotal - quoteData.discount) - quoteData.grandTotal) < 0.01}`);
+      console.log(`   ✅ Match: ${Math.abs((calculatedSubtotal - quoteData.discount) - quoteData.grandTotal) < 0.01}`);
 
       console.log("\n📦 Request payload to BigCommerce:");
       console.log(JSON.stringify(quoteData, null, 2));
@@ -8588,8 +8574,8 @@ Date Calculation Details:
         
         // Try to get more detailed error information
         console.log("\n🚨 BIGCOMMERCE VALIDATION ERROR:");
-        console.log("Expected calculation: subtotal + shipping + tax - discount = grandTotal");
-        console.log(`Our calculation: ${quoteData.subtotal} + ${quoteData.shippingTotal} + ${quoteData.taxTotal} - ${quoteData.discount} = ${quoteData.grandTotal}`);
+        console.log("Expected calculation (simple working pattern): subtotal - discount = grandTotal");
+        console.log(`Our calculation: ${quoteData.subtotal} - ${quoteData.discount} = ${quoteData.grandTotal}`);
         console.log(`ProductList sum: ${calculatedSubtotal} (offeredPrice × quantity)`);
         
         return res.status(response.status).json({ 
@@ -8600,9 +8586,8 @@ Date Calculation Details:
           debug: {
             ourSubtotal: quoteData.subtotal,
             calculatedSubtotal: calculatedSubtotal,
-            shippingTotal: quoteData.shippingTotal,
-            taxTotal: quoteData.taxTotal,
             grandTotal: quoteData.grandTotal,
+            discount: quoteData.discount,
             productList: quoteData.productList.map((p: any) => ({
               sku: p.sku,
               offeredPrice: p.offeredPrice,
