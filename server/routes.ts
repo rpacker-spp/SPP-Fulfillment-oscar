@@ -8496,17 +8496,17 @@ Date Calculation Details:
       
       const discount = 0; // No discount for quote creation
       
-      // Include shipping cost in grand total calculation if provided  
+      // Get shipping cost but DON'T include in grandTotal - BigCommerce handles that separately
       const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
-      // Per BigCommerce B2B docs: grandTotal = subtotal + shippingTotal + taxTotal - discount
-      // Since Australian prices are GST-inclusive, taxTotal = 0
-      const grandTotal = parseFloat((subtotal + shippingCost - discount).toFixed(2));
+      // BigCommerce B2B API expects grandTotal to match product list total only
+      // Shipping is sent separately in shippingTotal field and added by BigCommerce
+      const grandTotal = parseFloat((subtotal - discount).toFixed(2));
       
       console.log("💰 Quote totals calculation:");
       console.log(`  Subtotal: $${subtotal}`);
       console.log(`  Shipping: $${shippingCost}`);
       console.log(`  Discount: $${discount}`);
-      console.log(`  Grand Total: $${grandTotal} (subtotal + shipping - discount = ${subtotal} + ${shippingCost} - ${discount})`)
+      console.log(`  Grand Total: $${grandTotal} (product total only, shipping sent separately)`)
 
       // Create quote data with proper calculation including shipping
       const quoteData = {
