@@ -9948,17 +9948,27 @@ Date Calculation Details:
             role: "system",
             content: `You are a B2B quote extraction assistant. Extract structured information from email content about product orders and quotes.
             
+            **SPECIAL HANDLING FOR SPP THERAPIST MEDICAL EQUIPMENT TRIAL FORMS:**
+            For forms containing "SPP Therapist Medical Equipment Trial Form", use this specific field mapping:
+            - Organization field → Company Name (e.g., "Anglicare")
+            - Name field → Contact Name for buyerName (e.g., "May Kwan")
+            - E-mail field → Contact Email for buyerEmail
+            - Client Name field → Use for BOTH referenceNumber AND poNumber AND shippingAddress name (e.g., "Narayan Sigh")
+            - Invoicing E-mail Address → Different from contact email, note in comments
+            - Phone Number (first one) → Contact phone
+            - Phone Number (second one) → Client phone for shipping address
+            
             Return a JSON object with this EXACT structure:
             {
-              "buyerName": "Full name of the buyer",
-              "buyerEmail": "Email address of the buyer",
+              "buyerName": "Full name of the buyer/contact person",
+              "buyerEmail": "Email address of the buyer/contact person",
               "buyerPhone": "Phone number if provided",
               "companyName": "Company name",
-              "poNumber": "PO number if mentioned",
-              "referenceNumber": "Any reference number",
+              "poNumber": "PO number if mentioned, OR Client Name from SPP forms",
+              "referenceNumber": "Any reference number, OR Client Name from SPP forms",
               "billingAddress": {
-                "firstName": "First name",
-                "lastName": "Last name",
+                "firstName": "First name of contact person",
+                "lastName": "Last name of contact person",
                 "company": "Company name",
                 "street": "Street address line 1",
                 "street2": "Street address line 2 (optional)",
@@ -9969,8 +9979,8 @@ Date Calculation Details:
                 "phone": "Phone number"
               },
               "shippingAddress": {
-                "firstName": "First name",
-                "lastName": "Last name", 
+                "firstName": "For SPP forms: Client Name first word, otherwise contact first name",
+                "lastName": "For SPP forms: Client Name last word, otherwise contact last name", 
                 "company": "Company name",
                 "street": "Street address line 1",
                 "street2": "Street address line 2 (optional)",
@@ -9978,7 +9988,7 @@ Date Calculation Details:
                 "state": "State/Province code",
                 "zipCode": "Postal code",
                 "country": "Country (default to Australia if not specified)",
-                "phone": "Phone number"
+                "phone": "For SPP forms: Client phone number if provided, otherwise contact phone"
               },
               "products": [
                 {
@@ -9994,6 +10004,7 @@ Date Calculation Details:
             }
             
             Important guidelines:
+            - For SPP Therapist Medical Equipment Trial Forms: Client Name is the end recipient, Name is the contact person
             - If shipping address is not specified, use the billing address
             - Default country to "Australia" if not mentioned
             - Extract product names and quantities accurately
