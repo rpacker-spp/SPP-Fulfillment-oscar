@@ -35,12 +35,14 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
       return (
         <div className="flex items-center justify-center min-h-64 p-4">
-          <ErrorMascot
-            error={this.state.error || "The application encountered an unexpected error"}
-            errorType="generic"
-            onRetry={() => window.location.reload()}
-            onDismiss={() => this.setState({ hasError: false })}
-          />
+          <div className="text-center">
+            <AlertTriangle className="h-12 w-12 text-red-500 mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">Something went wrong</h2>
+            <p className="text-gray-600 mb-4">The application encountered an unexpected error</p>
+            <Button onClick={() => window.location.reload()}>
+              Reload Page
+            </Button>
+          </div>
         </div>
       );
     }
