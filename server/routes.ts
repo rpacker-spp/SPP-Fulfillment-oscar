@@ -8343,7 +8343,7 @@ Date Calculation Details:
       };
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`,
         {
           method: 'POST',
           headers: {
@@ -8351,7 +8351,10 @@ Date Calculation Details:
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(emailConfig)
+          body: JSON.stringify({
+            rfqId: id,
+            ...emailConfig
+          })
         }
       );
 

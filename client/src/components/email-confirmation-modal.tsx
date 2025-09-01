@@ -75,7 +75,8 @@ export function EmailConfirmationModal({
   };
 
   const isFormValid = () => {
-    if (!toAddress.trim() || !isValidEmail(toAddress)) return false;
+    // toAddress is set by BigCommerce and always valid
+    if (!toAddress.trim()) return false;
     if (ccAddress.trim() && !isValidEmail(ccAddress)) return false;
     return true;
   };
@@ -107,18 +108,17 @@ export function EmailConfirmationModal({
         <div className="space-y-4">
           {/* To Address */}
           <div className="space-y-2">
-            <Label htmlFor="to-address">To Address *</Label>
+            <Label htmlFor="to-address">To Address * (Set by BigCommerce)</Label>
             <Input
               id="to-address"
               type="email"
               value={toAddress}
-              onChange={(e) => setToAddress(e.target.value)}
-              placeholder="buyer@company.com"
-              disabled={isLoading}
+              disabled
+              className="bg-gray-50 text-gray-600 cursor-not-allowed"
             />
-            {toAddress && !isValidEmail(toAddress) && (
-              <p className="text-sm text-red-600">Please enter a valid email address</p>
-            )}
+            <p className="text-xs text-muted-foreground">
+              The recipient email is automatically set by BigCommerce B2B based on the quote buyer
+            </p>
           </div>
 
           {/* CC Address */}
