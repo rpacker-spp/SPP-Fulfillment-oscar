@@ -52,9 +52,17 @@ export function EmailConfirmationModal({
   const [attachPdf, setAttachPdf] = useState(true);
   const [language, setLanguage] = useState("en");
 
+  // Debug: Log the quoteInfo when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      console.log("Email modal opened with quoteInfo:", quoteInfo);
+    }
+  }, [isOpen, quoteInfo]);
+
   // Update email when quoteInfo changes
   useEffect(() => {
     if (quoteInfo?.buyerEmail) {
+      console.log("Setting toAddress to:", quoteInfo.buyerEmail);
       setToAddress(quoteInfo.buyerEmail);
     }
   }, [quoteInfo?.buyerEmail]);
@@ -89,7 +97,7 @@ export function EmailConfirmationModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg w-full max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Mail className="h-5 w-5 text-blue-600" />
@@ -114,11 +122,17 @@ export function EmailConfirmationModal({
               type="email"
               value={toAddress}
               disabled
-              className="bg-gray-50 text-gray-600 cursor-not-allowed"
+              className="bg-gray-50 text-gray-800 cursor-not-allowed font-medium"
+              placeholder={toAddress ? toAddress : "No email address found"}
             />
             <p className="text-xs text-muted-foreground">
               The recipient email is automatically set by BigCommerce B2B based on the quote buyer
             </p>
+            {!toAddress && (
+              <p className="text-xs text-orange-600">
+                ⚠️ No buyer email found in quote data
+              </p>
+            )}
           </div>
 
           {/* CC Address */}

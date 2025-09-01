@@ -3223,11 +3223,17 @@ export default function B2BQuotes() {
                       onClick={() => {
                         const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId;
                         if (quoteId) {
+                          // Use comprehensive email extraction for new quotes
+                          const buyerEmail = extractedData.buyerEmail || extractedData.companyEmail || "";
+                          const buyerName = extractedData.buyerName || extractedData.companyName || "";
+                          
+                          console.log("Setting up email for new quote:", { quoteId, buyerEmail, buyerName, extractedData });
+                          
                           setSelectedQuoteForEmail({
                             quoteId: quoteId.toString(),
                             quoteNumber: `Quote ${quoteId}`,
-                            buyerEmail: extractedData.buyerEmail || "",
-                            buyerName: extractedData.buyerName || ""
+                            buyerEmail,
+                            buyerName
                           });
                           setEmailModalOpen(true);
                         }
@@ -3638,11 +3644,24 @@ export default function B2BQuotes() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => {
+                                    // Extract buyer email with comprehensive fallback logic
+                                    const buyerEmail = quote.contactInfo?.email || 
+                                                     quote.billingAddress?.email || 
+                                                     quote.companyInfo?.companyEmail || 
+                                                     quote.salesRepInfo?.salesRepEmail || 
+                                                     "";
+                                    const buyerName = quote.contactInfo?.name || 
+                                                    `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim() ||
+                                                    quote.companyInfo?.companyName || 
+                                                    "Unknown Buyer";
+                                    
+                                    console.log("Setting up email for quote:", { quoteId, buyerEmail, buyerName, quote });
+                                    
                                     setSelectedQuoteForEmail({
                                       quoteId,
                                       quoteNumber: quote.quoteNumber || `Quote ${quoteId}`,
-                                      buyerEmail: quote.contactInfo?.email || quote.billingAddress?.email || "",
-                                      buyerName: quote.contactInfo?.name || `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim()
+                                      buyerEmail,
+                                      buyerName
                                     });
                                     setEmailModalOpen(true);
                                   }}
