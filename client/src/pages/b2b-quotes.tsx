@@ -3100,8 +3100,8 @@ export default function B2BQuotes() {
                               onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
                               className="mt-1"
                             />
-                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-24 [&>svg]:hidden">
-                              <div className="flex items-center text-left w-full">
+                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-0 [&>svg]:hidden">
+                              <div className="flex items-center text-left w-full pr-24">
                                 <div>
                                   <div className="font-medium text-base">
                                     {quoteNumber} - {buyerName}
@@ -3122,19 +3122,19 @@ export default function B2BQuotes() {
                                 </div>
                                 </div>
                               </div>
+                              <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                                <Badge variant={
+                                  quote.status === 'accepted' ? 'default' :
+                                  quote.status === 'sent' ? 'secondary' :
+                                  quote.status === 'declined' ? 'destructive' :
+                                  quote.status === 'pending' ? 'outline' :
+                                  'outline'
+                                }>
+                                  {quote.status}
+                                </Badge>
+                                <ChevronDown className="h-4 w-4 text-gray-400 transition-transform duration-200 data-[state=open]:rotate-180" />
+                              </div>
                             </AccordionTrigger>
-                            <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
-                              <Badge variant={
-                                quote.status === 'accepted' ? 'default' :
-                                quote.status === 'sent' ? 'secondary' :
-                                quote.status === 'declined' ? 'destructive' :
-                                quote.status === 'pending' ? 'outline' :
-                                'outline'
-                              }>
-                                {quote.status}
-                              </Badge>
-                              <ChevronDown className="h-4 w-4 text-gray-400 transition-transform duration-200 data-[state=open]:rotate-180" />
-                            </div>
                           </div>
                           <AccordionContent className="px-4 pb-4">
                             <div className="space-y-4">
