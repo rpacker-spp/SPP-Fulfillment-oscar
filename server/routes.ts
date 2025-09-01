@@ -111,7 +111,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
       const authorizedUser = req.user;
-      console.log('AUTH DEBUG - req.user:', JSON.stringify(authorizedUser, null, 2));
+      // Debug logging disabled for production
       
       // Convert to User format for frontend
       const userId = authorizedUser.id.toString();
@@ -126,7 +126,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         updatedAt: new Date()
       };
 
-      console.log('AUTH DEBUG - user to return:', JSON.stringify(user, null, 2));
+      // User data prepared for frontend
 
       // Upsert to main users table for consistency
       await storage.upsertUser(user);

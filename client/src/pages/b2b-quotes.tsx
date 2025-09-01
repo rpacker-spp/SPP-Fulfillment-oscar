@@ -2905,11 +2905,7 @@ export default function B2BQuotes() {
                             handleSelectNone();
                           }
                         }}
-                        ref={(ref) => {
-                          if (ref) {
-                            ref.indeterminate = isSomeSelected && !isAllSelected;
-                          }
-                        }}
+                        {...(isSomeSelected && !isAllSelected ? { 'data-indeterminate': true } : {})}
                       />
                       <span className="text-sm font-medium">
                         {selectedQuotes.size === 0 ? 'Select All' : 
@@ -3085,15 +3081,16 @@ export default function B2BQuotes() {
                       
                       return (
                         <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1">
-                          <AccordionTrigger className="px-4 py-3 hover:no-underline">
-                            <div className="flex items-center justify-between w-full mr-4">
-                              <div className="flex items-center gap-3 text-left">
-                                <Checkbox
-                                  checked={selectedQuotes.has(quoteId)}
-                                  onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
-                                  onClick={(e) => e.stopPropagation()}
-                                />
-                                <div>
+                          <div className="flex items-start gap-3 px-4 py-3">
+                            <Checkbox
+                              checked={selectedQuotes.has(quoteId)}
+                              onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
+                              className="mt-1"
+                            />
+                            <AccordionTrigger className="flex-1 hover:no-underline py-0">
+                              <div className="flex items-center justify-between w-full">
+                                <div className="flex items-center gap-3 text-left">
+                                  <div>
                                   <div className="font-medium text-base">
                                     {quoteNumber} - {buyerName}
                                   </div>
@@ -3127,6 +3124,7 @@ export default function B2BQuotes() {
                               </div>
                             </div>
                           </AccordionTrigger>
+                          </div>
                           <AccordionContent className="px-4 pb-4">
                             <div className="space-y-4">
                               {/* Products Section */}

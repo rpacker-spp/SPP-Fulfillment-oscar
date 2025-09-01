@@ -217,17 +217,8 @@ export class B2BShippingService {
       // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods
       const endpoint = 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods';
       
-      // === CUSTOM SHIPPING DEBUG PROTOCOL ===
-      console.log('=== CUSTOM SHIPPING DEBUG ===');
-      console.log('URL:', endpoint);
-      console.log('Headers:', JSON.stringify({
-        'authToken': this.b2bApiToken ? `${this.b2bApiToken.substring(0, 10)}...` : 'NOT SET',
-        'Accept': 'application/json',
-        'Content-Type': 'application/json'
-      }, null, 2));
-      console.log('Request time:', new Date().toISOString());
-      console.log('Full token length:', this.b2bApiToken?.length || 0);
-      console.log('Store hash from env:', process.env.BIGCOMMERCE_STORE_HASH);
+      // Debug logging disabled for production - enable only if troubleshooting B2B shipping issues
+      // console.log('Fetching B2B custom shipping methods from:', endpoint);
       
       const headers = {
         'authToken': this.b2bApiToken,
@@ -240,14 +231,8 @@ export class B2BShippingService {
         headers: headers
       });
       
-      // Debug response
-      console.log('Response status:', response.status);
-      console.log('Response headers:', JSON.stringify(Object.fromEntries(response.headers.entries()), null, 2));
-
       if (response.ok) {
         const responseText = await response.text();
-        console.log('Response body (raw text):', responseText);
-        console.log('Response length:', responseText.length);
         
         let data;
         try {
@@ -257,37 +242,12 @@ export class B2BShippingService {
           return [];
         }
         
-        console.log('Parsed Response:', JSON.stringify(data, null, 2));
-        
-        // Extract custom shipping methods from response - Debug each extraction step
-        console.log('Extraction debug:');
-        console.log('- data.data?.list:', data.data?.list);
-        console.log('- data.data:', data.data);
-        console.log('- data.list:', data.list);
-        console.log('- data (root):', Array.isArray(data) ? data : 'Not array');
-        
+        // Extract custom shipping methods from response
         const methods = data.data?.list || data.data || data.list || data || [];
-        console.log('Final extracted methods:', JSON.stringify(methods, null, 2));
-        console.log('Methods count:', Array.isArray(methods) ? methods.length : 'Not array');
-        
-        if (Array.isArray(methods) && methods.length === 0) {
-          console.log('🔍 DIAGNOSTIC: Custom shipping methods array is empty');
-          console.log('   This usually means:');
-          console.log('   1. Custom shipping is not enabled in B2B Settings > Quotes');
-          console.log('   2. No custom shipping methods have been configured');
-          console.log('   3. Methods exist but are not returned by this API endpoint');
-        }
         
         return Array.isArray(methods) ? methods : [];
       } else {
-        const errorText = await response.text();
-        console.error(`=== B2B Custom Shipping Methods Error ===`);
-        console.error('Status:', response.status);
-        console.error('Error Response:', errorText);
-        console.error('Possible issues:');
-        console.error('1. Custom shipping not enabled in B2B Settings > Quotes');
-        console.error('2. No custom shipping methods configured');
-        console.error('3. Invalid API token or insufficient permissions');
+        console.error('B2B custom shipping methods fetch failed:', response.status);
         return [];
       }
     } catch (error) {

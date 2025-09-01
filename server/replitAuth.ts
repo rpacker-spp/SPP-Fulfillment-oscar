@@ -145,16 +145,8 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   const isPassportAuth = req.isAuthenticated && req.isAuthenticated();
   const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
   
-  console.log('AUTH MIDDLEWARE DEBUG:', {
-    hasIsAuthenticated: !!req.isAuthenticated,
-    isAuthenticated: isPassportAuth,
-    hasUser: !!req.user,
-    userId: req.user?.id,
-    sessionId: req.sessionID,
-    sessionExists: !!req.session,
-    hasSessionUser: !!hasSessionUser,
-    sessionPassport: req.session?.passport
-  });
+  // Authentication debugging - enable only if needed for troubleshooting
+  // console.log('AUTH DEBUG:', { isAuthenticated: isPassportAuth, hasUser: !!req.user });
   
   // If user is authenticated via passport, allow
   if (isPassportAuth && req.user) {
