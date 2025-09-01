@@ -48,7 +48,8 @@ import {
   MoreHorizontal,
   CheckSquare,
   Square,
-  Archive
+  Archive,
+  X
 } from "lucide-react";
 import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
@@ -506,6 +507,118 @@ export default function B2BQuotes() {
   // Search and filter state
   const [searchTerm, setSearchTerm] = useState("");
   const [companyFilter, setCompanyFilter] = useState("all");
+  
+  // Edit mode state
+  const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
+  
+  // Function to load quote data for editing
+  const loadQuoteForEditing = (quote: any) => {
+    try {
+      console.log('Loading quote for editing:', quote);
+      
+      // Populate contact information
+      if (quote.contactInfo) {
+        setExtractedData(prev => ({
+          ...prev,
+          contactInfo: {
+            name: quote.contactInfo.name || '',
+            email: quote.contactInfo.email || '',
+            company: quote.contactInfo.company || '',
+            phone: quote.contactInfo.phone || ''
+          }
+        }));
+      }
+      
+      // Populate addresses
+      if (quote.shippingAddress) {
+        setExtractedData(prev => ({
+          ...prev,
+          shippingAddress: {
+            street: quote.shippingAddress.street || quote.shippingAddress.street1 || '',
+            street2: quote.shippingAddress.street2 || '',
+            city: quote.shippingAddress.city || '',
+            state: quote.shippingAddress.state || '',
+            zip: quote.shippingAddress.zip || quote.shippingAddress.zipCode || '',
+            country: quote.shippingAddress.country || 'Australia',
+            firstName: quote.shippingAddress.firstName || '',
+            lastName: quote.shippingAddress.lastName || '',
+            company: quote.shippingAddress.company || '',
+            phone: quote.shippingAddress.phone || ''
+          }
+        }));
+      }
+      
+      if (quote.billingAddress) {
+        setExtractedData(prev => ({
+          ...prev,
+          billingAddress: {
+            street: quote.billingAddress.street || quote.billingAddress.street1 || '',
+            street2: quote.billingAddress.street2 || '',
+            city: quote.billingAddress.city || '',
+            state: quote.billingAddress.state || '',
+            zip: quote.billingAddress.zip || quote.billingAddress.zipCode || '',
+            country: quote.billingAddress.country || 'Australia',
+            firstName: quote.billingAddress.firstName || '',
+            lastName: quote.billingAddress.lastName || '',
+            company: quote.billingAddress.company || '',
+            phone: quote.billingAddress.phone || ''
+          }
+        }));
+      }
+      
+      // Populate products
+      if (quote.productList && quote.productList.length > 0) {
+        setExtractedData(prev => ({
+          ...prev,
+          items: quote.productList.map((product: any) => ({
+            sku: product.sku || '',
+            description: product.productName || product.name || '',
+            quantity: product.quantity || 1,
+            unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
+            notes: product.notes || '',
+            productId: product.productId || '',
+            variantId: product.variantId || ''
+          }))
+        }));
+      }
+      
+      // Populate shipping method
+      if (quote.shippingMethod) {
+        if (quote.shippingMethod.type === 'custom') {
+          setUseCustomShipping(true);
+          setSelectedCustomMethod(quote.shippingMethod.id || '');
+          setCustomShippingCost(quote.shippingMethod.cost?.toString() || '0');
+        } else {
+          setUseCustomShipping(false);
+          setSelectedShipping(quote.shippingMethod.id || '');
+        }
+      }
+      
+      // Populate reference numbers
+      setExtractedData(prev => ({
+        ...prev,
+        poNumber: quote.poNumber || '',
+        referenceNumber: quote.referenceNumber || ''
+      }));
+      
+      // Set editing mode and switch to review tab
+      setEditingQuoteId(quote.quoteId?.toString() || quote.id?.toString());
+      setActiveTab("review");
+      
+      toast({
+        title: "Quote Loaded for Editing",
+        description: `Quote ${quote.quoteNumber} is now loaded in the review tab for editing.`
+      });
+      
+    } catch (error) {
+      console.error('Error loading quote for editing:', error);
+      toast({
+        title: "Error Loading Quote",
+        description: "Failed to load quote data for editing. Please try again.",
+        variant: "destructive"
+      });
+    }
+  };
 
   // Bulk selection helpers
   const handleSelectQuote = (quoteId: string, checked: boolean) => {
@@ -807,17 +920,67 @@ export default function B2BQuotes() {
     onSuccess: (data) => {
       console.log("Quote created successfully:", data);
       toast({
-        title: "Quote Created",
-        description: `Quote #${data.quoteId || data.id} has been saved to BigCommerce`,
+        title: editingQuoteId ? "Quote Updated" : "Quote Created",
+        description: `Quote #${data.quoteId || data.id} has been ${editingQuoteId ? 'updated in' : 'saved to'} BigCommerce`,
       });
+      
+      // Clear editing mode if we were editing
+      if (editingQuoteId) {
+        setEditingQuoteId(null);
+      }
+      
       queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
       setActiveTab("quotes");
     },
     onError: (error) => {
       console.error("Quote creation error:", error);
       toast({
-        title: "Quote Creation Failed",
-        description: error instanceof Error ? error.message : "Failed to create quote",
+        title: editingQuoteId ? "Quote Update Failed" : "Quote Creation Failed",
+        description: error instanceof Error ? error.message : `Failed to ${editingQuoteId ? 'update' : 'create'} quote`,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update existing quote in BigCommerce
+  const updateQuoteMutation = useMutation({
+    mutationFn: async ({ quoteId, quoteData }: { quoteId: string, quoteData: ExtractedData & { shipping?: ShippingMethod } }) => {
+      console.log("Updating quote with data:", { quoteId, quoteData });
+      
+      const response = await fetch(`/api/b2b-quotes/${quoteId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(quoteData),
+      });
+      
+      const responseData = await response.json();
+      console.log("Quote update response:", responseData);
+      
+      if (!response.ok) {
+        console.error("Quote update failed:", responseData);
+        throw new Error(responseData.message || responseData.error || "Failed to update quote");
+      }
+      
+      return responseData;
+    },
+    onSuccess: (data) => {
+      console.log("Quote updated successfully:", data);
+      toast({
+        title: "Quote Updated",
+        description: `Quote #${data.quoteNumber} has been updated in BigCommerce`,
+      });
+      
+      // Clear editing mode
+      setEditingQuoteId(null);
+      
+      queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
+      setActiveTab("quotes");
+    },
+    onError: (error) => {
+      console.error("Quote update error:", error);
+      toast({
+        title: "Quote Update Failed",
+        description: error instanceof Error ? error.message : "Failed to update quote",
         variant: "destructive",
       });
     },
@@ -1123,22 +1286,30 @@ export default function B2BQuotes() {
       };
     }
     
-    console.log("Creating quote with shipping method:", shippingMethod);
+    console.log(`${editingQuoteId ? 'Updating' : 'Creating'} quote with shipping method:`, shippingMethod);
     
     const selectedCompany = companies?.find(c => c.id === selectedCompanyId);
     const finalCompanyName = extractedData.companyName || (selectedCompany ? selectedCompany.name : undefined);
     
-    console.log("Quote creation data:", {
+    console.log(`Quote ${editingQuoteId ? 'update' : 'creation'} data:`, {
+      quoteId: editingQuoteId,
       companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       companyName: finalCompanyName,
       buyerEmail: extractedData.buyerEmail
     });
     
-    createQuoteMutation.mutate({
+    const quoteData = {
       ...extractedData,
       companyName: finalCompanyName, // Ensure company name from selected company is passed
       shipping: shippingMethod || undefined
-    });
+    };
+    
+    // Use different mutation based on editing mode
+    if (editingQuoteId) {
+      updateQuoteMutation.mutate({ quoteId: editingQuoteId, quoteData });
+    } else {
+      createQuoteMutation.mutate(quoteData);
+    }
   };
 
   const handleUpdateField = (field: string, value: any) => {
@@ -2604,26 +2775,47 @@ export default function B2BQuotes() {
                 <div className="flex gap-2">
                   <Button 
                     onClick={handleCreateQuote}
-                    disabled={createQuoteMutation.isPending || !extractedData.buyerEmail || 
+                    disabled={(createQuoteMutation.isPending || updateQuoteMutation.isPending) || !extractedData.buyerEmail || 
                              (!extractedData.products || extractedData.products.length === 0)}
                   >
-                    {createQuoteMutation.isPending ? (
+                    {(createQuoteMutation.isPending || updateQuoteMutation.isPending) ? (
                       <>
                         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Creating...
+                        {editingQuoteId ? 'Updating...' : 'Creating...'}
                       </>
                     ) : (
                       <>
                         <Save className="mr-2 h-4 w-4" />
-                        Save Quote to BigCommerce
+                        {editingQuoteId ? 'Update Quote in BigCommerce' : 'Save Quote to BigCommerce'}
                       </>
                     )}
                   </Button>
                   
-                  {createQuoteMutation.data?.id && (
+                  {editingQuoteId && (
                     <Button 
                       variant="outline"
-                      onClick={() => sendEmailMutation.mutate({ quoteId: createQuoteMutation.data.id })}
+                      onClick={() => {
+                        setEditingQuoteId(null);
+                        toast({
+                          title: "Edit Mode Cancelled",
+                          description: "Returned to new quote creation mode."
+                        });
+                      }}
+                    >
+                      <X className="mr-2 h-4 w-4" />
+                      Cancel Edit
+                    </Button>
+                  )}
+                  
+                  {(createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId) && (
+                    <Button 
+                      variant="outline"
+                      onClick={() => {
+                        const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId;
+                        if (quoteId) {
+                          sendEmailMutation.mutate({ quoteId });
+                        }
+                      }}
                       disabled={sendEmailMutation.isPending}
                     >
                       {sendEmailMutation.isPending ? (
@@ -3017,10 +3209,19 @@ export default function B2BQuotes() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => window.open(`https://superpharmacyplus.com.au/#/quoteDetail/${quoteId}`, '_blank')}
+                                  onClick={() => {
+                                    // Check if this quote was created in our app
+                                    if (quote.isAppCreated) {
+                                      // Load quote data for editing in our app
+                                      loadQuoteForEditing(quote);
+                                    } else {
+                                      // Open external BigCommerce editor for externally created quotes
+                                      window.open(`https://superpharmacyplus.com.au/#/quoteDetail/${quoteId}`, '_blank');
+                                    }
+                                  }}
                                 >
                                   <Edit className="mr-1 h-3 w-3" />
-                                  Edit Quote
+                                  {quote.isAppCreated ? 'Edit Quote' : 'Edit in BigCommerce'}
                                 </Button>
                                 <Button
                                   size="sm"

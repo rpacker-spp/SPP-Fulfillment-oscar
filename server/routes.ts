@@ -8091,14 +8091,22 @@ Date Calculation Details:
         })
       );
       
+      // Check which quotes were created in this app by looking at local database
+      const localQuotes = await storage.getB2bQuotes();
+      const localQuoteIds = new Set(localQuotes.map(q => q.bigcommerceQuoteId).filter(Boolean));
+      
       // Map BigCommerce B2B API response to frontend expected structure
       const mappedQuotes = quotesWithDetails.map((quote: any) => {
         const details = quote.details || {};
+        const quoteIdStr = (quote.quoteId || quote.id)?.toString();
+        const isAppCreated = localQuoteIds.has(quoteIdStr);
+        
         return {
         // Core IDs
         quoteId: quote.quoteId || quote.id,
         quoteNumber: quote.quoteNumber,
         id: quote.quoteId || quote.id,
+        isAppCreated, // Flag to indicate if this quote was created in our app
         
         // Contact information
         contactInfo: quote.contactInfo || {},
@@ -8743,6 +8751,81 @@ Date Calculation Details:
     } catch (error) {
       console.error("Error deleting B2B quote:", error);
       res.status(500).json({ message: "Failed to delete B2B quote" });
+    }
+  });
+
+  // Update existing quote in BigCommerce B2B
+  app.put("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      console.log("=== B2B Quote Update ===");
+      console.log("Quote ID:", id);
+      console.log("User:", req.user?.email || 'Unknown');
+      console.log("Request body:", JSON.stringify(req.body, null, 2));
+      
+      if (!b2bApiToken) {
+        console.error("Missing BC_B2B_API_TOKEN");
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      }
+
+      // Format the update data similar to create
+      const updateData = {
+        // Include all the same fields as create but for update
+        ...req.body,
+        updatedAt: new Date().toISOString()
+      };
+
+      // Update quote in BigCommerce B2B
+      const updateResponse = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
+        {
+          method: 'PUT',
+          headers: {
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(updateData)
+        }
+      );
+
+      const updateResult = await updateResponse.json();
+      console.log("BigCommerce B2B update response:", updateResult);
+
+      if (!updateResponse.ok) {
+        console.error("BigCommerce B2B update failed:", updateResult);
+        return res.status(updateResponse.status).json({
+          message: updateResult.message || "Failed to update quote in BigCommerce B2B",
+          error: updateResult
+        });
+      }
+
+      // Also update in local database if it exists
+      const localQuote = await storage.getB2bQuoteByBigcommerceId(id);
+      if (localQuote) {
+        await storage.updateB2bQuote(localQuote.id, {
+          extractedData: req.body,
+          status: 'updated',
+          updatedAt: new Date()
+        });
+        console.log("Updated local database record for quote:", id);
+      }
+
+      res.json({
+        success: true,
+        quoteId: id,
+        quoteNumber: updateResult.data?.quoteNumber || id,
+        message: "Quote updated successfully"
+      });
+
+    } catch (error: any) {
+      console.error("Quote update error:", error);
+      res.status(500).json({ 
+        message: "Failed to update quote", 
+        error: error.message 
+      });
     }
   });
 
