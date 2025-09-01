@@ -817,8 +817,8 @@ export default function B2BQuotes() {
         // Addresses
         billingAddress: billingAddress,
         shippingAddress: shippingAddress,
-        // Products (CRITICAL: Force complete items array replacement)
-        items: items,
+        // Products (CRITICAL: UI expects 'products' not 'items')
+        products: items,
         // Reference numbers
         poNumber: poNumber,
         referenceNumber: referenceNumber
@@ -826,10 +826,12 @@ export default function B2BQuotes() {
       
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
-        itemsCount: items.length,
+        productsCount: items.length, // FIXED: Now using products field
         referenceNumbers: { poNumber, referenceNumber },
         shippingData: quoteDetails.shippingMethod
       });
+      
+      console.log('🛒 Final product list for UI:', items);
       
       // Set editing mode and switch to review tab
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
@@ -838,6 +840,33 @@ export default function B2BQuotes() {
       if (companyId) {
         console.log('Setting company ID from quote details:', companyId);
         setSelectedCompanyId(companyId.toString());
+      }
+      
+      // CRITICAL: Reset all shipping state to ensure clean quote loading
+      setSelectedShipping("");
+      setSelectedCustomMethod("");  
+      setCustomShippingCost("");
+      setUseCustomShipping(false);
+      setShippingRatesError("");
+      
+      // Set shipping method states from quote data AFTER reset
+      if (quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0) {
+        const shippingMethod = quoteDetails.shippingMethod;
+        console.log('🚛 Configuring shipping from quote:', shippingMethod);
+        
+        if (shippingMethod.type === 'custom' || shippingMethod.isCustom) {
+          setUseCustomShipping(true);
+          setSelectedCustomMethod(shippingMethod.id || shippingMethod.b2bId || '');
+          setCustomShippingCost(shippingMethod.cost?.toString() || '0');
+          console.log('✅ Custom shipping configured:', {
+            method: shippingMethod.id || shippingMethod.b2bId,
+            cost: shippingMethod.cost
+          });
+        } else {
+          setUseCustomShipping(false);
+          setSelectedShipping(shippingMethod.id || shippingMethod.b2bId || '');
+          console.log('✅ Standard shipping configured:', shippingMethod.id || shippingMethod.b2bId);
+        }
       }
       
       setActiveTab("review");
