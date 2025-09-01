@@ -8076,6 +8076,34 @@ Date Calculation Details:
       if (quotes.length > 0) {
         console.log('Sample B2B quote structure:', JSON.stringify(quotes[0], null, 2));
       }
+      
+      // Debug: Specific investigation for QN008198 data mapping issue
+      const qn008198 = quotes.find((q: any) => q.quoteNumber === 'QN008198');
+      if (qn008198) {
+        console.log('🔍 QN008198 DEBUG - Raw quote object:', JSON.stringify(qn008198, null, 2));
+        console.log('🔍 QN008198 DEBUG - Company fields:', {
+          company: qn008198.company,
+          companyInfo: qn008198.companyInfo,
+          contactInfo: qn008198.contactInfo
+        });
+        console.log('🔍 QN008198 DEBUG - Quote ID mapping:', {
+          quoteId: qn008198.quoteId,
+          id: qn008198.id,
+          quoteNumber: qn008198.quoteNumber,
+          quoteTitle: qn008198.quoteTitle
+        });
+      }
+      
+      // Debug: Check for quote number duplicates
+      const quoteNumberCounts = {};
+      quotes.forEach((q: any) => {
+        const num = q.quoteNumber || 'NO_NUMBER';
+        quoteNumberCounts[num] = (quoteNumberCounts[num] || 0) + 1;
+      });
+      const duplicates = Object.entries(quoteNumberCounts).filter(([num, count]) => count > 1);
+      if (duplicates.length > 0) {
+        console.log('🚨 DUPLICATE QUOTE NUMBERS FOUND:', duplicates);
+      }
 
       // Function to fetch detailed quote information including products and shipping
       const fetchQuoteDetails = async (quoteId: number) => {
@@ -8094,6 +8122,17 @@ Date Calculation Details:
           if (detailResponse.ok) {
             const detailData = await detailResponse.json();
             console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
+            
+            // Debug specific quote QN008198 data mapping
+            if (detailData.data?.quoteNumber === 'QN008198') {
+              console.log('🔍 QN008198 DETAILED DEBUG - Company mapping:', {
+                'details.companyInfo': detailData.data.companyInfo,
+                'details.companyInfo.companyName': detailData.data.companyInfo?.companyName,
+                'quote.company': detailData.data.company,
+                'contactInfo.company': detailData.data.contactInfo?.company
+              });
+            }
+            
             return detailData.data;
           }
         } catch (error) {
@@ -8143,8 +8182,8 @@ Date Calculation Details:
         buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
         // Fix: Don't use createdBy (sales rep email) as fallback for customer email
         buyerEmail: quote.contactInfo?.email || quote.buyerEmail || '',
-        // Company name is directly in the 'company' field from B2B API
-        companyName: quote.company || quote.contactInfo?.company || quote.companyName || 'No Company',
+        // Company name should prioritize detailed company info 
+        companyName: details.companyInfo?.companyName || quote.company || quote.contactInfo?.company || quote.companyName || 'No Company',
         companyId: quote.companyId || quote.company?.id,
         
         // Order details
