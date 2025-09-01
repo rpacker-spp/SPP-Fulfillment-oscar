@@ -165,10 +165,7 @@ function App() {
           <PWAInstallPrompt />
           <OfflineIndicator />
           <AppUpdatePrompt />
-          <ServiceWorkerUpdater />
-          <GlobalErrorHandler />
         </div>
-        <Toaster />
       </QueryClientProvider>
     </ErrorBoundary>
   );
