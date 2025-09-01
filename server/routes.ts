@@ -9290,7 +9290,7 @@ Date Calculation Details:
       console.log('Priority 1: Searching by SKU...');
       try {
         const skuResponse = await fetch(
-          `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images&is_visible=true`,
+          `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images`,
           {
             headers: {
               'X-Auth-Client': clientId,
@@ -9321,7 +9321,7 @@ Date Calculation Details:
         // Try GTIN first
         try {
           const gtinResponse = await fetch(
-            `${apiPath}catalog/products?gtin=${encodeURIComponent(searchQuery)}&include=variants,images&is_visible=true`,
+            `${apiPath}catalog/products?gtin=${encodeURIComponent(searchQuery)}&include=variants,images`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -9345,7 +9345,7 @@ Date Calculation Details:
         if (foundProducts.length === 0) {
           try {
             const upcResponse = await fetch(
-              `${apiPath}catalog/products?upc=${encodeURIComponent(searchQuery)}&include=variants,images&is_visible=true`,
+              `${apiPath}catalog/products?upc=${encodeURIComponent(searchQuery)}&include=variants,images`,
               {
                 headers: {
                   'X-Auth-Client': clientId,
@@ -9379,7 +9379,7 @@ Date Calculation Details:
         console.log('Priority 3a: Searching names that start with query...');
         try {
           const startResponse = await fetch(
-            `${apiPath}catalog/products?name:like=${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}&is_visible=true`,
+            `${apiPath}catalog/products?name:like=${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -9404,7 +9404,7 @@ Date Calculation Details:
           console.log('Priority 3b: Broadening to wildcard name search...');
           try {
             const wildcardResponse = await fetch(
-              `${apiPath}catalog/products?name:like=*${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}&is_visible=true`,
+              `${apiPath}catalog/products?name:like=*${encodeURIComponent(searchQuery)}*&include=variants,images&limit=${limit}`,
               {
                 headers: {
                   'X-Auth-Client': clientId,
@@ -9430,7 +9430,7 @@ Date Calculation Details:
           console.log('Priority 3c: Fallback to keyword search...');
           try {
             const keywordResponse = await fetch(
-              `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}&is_visible=true`,
+              `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
               {
                 headers: {
                   'X-Auth-Client': clientId,
