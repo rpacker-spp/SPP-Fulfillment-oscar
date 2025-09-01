@@ -6245,14 +6245,20 @@ Date Calculation Details:
       });
 
       // Calculate totals for the quote - FIX FLOATING POINT PRECISION
-      const subtotal = parseFloat(lineItems.reduce((sum: number, item: any) => {
+      const rawSubtotal = lineItems.reduce((sum: number, item: any) => {
         const price = parseFloat(item.price) || 0;
         const quantity = parseInt(item.quantity) || 1;
+        console.log(`🔍 Item calc: $${price} × ${quantity} = $${price * quantity}`);
         return sum + (price * quantity);
-      }, 0).toFixed(2));
+      }, 0);
+      console.log(`🔍 Raw subtotal BEFORE fix: ${rawSubtotal}`);
+      
+      const subtotal = parseFloat(rawSubtotal.toFixed(2));
+      console.log(`🔍 Fixed subtotal AFTER .toFixed(2): ${subtotal}`);
       
       const discount = 0; // No discount for shipping calculation
       const grandTotal = parseFloat((subtotal - discount).toFixed(2));
+      console.log(`🔍 Fixed grandTotal: ${grandTotal}`);
 
       // Set expiration date to 30 days from now in MM/DD/YYYY format as required by B2B API
       const expiredDate = new Date();
@@ -8511,7 +8517,7 @@ Date Calculation Details:
       if (req.body.shipping) {
         (quoteData as any).shippingMethod = {
           name: req.body.shipping.name,
-          cost: shippingTotal, // Now using GST-inclusive shipping cost
+          cost: parseFloat(req.body.shipping.cost || 0), // Use shipping cost from request
           type: req.body.shipping.type || 'custom',
           estimatedDays: req.body.shipping.estimatedDays || null
         };
