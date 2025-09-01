@@ -904,8 +904,9 @@ export default function B2BQuotes() {
         companyName: companyName
       });
       
-      // Set editing mode FIRST
+      // Set editing mode FIRST and reset shipping modification flag
       setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
+      setUserModifiedShipping(false); // Reset so quote shipping loads initially
       
       // Set company ID in dropdown  
       if (companyId) {
@@ -933,28 +934,31 @@ export default function B2BQuotes() {
           // Configure shipping from quote data
           if (shippingMethodToSet) {
             console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
-          
-          if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
-            console.log('🎯 Setting CUSTOM shipping method (delayed)');
-            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
-            const methodCost = shippingMethodToSet.cost?.toString() || '0';
             
-            setUseCustomShipping(true);
-            setSelectedCustomMethod(methodId);
-            setCustomShippingCost(methodCost);
-            
-            console.log('✅ Custom shipping configured (delayed):', {
-              useCustomShipping: true,
-              selectedCustomMethod: methodId,
-              customShippingCost: methodCost,
-              methodDescription: shippingMethodToSet.description || shippingMethodToSet.name
-            });
-          } else {
-            console.log('🎯 Setting STANDARD shipping method (delayed)');
-            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
-            setSelectedShipping(methodId);
-            console.log('✅ Standard shipping configured (delayed):', methodId);
+            if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
+              console.log('🎯 Setting CUSTOM shipping method (delayed)');
+              const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+              const methodCost = shippingMethodToSet.cost?.toString() || '0';
+              
+              setUseCustomShipping(true);
+              setSelectedCustomMethod(methodId);
+              setCustomShippingCost(methodCost);
+              
+              console.log('✅ Custom shipping configured (delayed):', {
+                useCustomShipping: true,
+                selectedCustomMethod: methodId,
+                customShippingCost: methodCost,
+                methodDescription: shippingMethodToSet.description || shippingMethodToSet.name
+              });
+            } else {
+              console.log('🎯 Setting STANDARD shipping method (delayed)');
+              const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+              setSelectedShipping(methodId);
+              console.log('✅ Standard shipping configured (delayed):', methodId);
+            }
           }
+        } else {
+          console.log('🔒 USER MODIFIED SHIPPING - Preserving user selections');
         }
         
         // Switch to review tab
@@ -3012,6 +3016,7 @@ export default function B2BQuotes() {
                                 setUseCustomShipping(false);
                                 setSelectedCustomMethod("");
                                 setCustomShippingCost("");
+                                setUserModifiedShipping(true); // Track user modification
                               }}
                             >
                               <Truck className="h-4 w-4 mr-1" />
@@ -3024,6 +3029,7 @@ export default function B2BQuotes() {
                               onClick={() => {
                                 setUseCustomShipping(true);
                                 setSelectedShipping("");
+                                setUserModifiedShipping(true); // Track user modification
                               }}
                             >
                               <Package className="h-4 w-4 mr-1" />
@@ -3036,7 +3042,10 @@ export default function B2BQuotes() {
                             shippingRates.length > 0 ? (
                               <div className="space-y-2">
                                 <Label>Select Calculated Rate</Label>
-                                <Select value={selectedShipping} onValueChange={setSelectedShipping}>
+                                <Select value={selectedShipping} onValueChange={(value) => {
+                                  setSelectedShipping(value);
+                                  setUserModifiedShipping(true); // Track user modification
+                                }}>
                                   <SelectTrigger>
                                     <SelectValue placeholder="Select shipping rate" />
                                   </SelectTrigger>
@@ -3076,7 +3085,10 @@ export default function B2BQuotes() {
                                 <>
                                   <div>
                                     <Label htmlFor="custom-method">Select Custom Method</Label>
-                                    <Select value={selectedCustomMethod} onValueChange={setSelectedCustomMethod}>
+                                    <Select value={selectedCustomMethod} onValueChange={(value) => {
+                                      setSelectedCustomMethod(value);
+                                      setUserModifiedShipping(true); // Track user modification
+                                    }}>
                                       <SelectTrigger className="w-full">
                                         <SelectValue placeholder="Choose custom shipping method" />
                                       </SelectTrigger>
