@@ -8334,13 +8334,17 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
-      // Prepare email configuration according to BigCommerce B2B API requirements
-      const emailConfig = {
-        template, // Template selection (Database, Simple, Custom)
-        withAttach, // Include quote as attachment (PDF)
-        language, // Email language
-        ...(ccEmail && { ccEmail }) // Include CC email if provided
+      // Prepare email configuration according to BigCommerce B2B API specification
+      const requestBody = {
+        quoteId: id,                    // Changed from rfqId
+        email: toAddress,               // Main recipient email
+        withAttach,                     // Include quote as attachment (PDF)
+        emailTemplate: template,        // Changed from template
+        emailLang: language,            // Changed from language
+        ...(ccEmail && { ccTo: [ccEmail] }) // Changed from ccEmail to ccTo array
       };
+
+      console.log("Sending BigCommerce B2B email request:", requestBody);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`,
@@ -8351,10 +8355,7 @@ Date Calculation Details:
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({
-            rfqId: id,
-            ...emailConfig
-          })
+          body: JSON.stringify(requestBody)
         }
       );
 
