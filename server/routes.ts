@@ -8102,7 +8102,8 @@ Date Calculation Details:
         // Contact information
         contactInfo: quote.contactInfo || {},
         buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
-        buyerEmail: quote.contactInfo?.email || quote.buyerEmail || quote.createdBy,
+        // Fix: Don't use createdBy (sales rep email) as fallback for customer email
+        buyerEmail: quote.contactInfo?.email || quote.buyerEmail || '',
         // Company name is directly in the 'company' field from B2B API
         companyName: quote.company || quote.contactInfo?.company || quote.companyName || 'No Company',
         companyId: quote.companyId || quote.company?.id,
