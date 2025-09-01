@@ -8313,6 +8313,7 @@ Date Calculation Details:
         }
       } else {
         console.log('⚠️ QN008198 not found in quotes list for manual debug');
+      console.log('📊 Current quotes in BigCommerce B2B response:', quotes.map((q: any) => q.quoteNumber));
       }
 
       // Fetch details for all quotes to get proper totals
