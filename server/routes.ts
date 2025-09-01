@@ -8032,6 +8032,65 @@ Date Calculation Details:
     }
   });
   
+  // Manual B2B Quote Lookup for debugging
+  app.get('/api/debug-quote/:quoteNumber', isAuthenticated, async (req, res) => {
+    try {
+      const { quoteNumber } = req.params;
+      console.log(`🔍 Manual debug lookup for quote: ${quoteNumber}`);
+      
+      // First get the quote list to find the ID
+      const listResponse = await fetch(`${process.env.BIGCOMMERCE_B2B_API_URL}/api/io/rfq`, {
+        headers: {
+          'Authorization': `Bearer ${process.env.BIGCOMMERCE_B2B_ACCESS_TOKEN}`,
+          'Content-Type': 'application/json'
+        }
+      });
+      
+      if (listResponse.ok) {
+        const listData = await listResponse.json();
+        console.log(`📋 Found ${listData.data?.length || 0} quotes in B2B API`);
+        
+        const targetQuote = listData.data?.find((q: any) => q.quoteNumber === quoteNumber);
+        if (targetQuote) {
+          console.log(`✅ Found ${quoteNumber} with ID: ${targetQuote.quoteId || targetQuote.id}`);
+          
+          // Get detailed data for this specific quote
+          const detailResponse = await fetch(`${process.env.BIGCOMMERCE_B2B_API_URL}/api/io/rfq/${targetQuote.quoteId || targetQuote.id}`, {
+            headers: {
+              'Authorization': `Bearer ${process.env.BIGCOMMERCE_B2B_ACCESS_TOKEN}`,
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          if (detailResponse.ok) {
+            const detailData = await detailResponse.json();
+            console.log(`🎯 COMPLETE ${quoteNumber} PAYLOAD FROM BIGCOMMERCE B2B:`, JSON.stringify(detailData.data, null, 2));
+            
+            return res.json({
+              success: true,
+              quoteNumber: quoteNumber,
+              quoteId: targetQuote.quoteId || targetQuote.id,
+              payload: detailData.data
+            });
+          } else {
+            console.log(`❌ Failed to get details for ${quoteNumber}:`, detailResponse.status);
+            return res.status(500).json({ error: 'Failed to get quote details' });
+          }
+        } else {
+          console.log(`❌ Quote ${quoteNumber} not found in B2B API response`);
+          console.log('Available quotes:', listData.data?.map((q: any) => q.quoteNumber).slice(0, 10));
+          return res.status(404).json({ error: 'Quote not found' });
+        }
+      } else {
+        console.log('❌ Failed to get B2B quotes list:', listResponse.status);
+        return res.status(500).json({ error: 'Failed to fetch quotes list' });
+      }
+    } catch (error) {
+      console.error('❌ Error in debug quote lookup:', error);
+      return res.status(500).json({ error: 'Internal server error' });
+    }
+  });
+
   // Get all quotes from BigCommerce B2B
   app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
