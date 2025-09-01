@@ -8328,13 +8328,14 @@ Date Calculation Details:
           b2bProductData: product.b2bProductData
         });
         
-        // Extract GST-exclusive price based on tax code
+        // For BigCommerce B2B API, we need to send GST-exclusive prices
+        // The API will add tax on top based on our taxTotal field
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
         const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
         
-        // If product has GST, extract the ex-GST price
-        // If no GST, use price as-is
-        const basePrice = taxCode === 'GST' ? frontendPrice / 1.1 : frontendPrice;
+        // BigCommerce expects ex-GST prices regardless of tax code
+        // We'll track which items have GST for tax calculation
+        const basePrice = frontendPrice; // Keep original price
         const offeredPrice = basePrice;
         
         console.log(`✅ Product ${index + 1} prices:`, {
@@ -8343,7 +8344,7 @@ Date Calculation Details:
           frontendPrice: frontendPrice,
           basePrice: basePrice,
           offeredPrice: offeredPrice,
-          priceLogic: taxCode === 'GST' ? 'GST removed (÷1.1)' : 'No GST'
+          priceLogic: 'Using frontend price as-is (GST-inclusive)'
         });
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
@@ -8408,35 +8409,48 @@ Date Calculation Details:
       const discount = 0;
       const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
       
-      // Calculate totals - productList already has ex-GST prices
-      let subtotalExcTax = 0;
-      let productTax = 0;
+      // Calculate totals - BigCommerce expects GST-inclusive prices in productList
+      // But tax-exclusive totals for subtotal/shipping
+      let subtotalIncTax = 0;
       
       productList.forEach((productItem: any, index: number) => {
         const product = products[index];
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
-        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
-        const itemExcTax = productItem.quantity * productItem.basePrice; // Already ex-GST
+        const itemTotal = productItem.quantity * productItem.basePrice; // basePrice is GST-inclusive
         
-        console.log(`Product ${index + 1} tax calculation:`, {
+        console.log(`Product ${index + 1} calculation:`, {
           sku: productItem.sku,
           taxCode: taxCode,
           hasGST: taxCode === 'GST',
-          frontendPrice: frontendPrice,
-          exGstPrice: productItem.basePrice,
+          basePrice: productItem.basePrice,
           quantity: productItem.quantity,
-          itemExcTax: itemExcTax
+          itemTotal: itemTotal
         });
         
-        subtotalExcTax += itemExcTax;
+        subtotalIncTax += itemTotal;
+      });
+      
+      // Extract tax-exclusive amounts for BigCommerce totals
+      // Only products with "GST" tax code have tax
+      let taxableAmount = 0;
+      let nonTaxableAmount = 0;
+      
+      products.forEach((product: any, index: number) => {
+        const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
+        const productItem = productList[index];
+        const itemTotal = productItem.quantity * productItem.basePrice;
         
-        // Calculate tax for GST products
         if (taxCode === 'GST') {
-          // Tax is the difference between frontend price and ex-GST price
-          const itemTax = (frontendPrice - productItem.basePrice) * productItem.quantity;
-          productTax += itemTax;
+          taxableAmount += itemTotal; // This includes GST
+        } else {
+          nonTaxableAmount += itemTotal; // No GST
         }
       });
+      
+      // Calculate ex-GST amounts
+      const taxableExcTax = taxableAmount / 1.1; // Remove GST from taxable items
+      const productTax = taxableAmount - taxableExcTax; // GST amount
+      const subtotalExcTax = taxableExcTax + nonTaxableAmount; // Total ex-GST
       
       // Shipping tax calculation (assuming 10% GST on shipping)
       const shippingCostExcTax = shippingCostIncTax / 1.1;
@@ -8563,6 +8577,8 @@ Date Calculation Details:
         console.log(`  ${p.sku}: $${p.basePrice.toFixed(2)} x ${p.quantity} = $${itemTotal.toFixed(2)} (Tax Code: ${taxCode || 'None'})`);
       });
       console.log('\nTax Calculation:');
+      console.log(`  Taxable products (with GST): $${taxableAmount.toFixed(2)}`);
+      console.log(`  Non-taxable products: $${nonTaxableAmount.toFixed(2)}`);
       console.log(`  Subtotal (exc GST): $${subtotalExcTax.toFixed(2)}`);
       console.log(`  Product tax: $${productTax.toFixed(2)}`);
       console.log(`  Shipping (inc GST): $${shippingCostIncTax.toFixed(2)}`);
