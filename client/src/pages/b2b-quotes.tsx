@@ -571,6 +571,29 @@ export default function B2BQuotes() {
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
   const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
   
+  // DEBUG: Track extractedData changes to catch when data gets lost
+  useEffect(() => {
+    if (editingQuoteId) {
+      console.log('🔍 EXTRACTED DATA CHANGED in edit mode:');
+      console.log('  - Buyer Email:', extractedData.buyerEmail || 'MISSING');
+      console.log('  - Buyer Name:', extractedData.buyerName || 'MISSING');
+      console.log('  - Products Count:', extractedData.products?.length || 0);
+      console.log('  - Shipping Address Street:', extractedData.shippingAddress?.street || 'MISSING');
+      console.log('  - Billing Address Street:', extractedData.billingAddress?.street || 'MISSING');
+      
+      // Check button enable conditions with current state
+      const hasEmail = !!extractedData.buyerEmail;
+      const hasProducts = !!(extractedData.products && extractedData.products.length > 0);
+      const hasShipping = !!(selectedShipping || useCustomShipping || extractedData.customShipping?.name);
+      
+      console.log('🔘 CURRENT BUTTON CONDITIONS:');
+      console.log('  - Email check:', hasEmail);
+      console.log('  - Products check:', hasProducts);
+      console.log('  - Shipping check:', hasShipping);
+      console.log('  - Button enabled:', hasEmail && hasProducts && hasShipping);
+    }
+  }, [extractedData, editingQuoteId, selectedShipping, useCustomShipping]);
+  
   // Bulk actions state
   const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
   const [showBulkActions, setShowBulkActions] = useState(false);
@@ -867,7 +890,7 @@ export default function B2BQuotes() {
       
       // SINGLE STATE UPDATE - Consolidate all data extraction into one update  
       // FORCE COMPLETE RESET to ensure clean state for new quote
-      setExtractedData({
+      const newExtractedData = {
         // Contact information
         buyerName: buyerName,
         buyerEmail: buyerEmail,
@@ -881,7 +904,10 @@ export default function B2BQuotes() {
         // Reference numbers
         poNumber: poNumber,
         referenceNumber: referenceNumber
-      });
+      };
+      
+      console.log('📋 ABOUT TO SET EXTRACTED DATA:', newExtractedData);
+      setExtractedData(newExtractedData);
       
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
@@ -965,23 +991,7 @@ export default function B2BQuotes() {
         setActiveTab("review");
         console.log('📋 Switched to review tab after all state updates');
         
-        // Force a final check of current extractedData state
-        setTimeout(() => {
-          console.log('🔍 FORCING STATE CHECK - Current extractedData:', extractedData);
-          console.log('🔍 Products in state:', extractedData.products?.length || 'NONE');
-          console.log('🔍 First product details:', extractedData.products?.[0]);
-          
-          // DEBUG: Check button disable conditions
-          const hasEmail = !!extractedData.buyerEmail;
-          const hasProducts = !!(extractedData.products && extractedData.products.length > 0);
-          const hasShipping = !!(selectedShipping || useCustomShipping || extractedData.customShipping?.name);
-          
-          console.log('🔘 BUTTON DISABLE CONDITIONS:');
-          console.log('  - Has email:', hasEmail, '(email:', extractedData.buyerEmail, ')');
-          console.log('  - Has products:', hasProducts, '(count:', extractedData.products?.length || 0, ')');
-          console.log('  - Has shipping:', hasShipping, '(selectedShipping:', selectedShipping, 'useCustomShipping:', useCustomShipping, 'customShipping:', extractedData.customShipping?.name, ')');
-          console.log('  - Button should be ENABLED:', hasEmail && hasProducts && hasShipping);
-        }, 50);
+        // State check will happen after React updates - no setTimeout closure issues
       }, 200);
       
       // Log final extracted data for debugging
