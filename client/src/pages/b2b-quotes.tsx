@@ -517,57 +517,62 @@ export default function B2BQuotes() {
     try {
       console.log('Loading quote for editing:', quote);
       
-      // Populate contact information
-      if (quote.contactInfo) {
-        setExtractedData(prev => ({
-          ...prev,
-          contactInfo: {
-            name: quote.contactInfo.name || '',
-            email: quote.contactInfo.email || '',
-            company: quote.contactInfo.company || '',
-            phone: quote.contactInfo.phone || ''
-          }
-        }));
-      }
+      // Extract contact information from BigCommerce structure
+      // BigCommerce uses salesRepInfo for sales rep and companyInfo for buyer
+      const buyerName = quote.quoteTitle || ''; // BigCommerce uses quoteTitle for buyer name
+      const buyerEmail = quote.salesRepInfo?.salesRepEmail || quote.companyInfo?.companyEmail || '';
+      const companyName = quote.companyInfo?.companyName || '';
+      const companyPhone = quote.companyInfo?.phoneNumber || '';
       
-      // Populate addresses
-      if (quote.shippingAddress) {
+      // Populate contact information using actual BigCommerce fields
+      setExtractedData(prev => ({
+        ...prev,
+        contactInfo: {
+          name: buyerName,
+          email: buyerEmail,
+          company: companyName,
+          phone: companyPhone
+        }
+      }));
+      
+      // Extract addresses from companyInfo (BigCommerce structure)
+      if (quote.companyInfo) {
+        const companyInfo = quote.companyInfo;
         setExtractedData(prev => ({
           ...prev,
           shippingAddress: {
-            street: quote.shippingAddress.street || quote.shippingAddress.street1 || '',
-            street2: quote.shippingAddress.street2 || '',
-            city: quote.shippingAddress.city || '',
-            state: quote.shippingAddress.state || '',
-            zip: quote.shippingAddress.zip || quote.shippingAddress.zipCode || '',
-            country: quote.shippingAddress.country || 'Australia',
-            firstName: quote.shippingAddress.firstName || '',
-            lastName: quote.shippingAddress.lastName || '',
-            company: quote.shippingAddress.company || '',
-            phone: quote.shippingAddress.phone || ''
+            street: companyInfo.companyAddress || '',
+            street2: '',
+            city: companyInfo.companyCity || '',
+            state: companyInfo.companyState || '',
+            zip: companyInfo.companyZipCode || '',
+            country: companyInfo.companyCountry || 'Australia',
+            firstName: '',
+            lastName: '',
+            company: companyInfo.companyName || '',
+            phone: companyInfo.phoneNumber || ''
           }
         }));
-      }
-      
-      if (quote.billingAddress) {
+        
+        // Use same as billing if no separate billing address
         setExtractedData(prev => ({
           ...prev,
           billingAddress: {
-            street: quote.billingAddress.street || quote.billingAddress.street1 || '',
-            street2: quote.billingAddress.street2 || '',
-            city: quote.billingAddress.city || '',
-            state: quote.billingAddress.state || '',
-            zip: quote.billingAddress.zip || quote.billingAddress.zipCode || '',
-            country: quote.billingAddress.country || 'Australia',
-            firstName: quote.billingAddress.firstName || '',
-            lastName: quote.billingAddress.lastName || '',
-            company: quote.billingAddress.company || '',
-            phone: quote.billingAddress.phone || ''
+            street: companyInfo.companyAddress || '',
+            street2: '',
+            city: companyInfo.companyCity || '',
+            state: companyInfo.companyState || '',
+            zip: companyInfo.companyZipCode || '',
+            country: companyInfo.companyCountry || 'Australia',
+            firstName: '',
+            lastName: '',
+            company: companyInfo.companyName || '',
+            phone: companyInfo.phoneNumber || ''
           }
         }));
       }
       
-      // Populate products
+      // Populate products from BigCommerce productList
       if (quote.productList && quote.productList.length > 0) {
         setExtractedData(prev => ({
           ...prev,
@@ -583,16 +588,24 @@ export default function B2BQuotes() {
         }));
       }
       
-      // Populate shipping method
+      // Populate shipping method from BigCommerce shippingMethod
       if (quote.shippingMethod) {
-        if (quote.shippingMethod.type === 'custom') {
+        console.log('Setting shipping method from quote:', quote.shippingMethod);
+        
+        // Check if it's a custom shipping method
+        if (quote.shippingMethod.type === 'custom' || quote.shippingMethod.isCustom) {
           setUseCustomShipping(true);
-          setSelectedCustomMethod(quote.shippingMethod.id || '');
+          setSelectedCustomMethod(quote.shippingMethod.id || quote.shippingMethod.b2bId || '');
           setCustomShippingCost(quote.shippingMethod.cost?.toString() || '0');
         } else {
           setUseCustomShipping(false);
-          setSelectedShipping(quote.shippingMethod.id || '');
+          setSelectedShipping(quote.shippingMethod.id || quote.shippingMethod.b2bId || '');
         }
+      }
+      
+      // Set selected company ID from BigCommerce
+      if (quote.companyInfo?.bcId) {
+        setSelectedCompanyId(quote.companyInfo.bcId.toString());
       }
       
       // Populate reference numbers
@@ -608,7 +621,7 @@ export default function B2BQuotes() {
       
       toast({
         title: "Quote Loaded for Editing",
-        description: `Quote ${quote.quoteNumber} is now loaded in the review tab for editing.`
+        description: `Quote ${quote.quoteNumber} is now loaded in the review tab for editing. All details have been populated.`
       });
       
     } catch (error) {
