@@ -1073,7 +1073,16 @@ export default function OrderFulfillment() {
         <CardContent className="p-6 pt-[2px] pb-[2px]">
           <div className="flex items-center justify-between mb-3">
             <div>
-              <h2 className="text-2xl font-bold text-secondary">Order #{order.bigcommerceOrderId}</h2>
+              <h2 className="text-2xl font-bold text-secondary">
+                <a 
+                  href={`https://store-js3ghti4c3.mybigcommerce.com/manage/orders?viewId=${order.bigcommerceOrderId}&orderTo=${order.bigcommerceOrderId}&orderFrom=${order.bigcommerceOrderId}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-blue-600 hover:underline transition-colors"
+                >
+                  Order #{order.bigcommerceOrderId}
+                </a>
+              </h2>
               <p className="text-gray-600">Customer: {order.customerName}</p>
             </div>
             <div className="flex gap-2">
