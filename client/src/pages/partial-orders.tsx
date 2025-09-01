@@ -450,11 +450,11 @@ export default function PartialOrders() {
         return acc;
       }, {} as Record<string, FulfillmentLog & { orderData?: any }>);
 
-    // Filter for orders where the most recent status is partial/incomplete
+    // Filter for orders where the most recent status is partial/incomplete (exclude refunded orders)
     const partialLogs = Object.values(mostRecentLogs)
       .filter(log => {
-        // Only show orders that are CURRENTLY partial or incomplete
-        return log.status === 'partial' || log.status === 'incomplete';
+        // Only show orders that are CURRENTLY partial or incomplete, but not refunded
+        return (log.status === 'partial' || log.status === 'incomplete') && log.status !== 'refunded';
       });
     
     console.log(`Orders currently partial/incomplete: ${partialLogs.length}`);
