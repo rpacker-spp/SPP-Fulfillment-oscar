@@ -9949,6 +9949,26 @@ Date Calculation Details:
         extractedData.products = enrichedProducts;
       }
 
+      // Auto-populate reference number and PO number with shipping recipient name if not provided
+      const shippingFirstName = extractedData.shippingAddress?.firstName?.trim();
+      const shippingLastName = extractedData.shippingAddress?.lastName?.trim();
+      
+      if (shippingFirstName && shippingLastName) {
+        const recipientName = `${shippingFirstName} ${shippingLastName}`;
+        
+        // Auto-fill reference number if empty
+        if (!extractedData.referenceNumber || extractedData.referenceNumber.trim() === '') {
+          extractedData.referenceNumber = recipientName;
+          console.log(`📝 Auto-populated reference number: ${recipientName}`);
+        }
+        
+        // Auto-fill PO number if empty
+        if (!extractedData.poNumber || extractedData.poNumber.trim() === '') {
+          extractedData.poNumber = recipientName;
+          console.log(`📝 Auto-populated PO number: ${recipientName}`);
+        }
+      }
+
       res.json({ extractedData });
     } catch (error) {
       console.error("Error extracting quote data:", error);
