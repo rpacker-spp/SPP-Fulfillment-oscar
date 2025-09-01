@@ -6274,6 +6274,8 @@ Date Calculation Details:
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
+        shippingTotal: 0, // No shipping for temporary quote
+        taxTotal: 0, // No tax for temporary quote
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: expiredAt, // Required field in YYYY-MM-DD format
         channelId: 1, // Default channel ID
@@ -7191,13 +7193,22 @@ Date Calculation Details:
 
       console.log(`Cleaning up temporary B2B Quote ID: ${quoteId}`);
 
-      // Delete the temporary quote
+      // Delete the temporary B2B quote using B2B API
+      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      
+      if (!b2bApiToken) {
+        console.log("B2B API token not configured for cleanup");
+        return res.json({ message: "Cleanup skipped - no B2B token" });
+      }
+      
       const response = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/b2b/quotes/${quoteId}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}`,
         {
           method: 'DELETE',
           headers: {
-            'X-Auth-Token': accessToken
+            'authToken': b2bApiToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
           }
         }
       );
@@ -8472,15 +8483,24 @@ Date Calculation Details:
       }, 0).toFixed(2));
       
       const discount = 0; // No discount for quote creation
-      const grandTotal = parseFloat((subtotal - discount).toFixed(2)); // Fix precision
+      
+      // Include shipping cost in grand total calculation if provided
+      const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
+      const grandTotal = parseFloat((subtotal + shippingCost - discount).toFixed(2)); // Include shipping in total
+      
+      console.log("💰 Quote totals calculation:");
+      console.log(`  Subtotal: $${subtotal}`);
+      console.log(`  Shipping: $${shippingCost}`);
+      console.log(`  Discount: $${discount}`);
+      console.log(`  Grand Total: $${grandTotal} (subtotal + shipping - discount)`)
 
-      // Create quote data in EXACT WORKING FORMAT (no tax/shipping fields)
+      // Create quote data with proper calculation including shipping
       const quoteData = {
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        // NO shippingTotal field (like working version)
-        // NO taxTotal field (like working version)
+        shippingTotal: shippingCost, // Include shipping cost for proper display
+        taxTotal: 0, // Tax calculation handled by BigCommerce based on products
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -8534,12 +8554,16 @@ Date Calculation Details:
       }
 
       if (req.body.billingAddress || req.body.shippingAddress) {
+        // Log received address data for debugging
+        console.log("📍 Billing Address received:", req.body.billingAddress);
+        console.log("📍 Shipping Address received:", req.body.shippingAddress);
+        
         (quoteData as any).billingAddress = {
           firstName: req.body.billingAddress?.firstName || '',
           lastName: req.body.billingAddress?.lastName || '',
-          company: req.body.billingAddress?.company || '',
-          addressLine1: req.body.billingAddress?.street || '',
-          addressLine2: req.body.billingAddress?.street2 || '',
+          company: req.body.billingAddress?.company || req.body.companyName || '',
+          addressLine1: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || '',
+          addressLine2: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || '',
           city: req.body.billingAddress?.city || '',
           state: req.body.billingAddress?.state || '',
           zipCode: req.body.billingAddress?.zipCode || '',
@@ -8550,15 +8574,18 @@ Date Calculation Details:
         (quoteData as any).shippingAddress = {
           firstName: req.body.shippingAddress?.firstName || '',
           lastName: req.body.shippingAddress?.lastName || '',
-          company: req.body.shippingAddress?.company || '',
-          addressLine1: req.body.shippingAddress?.street || '',
-          addressLine2: req.body.shippingAddress?.street2 || '',
+          company: req.body.shippingAddress?.company || req.body.companyName || '',
+          addressLine1: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || '',
+          addressLine2: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || '',
           city: req.body.shippingAddress?.city || '',
           state: req.body.shippingAddress?.state || '',
           zipCode: req.body.shippingAddress?.zipCode || '',
           country: req.body.shippingAddress?.country || 'Australia',
           phone: req.body.shippingAddress?.phone || req.body.buyerPhone || ''
         };
+        
+        console.log("📍 Billing Address to send:", (quoteData as any).billingAddress);
+        console.log("📍 Shipping Address to send:", (quoteData as any).shippingAddress);
       }
 
       if (req.body.notes || req.body.specialInstructions) {
@@ -8612,10 +8639,11 @@ Date Calculation Details:
         const itemTotal = price * quantity;
         console.log(`  ${item.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
       });
-      console.log(`\nREVERTED TO EXACT WORKING PATTERN:`);
+      console.log(`\nFINAL QUOTE CALCULATION WITH SHIPPING:`);
       console.log(`  Subtotal: $${subtotal.toFixed(2)} (products only)`);
-      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (simple: subtotal - discount)`);
+      console.log(`  Shipping: $${shippingCost.toFixed(2)}`);
       console.log(`  Discount: $${discount.toFixed(2)}`);
+      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (subtotal + shipping - discount)`);
       
       console.log("Quote data (EXACT WORKING FORMAT):", JSON.stringify(quoteData, null, 2));
       console.log("\nSent to BigCommerce (LIKE WORKING SHIPPING QUOTES):");

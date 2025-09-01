@@ -869,11 +869,21 @@ export default function B2BQuotes() {
       setShippingRates(rates);
       
       // Step 3: Clean up temporary quote (optional, non-blocking)
-      if (quoteId) {
+      // Only clean up if we're not in the process of creating the final quote
+      if (quoteId && !extractedData.quoteId) {
         console.log("Step 3: Cleaning up temporary quote");
-        fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { method: 'DELETE' })
-          .then(() => console.log("Step 3 Complete: Cleaned up temporary quote"))
-          .catch(err => console.log("Could not clean up quote:", err));
+        fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { 
+          method: 'DELETE',
+          headers: { 'Content-Type': 'application/json' }
+        })
+          .then(response => {
+            if (response.ok) {
+              console.log("Step 3 Complete: Cleaned up temporary quote");
+            } else {
+              console.log("Temporary quote cleanup response:", response.status);
+            }
+          })
+          .catch(err => console.log("Could not clean up quote (non-critical):", err));
       }
       
     } catch (error: any) {
@@ -1301,6 +1311,7 @@ export default function B2BQuotes() {
     
     const quoteData = {
       ...extractedData,
+      companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined, // Include company ID
       companyName: finalCompanyName, // Ensure company name from selected company is passed
       shipping: shippingMethod || undefined
     };
