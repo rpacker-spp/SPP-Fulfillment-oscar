@@ -2789,7 +2789,7 @@ export default function B2BQuotes() {
                     onClick={handleCreateQuote}
                     disabled={(createQuoteMutation.isPending || updateQuoteMutation.isPending) || !extractedData.buyerEmail || 
                              (!extractedData.products || extractedData.products.length === 0) || 
-                             (!shippingMethod && !extractedData.customShipping?.name)}
+                             (!selectedShipping && !useCustomShipping && !extractedData.customShipping?.name)}
                   >
                     {(createQuoteMutation.isPending || updateQuoteMutation.isPending) ? (
                       <>
