@@ -581,11 +581,25 @@ export default function B2BQuotes() {
   // Edit mode state
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
   
-  // Function to load quote data for editing
-  const loadQuoteForEditing = (quote: any) => {
+  // Function to load quote data for editing - FETCH COMPLETE DETAILS
+  const loadQuoteForEditing = async (quote: any) => {
     try {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
-      console.log('Raw quote data:', JSON.stringify(quote, null, 2));
+      console.log('Basic quote data from list:', JSON.stringify(quote, null, 2));
+      
+      // CRITICAL: Fetch complete quote details using Get Quote Details API
+      console.log(`🔍 Fetching complete quote details for ID: ${quote.quoteId || quote.id}`);
+      const response = await fetch(`/api/b2b-quotes/${quote.quoteId || quote.id}`);
+      
+      if (!response.ok) {
+        throw new Error(`Failed to fetch quote details: ${response.statusText}`);
+      }
+      
+      const completeQuoteData = await response.json();
+      console.log('✅ Complete quote details from API:', JSON.stringify(completeQuoteData, null, 2));
+      
+      // Use the complete quote data instead of the basic list data
+      const quoteDetails = completeQuoteData;
       console.log('Current extractedData before loading:', extractedData);
       
       // Extract contact information from actual BigCommerce data locations
@@ -595,34 +609,30 @@ export default function B2BQuotes() {
       let companyName = '';
       let companyPhone = '';
       
-      // Extract from billingAddress first
-      if (quote.billingAddress) {
-        const billing = quote.billingAddress;
-        buyerName = `${billing.firstName || ''} ${billing.lastName || ''}`.trim();
-        buyerEmail = billing.email || '';
-        companyName = billing.company || '';
-        companyPhone = billing.phoneNumber || billing.phone || '';
+      // Extract contact information from complete quote details (now we have real data)
+      // Use contactInfo from complete quote details (this is the correct BigCommerce field)
+      if (quoteDetails.contactInfo) {
+        console.log('Extracting from contactInfo (complete quote data):', quoteDetails.contactInfo);
+        buyerName = quoteDetails.contactInfo.name || '';
+        buyerEmail = quoteDetails.contactInfo.email || '';
+        companyName = quoteDetails.contactInfo.companyName || '';
+        companyPhone = quoteDetails.contactInfo.phoneNumber || '';
       }
       
-      // CRITICAL: Use companyInfo for missing fields (this has the real data)
-      if (quote.companyInfo && Object.keys(quote.companyInfo).length > 0) {
-        console.log('Using companyInfo for missing contact details:', quote.companyInfo);
-        // Use companyInfo fields when billingAddress is incomplete
-        if (!buyerEmail) buyerEmail = quote.companyInfo.companyEmail || '';
-        if (!companyName) companyName = quote.companyInfo.companyName || '';  
-        if (!companyPhone) companyPhone = quote.companyInfo.phoneNumber || '';
+      // Fallback to billingAddress if contactInfo is incomplete
+      if ((!buyerName || !buyerEmail) && quoteDetails.billingAddress) {
+        console.log('Using billingAddress as fallback:', quoteDetails.billingAddress);
+        const billing = quoteDetails.billingAddress;
+        if (!buyerName) buyerName = `${billing.firstName || ''} ${billing.lastName || ''}`.trim();
+        if (!buyerEmail) buyerEmail = billing.email || '';
+        if (!companyName) companyName = billing.company || '';
+        if (!companyPhone) companyPhone = billing.phoneNumber || billing.phone || '';
       }
       
-      // Additional fallbacks
-      if (!buyerName && quote.contactInfo?.name) {
-        buyerName = quote.contactInfo.name;
-      }
-      if (!buyerName && quote.quoteTitle) {
-        const titleParts = quote.quoteTitle.split(' - ');
-        buyerName = titleParts[0] || quote.quoteTitle;
-      }
-      if (!buyerEmail && quote.contactInfo?.email) {
-        buyerEmail = quote.contactInfo.email;
+      // Additional fallbacks for missing data
+      if (!buyerName && quoteDetails.quoteTitle) {
+        const titleParts = quoteDetails.quoteTitle.split(' - ');
+        buyerName = titleParts[0] || quoteDetails.quoteTitle;
       }
       
       console.log('Extracted contact details from billingAddress:', { buyerName, buyerEmail, companyName, companyPhone });
@@ -638,10 +648,10 @@ export default function B2BQuotes() {
       
       console.log('Updated extractedData with contact info');
       
-      // Extract addresses from actual BigCommerce data (billingAddress and shippingAddress)
-      if (quote.billingAddress) {
-        const billing = quote.billingAddress;
-        console.log('Mapping billing address from quote:', billing);
+      // Extract addresses from complete quote details (billingAddress and shippingAddress)
+      if (quoteDetails.billingAddress) {
+        const billing = quoteDetails.billingAddress;
+        console.log('Mapping billing address from complete quote:', billing);
         
         setExtractedData(prev => ({
           ...prev,
@@ -649,7 +659,7 @@ export default function B2BQuotes() {
             firstName: billing.firstName || '',
             lastName: billing.lastName || '',
             company: billing.company || companyName,
-            street: billing.address || (quote.companyInfo?.companyAddress || ''),
+            street: billing.address || '',
             street2: billing.apartment || '',
             city: billing.city || '',
             state: billing.state || '',
@@ -659,12 +669,12 @@ export default function B2BQuotes() {
           }
         }));
         
-        console.log('Updated billing address from quote data');
+        console.log('Updated billing address from complete quote data');
       }
       
-      if (quote.shippingAddress) {
-        const shipping = quote.shippingAddress;
-        console.log('Mapping shipping address from quote:', shipping);
+      if (quoteDetails.shippingAddress) {
+        const shipping = quoteDetails.shippingAddress;
+        console.log('Mapping shipping address from complete quote:', shipping);
         
         setExtractedData(prev => ({
           ...prev,
@@ -672,7 +682,7 @@ export default function B2BQuotes() {
             firstName: shipping.firstName || '',
             lastName: shipping.lastName || '',
             company: shipping.company || companyName,
-            street: shipping.address || (quote.companyInfo?.companyAddress || ''),
+            street: shipping.address || '',
             street2: shipping.apartment || '',
             city: shipping.city || '',
             state: shipping.state || '',
@@ -682,15 +692,15 @@ export default function B2BQuotes() {
           }
         }));
         
-        console.log('Updated shipping address from quote data');
+        console.log('Updated shipping address from complete quote data');
       }
       
       // Fallback: Extract addresses from companyInfo if no direct addresses
-      if (quote.companyInfo && Object.keys(quote.companyInfo).length > 0) {
-        const companyInfo = quote.companyInfo;
+      if (quoteDetails.companyInfo && Object.keys(quoteDetails.companyInfo).length > 0) {
+        const companyInfo = quoteDetails.companyInfo;
         console.log('Fallback: Mapping company info to addresses:', companyInfo);
         
-        if (!quote.shippingAddress) {
+        if (!quoteDetails.shippingAddress) {
           setExtractedData(prev => ({
             ...prev,
             shippingAddress: {
@@ -708,7 +718,7 @@ export default function B2BQuotes() {
           }));
         }
         
-        if (!quote.billingAddress) {
+        if (!quoteDetails.billingAddress) {
           setExtractedData(prev => ({
             ...prev,
             billingAddress: {
@@ -727,13 +737,13 @@ export default function B2BQuotes() {
         }
       }
       
-      // Populate products from BigCommerce productList
-      if (quote.productList && quote.productList.length > 0) {
-        console.log('Mapping products from quote:', quote.productList.length, 'items');
+      // Populate products from complete quote details
+      if (quoteDetails.productList && quoteDetails.productList.length > 0) {
+        console.log('Mapping products from complete quote:', quoteDetails.productList.length, 'items');
         
         setExtractedData(prev => ({
           ...prev,
-          items: quote.productList.map((product: any) => ({
+          items: quoteDetails.productList.map((product: any) => ({
             sku: product.sku || '',
             description: product.productName || product.name || '',
             quantity: product.quantity || 1,
@@ -747,41 +757,41 @@ export default function B2BQuotes() {
         console.log('Updated extractedData with products');
       }
       
-      // Populate shipping method from BigCommerce shippingMethod
-      if (quote.shippingMethod) {
-        console.log('Setting shipping method from quote:', quote.shippingMethod);
+      // Populate shipping method from complete quote details
+      if (quoteDetails.shippingMethod) {
+        console.log('Setting shipping method from complete quote:', quoteDetails.shippingMethod);
         
         // Check if it's a custom shipping method
-        if (quote.shippingMethod.type === 'custom' || quote.shippingMethod.isCustom) {
+        if (quoteDetails.shippingMethod.type === 'custom' || quoteDetails.shippingMethod.isCustom) {
           setUseCustomShipping(true);
-          setSelectedCustomMethod(quote.shippingMethod.id || quote.shippingMethod.b2bId || '');
-          setCustomShippingCost(quote.shippingMethod.cost?.toString() || '0');
+          setSelectedCustomMethod(quoteDetails.shippingMethod.id || quoteDetails.shippingMethod.b2bId || '');
+          setCustomShippingCost(quoteDetails.shippingMethod.cost?.toString() || '0');
         } else {
           setUseCustomShipping(false);
-          setSelectedShipping(quote.shippingMethod.id || quote.shippingMethod.b2bId || '');
+          setSelectedShipping(quoteDetails.shippingMethod.id || quoteDetails.shippingMethod.b2bId || '');
         }
       }
       
-      // Set selected company ID from BigCommerce
-      if (quote.companyInfo?.bcId) {
-        setSelectedCompanyId(quote.companyInfo.bcId.toString());
+      // Set selected company ID from complete quote details
+      if (quoteDetails.companyInfo?.bcId) {
+        setSelectedCompanyId(quoteDetails.companyInfo.bcId.toString());
       }
       
-      // Extract reference numbers and PO numbers
-      let poNumber = quote.poNumber || '';
-      let referenceNumber = quote.referenceNumber || '';
+      // Extract reference numbers and PO numbers from complete quote details
+      let poNumber = quoteDetails.poNumber || '';
+      let referenceNumber = quoteDetails.referenceNumber || '';
       
       // Extract PO number from quoteTitle if not in separate field
-      if (!poNumber && quote.quoteTitle && quote.quoteTitle.includes('P/O')) {
-        const poMatch = quote.quoteTitle.match(/P\/O\s*(\d+)/i);
+      if (!poNumber && quoteDetails.quoteTitle && quoteDetails.quoteTitle.includes('P/O')) {
+        const poMatch = quoteDetails.quoteTitle.match(/P\/O\s*(\d+)/i);
         if (poMatch) {
           poNumber = poMatch[1];
         }
       }
       
       // Use quoteTitle as reference if no separate reference number
-      if (!referenceNumber && quote.quoteTitle) {
-        referenceNumber = quote.quoteTitle;
+      if (!referenceNumber && quoteDetails.quoteTitle) {
+        referenceNumber = quoteDetails.quoteTitle;
       }
       
       setExtractedData(prev => ({
@@ -793,7 +803,7 @@ export default function B2BQuotes() {
       console.log('Updated reference numbers:', { poNumber, referenceNumber });
       
       // Set editing mode and switch to review tab
-      setEditingQuoteId(quote.quoteId?.toString() || quote.id?.toString());
+      setEditingQuoteId(quoteDetails.quoteId?.toString() || quoteDetails.id?.toString());
       setActiveTab("review");
       
       // Log final extracted data for debugging
@@ -806,7 +816,7 @@ export default function B2BQuotes() {
       
       toast({
         title: "Quote Loaded for Editing",
-        description: `Quote ${quote.quoteNumber} is now loaded in the review tab for editing. All details have been populated.`
+        description: `Quote ${quoteDetails.quoteNumber} is now loaded in the review tab for editing. All details have been populated.`
       });
       
     } catch (error) {

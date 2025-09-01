@@ -8195,7 +8195,7 @@ Date Calculation Details:
     }
   });
 
-  // Get single quote from BigCommerce B2B
+  // Get single quote from BigCommerce B2B - USE CORRECT QUOTE DETAILS ENDPOINT
   app.get("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
@@ -8205,8 +8205,11 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
+      console.log(`🔍 Fetching quote details for ID: ${id} using Get Quote Details API`);
+
+      // Use the correct Get Quote Details endpoint per BigCommerce documentation
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}`,
         {
           headers: {
             'authToken': b2bApiToken,
@@ -8216,23 +8219,28 @@ Date Calculation Details:
         }
       );
 
+      console.log(`Quote Details API response status: ${response.status}`);
+
       if (!response.ok) {
         if (response.status === 404) {
           return res.status(404).json({ message: "Quote not found" });
         }
         const errorText = await response.text();
-        console.error("BigCommerce B2B API error:", errorText);
+        console.error("BigCommerce B2B Quote Details API error:", errorText);
         return res.status(response.status).json({ 
-          message: "Failed to fetch quote from BigCommerce B2B",
+          message: "Failed to fetch quote details from BigCommerce B2B",
           error: errorText 
         });
       }
 
       const data = await response.json();
+      console.log("📋 Complete Quote Details from BigCommerce:", JSON.stringify(data.data, null, 2));
+      
+      // Return the complete quote details (should include all contactInfo, addresses, etc.)
       res.json(data.data || {});
     } catch (error) {
-      console.error("Error fetching B2B quote:", error);
-      res.status(500).json({ message: "Failed to fetch B2B quote" });
+      console.error("Error fetching B2B quote details:", error);
+      res.status(500).json({ message: "Failed to fetch B2B quote details" });
     }
   });
 
