@@ -2748,11 +2748,26 @@ export default function B2BQuotes() {
                       // Get display values with fallbacks for different field structures
                       const quoteId = quote.quoteId || quote.id || '';
                       const quoteNumber = quote.quoteNumber || `Q${quoteId}`;
-                      // Fix buyer name extraction - check contactInfo first, then fallback
-                      const buyerName = quote.contactInfo?.name || quote.billingAddress?.firstName + ' ' + quote.billingAddress?.lastName || quote.buyerName || 'Unknown Buyer';
+                      
+                      // Fix buyer name extraction - proper concatenation with fallbacks
+                      let buyerName = 'Unknown Buyer';
+                      if (quote.contactInfo?.name) {
+                        buyerName = quote.contactInfo.name;
+                      } else if (quote.billingAddress?.firstName && quote.billingAddress?.lastName) {
+                        buyerName = `${quote.billingAddress.firstName} ${quote.billingAddress.lastName}`;
+                      } else if (quote.billingAddress?.firstName) {
+                        buyerName = quote.billingAddress.firstName;
+                      } else if (quote.buyerName) {
+                        buyerName = quote.buyerName;
+                      } else if (quote.referenceNumber) {
+                        buyerName = quote.referenceNumber;
+                      } else if (quote.quoteTitle) {
+                        buyerName = quote.quoteTitle;
+                      }
+                      
                       // Use the contact email, not the sales rep email
                       const buyerEmail = quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
-                      const companyName = quote.contactInfo?.company || quote.billingAddress?.company || quote.companyName || 'No Company';
+                      const companyName = quote.contactInfo?.company || quote.billingAddress?.company || quote.company || quote.companyName || 'No Company';
                       // Calculate total including shipping
                       const subtotal = quote.subtotal || 0;
                       const shippingCost = (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
