@@ -8883,9 +8883,25 @@ Date Calculation Details:
       }
 
       // Format the update data similar to create
+      // Ensure contactInfo is properly populated
+      const contactInfo = req.body.contactInfo || {};
+      if (!contactInfo.name && req.body.buyerName) {
+        contactInfo.name = req.body.buyerName;
+      }
+      if (!contactInfo.email && req.body.buyerEmail) {
+        contactInfo.email = req.body.buyerEmail;
+      }
+      if (!contactInfo.company && req.body.companyName) {
+        contactInfo.company = req.body.companyName;
+      }
+      if (!contactInfo.phone && req.body.buyerPhone) {
+        contactInfo.phone = req.body.buyerPhone;
+      }
+      
       const updateData = {
         // Include all the same fields as create but for update
         ...req.body,
+        contactInfo: contactInfo,
         updatedAt: new Date().toISOString()
       };
 
