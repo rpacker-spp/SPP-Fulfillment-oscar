@@ -571,6 +571,17 @@ export default function B2BQuotes() {
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
   const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
   
+  // Bulk actions state
+  const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
+  const [showBulkActions, setShowBulkActions] = useState(false);
+  
+  // Search and filter state
+  const [searchTerm, setSearchTerm] = useState("");
+  const [companyFilter, setCompanyFilter] = useState("all");
+  
+  // Edit mode state
+  const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
+  
   // DEBUG: Track extractedData changes to catch when data gets lost
   useEffect(() => {
     if (editingQuoteId) {
@@ -593,18 +604,7 @@ export default function B2BQuotes() {
       console.log('  - Button enabled:', hasEmail && hasProducts && hasShipping);
     }
   }, [extractedData, editingQuoteId, selectedShipping, useCustomShipping]);
-  
-  // Bulk actions state
-  const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
-  const [showBulkActions, setShowBulkActions] = useState(false);
-  
-  // Search and filter state
-  const [searchTerm, setSearchTerm] = useState("");
-  const [companyFilter, setCompanyFilter] = useState("all");
-  
-  // Edit mode state
-  const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
-  
+
   // Function to load quote data for editing - USE EXISTING DETAILED DATA
   const loadQuoteForEditing = (quote: any) => {
     try {
