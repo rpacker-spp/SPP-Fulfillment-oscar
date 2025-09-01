@@ -8091,15 +8091,16 @@ Date Calculation Details:
       // PRIORITY DEBUG: Find QN008198 in the initial quotes list
       const qn008198_initial = quotes.find((q: any) => q.quoteNumber === 'QN008198');
       if (qn008198_initial) {
-        console.log('🚨 QN008198 FOUND IN INITIAL LIST:', {
-          quoteId: qn008198_initial.quoteId || qn008198_initial.id,
-          quoteNumber: qn008198_initial.quoteNumber,
-          company: qn008198_initial.company,
-          hasCompany: !!qn008198_initial.company
-        });
+        console.log('🚨🚨🚨 QN008198 FOUND - IMMEDIATE DEBUG:');
+        console.log('  QuoteId:', qn008198_initial.quoteId || qn008198_initial.id);
+        console.log('  QuoteNumber:', qn008198_initial.quoteNumber);
+        console.log('  Company field:', qn008198_initial.company);
+        console.log('  Has company:', !!qn008198_initial.company);
+        console.log('  Full object keys:', Object.keys(qn008198_initial));
       } else {
-        console.log('⚠️ QN008198 NOT FOUND in initial quotes list of', quotes.length, 'quotes');
-        console.log('Available quote numbers:', quotes.map((q: any) => q.quoteNumber).slice(0, 10));
+        console.log('⚠️⚠️⚠️ QN008198 NOT FOUND in initial quotes list of', quotes.length, 'quotes');
+        console.log('First 5 quote numbers:', quotes.map((q: any) => q.quoteNumber).slice(0, 5));
+        console.log('Last 5 quote numbers:', quotes.map((q: any) => q.quoteNumber).slice(-5));
       }
       
       // Debug: Specific investigation for QN008198 data mapping issue
