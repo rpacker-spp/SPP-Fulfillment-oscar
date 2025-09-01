@@ -6451,8 +6451,30 @@ Date Calculation Details:
       let cartCreationError = null;
       
       try {
-        // Prepare cart data with same line items as quote
-        const cartLineItems = lineItems.map((item: any) => ({
+        // Filter out non-purchasable products before cart creation
+        const purchasableItems = lineItems.filter((item: any) => {
+          // Add known non-purchasable products to exclusion list
+          const nonPurchasableProducts = [
+            'Mepilex Border Flex *Lite* 10x10 Single',
+            // Add other known non-purchasable product names here
+          ];
+          
+          const isNonPurchasable = nonPurchasableProducts.some(excludedName => 
+            (item.name && item.name.includes(excludedName)) ||
+            (item.sku && excludedName.includes(item.sku))
+          );
+          
+          if (isNonPurchasable) {
+            console.log(`🚫 Excluding non-purchasable product from cart: ${item.name || item.sku}`);
+            return false;
+          }
+          return true;
+        });
+        
+        console.log(`📦 Cart creation: ${purchasableItems.length}/${lineItems.length} products are purchasable`);
+        
+        // Prepare cart data with only purchasable items
+        const cartLineItems = purchasableItems.map((item: any) => ({
           quantity: parseInt(item.quantity) || 1,
           product_id: parseInt(item.productId),
           variant_id: item.variantId ? parseInt(item.variantId) : undefined,
