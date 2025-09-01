@@ -3100,7 +3100,7 @@ export default function B2BQuotes() {
                               onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
                               className="mt-1"
                             />
-                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-4">
+                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-24">
                               <div className="flex items-center text-left w-full">
                                 <div>
                                   <div className="font-medium text-base">
@@ -3133,7 +3133,6 @@ export default function B2BQuotes() {
                               }>
                                 {quote.status}
                               </Badge>
-                              <ChevronDown className="h-4 w-4 text-gray-400 transition-transform duration-200 group-data-[state=open]/item:rotate-180" />
                             </div>
                           </div>
                           <AccordionContent className="px-4 pb-4">
