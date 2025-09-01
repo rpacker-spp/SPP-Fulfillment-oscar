@@ -3081,16 +3081,15 @@ export default function B2BQuotes() {
                       
                       return (
                         <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1">
-                          <div className="flex items-start gap-3 px-4 py-3">
+                          <div className="flex items-start gap-3 px-4 py-3 relative">
                             <Checkbox
                               checked={selectedQuotes.has(quoteId)}
                               onCheckedChange={(checked) => handleSelectQuote(quoteId, !!checked)}
                               className="mt-1"
                             />
-                            <AccordionTrigger className="flex-1 hover:no-underline py-0">
-                              <div className="flex items-center justify-between w-full pr-6">
-                                <div className="flex items-center gap-3 text-left">
-                                  <div>
+                            <AccordionTrigger className="flex-1 hover:no-underline py-0 pr-20">
+                              <div className="flex items-center text-left w-full">
+                                <div>
                                   <div className="font-medium text-base">
                                     {quoteNumber} - {buyerName}
                                   </div>
@@ -3110,19 +3109,18 @@ export default function B2BQuotes() {
                                 </div>
                                 </div>
                               </div>
-                              <div className="flex items-center gap-2 mr-2">
-                                <Badge variant={
-                                  quote.status === 'accepted' ? 'default' :
-                                  quote.status === 'sent' ? 'secondary' :
-                                  quote.status === 'declined' ? 'destructive' :
-                                  quote.status === 'pending' ? 'outline' :
-                                  'outline'
-                                }>
-                                  {quote.status}
-                                </Badge>
-                              </div>
+                            </AccordionTrigger>
+                            <div className="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                              <Badge variant={
+                                quote.status === 'accepted' ? 'default' :
+                                quote.status === 'sent' ? 'secondary' :
+                                quote.status === 'declined' ? 'destructive' :
+                                quote.status === 'pending' ? 'outline' :
+                                'outline'
+                              }>
+                                {quote.status}
+                              </Badge>
                             </div>
-                          </AccordionTrigger>
                           </div>
                           <AccordionContent className="px-4 pb-4">
                             <div className="space-y-4">
