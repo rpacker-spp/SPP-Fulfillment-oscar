@@ -713,40 +713,49 @@ export default function B2BQuotes() {
         };
       }
       
-      // Fallback: Use companyInfo for missing address data
+      // CRITICAL: Use companyInfo address when quote addresses are incomplete
       if (quoteDetails.companyInfo && Object.keys(quoteDetails.companyInfo).length > 0) {
         const companyInfo = quoteDetails.companyInfo;
-        console.log('Fallback: Mapping company info to addresses:', companyInfo);
+        console.log('🏢 Using company address to enhance incomplete quote addresses:', companyInfo);
         
-        if (!quoteDetails.shippingAddress && (!shippingAddress.street && !shippingAddress.city)) {
+        // Override shipping address with company data when quote address is empty/incomplete
+        if (!shippingAddress.street || shippingAddress.street.trim() === '') {
+          console.log('🔄 Replacing empty shipping address with company address');
           shippingAddress = {
+            firstName: buyerName.split(' ')[0] || '',
+            lastName: buyerName.split(' ').slice(1).join(' ') || '',
+            company: companyInfo.companyName || '',
             street: companyInfo.companyAddress || '',
             street2: '',
             city: companyInfo.companyCity || '',
             state: companyInfo.companyState || '',
             zipCode: companyInfo.companyZipCode || '',
             country: companyInfo.companyCountry || 'Australia',
-            firstName: '',
-            lastName: '',
-            company: companyInfo.companyName || '',
             phone: companyInfo.phoneNumber || ''
           };
         }
         
-        if (!quoteDetails.billingAddress && (!billingAddress.street && !billingAddress.city)) {
+        // Override billing address with company data when quote address is empty/incomplete  
+        if (!billingAddress.street || billingAddress.street.trim() === '') {
+          console.log('🔄 Replacing empty billing address with company address');
           billingAddress = {
+            firstName: buyerName.split(' ')[0] || '',
+            lastName: buyerName.split(' ').slice(1).join(' ') || '',
+            company: companyInfo.companyName || '',
             street: companyInfo.companyAddress || '',
             street2: '',
             city: companyInfo.companyCity || '',
             state: companyInfo.companyState || '',
             zipCode: companyInfo.companyZipCode || '',
             country: companyInfo.companyCountry || 'Australia',
-            firstName: '',
-            lastName: '',
-            company: companyInfo.companyName || '',
             phone: companyInfo.phoneNumber || ''
           };
         }
+        
+        console.log('✅ Enhanced addresses:', {
+          shippingComplete: !!shippingAddress.street,
+          billingComplete: !!billingAddress.street
+        });
       }
       
       // Prepare products list from complete quote details
@@ -757,15 +766,28 @@ export default function B2BQuotes() {
         
         items = quoteDetails.productList.map((product: any) => ({
           sku: product.sku || '',
-          description: product.productName || product.name || '',
+          description: product.productName || product.name || `Product ${product.sku}`,
           quantity: product.quantity || 1,
           unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
           notes: product.notes || '',
           productId: product.productId || '',
-          variantId: product.variantId || ''
+          variantId: product.variantId || '',
+          // Keep original BigCommerce product data for better UI display
+          b2bProductData: {
+            ...product,
+            image_url: product.imageUrl,
+            description: product.productName || product.name || `Product ${product.sku}`,
+            price: product.offeredPrice || product.price || product.basePrice || 0
+          }
         }));
         
-        console.log('Mapped products:', items);
+        console.log('Mapped products with enhanced data:', items.map(item => ({
+          sku: item.sku,
+          description: item.description, 
+          quantity: item.quantity,
+          unitPrice: item.unitPrice,
+          hasB2BData: !!item.b2bProductData
+        })));
       }
       
       // Handle shipping method selection from complete quote details
