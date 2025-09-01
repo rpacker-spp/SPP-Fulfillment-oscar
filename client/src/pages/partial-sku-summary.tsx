@@ -445,9 +445,9 @@ export default function PartialSkuSummary() {
       return acc;
     }, {} as Record<string, FulfillmentLog>);
 
-    // Filter for orders that are CURRENTLY partial or incomplete
+    // Filter for orders that are CURRENTLY partial or incomplete (exclude refunded orders)
     const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
-      log.status === 'partial' || log.status === 'incomplete'
+      (log.status === 'partial' || log.status === 'incomplete') && log.status !== 'refunded'
     );
 
     console.log(`Total orders currently partial/incomplete: ${currentPartialOrders.length}`);
