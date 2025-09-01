@@ -581,25 +581,14 @@ export default function B2BQuotes() {
   // Edit mode state
   const [editingQuoteId, setEditingQuoteId] = useState<string | null>(null);
   
-  // Function to load quote data for editing - FETCH COMPLETE DETAILS
-  const loadQuoteForEditing = async (quote: any) => {
+  // Function to load quote data for editing - USE EXISTING DETAILED DATA
+  const loadQuoteForEditing = (quote: any) => {
     try {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
-      console.log('Basic quote data from list:', JSON.stringify(quote, null, 2));
+      console.log('Complete quote data already available:', JSON.stringify(quote, null, 2));
       
-      // CRITICAL: Fetch complete quote details using Get Quote Details API
-      console.log(`🔍 Fetching complete quote details for ID: ${quote.quoteId || quote.id}`);
-      const response = await fetch(`/api/b2b-quotes/${quote.quoteId || quote.id}`);
-      
-      if (!response.ok) {
-        throw new Error(`Failed to fetch quote details: ${response.statusText}`);
-      }
-      
-      const completeQuoteData = await response.json();
-      console.log('✅ Complete quote details from API:', JSON.stringify(completeQuoteData, null, 2));
-      
-      // Use the complete quote data instead of the basic list data
-      const quoteDetails = completeQuoteData;
+      // Use the existing quote data (already contains detailed information from backend mapping)
+      const quoteDetails = quote;
       console.log('Current extractedData before loading:', extractedData);
       
       // Extract contact information from actual BigCommerce data locations
@@ -635,7 +624,7 @@ export default function B2BQuotes() {
         buyerName = titleParts[0] || quoteDetails.quoteTitle;
       }
       
-      console.log('Extracted contact details from billingAddress:', { buyerName, buyerEmail, companyName, companyPhone });
+      console.log('Extracted contact details from complete quote data:', { buyerName, buyerEmail, companyName, companyPhone });
       
       // Populate contact information using extracted data
       setExtractedData(prev => ({
