@@ -611,6 +611,21 @@ export default function B2BQuotes() {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
       console.log('Raw quote object:', JSON.stringify(quote, null, 2));
       
+      // EMERGENCY DEBUG: Check if this is Brad's quote
+      if (quote.quoteNumber === 'QN008176' || quote.quoteId === 513810) {
+        console.log('🚨 THIS IS BRAD\'S QUOTE - DETAILED ANALYSIS:');
+        console.log('Quote Number:', quote.quoteNumber);
+        console.log('Quote ID:', quote.quoteId);
+        console.log('Quote Title:', quote.quoteTitle);
+        console.log('Raw structure keys:', Object.keys(quote));
+        if (quote.details) {
+          console.log('Details structure keys:', Object.keys(quote.details));
+          console.log('Details billing address:', quote.details.billingAddress);
+          console.log('Details shipping address:', quote.details.shippingAddress);
+          console.log('Details contact info:', quote.details.contactInfo);
+        }
+      }
+      
       // CRITICAL: Access details field OR fallback to basic quote data
       // Some quotes have rich details field, others have data in the main quote object
       const quoteDetails = quote.details || quote;
