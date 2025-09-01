@@ -2748,10 +2748,15 @@ export default function B2BQuotes() {
                       // Get display values with fallbacks for different field structures
                       const quoteId = quote.quoteId || quote.id || '';
                       const quoteNumber = quote.quoteNumber || `Q${quoteId}`;
-                      const buyerName = quote.contactInfo?.name || quote.buyerName || 'Unknown Buyer';
-                      const buyerEmail = quote.contactInfo?.email || quote.buyerEmail || '';
-                      const companyName = quote.contactInfo?.company || quote.companyName || 'No Company';
-                      const totalAmount = quote.grandTotal || quote.total || 0;
+                      // Fix buyer name extraction - check contactInfo first, then fallback
+                      const buyerName = quote.contactInfo?.name || quote.billingAddress?.firstName + ' ' + quote.billingAddress?.lastName || quote.buyerName || 'Unknown Buyer';
+                      // Use the contact email, not the sales rep email
+                      const buyerEmail = quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
+                      const companyName = quote.contactInfo?.company || quote.billingAddress?.company || quote.companyName || 'No Company';
+                      // Calculate total including shipping
+                      const subtotal = quote.subtotal || 0;
+                      const shippingCost = (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
+                      const totalAmount = subtotal + shippingCost;
                       const createdDate = quote.createdAt || quote.updatedAt || '';
                       const expiresDate = quote.expiredAt || quote.expiresAt || '';
                       const poNumber = quote.poNumber || '';
@@ -2858,19 +2863,17 @@ export default function B2BQuotes() {
                               {/* Totals Section */}
                               <div className="border-t pt-3">
                                 <div className="space-y-1 text-sm">
-                                  {quote.subtotal && (
-                                    <div className="flex justify-between">
-                                      <span>Subtotal:</span>
-                                      <span>${Number(quote.subtotal).toFixed(2)}</span>
-                                    </div>
-                                  )}
-                                  {quote.shippingTotal && (
+                                  <div className="flex justify-between">
+                                    <span>Subtotal:</span>
+                                    <span>${Number(subtotal).toFixed(2)}</span>
+                                  </div>
+                                  {shippingCost > 0 && (
                                     <div className="flex justify-between">
                                       <span>Shipping:</span>
-                                      <span>${Number(quote.shippingTotal).toFixed(2)}</span>
+                                      <span>${Number(shippingCost).toFixed(2)}</span>
                                     </div>
                                   )}
-                                  {quote.taxTotal && (
+                                  {quote.taxTotal && Number(quote.taxTotal) > 0 && (
                                     <div className="flex justify-between">
                                       <span>Tax (GST):</span>
                                       <span>${Number(quote.taxTotal).toFixed(2)}</span>
@@ -2885,6 +2888,14 @@ export default function B2BQuotes() {
                               
                               {/* Action Buttons */}
                               <div className="flex gap-2 pt-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => window.open(`https://superpharmacyplus.com.au/#/quoteDetail/${quoteId}`, '_blank')}
+                                >
+                                  <Edit className="mr-1 h-3 w-3" />
+                                  Edit Quote
+                                </Button>
                                 <Button
                                   size="sm"
                                   variant="outline"
