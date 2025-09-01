@@ -761,25 +761,59 @@ export default function B2BQuotes() {
       // Prepare products list from complete quote details
       let items: any[] = [];
       if (quoteDetails.productList && quoteDetails.productList.length > 0) {
-        console.log('Mapping products from complete quote:', quoteDetails.productList.length, 'items');
-        console.log('Sample product data:', quoteDetails.productList[0]);
+        console.log('🔍 DEBUGGING PRODUCT DATA FROM QUOTE:');
+        console.log('Products count:', quoteDetails.productList.length);
+        console.log('Raw product data:', JSON.stringify(quoteDetails.productList, null, 2));
         
-        items = quoteDetails.productList.map((product: any) => ({
-          sku: product.sku || '',
-          description: product.productName || product.name || `Product ${product.sku}`,
-          quantity: product.quantity || 1,
-          unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
-          notes: product.notes || '',
-          productId: product.productId || '',
-          variantId: product.variantId || '',
-          // Keep original BigCommerce product data for better UI display
-          b2bProductData: {
-            ...product,
-            image_url: product.imageUrl,
-            description: product.productName || product.name || `Product ${product.sku}`,
-            price: product.offeredPrice || product.price || product.basePrice || 0
+        // Check what fields are actually available
+        const sampleProduct = quoteDetails.productList[0];
+        console.log('Available product fields:', Object.keys(sampleProduct));
+        console.log('productName field:', sampleProduct.productName);
+        console.log('name field:', sampleProduct.name);
+        console.log('description field:', sampleProduct.description);
+        
+        items = quoteDetails.productList.map((product: any) => {
+          // Enhanced product description extraction from all available fields
+          let productDescription = product.productName || product.name || product.description || product.title || `Product ${product.sku}`;
+          
+          // Check if we have a URL path that might contain more descriptive info
+          if (product.productUrl && productDescription === `Product ${product.sku}`) {
+            // Extract product name from URL (e.g., "/hugo-offset-handle-cane-rose/" -> "Hugo Offset Handle Cane Rose")
+            const urlPath = product.productUrl.replace(/^\/|\/$/g, ''); // Remove leading/trailing slashes
+            const urlName = urlPath.split('-').map(word => 
+              word.charAt(0).toUpperCase() + word.slice(1)
+            ).join(' ');
+            if (urlName && urlName !== product.sku) {
+              productDescription = urlName;
+              console.log(`✅ Enhanced product name from URL: ${product.sku} -> ${productDescription}`);
+            }
           }
-        }));
+          
+          console.log(`📦 Product ${product.sku}:`, {
+            originalName: product.productName,
+            enhancedDescription: productDescription,
+            price: product.offeredPrice || product.price || product.basePrice,
+            quantity: product.quantity
+          });
+          
+          return {
+            sku: product.sku || '',
+            description: productDescription,
+            quantity: product.quantity || 1,
+            unitPrice: product.offeredPrice || product.price || product.basePrice || 0,
+            notes: product.notes || '',
+            productId: product.productId || '',
+            variantId: product.variantId || '',
+            // Keep complete BigCommerce product data for UI display
+            b2bProductData: {
+              ...product,
+              image_url: product.imageUrl,
+              description: productDescription,
+              price: product.offeredPrice || product.price || product.basePrice || 0,
+              name: productDescription // Ensure name field is available
+            }
+          };
+        });
         
         console.log('Mapped products with enhanced data:', items.map(item => ({
           sku: item.sku,
