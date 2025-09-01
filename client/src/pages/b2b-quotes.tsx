@@ -3136,14 +3136,12 @@ export default function B2BQuotes() {
                                       <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
-                                            {product.sku || 'No SKU'}
-                                            {product.name && <span className="text-muted-foreground"> - {product.name}</span>}
-                                          </div>
-                                          <div className="text-xs text-muted-foreground">
-                                            Qty: {product.quantity}
-                                            {product.basePrice && <span> • Base: ${Number(product.basePrice).toFixed(2)}</span>}
-                                            {product.offeredPrice && <span> • Offered: ${Number(product.offeredPrice).toFixed(2)}</span>}
-                                            {product.price && <span> • Price: ${Number(product.price).toFixed(2)}</span>}
+                                            {product.quantity}x {product.sku || 'No SKU'} {product.name ? `(${product.name})` : ''}
+                                            {product.options && product.options.length > 0 && (
+                                              <span className="text-muted-foreground">
+                                                {product.options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ')}
+                                              </span>
+                                            )}
                                           </div>
                                         </div>
                                         <div className="text-sm font-medium">
