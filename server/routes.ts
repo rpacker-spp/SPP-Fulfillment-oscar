@@ -8417,20 +8417,22 @@ Date Calculation Details:
         return sum + (price * quantity);
       }, 0);
       
-      // Copy the working approach - no complex tax calculations
-      const shippingTotal = parseFloat(req.body.shipping?.cost || 0);
-      const taxTotal = 0; // Let BigCommerce handle tax calculation
+      // Calculate shipping GST (as you requested)
+      const shippingCostIncTax = parseFloat(req.body.shipping?.cost || 0);
+      const shippingTotal = shippingCostIncTax / 1.1; // GST-exclusive shipping
+      const shippingTax = shippingCostIncTax - shippingTotal; // GST on shipping
+      const taxTotal = shippingTax; // Only shipping has tax (products don't have GST tax code)
       
-      // Copy exact working grandTotal calculation - includes shipping in grandTotal
-      const grandTotal = subtotal + shippingTotal - discount;
+      // Grand total = subtotal + shipping + tax - discount
+      const grandTotal = subtotal + shippingTotal + taxTotal - discount;
 
-      // Create quote data in EXACT WORKING FORMAT (no shipping/tax fields)
+      // Include tax fields as other parts of system expect them
       const quoteData = {
         grandTotal: grandTotal,
         discount: discount,
         subtotal: subtotal,
-        // NO shippingTotal field (like working version)
-        // NO taxTotal field (like working version)
+        shippingTotal: shippingTotal, // GST-exclusive shipping
+        taxTotal: taxTotal, // GST on shipping
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
@@ -8535,16 +8537,20 @@ Date Calculation Details:
         const itemTotal = price * quantity;
         console.log(`  ${item.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
       });
-      console.log(`\nEXACT WORKING STRUCTURE (no separate shipping/tax fields):`);
-      console.log(`  Subtotal: $${subtotal.toFixed(2)} (product total only)`);
-      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (includes shipping)`);
-      console.log(`  Discount: $${discount.toFixed(2)}`);
+      console.log(`\nPROPER TAX CALCULATION (as requested):`);
+      console.log(`  Subtotal: $${subtotal.toFixed(2)} (products only)`);
+      console.log(`  Shipping inc GST: $${shippingCostIncTax.toFixed(2)}`);
+      console.log(`  Shipping exc GST: $${shippingTotal.toFixed(2)}`);
+      console.log(`  Shipping GST: $${shippingTax.toFixed(2)}`);
+      console.log(`  Tax Total: $${taxTotal.toFixed(2)}`);
+      console.log(`  Grand Total: $${grandTotal.toFixed(2)}`);
       
-      console.log("Quote data (MATCHING WORKING FORMAT):", JSON.stringify(quoteData, null, 2));
+      console.log("Quote data (WITH TAX FIELDS):", JSON.stringify(quoteData, null, 2));
       console.log("\nSent to BigCommerce:");
-      console.log(`  - Subtotal: ${subtotal} (products only)`);
-      console.log(`  - Grand Total: ${grandTotal} (products + shipping)`);
-      console.log(`  - Discount: ${discount}`);
+      console.log(`  - Subtotal: ${subtotal}`);
+      console.log(`  - Shipping (exc GST): ${shippingTotal}`); 
+      console.log(`  - Tax Total: ${taxTotal}`);
+      console.log(`  - Grand Total: ${grandTotal}`);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
