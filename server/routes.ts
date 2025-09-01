@@ -69,6 +69,7 @@ function getScanStatusForOrder(orderId: string, fulfillmentLogs: any[]): string 
   
   const latestLog = logs[0]; // Logs are sorted by timestamp desc
   if (latestLog.status === 'fulfilled') return 'Scanned';
+  if (latestLog.status === 'refunded') return 'Refunded';
   
   // For partial/incomplete, check if any items have been scanned or manually entered
   if (latestLog.status === 'partial' || latestLog.status === 'incomplete') {

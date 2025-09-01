@@ -66,6 +66,12 @@ export default function OrderHistory() {
             <i className="fas fa-check-circle mr-1"></i>Completed
           </Badge>
         );
+      case 'refunded':
+        return (
+          <Badge className="bg-red-100 text-red-800">
+            <i className="fas fa-undo mr-1"></i>Refunded
+          </Badge>
+        );
       case 'incomplete':
         return (
           <Badge className="bg-orange-100 text-orange-800">
