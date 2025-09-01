@@ -159,6 +159,7 @@ export interface IStorage {
   // B2B Quote operations
   getB2bQuotes(): Promise<B2bQuote[]>;
   getB2bQuote(id: number): Promise<B2bQuote | undefined>;
+  getB2bQuoteByBigcommerceId(bigcommerceQuoteId: string): Promise<B2bQuote | undefined>;
   createB2bQuote(quote: InsertB2bQuote): Promise<B2bQuote>;
   updateB2bQuote(id: number, updates: Partial<InsertB2bQuote>): Promise<B2bQuote>;
   deleteB2bQuote(id: number): Promise<void>;
@@ -1118,6 +1119,11 @@ export class DatabaseStorage implements IStorage {
 
   async getB2bQuote(id: number): Promise<B2bQuote | undefined> {
     const [quote] = await db.select().from(b2bQuotes).where(eq(b2bQuotes.id, id));
+    return quote;
+  }
+
+  async getB2bQuoteByBigcommerceId(bigcommerceQuoteId: string): Promise<B2bQuote | undefined> {
+    const [quote] = await db.select().from(b2bQuotes).where(eq(b2bQuotes.bigcommerceQuoteId, bigcommerceQuoteId));
     return quote;
   }
 

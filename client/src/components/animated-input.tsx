@@ -1,11 +1,11 @@
-import React, { useState, forwardRef } from 'react';
+import { useState, forwardRef, FC, InputHTMLAttributes, ReactNode, FocusEvent, ChangeEvent } from 'react';
 import { cn } from '@/lib/utils';
 import { Input } from '@/components/ui/input';
 import { Search, Scan } from 'lucide-react';
 
-interface AnimatedInputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+interface AnimatedInputProps extends InputHTMLAttributes<HTMLInputElement> {
   label?: string;
-  icon?: React.ReactNode;
+  icon?: ReactNode;
   showSuccessAnimation?: boolean;
   isScanning?: boolean;
 }
@@ -16,13 +16,13 @@ export const AnimatedInput = forwardRef<HTMLInputElement, AnimatedInputProps>(
     const [hasValue, setHasValue] = useState(false);
 
     const handleFocus = () => setIsFocused(true);
-    const handleBlur = (e: React.FocusEvent<HTMLInputElement>) => {
+    const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
       setIsFocused(false);
       setHasValue(!!e.target.value);
       props.onBlur?.(e);
     };
 
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
       setHasValue(!!e.target.value);
       props.onChange?.(e);
     };

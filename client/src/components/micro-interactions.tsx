@@ -1,17 +1,17 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, forwardRef, FC, ReactNode, ButtonHTMLAttributes, MouseEvent } from 'react';
 import { cn } from '@/lib/utils';
 
 // Ripple Effect Component
-export const RippleButton = React.forwardRef<
+export const RippleButton = forwardRef<
   HTMLButtonElement,
-  React.ButtonHTMLAttributes<HTMLButtonElement> & {
-    children: React.ReactNode;
+  ButtonHTMLAttributes<HTMLButtonElement> & {
+    children: ReactNode;
     variant?: 'primary' | 'secondary' | 'ghost';
   }
 >(({ className, children, variant = 'primary', onClick, ...props }, ref) => {
   const [ripples, setRipples] = useState<Array<{ x: number; y: number; id: number }>>([]);
 
-  const handleClick = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - rect.left;
     const y = event.clientY - rect.top;
@@ -63,8 +63,8 @@ export const RippleButton = React.forwardRef<
 });
 
 // Floating Action Button
-export const FloatingActionButton: React.FC<{
-  icon: React.ReactNode;
+export const FloatingActionButton: FC<{
+  icon: ReactNode;
   onClick: () => void;
   className?: string;
   tooltip?: string;
@@ -105,7 +105,7 @@ export const FloatingActionButton: React.FC<{
 };
 
 // Animated Counter
-export const AnimatedCounter: React.FC<{
+export const AnimatedCounter: FC<{
   value: number;
   duration?: number;
   className?: string;
@@ -143,7 +143,7 @@ export const AnimatedCounter: React.FC<{
 };
 
 // Loading Dots Animation
-export const LoadingDots: React.FC<{ className?: string }> = ({ className }) => {
+export const LoadingDots: FC<{ className?: string }> = ({ className }) => {
   return (
     <div className={cn('flex space-x-1', className)}>
       {[0, 1, 2].map((i) => (
@@ -161,8 +161,8 @@ export const LoadingDots: React.FC<{ className?: string }> = ({ className }) => 
 };
 
 // Pulse Effect
-export const PulseEffect: React.FC<{
-  children: React.ReactNode;
+export const PulseEffect: FC<{
+  children: ReactNode;
   className?: string;
   trigger?: boolean;
 }> = ({ children, className, trigger = false }) => {
@@ -178,8 +178,8 @@ export const PulseEffect: React.FC<{
 };
 
 // Slide In Animation
-export const SlideIn: React.FC<{
-  children: React.ReactNode;
+export const SlideIn: FC<{
+  children: ReactNode;
   direction?: 'left' | 'right' | 'up' | 'down';
   delay?: number;
   className?: string;
@@ -211,8 +211,8 @@ export const SlideIn: React.FC<{
 };
 
 // Hover Lift Effect
-export const HoverLift: React.FC<{
-  children: React.ReactNode;
+export const HoverLift: FC<{
+  children: ReactNode;
   className?: string;
   intensity?: 'light' | 'medium' | 'strong';
 }> = ({ children, className, intensity = 'medium' }) => {
@@ -234,7 +234,7 @@ export const HoverLift: React.FC<{
 };
 
 // Progress Bar with Animation
-export const AnimatedProgressBar: React.FC<{
+export const AnimatedProgressBar: FC<{
   progress: number;
   className?: string;
   showPercentage?: boolean;
@@ -266,8 +266,8 @@ export const AnimatedProgressBar: React.FC<{
 };
 
 // Shake Animation (for errors)
-export const ShakeAnimation: React.FC<{
-  children: React.ReactNode;
+export const ShakeAnimation: FC<{
+  children: ReactNode;
   trigger: boolean;
   className?: string;
 }> = ({ children, trigger, className }) => {

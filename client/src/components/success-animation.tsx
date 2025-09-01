@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState, FC } from 'react';
 import { cn } from '@/lib/utils';
 import { CheckCircle, Sparkles, Star } from 'lucide-react';
 
@@ -10,7 +10,7 @@ interface SuccessAnimationProps {
   className?: string;
 }
 
-export const SuccessAnimation: React.FC<SuccessAnimationProps> = ({
+export const SuccessAnimation: FC<SuccessAnimationProps> = ({
   show,
   message = 'Success!',
   onComplete,
@@ -124,7 +124,7 @@ export const SuccessAnimation: React.FC<SuccessAnimationProps> = ({
 };
 
 // Floating success message component
-export const FloatingSuccess: React.FC<{
+export const FloatingSuccess: FC<{
   show: boolean;
   message: string;
   position?: 'top' | 'center' | 'bottom';
@@ -160,7 +160,7 @@ export const FloatingSuccess: React.FC<{
 };
 
 // Scan feedback component
-export const ScanFeedback: React.FC<{
+export const ScanFeedback: FC<{
   show: boolean;
   success: boolean;
   message: string;
