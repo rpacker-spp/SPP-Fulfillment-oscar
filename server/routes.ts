@@ -8082,6 +8082,11 @@ Date Calculation Details:
       // List all quote numbers for reference
       const allQuoteNumbers = quotes.map((q: any) => q.quoteNumber).filter(Boolean);
       console.log('📋 All quote numbers returned:', allQuoteNumbers);
+      console.log('🔍 Looking for specific quotes:', {
+        'QN008198_exists': quotes.some((q: any) => q.quoteNumber === 'QN008198'),
+        'QN007946_exists': quotes.some((q: any) => q.quoteNumber === 'QN007946'),
+        'QN008194_exists': quotes.some((q: any) => q.quoteNumber === 'QN008194')
+      });
       
       // Debug: Specific investigation for QN008198 data mapping issue
       const qn008198 = quotes.find((q: any) => q.quoteNumber === 'QN008198');
