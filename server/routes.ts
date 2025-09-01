@@ -8131,16 +8131,17 @@ Date Calculation Details:
         expiresAt: quote.expiredAt ? new Date(quote.expiredAt * 1000).toISOString() : null,
         expiredAt: quote.expiredAt ? new Date(quote.expiredAt * 1000).toISOString() : null,
         
-        // Products
-        productList: quote.productList || [],
-        products: quote.products || quote.productList || [], // Legacy fallback
+        // Products from detailed quote information
+        productList: details.productList || quote.productList || [],
+        products: details.productList || quote.products || quote.productList || [],
         
-        // Shipping
-        shippingMethod: quote.shippingMethod,
-        shipping: quote.shippingMethod ? {
-          method: quote.shippingMethod.name,
-          cost: quote.shippingMethod.cost
+        // Shipping from detailed quote information
+        shippingMethod: details.shippingMethod || quote.shippingMethod,
+        shipping: details.shippingMethod || quote.shippingMethod ? {
+          method: (details.shippingMethod || quote.shippingMethod)?.name,
+          cost: (details.shippingMethod || quote.shippingMethod)?.cost
         } : undefined,
+        shippingAddress: details.shippingAddress || quote.shippingAddress,
         
         // Additional fields
         userEmail: quote.userEmail,
