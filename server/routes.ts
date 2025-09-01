@@ -8229,8 +8229,23 @@ Date Calculation Details:
             const detailData = await detailResponse.json();
             console.log(`Detailed quote data for ${quoteId}:`, JSON.stringify(detailData.data, null, 2));
             
+            // Special debug for QN008198 - Roy's Company issue
+            if (detailData.data?.quoteNumber === 'QN008198') {
+              console.log('🚨🚨🚨 QN008198 COMPLETE BIGCOMMERCE B2B PAYLOAD:');
+              console.log(JSON.stringify(detailData.data, null, 2));
+              console.log('🚨🚨🚨 QN008198 COMPANY DATA ANALYSIS:', {
+                'companyInfo': detailData.data.companyInfo,
+                'companyInfo.companyName': detailData.data.companyInfo?.companyName,
+                'contactInfo.companyName': detailData.data.contactInfo?.companyName,
+                'contactInfo.name': detailData.data.contactInfo?.name,
+                'quoteTitle': detailData.data.quoteTitle,
+                'isEmpty_companyInfo': !detailData.data.companyInfo || Object.keys(detailData.data.companyInfo).length === 0,
+                'totalAmount': detailData.data.totalAmount || detailData.data.grandTotal
+              });
+            }
+
             // Debug specific quotes: QN008198, QN007946, and other problematic ones
-            const debugQuotes = ['QN008198', 'QN007946', 'QN008053', 'QN008193', 'QN008194'];
+            const debugQuotes = ['QN007946', 'QN008053', 'QN008193', 'QN008194'];
             if (debugQuotes.includes(detailData.data?.quoteNumber)) {
               console.log(`🎯 ${detailData.data.quoteNumber} COMPLETE DETAILED DEBUG:`, {
                 'quoteId': quoteId,
@@ -8258,6 +8273,47 @@ Date Calculation Details:
         }
         return null;
       };
+
+      // MANUAL DEBUG: Check for QN008198 specifically and get payload
+      const qn008198_check = quotes.find((q: any) => q.quoteNumber === 'QN008198');
+      if (qn008198_check) {
+        console.log('🚨🚨🚨 QN008198 FOUND - MAKING DIRECT BIGCOMMERCE B2B API CALL');
+        try {
+          const manualDetailResponse = await fetch(`${process.env.BIGCOMMERCE_B2B_API_URL}/api/io/rfq/${qn008198_check.quoteId || qn008198_check.id}`, {
+            headers: {
+              'Authorization': `Bearer ${process.env.BIGCOMMERCE_B2B_ACCESS_TOKEN}`,
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          if (manualDetailResponse.ok) {
+            const manualDetailData = await manualDetailResponse.json();
+            console.log('🎯🎯🎯 QN008198 COMPLETE PAYLOAD FROM BIGCOMMERCE B2B:');
+            console.log(JSON.stringify(manualDetailData.data, null, 2));
+            console.log('🎯🎯🎯 QN008198 COMPANY ANALYSIS (Roy\'s Company expected):', {
+              'companyInfo_object': manualDetailData.data.companyInfo,
+              'companyInfo_companyName': manualDetailData.data.companyInfo?.companyName,
+              'contactInfo_companyName': manualDetailData.data.contactInfo?.companyName,
+              'contactInfo_name': manualDetailData.data.contactInfo?.name,
+              'quoteTitle': manualDetailData.data.quoteTitle,
+              'totalAmount': manualDetailData.data.totalAmount || manualDetailData.data.grandTotal,
+              'isEmpty_companyInfo': !manualDetailData.data.companyInfo || Object.keys(manualDetailData.data.companyInfo).length === 0,
+              'all_company_fields': {
+                company: manualDetailData.data.company,
+                'contactInfo.company': manualDetailData.data.contactInfo?.company,
+                'shippingAddress.company': manualDetailData.data.shippingAddress?.company,
+                'billingAddress.company': manualDetailData.data.billingAddress?.company
+              }
+            });
+          } else {
+            console.log('❌ Manual QN008198 detail call failed:', manualDetailResponse.status);
+          }
+        } catch (error) {
+          console.log('❌ Manual QN008198 API call error:', error);
+        }
+      } else {
+        console.log('⚠️ QN008198 not found in quotes list for manual debug');
+      }
 
       // Fetch details for all quotes to get proper totals
       const quotesWithDetails = await Promise.all(
