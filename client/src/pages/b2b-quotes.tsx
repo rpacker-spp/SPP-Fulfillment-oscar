@@ -3093,7 +3093,7 @@ export default function B2BQuotes() {
                       const shipping = quote.shippingMethod || quote.shipping;
                       
                       return (
-                        <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1">
+                        <AccordionItem key={quoteId} value={quoteId} className="border rounded-lg px-1 group">
                           <div className="flex items-start gap-3 px-4 py-3 relative">
                             <Checkbox
                               checked={selectedQuotes.has(quoteId)}
@@ -3132,7 +3132,7 @@ export default function B2BQuotes() {
                                 }>
                                   {quote.status}
                                 </Badge>
-                                <ChevronDown className="h-4 w-4 text-gray-400 transition-transform duration-200 data-[state=open]:rotate-180" />
+                                <ChevronDown className="h-4 w-4 text-gray-400 transition-transform duration-200 rotate-0 [.group[data-state=open]_&]:rotate-180" />
                               </div>
                             </AccordionTrigger>
                           </div>
