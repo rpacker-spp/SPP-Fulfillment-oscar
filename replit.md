@@ -32,7 +32,7 @@ Preferred communication style: Simple, everyday language.
 - **Image Gallery**: Modal with zoom, navigation, and multiple image support.
 - **Performance Dashboard**: Team-focused metrics, activity timeline, leaderboard, and analytics.
 - **Pick List Management**: Creation, tracking, item scanning, export, print, and Slack integration.
-- **B2B Quotes**: Management system with email parsing, AI extraction, and BigCommerce B2B API integration for companies, products, and shipping.
+- **B2B Quotes**: Management system with email parsing, AI extraction, and BigCommerce B2B API integration for companies, products, and shipping. **Enhanced with search & filter functionality (September 1, 2025)**: Added comprehensive search across quote numbers, buyer names, company names, emails, reference numbers, and PO numbers. Company filter dropdown automatically populates with actual companies from quotes. Fixed email display to show customer contact emails instead of sales rep emails. Results counter and clear filters functionality for improved quote management workflow.
 - **Error Handling**: Playful Error Mascot system with multiple personalities and context-aware troubleshooting.
 - **Micro-Interactions**: Animated components and visual feedback for enhanced user engagement.
 - **Analytics**: Real-time order fulfillment metrics, performance trends, and BigCommerce sales data.
