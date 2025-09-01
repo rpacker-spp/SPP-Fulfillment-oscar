@@ -6244,15 +6244,15 @@ Date Calculation Details:
         shippingCity: shippingAddress?.city
       });
 
-      // Calculate totals for the quote
-      const subtotal = lineItems.reduce((sum: number, item: any) => {
+      // Calculate totals for the quote - FIX FLOATING POINT PRECISION
+      const subtotal = parseFloat(lineItems.reduce((sum: number, item: any) => {
         const price = parseFloat(item.price) || 0;
         const quantity = parseInt(item.quantity) || 1;
         return sum + (price * quantity);
-      }, 0);
+      }, 0).toFixed(2));
       
       const discount = 0; // No discount for shipping calculation
-      const grandTotal = subtotal - discount;
+      const grandTotal = parseFloat((subtotal - discount).toFixed(2));
 
       // Set expiration date to 30 days from now in MM/DD/YYYY format as required by B2B API
       const expiredDate = new Date();
@@ -8406,15 +8406,15 @@ Date Calculation Details:
       // Calculate tax-exclusive amounts for BigCommerce B2B API
       // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
       
-      // COPY EXACT WORKING SHIPPING QUOTE PATTERN (lines 6248-6255)
-      const subtotal = productList.reduce((sum: number, item: any) => {
+      // COPY EXACT WORKING SHIPPING QUOTE PATTERN - FIX FLOATING POINT PRECISION
+      const subtotal = parseFloat(productList.reduce((sum: number, item: any) => {
         const price = parseFloat(item.offeredPrice) || 0;
         const quantity = parseInt(item.quantity) || 1;
         return sum + (price * quantity);
-      }, 0);
+      }, 0).toFixed(2));
       
       const discount = 0; // No discount for quote creation
-      const grandTotal = subtotal - discount; // Simple working calculation
+      const grandTotal = parseFloat((subtotal - discount).toFixed(2)); // Fix precision
 
       // Create quote data in EXACT WORKING FORMAT (no tax/shipping fields)
       const quoteData = {
