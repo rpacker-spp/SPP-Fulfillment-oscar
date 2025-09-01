@@ -1,4 +1,4 @@
-import React from 'react';
+import { useState, useEffect, FC, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 import { CheckCircle, AlertCircle, Info, AlertTriangle, X } from 'lucide-react';
 
@@ -6,13 +6,13 @@ export interface EnhancedToastProps {
   type: 'success' | 'error' | 'warning' | 'info';
   title: string;
   description?: string;
-  action?: React.ReactNode;
+  action?: ReactNode;
   onClose?: () => void;
   showProgress?: boolean;
   duration?: number;
 }
 
-export const EnhancedToast: React.FC<EnhancedToastProps> = ({
+export const EnhancedToast: FC<EnhancedToastProps> = ({
   type,
   title,
   description,
@@ -21,9 +21,9 @@ export const EnhancedToast: React.FC<EnhancedToastProps> = ({
   showProgress = true,
   duration = 4000
 }) => {
-  const [progress, setProgress] = React.useState(100);
+  const [progress, setProgress] = useState(100);
 
-  React.useEffect(() => {
+  useEffect(() => {
     if (!showProgress) return;
 
     const interval = setInterval(() => {
@@ -136,7 +136,7 @@ export const EnhancedToast: React.FC<EnhancedToastProps> = ({
 };
 
 // Toast container component
-export const ToastContainer: React.FC<{
+export const ToastContainer: FC<{
   toasts: Array<EnhancedToastProps & { id: string }>;
   onRemove: (id: string) => void;
   position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
