@@ -8409,7 +8409,7 @@ Date Calculation Details:
         let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
         
         // If no valid product ID found, use SKU to look up the actual product ID
-        if ((bigcommerceId === 0 || (typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId))) && product.sku) {
+        if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
           console.log(`⚠️  [Quote Creation] No valid product ID found (${bigcommerceId}). Looking up BigCommerce ID using SKU: ${product.sku}...`);
           
           try {
@@ -8447,7 +8447,18 @@ Date Calculation Details:
           }
         }
         
-        const variantId = product.variant_id || product.variantId || 0;
+        const variantId = product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
+        
+        console.log(`📦 Product IDs for ${product.sku}:`, {
+          fromB2BData: {
+            productId: product.b2bProductData?.productId,
+            variantId: product.b2bProductData?.variantId
+          },
+          using: {
+            productId: bigcommerceId,
+            variantId: variantId
+          }
+        });
         
         return {
           sku: product.sku,
