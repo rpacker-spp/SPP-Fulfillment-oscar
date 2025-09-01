@@ -3136,7 +3136,7 @@ export default function B2BQuotes() {
                                       <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
-                                            {product.quantity}x {product.sku || 'No SKU'} {product.name ? `(${product.name})` : ''}
+                                            {product.quantity}x {product.sku || 'No SKU'} {product.productName ? `(${product.productName})` : ''}
                                             {product.options && product.options.length > 0 && (
                                               <span className="text-muted-foreground">
                                                 {product.options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ')}
