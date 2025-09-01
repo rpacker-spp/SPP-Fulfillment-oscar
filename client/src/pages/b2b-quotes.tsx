@@ -634,6 +634,24 @@ export default function B2BQuotes() {
       console.log('contactInfo:', quoteDetails.contactInfo || {});
       console.log('companyInfo:', quoteDetails.companyInfo || {});
       console.log('billingAddress:', quoteDetails.billingAddress || {});
+      console.log('shippingAddress:', quoteDetails.shippingAddress || {});
+      
+      // DEBUG: Check ALL possible email and address fields in quote
+      console.log('🔍 EMAIL FIELD SEARCH:');
+      console.log('  - contactInfo.email:', quoteDetails.contactInfo?.email);
+      console.log('  - companyInfo.companyEmail:', quoteDetails.companyInfo?.companyEmail);
+      console.log('  - billingAddress.email:', quoteDetails.billingAddress?.email);
+      console.log('  - shippingAddress.email:', quoteDetails.shippingAddress?.email);
+      console.log('  - buyerEmail:', quoteDetails.buyerEmail);
+      console.log('  - email:', quoteDetails.email);
+      
+      console.log('🔍 ADDRESS FIELD SEARCH:');
+      console.log('  - billingAddress.address:', quoteDetails.billingAddress?.address);
+      console.log('  - billingAddress.addressLine1:', quoteDetails.billingAddress?.addressLine1);
+      console.log('  - billingAddress.street:', quoteDetails.billingAddress?.street);
+      console.log('  - shippingAddress.address:', quoteDetails.shippingAddress?.address);
+      console.log('  - shippingAddress.addressLine1:', quoteDetails.shippingAddress?.addressLine1);
+      console.log('  - shippingAddress.street:', quoteDetails.shippingAddress?.street);
 
       // Extract from contactInfo first (per BigCommerce documentation)
       if (quoteDetails.contactInfo) {
