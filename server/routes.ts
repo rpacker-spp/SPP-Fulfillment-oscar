@@ -8485,19 +8485,15 @@ Date Calculation Details:
       
       const discount = 0; // No discount for quote creation
       
-      // Calculate GST (10% tax in Australia) on products
-      const taxTotal = parseFloat((subtotal * 0.10).toFixed(2)); // 10% GST on product subtotal
-      
-      // Include shipping cost and tax in grand total calculation
+      // Include shipping cost in grand total calculation if provided  
       const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
-      const grandTotal = parseFloat((subtotal + shippingCost + taxTotal - discount).toFixed(2)); // Include shipping and tax in total
+      const grandTotal = parseFloat((subtotal - discount).toFixed(2)); // Grand total is just product total, shipping handled separately
       
       console.log("💰 Quote totals calculation:");
       console.log(`  Subtotal: $${subtotal}`);
-      console.log(`  Tax (GST 10%): $${taxTotal}`);
       console.log(`  Shipping: $${shippingCost}`);
       console.log(`  Discount: $${discount}`);
-      console.log(`  Grand Total: $${grandTotal} (subtotal + tax + shipping - discount)`)
+      console.log(`  Grand Total: $${grandTotal} (subtotal + shipping - discount)`)
 
       // Create quote data with proper calculation including shipping
       const quoteData = {
@@ -8505,7 +8501,7 @@ Date Calculation Details:
         discount: discount,
         subtotal: subtotal,
         shippingTotal: shippingCost, // Include shipping cost for proper display
-        taxTotal: taxTotal, // 10% GST calculated on product subtotal
+        taxTotal: 0, // Tax calculation handled by BigCommerce based on products
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
