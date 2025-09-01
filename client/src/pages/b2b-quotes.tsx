@@ -902,59 +902,51 @@ export default function B2BQuotes() {
         setSelectedCompanyId(companyId.toString());
       }
       
-      // CRITICAL: Reset all shipping state to ensure clean quote loading
-      setSelectedShipping("");
-      setSelectedCustomMethod("");  
-      setCustomShippingCost("");
-      setUseCustomShipping(false);
-      setShippingRatesError("");
+      // Store shipping method for later configuration (AFTER state reset)
+      const shippingMethodToSet = quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0 
+        ? quoteDetails.shippingMethod 
+        : null;
       
-      // Set shipping method states from quote data AFTER reset
-      if (quoteDetails.shippingMethod && Object.keys(quoteDetails.shippingMethod).length > 0) {
-        const shippingMethod = quoteDetails.shippingMethod;
-        console.log('🚛 Configuring shipping from quote:', shippingMethod);
-        
-        if (shippingMethod.type === 'custom' || shippingMethod.isCustom) {
-          console.log('🎯 Setting CUSTOM shipping method');
-          setUseCustomShipping(true);
-          const methodId = shippingMethod.id || shippingMethod.b2bId || '';
-          const methodCost = shippingMethod.cost?.toString() || '0';
-          setSelectedCustomMethod(methodId);
-          setCustomShippingCost(methodCost);
-          console.log('✅ Custom shipping configured:', {
-            useCustomShipping: true,
-            selectedCustomMethod: methodId,
-            customShippingCost: methodCost,
-            methodDescription: shippingMethod.description || shippingMethod.name
-          });
-        } else {
-          console.log('🎯 Setting STANDARD shipping method');
-          setUseCustomShipping(false);
-          const methodId = shippingMethod.id || shippingMethod.b2bId || '';
-          setSelectedShipping(methodId);
-          console.log('✅ Standard shipping configured:', {
-            useCustomShipping: false,
-            selectedShipping: methodId,
-            methodDescription: shippingMethod.description || shippingMethod.name
-          });
-        }
-      } else {
-        console.log('⚠️ No shipping method found in quote data');
-      }
-      
-      // IMPORTANT: Set tab AFTER all state has been updated
+      // CRITICAL: Set shipping method AFTER main data update to prevent conflicts
       setTimeout(() => {
-        setActiveTab("review");
-        console.log('📋 Switched to review tab after state updates');
+        // Reset shipping state first
+        setSelectedShipping("");
+        setSelectedCustomMethod("");  
+        setCustomShippingCost("");
+        setUseCustomShipping(false);
+        setShippingRatesError("");
         
-        // Final state verification
-        console.log('🔍 FINAL STATE CHECK:');
-        console.log('- Products in extractedData:', extractedData.products?.length || 'NONE');
-        console.log('- useCustomShipping:', useCustomShipping);
-        console.log('- selectedCustomMethod:', selectedCustomMethod);
-        console.log('- customShippingCost:', customShippingCost);
-        console.log('- selectedShipping:', selectedShipping);
-      }, 100);
+        // Configure shipping from quote data
+        if (shippingMethodToSet) {
+          console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
+          
+          if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
+            console.log('🎯 Setting CUSTOM shipping method (delayed)');
+            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+            const methodCost = shippingMethodToSet.cost?.toString() || '0';
+            
+            setUseCustomShipping(true);
+            setSelectedCustomMethod(methodId);
+            setCustomShippingCost(methodCost);
+            
+            console.log('✅ Custom shipping configured (delayed):', {
+              useCustomShipping: true,
+              selectedCustomMethod: methodId,
+              customShippingCost: methodCost,
+              methodDescription: shippingMethodToSet.description || shippingMethodToSet.name
+            });
+          } else {
+            console.log('🎯 Setting STANDARD shipping method (delayed)');
+            const methodId = shippingMethodToSet.id || shippingMethodToSet.b2bId || '';
+            setSelectedShipping(methodId);
+            console.log('✅ Standard shipping configured (delayed):', methodId);
+          }
+        }
+        
+        // Switch to review tab
+        setActiveTab("review");
+        console.log('📋 Switched to review tab after all state updates');
+      }, 200);
       
       // Log final extracted data for debugging
       console.log('=== QUOTE LOADING COMPLETED ===');
