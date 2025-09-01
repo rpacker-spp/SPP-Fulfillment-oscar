@@ -595,7 +595,7 @@ export default function B2BQuotes() {
       let companyName = '';
       let companyPhone = '';
       
-      // Extract from billingAddress (where the actual data is)
+      // Extract from billingAddress first
       if (quote.billingAddress) {
         const billing = quote.billingAddress;
         buyerName = `${billing.firstName || ''} ${billing.lastName || ''}`.trim();
@@ -604,7 +604,16 @@ export default function B2BQuotes() {
         companyPhone = billing.phoneNumber || billing.phone || '';
       }
       
-      // Fallback to other sources if billingAddress is empty
+      // CRITICAL: Use companyInfo for missing fields (this has the real data)
+      if (quote.companyInfo && Object.keys(quote.companyInfo).length > 0) {
+        console.log('Using companyInfo for missing contact details:', quote.companyInfo);
+        // Use companyInfo fields when billingAddress is incomplete
+        if (!buyerEmail) buyerEmail = quote.companyInfo.companyEmail || '';
+        if (!companyName) companyName = quote.companyInfo.companyName || '';  
+        if (!companyPhone) companyPhone = quote.companyInfo.phoneNumber || '';
+      }
+      
+      // Additional fallbacks
       if (!buyerName && quote.contactInfo?.name) {
         buyerName = quote.contactInfo.name;
       }
@@ -614,12 +623,6 @@ export default function B2BQuotes() {
       }
       if (!buyerEmail && quote.contactInfo?.email) {
         buyerEmail = quote.contactInfo.email;
-      }
-      if (!companyName && quote.companyInfo?.companyName) {
-        companyName = quote.companyInfo.companyName;
-      }
-      if (!companyPhone && quote.companyInfo?.phoneNumber) {
-        companyPhone = quote.companyInfo.phoneNumber;
       }
       
       console.log('Extracted contact details from billingAddress:', { buyerName, buyerEmail, companyName, companyPhone });
@@ -646,13 +649,13 @@ export default function B2BQuotes() {
             firstName: billing.firstName || '',
             lastName: billing.lastName || '',
             company: billing.company || companyName,
-            street: billing.address || '',
+            street: billing.address || (quote.companyInfo?.companyAddress || ''),
             street2: billing.apartment || '',
             city: billing.city || '',
             state: billing.state || '',
             zipCode: billing.zipCode || '',
             country: billing.country || 'Australia',
-            phone: billing.phoneNumber || billing.phone || ''
+            phone: billing.phoneNumber || billing.phone || companyPhone
           }
         }));
         
@@ -669,13 +672,13 @@ export default function B2BQuotes() {
             firstName: shipping.firstName || '',
             lastName: shipping.lastName || '',
             company: shipping.company || companyName,
-            street: shipping.address || '',
+            street: shipping.address || (quote.companyInfo?.companyAddress || ''),
             street2: shipping.apartment || '',
             city: shipping.city || '',
             state: shipping.state || '',
             zipCode: shipping.zipCode || '',
             country: shipping.country || 'Australia',
-            phone: shipping.phoneNumber || shipping.phone || ''
+            phone: shipping.phoneNumber || shipping.phone || companyPhone
           }
         }));
         
