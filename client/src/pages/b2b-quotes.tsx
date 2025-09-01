@@ -564,6 +564,7 @@ export default function B2BQuotes() {
   const [activeTab, setActiveTab] = useState("extract");
   const [isManualMode, setIsManualMode] = useState(false);
   const [sameAsBilling, setSameAsBilling] = useState(false);
+  const [userModifiedShipping, setUserModifiedShipping] = useState(false);
   const [selectedCompanyId, setSelectedCompanyId] = useState<string>("");
   const [selectedBillingAddressId, setSelectedBillingAddressId] = useState<string>("");
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
@@ -919,16 +920,19 @@ export default function B2BQuotes() {
       
       // CRITICAL: Set shipping method AFTER main data update to prevent conflicts
       setTimeout(() => {
-        // Reset shipping state first
-        setSelectedShipping("");
-        setSelectedCustomMethod("");  
-        setCustomShippingCost("");
-        setUseCustomShipping(false);
-        setShippingRatesError("");
-        
-        // Configure shipping from quote data
-        if (shippingMethodToSet) {
-          console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
+        // Only configure shipping from quote if user hasn't manually changed it
+        if (!userModifiedShipping) {
+          console.log('🔄 INITIAL LOAD - Setting shipping from quote');
+          // Reset shipping state first
+          setSelectedShipping("");
+          setSelectedCustomMethod("");  
+          setCustomShippingCost("");
+          setUseCustomShipping(false);
+          setShippingRatesError("");
+          
+          // Configure shipping from quote data
+          if (shippingMethodToSet) {
+            console.log('🚛 Configuring shipping from quote (delayed):', shippingMethodToSet);
           
           if (shippingMethodToSet.type === 'custom' || shippingMethodToSet.isCustom) {
             console.log('🎯 Setting CUSTOM shipping method (delayed)');
@@ -1678,11 +1682,21 @@ export default function B2BQuotes() {
     const selectedCompany = companies?.find(c => c.id === selectedCompanyId);
     const finalCompanyName = extractedData.companyName || (selectedCompany ? selectedCompany.name : undefined);
     
+    // DEBUG: Show all current shipping state
+    console.log("📦 SHIPPING STATE CHECK:");
+    console.log("  - selectedShipping:", selectedShipping);
+    console.log("  - useCustomShipping:", useCustomShipping);
+    console.log("  - selectedCustomMethod:", selectedCustomMethod);
+    console.log("  - customShippingCost:", customShippingCost);
+    console.log("  - extractedData.customShipping:", extractedData.customShipping);
+    console.log("  - final shippingMethod:", shippingMethod);
+    
     console.log(`Quote ${editingQuoteId ? 'update' : 'creation'} data:`, {
       quoteId: editingQuoteId,
       companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       companyName: finalCompanyName,
-      buyerEmail: extractedData.buyerEmail
+      buyerEmail: extractedData.buyerEmail,
+      shippingIncluded: !!shippingMethod
     });
     
     const quoteData = {
