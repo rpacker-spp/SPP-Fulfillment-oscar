@@ -8087,6 +8087,20 @@ Date Calculation Details:
         'QN007946_exists': quotes.some((q: any) => q.quoteNumber === 'QN007946'),
         'QN008194_exists': quotes.some((q: any) => q.quoteNumber === 'QN008194')
       });
+
+      // PRIORITY DEBUG: Find QN008198 in the initial quotes list
+      const qn008198_initial = quotes.find((q: any) => q.quoteNumber === 'QN008198');
+      if (qn008198_initial) {
+        console.log('🚨 QN008198 FOUND IN INITIAL LIST:', {
+          quoteId: qn008198_initial.quoteId || qn008198_initial.id,
+          quoteNumber: qn008198_initial.quoteNumber,
+          company: qn008198_initial.company,
+          hasCompany: !!qn008198_initial.company
+        });
+      } else {
+        console.log('⚠️ QN008198 NOT FOUND in initial quotes list of', quotes.length, 'quotes');
+        console.log('Available quote numbers:', quotes.map((q: any) => q.quoteNumber).slice(0, 10));
+      }
       
       // Debug: Specific investigation for QN008198 data mapping issue
       const qn008198 = quotes.find((q: any) => q.quoteNumber === 'QN008198');
