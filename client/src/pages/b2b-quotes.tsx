@@ -585,10 +585,18 @@ export default function B2BQuotes() {
   const loadQuoteForEditing = (quote: any) => {
     try {
       console.log('=== STARTING QUOTE LOADING FOR EDITING ===');
-      console.log('Quote with details field:', JSON.stringify(quote, null, 2));
+      console.log('Raw quote object:', JSON.stringify(quote, null, 2));
       
-      // Use the details field which contains complete BigCommerce quote data
+      // CRITICAL: Access details field OR fallback to basic quote data
+      // Some quotes have rich details field, others have data in the main quote object
       const quoteDetails = quote.details || quote;
+      
+      console.log('📝 Using quote details (with fallback):', {
+        hasDetailsField: !!quote.details,
+        contactInfoPresent: !!(quoteDetails.contactInfo && Object.keys(quoteDetails.contactInfo).length > 0),
+        companyInfoPresent: !!(quoteDetails.companyInfo && Object.keys(quoteDetails.companyInfo).length > 0),
+        productListLength: quoteDetails.productList?.length || 0
+      });
       console.log('Current extractedData before loading:', extractedData);
       
       // Extract contact information from complete BigCommerce quote details
@@ -798,9 +806,9 @@ export default function B2BQuotes() {
         referenceNumber = quoteDetails.quoteTitle;
       }
       
-      // SINGLE STATE UPDATE - Consolidate all data extraction into one update
-      setExtractedData(prev => ({
-        ...prev,
+      // SINGLE STATE UPDATE - Consolidate all data extraction into one update  
+      // FORCE COMPLETE RESET to ensure clean state for new quote
+      setExtractedData({
         // Contact information
         buyerName: buyerName,
         buyerEmail: buyerEmail,
@@ -809,12 +817,12 @@ export default function B2BQuotes() {
         // Addresses
         billingAddress: billingAddress,
         shippingAddress: shippingAddress,
-        // Products (CRITICAL: This should populate the product list)
+        // Products (CRITICAL: Force complete items array replacement)
         items: items,
         // Reference numbers
         poNumber: poNumber,
         referenceNumber: referenceNumber
-      }));
+      });
       
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
@@ -824,16 +832,21 @@ export default function B2BQuotes() {
       });
       
       // Set editing mode and switch to review tab
-      setEditingQuoteId(quoteDetails.quoteId?.toString() || quoteDetails.id?.toString());
+      setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
+      
+      // Set company ID in dropdown  
+      if (companyId) {
+        console.log('Setting company ID from quote details:', companyId);
+        setSelectedCompanyId(companyId.toString());
+      }
+      
       setActiveTab("review");
       
       // Log final extracted data for debugging
       console.log('=== QUOTE LOADING COMPLETED ===');
-      // Use a callback to get the actual current state
-      setExtractedData(prev => {
-        console.log('Final extractedData after all updates:', prev);
-        return prev; // Return unchanged to avoid unnecessary re-render
-      });
+      console.log('✅ Products loaded:', items.length, 'items');
+      console.log('✅ Company ID set:', companyId);
+      console.log('✅ Contact email:', buyerEmail);
       
       toast({
         title: "Quote Loaded for Editing",
