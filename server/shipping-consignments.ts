@@ -34,10 +34,10 @@ export class ShippingConsignmentsService {
   private clientId: string;
 
   constructor() {
-    this.storeHash = process.env.BC_STORE_HASH || '';
-    // Use dedicated B2B access token for B2B cart operations
-    this.accessToken = process.env.BC_B2B_ACCESS_TOKEN || '';
-    this.clientId = process.env.BC_CLIENT_ID || '';
+    this.storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH || '';
+    // Use standard BigCommerce access token for cart operations (not B2B token)
+    this.accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN || '';
+    this.clientId = process.env.BIGCOMMERCE_CLIENT_ID || process.env.BC_CLIENT_ID || '';
   }
 
   private getHeaders() {
