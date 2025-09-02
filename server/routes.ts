@@ -28,6 +28,8 @@ import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 import OpenAI from "openai";
+import { calculateGST } from "../shared/gst-calculator";
+import { QuoteRulesEngine } from "./quote-rules-engine";
 
 // Initialize OpenAI client
 const openai = new OpenAI({
@@ -8354,14 +8356,7 @@ Date Calculation Details:
         
         // Contact information (legacy mapping for display)
         contactInfo: quote.contactInfo || {},
-        buyerName: (() => {
-          // Quote rule: Special contact name for suppliermanagement@suncare.org.au
-          const email = quote.contactInfo?.email || quote.buyerEmail;
-          if (email === 'suppliermanagement@suncare.org.au') {
-            return 'Supplier Management Team';
-          }
-          return quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle;
-        })(),
+        buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
         // Fix: Don't use createdBy (sales rep email) as fallback for customer email
         buyerEmail: quote.contactInfo?.email || quote.buyerEmail || '',
         // Company name should prioritize detailed company info 
@@ -8828,6 +8823,42 @@ Date Calculation Details:
       console.log(`  Grand Total: $${grandTotal} (products only - for BigCommerce validation)`)
       console.log(`  Total Amount: $${totalAmount} (complete total including shipping)`)
 
+      // 🎯 APPLY QUOTE RULES BEFORE BUILDING STRUCTURE
+      console.log("=== Applying Quote Rules ===");
+      
+      // Get all active quote rules
+      const allRules = await storage.getB2bQuoteRules();
+      
+      // Prepare quote data for rule processing
+      const initialQuoteData = {
+        buyerEmail: req.body.buyerEmail || 
+                   req.body.billingAddress?.email || 
+                   req.body.shippingAddress?.email || 
+                   req.body.contactEmail,
+        buyerName: req.body.buyerName || 
+                  `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
+                  `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
+                  req.body.contactName ||
+                  'Quote Request',
+        contactInfo: {
+          email: req.body.buyerEmail || 
+                req.body.billingAddress?.email || 
+                req.body.shippingAddress?.email || 
+                req.body.contactEmail
+        },
+        companyName: req.body.companyName,
+        totalAmount: totalAmount,
+        productList: productList,
+        shippingCost: shippingTotal
+      };
+      
+      // Apply rules to process the quote data
+      const processedQuoteData = await QuoteRulesEngine.applyRules(initialQuoteData, allRules);
+      
+      console.log("=== Quote Rules Applied ===");
+      console.log("Original buyer name:", initialQuoteData.buyerName);
+      console.log("Processed buyer name:", processedQuoteData.buyerName);
+
       // Create quote data with proper calculation including shipping and tax
       const quoteData = {
         grandTotal: grandTotal, // Products only ex-GST (matches product list for BigCommerce validation)
@@ -8856,24 +8887,12 @@ Date Calculation Details:
           currencyExchangeRate: "1.0"
         },
         contactInfo: {
-          name: (() => {
-            // Quote rule: Special contact name for suppliermanagement@suncare.org.au
-            const buyerEmail = req.body.buyerEmail || 
-                               req.body.billingAddress?.email || 
-                               req.body.shippingAddress?.email || 
-                               req.body.contactEmail;
-            
-            if (buyerEmail === 'suppliermanagement@suncare.org.au') {
-              return 'Supplier Management Team';
-            }
-            
-            // Default name logic
-            return req.body.buyerName || 
-                   `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
-                   `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
-                   req.body.contactName ||
-                   'Quote Request';
-          })(),
+          name: processedQuoteData.contactInfo?.name || processedQuoteData.buyerName || 
+                req.body.buyerName || 
+                `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
+                `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
+                req.body.contactName ||
+                'Quote Request',
           email: req.body.buyerEmail || 
                  req.body.billingAddress?.email || 
                  req.body.shippingAddress?.email || 
@@ -9226,13 +9245,7 @@ Date Calculation Details:
       // Ensure contactInfo is properly populated
       const contactInfo = req.body.contactInfo || {};
       if (!contactInfo.name && req.body.buyerName) {
-        // Quote rule: Special contact name for suppliermanagement@suncare.org.au
-        const email = req.body.buyerEmail || contactInfo.email;
-        if (email === 'suppliermanagement@suncare.org.au') {
-          contactInfo.name = 'Supplier Management Team';
-        } else {
-          contactInfo.name = req.body.buyerName;
-        }
+        contactInfo.name = req.body.buyerName;
       }
       if (!contactInfo.email && req.body.buyerEmail) {
         contactInfo.email = req.body.buyerEmail;

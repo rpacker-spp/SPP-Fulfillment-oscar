@@ -761,9 +761,9 @@ export interface RuleCondition {
 }
 
 export interface RuleAction {
-  type: string; // 'add_shipping', 'apply_discount', 'apply_markup', 'add_fee'
-  value: number;
-  valueType: string; // 'percentage', 'fixed'
+  type: string; // 'add_shipping', 'apply_discount', 'apply_markup', 'add_fee', 'set_contact_name'
+  value: number | string; // Support string values for contact name changes
+  valueType: string; // 'percentage', 'fixed', 'text'
   description?: string;
 }
 

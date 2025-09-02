@@ -168,4 +168,12 @@ async function initializeBackgroundSync() {
   */
   
   console.log('[Sync] Background sync scheduler initialized with variant sync every 30 minutes');
+  
+  // Initialize quote rules
+  try {
+    const { initializeDefaultQuoteRules } = await import('./init-quote-rules');
+    await initializeDefaultQuoteRules();
+  } catch (error) {
+    console.error('[Quote Rules] Failed to initialize quote rules:', error);
+  }
 }
