@@ -3483,10 +3483,10 @@ export default function B2BQuotes() {
                       // Use the contact email, not the sales rep email
                       const buyerEmail = quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
                       const companyName = quote.companyInfo?.companyName || quote.contactInfo?.company || quote.billingAddress?.company || quote.company || quote.companyName || 'No Company';
-                      // Calculate total including shipping - use actual totalAmount from BigCommerce B2B
+                      // Calculate total including shipping for OSCAR display (always show complete total to user)
                       const subtotal = quote.subtotal || 0;
                       const shippingCost = (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
-                      const totalAmount = quote.totalAmount || quote.grandTotal || subtotal + shippingCost;
+                      const totalAmount = subtotal + shippingCost; // Always show subtotal + shipping to user
                       const createdDate = quote.createdAt || quote.updatedAt || '';
                       const expiresDate = quote.expiredAt || quote.expiresAt || '';
                       const poNumber = quote.poNumber || '';

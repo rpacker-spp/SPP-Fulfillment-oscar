@@ -8548,17 +8548,31 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
       }
 
+      // Validate email format before sending to BigCommerce
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(toAddress)) {
+        console.error("Invalid email format detected:", toAddress);
+        return res.status(400).json({ 
+          message: "Invalid email format",
+          error: `Email ${toAddress} does not match valid email pattern`
+        });
+      }
+
+      // Ensure quoteId is a string (not number) for BigCommerce B2B API
+      const quoteIdString = String(id);
+      
       // Prepare email configuration according to BigCommerce B2B API specification
       const requestBody = {
-        quoteId: id,                    // Changed from rfqId
-        email: toAddress,               // Main recipient email
+        quoteId: quoteIdString,         // Ensure string format for BigCommerce B2B API
+        email: toAddress.trim(),        // Trim whitespace from email
         withAttach,                     // Include quote as attachment (PDF)
         emailTemplate: template,        // Changed from template
         emailLang: language,            // Changed from language
-        ...(ccEmail && { ccTo: [ccEmail] }) // Changed from ccEmail to ccTo array
+        ...(ccEmail && { ccTo: [ccEmail.trim()] }) // Trim CC email and ensure array format
       };
 
       console.log("Sending BigCommerce B2B email request:", requestBody);
+      console.log("Email validation passed for:", toAddress);
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`,
@@ -8576,9 +8590,36 @@ Date Calculation Details:
       if (!response.ok) {
         const errorText = await response.text();
         console.error("BigCommerce B2B API error:", errorText);
+        
+        // Enhanced error logging for email validation issues
+        if (response.status === 422) {
+          console.error("🚨 EMAIL VALIDATION ERROR DETAILS:");
+          console.error("- Quote ID:", quoteIdString);
+          console.error("- Email being sent:", toAddress);
+          console.error("- Email after trim:", toAddress.trim());
+          console.error("- CC Email:", ccEmail);
+          console.error("- Request body:", JSON.stringify(requestBody, null, 2));
+          console.error("- Response status:", response.status);
+          console.error("- Response error:", errorText);
+          
+          // Try to parse the error response for more details
+          try {
+            const errorData = JSON.parse(errorText);
+            console.error("- Parsed error data:", JSON.stringify(errorData, null, 2));
+          } catch (e) {
+            console.error("- Could not parse error response as JSON");
+          }
+        }
+        
         return res.status(response.status).json({ 
           message: "Failed to send quote email via BigCommerce B2B",
-          error: errorText 
+          error: errorText,
+          debug: response.status === 422 ? {
+            quoteId: quoteIdString,
+            email: toAddress.trim(),
+            ccEmail: ccEmail,
+            suggestion: "Check if email address is registered in BigCommerce B2B system"
+          } : undefined
         });
       }
 
