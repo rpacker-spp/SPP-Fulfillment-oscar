@@ -8763,25 +8763,56 @@ Date Calculation Details:
         };
       }));
       
-      // Calculate tax-exclusive amounts for BigCommerce B2B API
-      // BigCommerce B2B expects: grandTotal = subtotal + shippingTotal + taxTotal - discount
+      // Calculate GST for Australian tax system using new GST calculator
+      const { 
+        calculateProductGst, 
+        calculateQuoteTaxSummary, 
+        formatForBigCommerceB2bApi 
+      } = await import("../shared/gst-calculator.js");
       
-      // COPY EXACT WORKING SHIPPING QUOTE PATTERN - FIX FLOATING POINT PRECISION
-      const subtotal = parseFloat(productList.reduce((sum: number, item: any) => {
-        const price = parseFloat(item.offeredPrice) || 0;
+      // Calculate GST for each product (prices are GST-inclusive)
+      const productsWithGst = productList.map((item: any) => {
+        const unitPriceIncGst = parseFloat(item.offeredPrice) || 0;
         const quantity = parseInt(item.quantity) || 1;
-        return sum + (price * quantity);
-      }, 0).toFixed(2));
+        
+        // Default to taxable (tax_class_id = 0) unless specified otherwise
+        const taxClassId = item.taxClassId || 0;
+        const isGstExempt = taxClassId === 1; // tax_class_id = 1 is typically GST-free
+        
+        return calculateProductGst(
+          item.sku,
+          item.productName || item.name,
+          quantity,
+          unitPriceIncGst,
+          taxClassId,
+          isGstExempt
+        );
+      });
       
       const discount = 0; // No discount for quote creation
       
-      // Get shipping cost 
+      // Get shipping cost (always includes 10% GST in Australia)
       const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
-      // BigCommerce B2B API expects grandTotal to match product list total (for validation)
-      // grandTotal = products only (validated against product list by BigCommerce)
-      const grandTotal = parseFloat((subtotal - discount).toFixed(2));
-      // totalAmount = complete total including shipping (what user sees)
-      const totalAmount = parseFloat((subtotal + shippingCost - discount).toFixed(2));
+      
+      // Calculate complete tax summary
+      const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
+      
+      // Format for BigCommerce B2B API with correct tax calculations
+      const { subtotal, grandTotal, totalAmount, taxTotal, shippingTotal } = 
+        formatForBigCommerceB2bApi(taxSummary, discount);
+      
+      console.log("🧮 GST Calculation Results:");
+      console.log(`  Product Subtotal (ex-GST): $${taxSummary.productSubtotalExGst}`);
+      console.log(`  Product GST Amount: $${taxSummary.productGstTotal}`);
+      console.log(`  Shipping (ex-GST): $${taxSummary.shippingExGst}`);
+      console.log(`  Shipping GST: $${taxSummary.shippingGstAmount}`);
+      console.log(`  Total GST: $${taxSummary.totalGstAmount}`);
+      console.log("📤 BigCommerce B2B API Format:");
+      console.log(`  Subtotal: $${subtotal} (ex-GST for tax calculation)`);
+      console.log(`  Tax Total: $${taxTotal} (calculated GST)`);
+      console.log(`  Grand Total: $${grandTotal} (products ex-GST after discount)`);
+      console.log(`  Total Amount: $${totalAmount} (complete total inc-GST)`);
+      console.log(`  Shipping Total: $${shippingTotal} (inc-GST)`);
       
       console.log("💰 Quote totals calculation:");
       console.log(`  Subtotal: $${subtotal}`);
@@ -8790,14 +8821,14 @@ Date Calculation Details:
       console.log(`  Grand Total: $${grandTotal} (products only - for BigCommerce validation)`)
       console.log(`  Total Amount: $${totalAmount} (complete total including shipping)`)
 
-      // Create quote data with proper calculation including shipping
+      // Create quote data with proper calculation including shipping and tax
       const quoteData = {
-        grandTotal: grandTotal, // Products only (matches product list for BigCommerce validation)
-        totalAmount: totalAmount, // Complete total including shipping (what customer sees)
+        grandTotal: grandTotal, // Products only ex-GST (matches product list for BigCommerce validation)
+        totalAmount: totalAmount, // Complete total inc-GST including shipping (what customer sees)
         discount: discount,
-        subtotal: subtotal,
-        shippingTotal: shippingCost, // Include shipping cost for proper display
-        taxTotal: 0, // Tax calculation handled by BigCommerce based on products
+        subtotal: subtotal, // Products ex-GST for tax calculation
+        shippingTotal: shippingTotal, // Shipping inc-GST 
+        taxTotal: taxTotal, // Calculated GST amount for products + shipping
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

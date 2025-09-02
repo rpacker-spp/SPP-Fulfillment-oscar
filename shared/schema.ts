@@ -158,6 +158,14 @@ export const products = pgTable("products", {
   images: json("images").$type<BigCommerceProductImage[]>(),
   customUrl: json("custom_url").$type<{ url: string; is_customized: boolean }>(),
   variantOptions: json("variant_options").$type<Array<{ option_name: string; option_value: string }>>(),
+  // Tax information fields for Australian GST calculation
+  taxClassId: integer("tax_class_id").default(0), // 0 = default GST, 1+ = custom tax classes
+  priceExTax: numeric("price_ex_tax"), // Price excluding GST
+  priceIncTax: numeric("price_inc_tax"), // Price including GST  
+  salePriceExTax: numeric("sale_price_ex_tax"), // Sale price excluding GST
+  salePriceIncTax: numeric("sale_price_inc_tax"), // Sale price including GST
+  isGstExempt: boolean("is_gst_exempt").default(false), // True if GST-free product
+  gstRate: numeric("gst_rate").default("0.10"), // GST rate (default 10% = 0.10)
   // Sync metadata
   lastSyncedAt: timestamp("last_synced_at"),
   syncVersion: integer("sync_version").default(1),
