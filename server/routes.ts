@@ -8749,6 +8749,7 @@ Date Calculation Details:
       // Create quote data with proper calculation including shipping
       const quoteData = {
         grandTotal: grandTotal,
+        totalAmount: grandTotal, // Required field per BigCommerce B2B API documentation
         discount: discount,
         subtotal: subtotal,
         shippingTotal: shippingCost, // Include shipping cost for proper display
@@ -8782,7 +8783,11 @@ Date Calculation Details:
                  req.body.billingAddress?.email || 
                  req.body.shippingAddress?.email || 
                  req.body.contactEmail ||
-                 'customer@example.com'
+                 'customer@example.com',
+          // Add companyName to contactInfo per BigCommerce B2B API spec
+          ...(req.body.companyName && { companyName: req.body.companyName }),
+          // Add phoneNumber to contactInfo if available
+          ...(req.body.buyerPhone && { phoneNumber: req.body.buyerPhone })
         },
         productList: productList
       };
@@ -8814,26 +8819,26 @@ Date Calculation Details:
           firstName: req.body.billingAddress?.firstName || '',
           lastName: req.body.billingAddress?.lastName || '',
           company: req.body.billingAddress?.company || req.body.companyName || '',
-          addressLine1: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || '',
-          addressLine2: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || '',
+          address: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || req.body.billingAddress?.address || '',
+          apartment: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || req.body.billingAddress?.apartment || '',
           city: req.body.billingAddress?.city || '',
           state: req.body.billingAddress?.state || '',
           zipCode: req.body.billingAddress?.zipCode || '',
           country: req.body.billingAddress?.country || 'Australia',
-          phone: req.body.billingAddress?.phone || req.body.buyerPhone || ''
+          phoneNumber: req.body.billingAddress?.phone || req.body.buyerPhone || ''
         };
 
         (quoteData as any).shippingAddress = {
           firstName: req.body.shippingAddress?.firstName || '',
           lastName: req.body.shippingAddress?.lastName || '',
           company: req.body.shippingAddress?.company || req.body.companyName || '',
-          addressLine1: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || '',
-          addressLine2: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || '',
+          address: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || req.body.shippingAddress?.address || '',
+          apartment: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || req.body.shippingAddress?.apartment || '',
           city: req.body.shippingAddress?.city || '',
           state: req.body.shippingAddress?.state || '',
           zipCode: req.body.shippingAddress?.zipCode || '',
           country: req.body.shippingAddress?.country || 'Australia',
-          phone: req.body.shippingAddress?.phone || req.body.buyerPhone || ''
+          phoneNumber: req.body.shippingAddress?.phone || req.body.buyerPhone || ''
         };
         
         console.log("📍 Billing Address to send:", (quoteData as any).billingAddress);
