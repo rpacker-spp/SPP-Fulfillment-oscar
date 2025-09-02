@@ -3640,38 +3640,51 @@ export default function B2BQuotes() {
                                 <Button
                                   size="sm"
                                   variant="outline"
-                                  onClick={() => {
-                                    // Extract buyer email using correct BigCommerce B2B API fields
-                                    const buyerEmail = quote.userEmail || 
-                                                     quote.contactInfo?.email || 
-                                                     quote.billingAddress?.email || 
-                                                     quote.buyerEmail || 
-                                                     (quote.createdBy && quote.createdBy !== 'quotes@superpharmacyplus.com.au' ? quote.createdBy : '') ||
-                                                     "";
-                                    
-                                    console.log("🔍 DEBUG EMAIL EXTRACTION:", {
-                                      userEmail: quote.userEmail,
-                                      contactInfoEmail: quote.contactInfo?.email,
-                                      billingAddressEmail: quote.billingAddress?.email,
-                                      buyerEmail: quote.buyerEmail,
-                                      createdBy: quote.createdBy,
-                                      finalEmail: buyerEmail,
-                                      availableFields: Object.keys(quote).filter(key => key.toLowerCase().includes('email') || key.toLowerCase().includes('user') || key.toLowerCase().includes('contact'))
-                                    });
-                                    const buyerName = quote.contactInfo?.name || 
-                                                    `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim() ||
-                                                    quote.companyInfo?.companyName || 
-                                                    "Unknown Buyer";
-                                    
-                                    console.log("Setting up email for quote:", { quoteId, buyerEmail, buyerName, quote });
-                                    
-                                    setSelectedQuoteForEmail({
-                                      quoteId,
-                                      quoteNumber: quote.quoteNumber || `Quote ${quoteId}`,
-                                      buyerEmail,
-                                      buyerName
-                                    });
-                                    setEmailModalOpen(true);
+                                  onClick={async () => {
+                                    // BigCommerce B2B API doesn't return buyer email in quotes list
+                                    // Need to fetch full quote details to get the buyer email
+                                    try {
+                                      console.log("📧 Fetching full quote details to get buyer email for quote:", quoteId);
+                                      
+                                      const response = await fetch(`/api/b2b-quotes/${quoteId}`);
+                                      if (!response.ok) {
+                                        throw new Error(`Failed to fetch quote details: ${response.status}`);
+                                      }
+                                      
+                                      const fullQuote = await response.json();
+                                      console.log("📧 Full quote details received:", fullQuote);
+                                      
+                                      // Extract buyer email from full quote details
+                                      const buyerEmail = fullQuote.userEmail || 
+                                                       fullQuote.contactInfo?.email || 
+                                                       fullQuote.billingAddress?.email || 
+                                                       fullQuote.buyerEmail || 
+                                                       "";
+                                      
+                                      const buyerName = fullQuote.contactInfo?.name || 
+                                                      `${fullQuote.billingAddress?.firstName || ""} ${fullQuote.billingAddress?.lastName || ""}`.trim() ||
+                                                      fullQuote.companyInfo?.companyName || 
+                                                      "Unknown Buyer";
+                                      
+                                      console.log("📧 Email extracted from full quote:", { buyerEmail, buyerName });
+                                      
+                                      if (!buyerEmail) {
+                                        alert("No buyer email found for this quote. Cannot send email.");
+                                        return;
+                                      }
+                                      
+                                      setSelectedQuoteForEmail({
+                                        quoteId,
+                                        quoteNumber: quote.quoteNumber || `Quote ${quoteId}`,
+                                        buyerEmail,
+                                        buyerName
+                                      });
+                                      setEmailModalOpen(true);
+                                      
+                                    } catch (error) {
+                                      console.error("Error fetching quote details for email:", error);
+                                      alert("Failed to fetch quote details. Cannot send email.");
+                                    }
                                   }}
                                   disabled={sendEmailMutation.isPending}
                                 >
