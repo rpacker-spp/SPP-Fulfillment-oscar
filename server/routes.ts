@@ -8734,22 +8734,22 @@ Date Calculation Details:
       
       const discount = 0; // No discount for quote creation
       
-      // Get shipping cost but DON'T include in grandTotal - BigCommerce handles that separately
+      // Get shipping cost and include in grandTotal calculation
       const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
-      // BigCommerce B2B API expects grandTotal to match product list total only
-      // Shipping is sent separately in shippingTotal field and added by BigCommerce
-      const grandTotal = parseFloat((subtotal - discount).toFixed(2));
+      // BigCommerce B2B API expects grandTotal = subtotal + shippingTotal + taxTotal - discount
+      // Include shipping cost in the grand total for accurate quote totals
+      const grandTotal = parseFloat((subtotal + shippingCost - discount).toFixed(2));
       
       console.log("💰 Quote totals calculation:");
       console.log(`  Subtotal: $${subtotal}`);
       console.log(`  Shipping: $${shippingCost}`);
       console.log(`  Discount: $${discount}`);
-      console.log(`  Grand Total: $${grandTotal} (product total only, shipping sent separately)`)
+      console.log(`  Grand Total: $${grandTotal} (includes shipping)`)
 
       // Create quote data with proper calculation including shipping
       const quoteData = {
         grandTotal: grandTotal,
-        totalAmount: grandTotal, // Required field per BigCommerce B2B API documentation
+        totalAmount: grandTotal, // Required field per BigCommerce B2B API documentation (includes shipping)
         discount: discount,
         subtotal: subtotal,
         shippingTotal: shippingCost, // Include shipping cost for proper display
@@ -8900,7 +8900,7 @@ Date Calculation Details:
       console.log(`  Subtotal: $${subtotal.toFixed(2)} (products only)`);
       console.log(`  Shipping: $${shippingCost.toFixed(2)}`);
       console.log(`  Discount: $${discount.toFixed(2)}`);
-      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (subtotal + shipping - discount)`);
+      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (subtotal + shipping - discount = ${subtotal} + ${shippingCost} - ${discount})`);
       
       console.log("Quote data (EXACT WORKING FORMAT):", JSON.stringify(quoteData, null, 2));
       console.log("\nSent to BigCommerce (LIKE WORKING SHIPPING QUOTES):");
