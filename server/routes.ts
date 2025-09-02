@@ -8768,7 +8768,7 @@ Date Calculation Details:
         calculateProductGst, 
         calculateQuoteTaxSummary, 
         formatForBigCommerceB2bApi 
-      } = await import("../shared/gst-calculator.js");
+      } = await import("../shared/gst-calculator");
       
       // Calculate GST for each product (prices are GST-inclusive)
       const productsWithGst = productList.map((item: any) => {
