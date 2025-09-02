@@ -170,9 +170,9 @@ export function calculateQuoteTaxSummary(
  * Format GST calculations for BigCommerce B2B API
  * 
  * BigCommerce B2B API expects:
- * - subtotal: Product total (ex-GST for tax calculation) 
- * - grandTotal: Product total after discount (ex-GST)
- * - totalAmount: Complete total including shipping (inc-GST)
+ * - subtotal: Product total inc-GST (must match product list for validation)
+ * - grandTotal: Product total inc-GST after discount (for validation)
+ * - totalAmount: Complete total including shipping inc-GST
  * - taxTotal: Total GST amount for all items and shipping
  */
 export function formatForBigCommerceB2bApi(
@@ -186,8 +186,8 @@ export function formatForBigCommerceB2bApi(
   shippingTotal: number;
 } {
   return {
-    subtotal: taxSummary.productSubtotalExGst, // Products ex-GST for tax calculation
-    grandTotal: parseFloat((taxSummary.productSubtotalExGst - discount).toFixed(2)), // Products ex-GST after discount
+    subtotal: taxSummary.productSubtotalIncGst, // Products inc-GST (matches product list)
+    grandTotal: parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2)), // Products inc-GST after discount
     totalAmount: parseFloat((taxSummary.totalIncGst - discount).toFixed(2)), // Complete total inc-GST after discount
     taxTotal: taxSummary.totalGstAmount, // Total GST amount
     shippingTotal: taxSummary.shippingIncGst // Shipping inc-GST
