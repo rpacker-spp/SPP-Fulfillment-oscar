@@ -3477,8 +3477,8 @@ export default function B2BQuotes() {
                         buyerName = quote.referenceNumber;
                       }
                       
-                      // Use the contact email, not the sales rep email
-                      const buyerEmail = quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
+                      // Use the contact email from correct B2B API field, not the sales rep email
+                      const buyerEmail = quote.userEmail || quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
                       const companyName = quote.companyInfo?.companyName || quote.contactInfo?.company || quote.billingAddress?.company || quote.company || quote.companyName || 'No Company';
                       // Calculate total including shipping for OSCAR display (always show complete total to user)
                       const subtotal = quote.subtotal || 0;
@@ -3641,11 +3641,23 @@ export default function B2BQuotes() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => {
-                                    // Extract buyer email - prioritize contact person's email, NOT company email
-                                    const buyerEmail = quote.contactInfo?.email || 
+                                    // Extract buyer email using correct BigCommerce B2B API fields
+                                    const buyerEmail = quote.userEmail || 
+                                                     quote.contactInfo?.email || 
                                                      quote.billingAddress?.email || 
                                                      quote.buyerEmail || 
+                                                     (quote.createdBy && quote.createdBy !== 'quotes@superpharmacyplus.com.au' ? quote.createdBy : '') ||
                                                      "";
+                                    
+                                    console.log("🔍 DEBUG EMAIL EXTRACTION:", {
+                                      userEmail: quote.userEmail,
+                                      contactInfoEmail: quote.contactInfo?.email,
+                                      billingAddressEmail: quote.billingAddress?.email,
+                                      buyerEmail: quote.buyerEmail,
+                                      createdBy: quote.createdBy,
+                                      finalEmail: buyerEmail,
+                                      availableFields: Object.keys(quote).filter(key => key.toLowerCase().includes('email') || key.toLowerCase().includes('user') || key.toLowerCase().includes('contact'))
+                                    });
                                     const buyerName = quote.contactInfo?.name || 
                                                     `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim() ||
                                                     quote.companyInfo?.companyName || 
