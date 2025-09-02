@@ -632,10 +632,7 @@ export default function B2BQuotes() {
         companyId = quoteDetails.companyInfo.companyId || quoteDetails.companyInfo.bcId || '';
         if (!companyName) companyName = quoteDetails.companyInfo.companyName || '';
         if (!companyPhone) companyPhone = quoteDetails.companyInfo.phoneNumber || '';
-        // Use company email if buyer email not found
-        if (!buyerEmail) {
-          buyerEmail = quoteDetails.companyInfo.companyEmail || '';
-        }
+        // Don't fallback to company email - keep contact person's email only
       }
 
       // Use billingAddress as fallback for contact information
@@ -3644,11 +3641,10 @@ export default function B2BQuotes() {
                                   size="sm"
                                   variant="outline"
                                   onClick={() => {
-                                    // Extract buyer email with comprehensive fallback logic
+                                    // Extract buyer email - prioritize contact person's email, NOT company email
                                     const buyerEmail = quote.contactInfo?.email || 
                                                      quote.billingAddress?.email || 
-                                                     quote.companyInfo?.companyEmail || 
-                                                     quote.salesRepInfo?.salesRepEmail || 
+                                                     quote.buyerEmail || 
                                                      "";
                                     const buyerName = quote.contactInfo?.name || 
                                                     `${quote.billingAddress?.firstName || ""} ${quote.billingAddress?.lastName || ""}`.trim() ||
