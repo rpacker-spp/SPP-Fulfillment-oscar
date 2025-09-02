@@ -8354,7 +8354,14 @@ Date Calculation Details:
         
         // Contact information (legacy mapping for display)
         contactInfo: quote.contactInfo || {},
-        buyerName: quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle,
+        buyerName: (() => {
+          // Quote rule: Special contact name for suppliermanagement@suncare.org.au
+          const email = quote.contactInfo?.email || quote.buyerEmail;
+          if (email === 'suppliermanagement@suncare.org.au') {
+            return 'Supplier Management Team';
+          }
+          return quote.contactInfo?.name || quote.buyerName || quote.referenceNumber || quote.quoteTitle;
+        })(),
         // Fix: Don't use createdBy (sales rep email) as fallback for customer email
         buyerEmail: quote.contactInfo?.email || quote.buyerEmail || '',
         // Company name should prioritize detailed company info 
@@ -8849,11 +8856,24 @@ Date Calculation Details:
           currencyExchangeRate: "1.0"
         },
         contactInfo: {
-          name: req.body.buyerName || 
-                `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
-                `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
-                req.body.contactName ||
-                'Quote Request',
+          name: (() => {
+            // Quote rule: Special contact name for suppliermanagement@suncare.org.au
+            const buyerEmail = req.body.buyerEmail || 
+                               req.body.billingAddress?.email || 
+                               req.body.shippingAddress?.email || 
+                               req.body.contactEmail;
+            
+            if (buyerEmail === 'suppliermanagement@suncare.org.au') {
+              return 'Supplier Management Team';
+            }
+            
+            // Default name logic
+            return req.body.buyerName || 
+                   `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
+                   `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
+                   req.body.contactName ||
+                   'Quote Request';
+          })(),
           email: req.body.buyerEmail || 
                  req.body.billingAddress?.email || 
                  req.body.shippingAddress?.email || 
@@ -9206,7 +9226,13 @@ Date Calculation Details:
       // Ensure contactInfo is properly populated
       const contactInfo = req.body.contactInfo || {};
       if (!contactInfo.name && req.body.buyerName) {
-        contactInfo.name = req.body.buyerName;
+        // Quote rule: Special contact name for suppliermanagement@suncare.org.au
+        const email = req.body.buyerEmail || contactInfo.email;
+        if (email === 'suppliermanagement@suncare.org.au') {
+          contactInfo.name = 'Supplier Management Team';
+        } else {
+          contactInfo.name = req.body.buyerName;
+        }
       }
       if (!contactInfo.email && req.body.buyerEmail) {
         contactInfo.email = req.body.buyerEmail;
