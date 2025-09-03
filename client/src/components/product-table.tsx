@@ -28,8 +28,8 @@ interface ProductTableProps {
   refundedItems?: Record<string, boolean>;
   onItemRefund?: (sku: string) => void;
   productDetails?: Record<string, any>; // Add product details to avoid individual API calls
-  onItemManualOrderFlag?: (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => void;
-  itemManualOrderFlags?: Record<string, 'needs_ordering' | 'ordered' | null>;
+  onItemManualOrderFlag?: (sku: string, flag: 'needs_ordering' | 'ordered' | 'dropship' | 'clear') => void;
+  itemManualOrderFlags?: Record<string, 'needs_ordering' | 'ordered' | 'dropship' | null>;
 }
 
 // Component to display product variants (uses passed data instead of individual API calls)

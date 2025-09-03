@@ -22,7 +22,7 @@ import { apiRequest } from "@/lib/queryClient";
 type DateRange = 'today' | 'yesterday' | 'thisWeek' | 'lastWeek' | 'last7Days' | 'last14Days' | 'last30Days' | 'lastMonth' | 'thisMonth' | 'last60Days' | 'last90Days' | 'allTime';
 type SortField = 'sku' | 'productName' | 'quantity' | 'orderCount';
 type SortDirection = 'asc' | 'desc';
-type ManualOrderFilter = 'all' | 'needs-ordering' | 'ordered' | 'no-flag';
+type ManualOrderFilter = 'all' | 'needs-ordering' | 'ordered' | 'dropship' | 'no-flag';
 
 interface SkuSummaryItem {
   sku: string;
@@ -30,11 +30,12 @@ interface SkuSummaryItem {
   quantity: number;
   orderIds: string[];
   binPickingNumber?: string;
-  manualOrderFlag?: 'needs-ordering' | 'ordered' | 'mixed' | null;
+  manualOrderFlag?: 'needs-ordering' | 'ordered' | 'dropship' | 'mixed' | null;
   hasManualOrderFlag?: boolean;
   flagCounts?: {
     'needs-ordering': number;
     'ordered': number;
+    'dropship': number;
     'none': number;
   };
   processedOrderFlags?: Map<string, string | null>; // Track which orders we've counted for flag aggregation
@@ -131,7 +132,7 @@ export default function PartialSkuSummary() {
 
   // Bulk manual order flag update mutation
   const bulkUpdateMutation = useMutation({
-    mutationFn: async ({ updates }: { updates: { sku: string; flag: 'needs-ordering' | 'ordered' | null }[] }) => {
+    mutationFn: async ({ updates }: { updates: { sku: string; flag: 'needs-ordering' | 'ordered' | 'dropship' | null }[] }) => {
       return await apiRequest('PATCH', '/api/fulfillment-logs/bulk-manual-order-flags', {
         updates
       });
@@ -607,6 +608,8 @@ export default function PartialSkuSummary() {
                 existing.flagCounts['needs-ordering']++;
               } else if (manualOrderFlag === 'ordered') {
                 existing.flagCounts['ordered']++;
+              } else if (manualOrderFlag === 'dropship') {
+                existing.flagCounts['dropship']++;
               } else {
                 existing.flagCounts['none']++;
               }
@@ -658,13 +661,15 @@ export default function PartialSkuSummary() {
               console.log(`AGGREGATION RESULT - ${sku}: final flag=${existing.manualOrderFlag}, hasFlag=${existing.hasManualOrderFlag}`);
             }
           } else {
-            const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
+            const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
             const processedOrderFlags = new Map();
             
             if (manualOrderFlag === 'needs-ordering') {
               flagCounts['needs-ordering'] = 1;
             } else if (manualOrderFlag === 'ordered') {
               flagCounts['ordered'] = 1;
+            } else if (manualOrderFlag === 'dropship') {
+              flagCounts['dropship'] = 1;
             } else {
               flagCounts['none'] = 1;
             }
@@ -727,6 +732,8 @@ export default function PartialSkuSummary() {
             return item.manualOrderFlag === 'needs-ordering' || item.manualOrderFlag === 'mixed';
           case 'ordered':
             return item.manualOrderFlag === 'ordered' || item.manualOrderFlag === 'mixed';
+          case 'dropship':
+            return item.manualOrderFlag === 'dropship' || item.manualOrderFlag === 'mixed';
           case 'no-flag':
             return !item.hasManualOrderFlag;
           default:
@@ -1099,6 +1106,7 @@ export default function PartialSkuSummary() {
                 <SelectItem value="all">All Items</SelectItem>
                 <SelectItem value="needs-ordering">Needs Ordering</SelectItem>
                 <SelectItem value="ordered">Already Ordered</SelectItem>
+                <SelectItem value="dropship">Dropship</SelectItem>
                 <SelectItem value="no-flag">No Flag</SelectItem>
               </SelectContent>
             </Select>
@@ -1196,6 +1204,11 @@ export default function PartialSkuSummary() {
                           <Badge className="bg-green-100 text-green-800 border-green-200">
                             <i className="fas fa-check-circle mr-1"></i>
                             Ordered
+                          </Badge>
+                        ) : item.manualOrderFlag === 'dropship' ? (
+                          <Badge className="bg-blue-100 text-blue-800 border-blue-200">
+                            <i className="fas fa-shipping-fast mr-1"></i>
+                            Dropship
                           </Badge>
                         ) : null}
                       </div>
@@ -1320,6 +1333,7 @@ export default function PartialSkuSummary() {
                   <SelectItem value="all">All Items</SelectItem>
                   <SelectItem value="needs-ordering">Needs Ordering</SelectItem>
                   <SelectItem value="ordered">Already Ordered</SelectItem>
+                  <SelectItem value="dropship">Dropship</SelectItem>
                   <SelectItem value="no-flag">No Flag</SelectItem>
                 </SelectContent>
               </Select>
@@ -1432,6 +1446,10 @@ export default function PartialSkuSummary() {
                     <DropdownMenuItem onClick={() => handleBulkAction('ordered')}>
                       <i className="fas fa-check-circle mr-2 text-green-600"></i>
                       Ordered
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleBulkAction('dropship')}>
+                      <i className="fas fa-shipping-fast mr-2 text-blue-600"></i>
+                      Dropship
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleBulkAction(null)}>
                       <i className="fas fa-times mr-2 text-gray-600"></i>
@@ -1567,6 +1585,11 @@ export default function PartialSkuSummary() {
                         <Badge className="bg-green-100 text-green-800 border-green-200">
                           <i className="fas fa-check-circle mr-1"></i>
                           Ordered
+                        </Badge>
+                      ) : item.manualOrderFlag === 'dropship' ? (
+                        <Badge className="bg-blue-100 text-blue-800 border-blue-200">
+                          <i className="fas fa-shipping-fast mr-1"></i>
+                          Dropship
                         </Badge>
                       ) : item.manualOrderFlag === 'mixed' ? (
                         <div className="flex flex-col items-center space-y-1">
@@ -1735,6 +1758,9 @@ export default function PartialSkuSummary() {
                                           </SelectItem>
                                           <SelectItem value="ordered">
                                             <span className="text-green-600">Ordered</span>
+                                          </SelectItem>
+                                          <SelectItem value="dropship">
+                                            <span className="text-blue-600">Dropship</span>
                                           </SelectItem>
                                         </SelectContent>
                                       </Select>
