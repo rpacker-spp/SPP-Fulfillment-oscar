@@ -185,11 +185,18 @@ export function formatForBigCommerceB2bApi(
   taxTotal: number;
   shippingTotal: number;
 } {
+  // Round all values to 2 decimal places to avoid precision errors
+  const subtotal = parseFloat(taxSummary.productSubtotalIncGst.toFixed(2));
+  const grandTotal = parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2));
+  const totalAmount = parseFloat((taxSummary.totalIncGst - discount).toFixed(2));
+  const taxTotal = parseFloat(taxSummary.totalGstAmount.toFixed(2));
+  const shippingTotal = parseFloat(taxSummary.shippingIncGst.toFixed(2));
+  
   return {
-    subtotal: taxSummary.productSubtotalIncGst, // Products inc-GST (matches product list)
-    grandTotal: parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2)), // Products inc-GST after discount
-    totalAmount: parseFloat((taxSummary.totalIncGst - discount).toFixed(2)), // Complete total inc-GST after discount
-    taxTotal: taxSummary.totalGstAmount, // Total GST amount
-    shippingTotal: taxSummary.shippingIncGst // Shipping inc-GST
+    subtotal, // Products inc-GST (matches product list)
+    grandTotal, // Products inc-GST after discount
+    totalAmount, // Complete total inc-GST after discount
+    taxTotal, // Total GST amount
+    shippingTotal // Shipping inc-GST
   };
 }
