@@ -1493,7 +1493,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Validate the flag value
-      if (manualOrderFlag !== null && manualOrderFlag !== 'needs-ordering' && manualOrderFlag !== 'ordered') {
+      if (manualOrderFlag !== null && manualOrderFlag !== 'needs-ordering' && manualOrderFlag !== 'ordered' && manualOrderFlag !== 'dropship') {
         return res.status(400).json({ message: "Invalid manual order flag value" });
       }
 
@@ -1526,7 +1526,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (!update.sku || typeof update.sku !== 'string') {
           return res.status(400).json({ message: "Each update must have a valid SKU" });
         }
-        if (update.flag !== null && update.flag !== 'needs-ordering' && update.flag !== 'ordered') {
+        if (update.flag !== null && update.flag !== 'needs-ordering' && update.flag !== 'ordered' && update.flag !== 'dropship') {
           return res.status(400).json({ message: "Invalid manual order flag value" });
         }
       }

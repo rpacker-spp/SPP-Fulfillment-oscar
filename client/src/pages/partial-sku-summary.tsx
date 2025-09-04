@@ -259,17 +259,17 @@ export default function PartialSkuSummary() {
       console.error('Authentication issue detected - fulfillment logs returned null');
       console.log('Attempting to refetch logs...');
       setTimeout(() => {
-        refetchLogs();
+        refetchLogs?.();
       }, 1000);
     }
     if (!ordersLoading && ordersRaw === null) {
       console.error('Authentication issue detected - orders returned null');
       console.log('Attempting to refetch orders...');
       setTimeout(() => {
-        refetchOrders();
+        refetchOrders?.();
       }, 1000);
     }
-  }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw, refetchLogs, refetchOrders]);
+  }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw]);
 
   // Log raw data to check what's being received
   if (!logsLoading && !ordersLoading) {
@@ -448,7 +448,7 @@ export default function PartialSkuSummary() {
 
     // Filter for orders that are CURRENTLY partial or incomplete (exclude refunded orders)
     const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
-      (log.status === 'partial' || log.status === 'incomplete') && log.status !== 'refunded'
+      log.status === 'partial' || log.status === 'incomplete'
     );
 
     console.log(`Total orders currently partial/incomplete: ${currentPartialOrders.length}`);
@@ -591,7 +591,7 @@ export default function PartialSkuSummary() {
             
             // Track flag counts for proper aggregation - only count each order once per SKU
             if (!existing.flagCounts) {
-              existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'none': 0 };
+              existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
             }
             if (!existing.processedOrderFlags) {
               existing.processedOrderFlags = new Map();
@@ -629,31 +629,34 @@ export default function PartialSkuSummary() {
             }
             
             // Determine the aggregated flag status
-            const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['none'];
-            
-            // Debug aggregation logic
-            if (sku === 'RM-6085-GN' || sku === '78052-15') {
-              console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts);
-            }
-            
-            if (existing.flagCounts['needs-ordering'] > 0 && existing.flagCounts['ordered'] > 0) {
-              existing.manualOrderFlag = 'mixed';
-              existing.hasManualOrderFlag = true;
-            } else if (existing.flagCounts['needs-ordering'] > 0 && existing.flagCounts['none'] > 0) {
-              existing.manualOrderFlag = 'mixed';
-              existing.hasManualOrderFlag = true;
-            } else if (existing.flagCounts['ordered'] > 0 && existing.flagCounts['none'] > 0) {
-              existing.manualOrderFlag = 'mixed';
-              existing.hasManualOrderFlag = true;
-            } else if (existing.flagCounts['needs-ordering'] > 0) {
-              existing.manualOrderFlag = 'needs-ordering';
-              existing.hasManualOrderFlag = true;
-            } else if (existing.flagCounts['ordered'] > 0) {
-              existing.manualOrderFlag = 'ordered';
-              existing.hasManualOrderFlag = true;
-            } else {
-              existing.manualOrderFlag = null;
-              existing.hasManualOrderFlag = false;
+            if (existing.flagCounts) {
+              const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['dropship'] + existing.flagCounts['none'];
+              
+              // Debug aggregation logic
+              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+                console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts);
+              }
+              
+              // Check for mixed flags (multiple different flag types)
+              const flagTypes = ['needs-ordering', 'ordered', 'dropship'] as const;
+              const activeFlagTypes = flagTypes.filter(type => existing.flagCounts![type] > 0);
+              
+              if (activeFlagTypes.length > 1) {
+                existing.manualOrderFlag = 'mixed';
+                existing.hasManualOrderFlag = true;
+              } else if (existing.flagCounts['needs-ordering'] > 0) {
+                existing.manualOrderFlag = 'needs-ordering';
+                existing.hasManualOrderFlag = true;
+              } else if (existing.flagCounts['ordered'] > 0) {
+                existing.manualOrderFlag = 'ordered';
+                existing.hasManualOrderFlag = true;
+              } else if (existing.flagCounts['dropship'] > 0) {
+                existing.manualOrderFlag = 'dropship';
+                existing.hasManualOrderFlag = true;
+              } else {
+                existing.manualOrderFlag = null;
+                existing.hasManualOrderFlag = false;
+              }
             }
             
             // Debug final result
