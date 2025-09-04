@@ -1656,7 +1656,14 @@ export default function PartialSkuSummary() {
                     <AccordionTrigger className="hover:no-underline">
                       <div className="flex items-center justify-between w-full pr-4">
                         <div className="flex items-center space-x-3">
-                          <span className="font-medium">Order #{order.orderId}</span>
+                          <a 
+                            href={`https://store-js3ghti4c3.mybigcommerce.com/manage/orders/${order.orderId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="font-medium text-blue-600 hover:text-blue-800 hover:underline transition-colors"
+                          >
+                            Order #{order.orderId}
+                          </a>
                           <span className="text-sm text-gray-500">{order.customerName}</span>
                         </div>
                         <div className="flex items-center space-x-2">
