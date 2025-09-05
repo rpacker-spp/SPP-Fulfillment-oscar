@@ -1,0 +1,47 @@
+Build a function or microservice to automate PDF invoice creation and emailing for orders in my BigCommerce store (Australian market: GST, AUD currency):
+
+**Features Required:**
+1. **Order Fetching** (Manual trigger, then webhook trigger):  
+   - Given an Order ID, fetch full order and customer details via [BigCommerce Orders V3 API](https://developer.bigcommerce.com/api-reference/store-management/orders/orders/getanorder).
+   - Include line items, tax breakdown, billing/shipping info, order totals.
+
+2. **PDF Invoice Generation:**  
+   - Generate a professionally branded PDF matching the attached sample (logo, layout, all fields, GST line).
+   - Fields required: Invoice number, date, sender (ABN, address), billing/shipping address, product lines, unit prices (incl. GST), quantity, GST (10%), totals, payment instructions, reference fields, etc.
+   - [Australian GST Documentation](https://www.ato.gov.au/business/gst) for compliance.
+
+3. **Email Sending via Mailgun:**  
+   - Use Mailgun API to send invoice from onlineinvoices@superpharmacyplus.com.au.
+   - Attach generated PDF.
+   - Set subject to: “SuperPharmacyPlus Tax Invoice – Order #{order_id}”.
+   - Email body: “Thank you for your order. Please find your tax invoice attached.”
+   - [Mailgun Send Message docs](https://documentation.mailgun.com/en/latest/api-sending.html#examples)
+
+4. **Webhook Trigger (Auto mode):**  
+   - Create an endpoint to listen for BigCommerce `order_created` webhook events.
+   - On event, generate and send invoice as above.
+   - [BigCommerce Webhook Docs](https://developer.bigcommerce.com/api-docs/store-management/webhooks/webhooks-overview)
+
+5. **Admin Controls:**  
+   - UI toggle for “Manual/Auto” mode.
+   - Manual: Admin clicks “Send Invoice” button.
+   - Auto: All new orders trigger invoice email automatically.
+
+**Libraries/Stack Suggestions:**
+- Python (Flask/FastAPI) or Node.js (Express).
+- PDF Generation: reportlab/fpdf (Python), pdfkit/puppeteer (Node).
+- Email: Mailgun SDK or HTTP API.
+- For tests: Mock order data, PDF output, and send email to test address.
+
+**Required Documentation/References:**
+- BigCommerce Orders API
+- BigCommerce Webhooks
+- Mailgun API (send message with attachment)
+- GST (ATO) guidelines for invoice compliance
+
+**Output:**  
+- Well-documented, modular code for each component.
+- Sample PDF and email when triggered (test mode).
+- Instructions to set API credentials and deployment steps.
+
+**(See attached invoice screenshot for branding/layout. All tax, totals, and details must match.)**

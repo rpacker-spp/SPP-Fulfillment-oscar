@@ -982,3 +982,149 @@ export type OrderStatusBatch = typeof orderStatusBatches.$inferSelect;
 export type InsertOrderStatusBatch = z.infer<typeof insertOrderStatusBatchSchema>;
 export type OrderStatusItem = typeof orderStatusItems.$inferSelect;
 export type InsertOrderStatusItem = z.infer<typeof insertOrderStatusItemSchema>;
+
+// Invoice Management Tables for PDF Generation and Email
+export const invoices = pgTable("invoices", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull().unique(), // BigCommerce Order Number = Invoice Number
+  pdfUrl: text("pdf_url"), // Public URL for B2B Edition access
+  pdfPath: text("pdf_path"), // Local storage path
+  pdfToken: text("pdf_token").unique(), // Secure token for public access
+  
+  // Customer details (editable)
+  billingEmail: text("billing_email").notNull(),
+  billingDetails: jsonb("billing_details").$type<{
+    firstName: string;
+    lastName: string;
+    company?: string;
+    street1: string;
+    street2?: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    country: string;
+    phone?: string;
+  }>().notNull(),
+  
+  shippingDetails: jsonb("shipping_details").$type<{
+    firstName: string;
+    lastName: string;
+    company?: string;
+    street1: string;
+    street2?: string;
+    city: string;
+    state: string;
+    zipCode: string;
+    country: string;
+    phone?: string;
+  }>().notNull(),
+  
+  // Order details
+  lineItems: jsonb("line_items").$type<Array<{
+    sku: string;
+    name: string;
+    quantity: number;
+    priceExTax: number;
+    priceIncTax: number;
+    totalExTax: number;
+    totalIncTax: number;
+  }>>().notNull(),
+  
+  totals: jsonb("totals").$type<{
+    subtotalExTax: number;
+    subtotalIncTax: number;
+    shippingExTax: number;
+    shippingIncTax: number;
+    taxTotal: number;
+    grandTotal: number;
+  }>().notNull(),
+  
+  // Payment information
+  paymentMethod: text("payment_method").notNull(),
+  paymentStatus: text("payment_status").default("pending"), // pending, paid
+  amountPaid: numeric("amount_paid").default("0"),
+  amountOwing: numeric("amount_owing").notNull(),
+  
+  // B2B Integration
+  b2bQuoteId: text("b2b_quote_id"),
+  b2bSyncStatus: text("b2b_sync_status"), // pending, synced, failed
+  b2bSyncedAt: timestamp("b2b_synced_at"),
+  externalPdfUrl: text("external_pdf_url"), // URL sent to B2B Edition
+  
+  // Automation settings
+  autoMode: boolean("auto_mode").default(false),
+  
+  // Timestamps
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  lastSentAt: timestamp("last_sent_at"),
+  sendCount: integer("send_count").default(0)
+}, (table) => ({
+  orderIdIdx: index("invoices_order_id_idx").on(table.orderId),
+  pdfTokenIdx: index("invoices_pdf_token_idx").on(table.pdfToken),
+  b2bQuoteIdIdx: index("invoices_b2b_quote_id_idx").on(table.b2bQuoteId)
+}));
+
+// Invoice History for tracking all sends and edits
+export const invoiceHistory = pgTable("invoice_history", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
+  action: text("action").notNull(), // generated, sent, edited, resent, b2b_synced, failed
+  
+  // Email details (if sent)
+  sentTo: text("sent_to"),
+  sentCc: text("sent_cc"),
+  emailStatus: text("email_status"), // pending, sent, failed
+  emailError: text("email_error"),
+  sendgridMessageId: text("sendgrid_message_id"),
+  
+  // Changed data (for edits)
+  changedFields: jsonb("changed_fields").$type<Record<string, any>>(),
+  previousValues: jsonb("previous_values").$type<Record<string, any>>(),
+  
+  // PDF snapshot
+  pdfVersion: text("pdf_version"), // Path to stored version
+  
+  // User who performed action
+  performedBy: text("performed_by"),
+  notes: text("notes"),
+  
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  invoiceIdIdx: index("invoice_history_invoice_id_idx").on(table.invoiceId),
+  actionIdx: index("invoice_history_action_idx").on(table.action)
+}));
+
+// Invoice Settings for global configuration
+export const invoiceSettings = pgTable("invoice_settings", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: jsonb("value"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+// Create insert schemas for invoice tables
+export const insertInvoiceSchema = createInsertSchema(invoices).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  sendCount: true
+});
+
+export const insertInvoiceHistorySchema = createInsertSchema(invoiceHistory).omit({
+  id: true,
+  createdAt: true
+});
+
+export const insertInvoiceSettingsSchema = createInsertSchema(invoiceSettings).omit({
+  id: true,
+  updatedAt: true
+});
+
+// Type exports for invoices
+export type Invoice = typeof invoices.$inferSelect;
+export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
+export type InvoiceHistory = typeof invoiceHistory.$inferSelect;
+export type InsertInvoiceHistory = z.infer<typeof insertInvoiceHistorySchema>;
+export type InvoiceSettings = typeof invoiceSettings.$inferSelect;
+export type InsertInvoiceSettings = z.infer<typeof insertInvoiceSettingsSchema>;
