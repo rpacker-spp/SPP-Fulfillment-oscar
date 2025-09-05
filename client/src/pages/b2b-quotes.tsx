@@ -56,6 +56,7 @@ import { debounce } from "lodash";
 import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { useTitle } from "@/hooks/useTitle";
 import { EmailConfirmationModal, type EmailConfig } from "@/components/email-confirmation-modal";
+import VariantSelectionModal from "@/components/variant-selection-modal";
 
 // B2B Product interface for API responses
 interface B2BProduct {
@@ -102,6 +103,12 @@ function InlineProductSearch({
   const [searching, setSearching] = useState(false);
   const [products, setProducts] = useState<B2BProduct[]>([]);
   const [isExpanded, setIsExpanded] = useState(false);
+  const [variantModalOpen, setVariantModalOpen] = useState(false);
+  const [parentProductForVariants, setParentProductForVariants] = useState<{
+    productId: string;
+    productName: string;
+    image_url?: string;
+  } | null>(null);
 
   const searchProducts = debounce(async (search: string) => {
     if (!search.trim()) {
@@ -131,11 +138,44 @@ function InlineProductSearch({
     searchProducts(value);
   };
 
+  // Helper function to detect if a product is a parent product that needs variant selection
+  const isParentProduct = (product: B2BProduct): boolean => {
+    // Check if product has no option_values (indicating it's a parent)
+    // or if variantId is "0" or empty (common for parent products)
+    return (!product.option_values || product.option_values.length === 0) ||
+           (product.variantId === "0" || product.variantId === "" || !product.variantId);
+  };
+
   const selectProduct = (product: B2BProduct) => {
-    onSelectProduct(product);
-    setSearchTerm("");
-    setProducts([]);
-    setIsExpanded(false);
+    // Check if this is a parent product that needs variant selection
+    if (isParentProduct(product)) {
+      setParentProductForVariants({
+        productId: product.productId,
+        productName: product.productName,
+        image_url: product.image_url
+      });
+      setVariantModalOpen(true);
+      setSearchTerm("");
+      setProducts([]);
+      setIsExpanded(false);
+    } else {
+      // It's a specific variant, add directly to quote
+      onSelectProduct(product);
+      setSearchTerm("");
+      setProducts([]);
+      setIsExpanded(false);
+    }
+  };
+
+  const handleVariantSelection = (selectedVariant: B2BProduct) => {
+    onSelectProduct(selectedVariant);
+    setVariantModalOpen(false);
+    setParentProductForVariants(null);
+  };
+
+  const handleVariantModalClose = () => {
+    setVariantModalOpen(false);
+    setParentProductForVariants(null);
   };
 
   const formatVariantOptions = (options: any[]) => {
@@ -254,6 +294,17 @@ function InlineProductSearch({
           </div>
         )}
       </div>
+      
+      {/* Variant Selection Modal */}
+      {parentProductForVariants && (
+        <VariantSelectionModal
+          isOpen={variantModalOpen}
+          onClose={handleVariantModalClose}
+          onSelectVariant={handleVariantSelection}
+          parentProduct={parentProductForVariants}
+          companyId={companyId}
+        />
+      )}
     </div>
   );
 }
