@@ -1809,9 +1809,47 @@ export default function B2BQuotes() {
     const missingFields: string[] = [];
     const warnings: string[] = [];
 
-    // Check buyer email
+    // Enhanced buyer contact information validation with fallbacks
     if (!extractedData.buyerEmail) {
-      missingFields.push("• Buyer Email: Required for quote creation and communication");
+      // Try to derive email from addresses as fallback
+      const fallbackEmail = extractedData.shippingAddress?.email || extractedData.billingAddress?.email;
+      if (fallbackEmail) {
+        console.log("Using fallback email from address:", fallbackEmail);
+        setExtractedData(prev => ({ ...prev, buyerEmail: fallbackEmail }));
+        warnings.push("• Contact Email: Using email from shipping/billing address");
+      } else {
+        missingFields.push("• Buyer Email: Required for quote creation and communication");
+      }
+    }
+    
+    // Check buyer name with smart fallbacks
+    if (!extractedData.buyerName) {
+      // Try to derive name from address fields
+      const shippingName = extractedData.shippingAddress ? 
+        `${extractedData.shippingAddress.firstName || ''} ${extractedData.shippingAddress.lastName || ''}`.trim() : '';
+      const billingName = extractedData.billingAddress ?
+        `${extractedData.billingAddress.firstName || ''} ${extractedData.billingAddress.lastName || ''}`.trim() : '';
+      
+      const fallbackName = shippingName || billingName;
+      if (fallbackName) {
+        console.log("Using fallback name from address:", fallbackName);
+        setExtractedData(prev => ({ ...prev, buyerName: fallbackName }));
+        warnings.push("• Contact Name: Using name from shipping/billing address");
+      } else {
+        warnings.push("• Buyer Name: Recommended for better communication (will use email prefix if not provided)");
+      }
+    }
+    
+    // Check buyer phone with fallbacks
+    if (!extractedData.buyerPhone) {
+      const fallbackPhone = extractedData.shippingAddress?.phone || extractedData.billingAddress?.phone;
+      if (fallbackPhone) {
+        console.log("Using fallback phone from address:", fallbackPhone);
+        setExtractedData(prev => ({ ...prev, buyerPhone: fallbackPhone }));
+        warnings.push("• Contact Phone: Using phone from shipping/billing address");
+      } else {
+        warnings.push("• Buyer Phone: Optional but recommended for order communication");
+      }
     }
 
     // Check products

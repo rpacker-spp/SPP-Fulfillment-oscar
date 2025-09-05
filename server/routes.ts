@@ -8917,24 +8917,93 @@ Date Calculation Details:
       // Get all active quote rules
       const allRules = await storage.getB2bQuoteRules();
       
-      // Prepare quote data for rule processing
+      // Enhanced fallback handling for missing buyer contact information
+      console.log("🔍 Contact Information Fallback Processing:");
+      
+      // Email fallback with logging
+      const buyerEmail = req.body.buyerEmail || 
+                        req.body.billingAddress?.email || 
+                        req.body.shippingAddress?.email || 
+                        req.body.contactEmail || 
+                        req.body.customerEmail ||
+                        null;
+      
+      if (!buyerEmail) {
+        console.log("⚠️ No buyer email found in any field - quote creation may fail");
+        console.log("Attempted sources: buyerEmail, billingAddress.email, shippingAddress.email, contactEmail, customerEmail");
+      } else if (buyerEmail !== req.body.buyerEmail) {
+        console.log(`✅ Used fallback email: ${buyerEmail} (source: ${
+          req.body.billingAddress?.email === buyerEmail ? 'billingAddress' :
+          req.body.shippingAddress?.email === buyerEmail ? 'shippingAddress' :
+          req.body.contactEmail === buyerEmail ? 'contactEmail' :
+          req.body.customerEmail === buyerEmail ? 'customerEmail' : 'unknown'
+        })`);
+      }
+      
+      // Enhanced name fallback with better logic
+      let buyerName = req.body.buyerName;
+      
+      if (!buyerName) {
+        // Try combining first/last names from addresses
+        const billingName = req.body.billingAddress ? 
+          `${req.body.billingAddress.firstName || ''} ${req.body.billingAddress.lastName || ''}`.trim() : '';
+        const shippingName = req.body.shippingAddress ?
+          `${req.body.shippingAddress.firstName || ''} ${req.body.shippingAddress.lastName || ''}`.trim() : '';
+        
+        buyerName = billingName || shippingName || req.body.contactName;
+        
+        // If still no name, try to derive from email
+        if (!buyerName && buyerEmail) {
+          const emailPrefix = buyerEmail.split('@')[0];
+          // Convert email prefixes like 'john.doe' to 'John Doe'
+          buyerName = emailPrefix
+            .split(/[._-]/)
+            .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            .join(' ');
+          console.log(`📧 Derived name from email: "${buyerName}" (from ${emailPrefix})`);
+        }
+        
+        // Final fallback
+        if (!buyerName) {
+          buyerName = 'Quote Request';
+          console.log("🔄 Using default name: Quote Request");
+        } else if (buyerName !== req.body.buyerName) {
+          console.log(`✅ Used fallback name: "${buyerName}"`);
+        }
+      }
+      
+      // Phone fallback
+      const buyerPhone = req.body.buyerPhone || 
+                        req.body.billingAddress?.phone || 
+                        req.body.shippingAddress?.phone || 
+                        req.body.contactPhone ||
+                        null;
+      
+      if (buyerPhone && buyerPhone !== req.body.buyerPhone) {
+        console.log(`✅ Used fallback phone: ${buyerPhone}`);
+      }
+      
+      // Company name fallback
+      const companyName = req.body.companyName || 
+                         req.body.billingAddress?.company || 
+                         req.body.shippingAddress?.company ||
+                         'Individual Customer';
+      
+      if (companyName !== req.body.companyName && companyName !== 'Individual Customer') {
+        console.log(`✅ Used fallback company: "${companyName}"`);
+      }
+      
+      // Prepare quote data for rule processing with enhanced fallbacks
       const initialQuoteData = {
-        buyerEmail: req.body.buyerEmail || 
-                   req.body.billingAddress?.email || 
-                   req.body.shippingAddress?.email || 
-                   req.body.contactEmail,
-        buyerName: req.body.buyerName || 
-                  `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
-                  `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
-                  req.body.contactName ||
-                  'Quote Request',
+        buyerEmail: buyerEmail,
+        buyerName: buyerName,
+        buyerPhone: buyerPhone,
         contactInfo: {
-          email: req.body.buyerEmail || 
-                req.body.billingAddress?.email || 
-                req.body.shippingAddress?.email || 
-                req.body.contactEmail
+          email: buyerEmail,
+          name: buyerName,
+          phone: buyerPhone
         },
-        companyName: req.body.companyName,
+        companyName: companyName,
         totalAmount: totalAmount,
         productList: productList,
         shippingCost: shippingTotal
