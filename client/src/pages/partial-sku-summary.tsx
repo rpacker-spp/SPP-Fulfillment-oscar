@@ -572,8 +572,8 @@ export default function PartialSkuSummary() {
           console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}, manualOrderFlag=${manualOrderFlag}`);
         }
         
-        // Debug flag updates for specific SKUs
-        if (sku === 'RM-6085-GN' || sku === '78052-15') {
+        // Debug flag updates for specific SKUs and orders
+        if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
           console.log(`DEBUG - ${sku} in order ${log.orderId}: manualOrderFlag=${manualOrderFlag}, logItem:`, log.items?.find((item: any) => item.sku === sku));
         }
         
@@ -599,8 +599,8 @@ export default function PartialSkuSummary() {
             
             // Only count this order's flag if we haven't already processed it for this SKU
             if (!existing.processedOrderFlags.has(log.orderId)) {
-              // Debug flag tracking for specific SKUs
-              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+              // Debug flag tracking for specific SKUs and orders
+              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
                 console.log(`AGGREGATION DEBUG - Adding ${sku} from order ${log.orderId}: flag=${manualOrderFlag}, existing counts:`, existing.flagCounts);
               }
               
@@ -610,6 +610,8 @@ export default function PartialSkuSummary() {
                 existing.flagCounts['ordered']++;
               } else if (manualOrderFlag === 'dropship') {
                 existing.flagCounts['dropship']++;
+                // Debug unexpected dropship flags
+                console.log(`🚨 DROPSHIP FLAG FOUND - SKU: ${sku}, Order: ${log.orderId}, ManualOrderFlag: ${manualOrderFlag}`);
               } else {
                 existing.flagCounts['none']++;
               }
@@ -618,12 +620,12 @@ export default function PartialSkuSummary() {
               existing.processedOrderFlags.set(log.orderId, manualOrderFlag);
               
               // Debug updated counts
-              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
                 console.log(`AGGREGATION DEBUG - Updated counts for ${sku}:`, existing.flagCounts);
               }
             } else {
               // Debug for specific SKUs when skipping already processed orders
-              if (sku === 'RM-6085-GN' || sku === '78052-15') {
+              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
                 console.log(`AGGREGATION DEBUG - Skipping already processed order ${log.orderId} for ${sku}`);
               }
             }
@@ -633,8 +635,8 @@ export default function PartialSkuSummary() {
               const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['dropship'] + existing.flagCounts['none'];
               
               // Debug aggregation logic
-              if (sku === 'RM-6085-GN' || sku === '78052-15') {
-                console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts);
+              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
+                console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts, `orderId=${log.orderId}`);
               }
               
               // Check for mixed flags (multiple different flag types)
@@ -653,6 +655,10 @@ export default function PartialSkuSummary() {
               } else if (existing.flagCounts['dropship'] > 0) {
                 existing.manualOrderFlag = 'dropship';
                 existing.hasManualOrderFlag = true;
+                // Debug when dropship status is assigned
+                if (log.orderId === '477990' || log.orderId === '476363') {
+                  console.log(`🚨 ASSIGNING DROPSHIP STATUS - SKU: ${sku}, Order: ${log.orderId}, DropshipCount: ${existing.flagCounts['dropship']}`);
+                }
               } else {
                 existing.manualOrderFlag = null;
                 existing.hasManualOrderFlag = false;
@@ -660,8 +666,8 @@ export default function PartialSkuSummary() {
             }
             
             // Debug final result
-            if (sku === 'RM-6085-GN' || sku === '78052-15') {
-              console.log(`AGGREGATION RESULT - ${sku}: final flag=${existing.manualOrderFlag}, hasFlag=${existing.hasManualOrderFlag}`);
+            if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
+              console.log(`AGGREGATION RESULT - ${sku}: final flag=${existing.manualOrderFlag}, hasFlag=${existing.hasManualOrderFlag}, orderId=${log.orderId}`);
             }
           } else {
             const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
@@ -673,6 +679,8 @@ export default function PartialSkuSummary() {
               flagCounts['ordered'] = 1;
             } else if (manualOrderFlag === 'dropship') {
               flagCounts['dropship'] = 1;
+              // Debug unexpected dropship flags
+              console.log(`🚨 DROPSHIP FLAG FOUND (NEW SKU) - SKU: ${sku}, Order: ${log.orderId}, ManualOrderFlag: ${manualOrderFlag}`);
             } else {
               flagCounts['none'] = 1;
             }
