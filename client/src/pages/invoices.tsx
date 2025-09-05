@@ -44,6 +44,8 @@ import {
   XCircle,
   AlertCircle,
   Loader2,
+  ExternalLink,
+  Save,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -170,6 +172,34 @@ export default function InvoicesPage() {
     },
   });
   
+  // Edit invoice
+  const editInvoice = useMutation({
+    mutationFn: async (data: { id: number; updates: any }) => {
+      const response = await fetch(`/api/invoices/${data.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data.updates),
+      });
+      if (!response.ok) throw new Error('Failed to update invoice');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: "Success",
+        description: "Invoice updated successfully",
+      });
+      setEditDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update invoice",
+        variant: "destructive",
+      });
+    },
+  });
+  
   // Update auto mode
   const updateAutoMode = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -227,7 +257,7 @@ export default function InvoicesPage() {
             <Label htmlFor="auto-mode">Auto Mode</Label>
             <Switch
               id="auto-mode"
-              checked={autoModeSetting?.value === true}
+              checked={(autoModeSetting as any)?.value === true}
               onCheckedChange={(checked) => updateAutoMode.mutate(checked)}
               disabled={updateAutoMode.isPending}
             />
@@ -258,7 +288,7 @@ export default function InvoicesPage() {
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-8 w-8 animate-spin" />
                 </div>
-              ) : invoices.length === 0 ? (
+              ) : (invoices as any[]).length === 0 ? (
                 <div className="text-center py-8 text-gray-500">
                   No invoices found. Create your first invoice to get started.
                 </div>
@@ -276,7 +306,7 @@ export default function InvoicesPage() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {invoices.map((invoice: any) => (
+                    {(invoices as any[]).map((invoice: any) => (
                       <TableRow key={invoice.id}>
                         <TableCell className="font-medium">
                           #{invoice.orderId}
@@ -361,12 +391,12 @@ export default function InvoicesPage() {
                 <Label>Auto Mode</Label>
                 <div className="flex items-center space-x-2">
                   <Switch
-                    checked={autoModeSetting?.value === true}
+                    checked={(autoModeSetting as any)?.value === true}
                     onCheckedChange={(checked) => updateAutoMode.mutate(checked)}
                     disabled={updateAutoMode.isPending}
                   />
                   <Label className="font-normal">
-                    {autoModeSetting?.value === true
+                    {(autoModeSetting as any)?.value === true
                       ? "Automatically generate and send invoices for new orders"
                       : "Manual invoice generation only"}
                   </Label>
@@ -772,7 +802,7 @@ export default function InvoicesPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="max-h-96 overflow-y-auto">
-            {invoiceHistory.length === 0 ? (
+            {(invoiceHistory as any[]).length === 0 ? (
               <p className="text-center py-4 text-gray-500">No history available</p>
             ) : (
               <Table>
@@ -785,7 +815,7 @@ export default function InvoicesPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {invoiceHistory.map((entry: any) => (
+                  {(invoiceHistory as any[]).map((entry: any) => (
                     <TableRow key={entry.id}>
                       <TableCell>
                         {format(new Date(entry.createdAt), 'dd/MM/yyyy HH:mm')}
