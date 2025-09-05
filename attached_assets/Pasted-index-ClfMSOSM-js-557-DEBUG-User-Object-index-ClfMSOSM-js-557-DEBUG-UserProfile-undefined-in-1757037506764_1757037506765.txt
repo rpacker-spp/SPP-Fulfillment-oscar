@@ -1,0 +1,51 @@
+index-ClfMSOSM.js:557 DEBUG - User: Object
+index-ClfMSOSM.js:557 DEBUG - UserProfile: undefined
+index-ClfMSOSM.js:557 DEBUG - isAdmin: false
+index-ClfMSOSM.js:557 DEBUG - isMobile: false
+index-ClfMSOSM.js:557 DEBUG - User: Object
+index-ClfMSOSM.js:557 DEBUG - UserProfile: undefined
+index-ClfMSOSM.js:557 DEBUG - isAdmin: false
+index-ClfMSOSM.js:557 DEBUG - isMobile: false
+index-ClfMSOSM.js:557 DEBUG - User: Object
+index-ClfMSOSM.js:557 DEBUG - UserProfile: Object
+index-ClfMSOSM.js:557 DEBUG - isAdmin: true
+index-ClfMSOSM.js:557 DEBUG - isMobile: false
+index-ClfMSOSM.js:747 === Fetching B2B Custom Shipping Methods ===
+index-ClfMSOSM.js:747 Endpoint: /api/b2b/custom-shipping-methods
+index-ClfMSOSM.js:747 Time: 2025-09-05T01:40:59.994Z
+index-ClfMSOSM.js:747 Response Status: 200
+index-ClfMSOSM.js:747 Custom Shipping Methods Response: Array(11)
+index-ClfMSOSM.js:747 Methods Count: 11
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+b2b-quotes:1 Uncaught (in promise) Error: A listener indicated an asynchronous response by returning true, but the message channel closed before a response was received
+index-ClfMSOSM.js:761 Setting company name from selected company: BlueCare
+index-ClfMSOSM.js:761 🏢 Fetching company details for ID: 2732404
+index-ClfMSOSM.js:761 ✅ Company data received: Object
+index-ClfMSOSM.js:747 === Fetching B2B Shipping Rates (New Implementation) ===
+index-ClfMSOSM.js:747 === B2B Calculated Shipping Methods Request ===
+index-ClfMSOSM.js:747 Step 1: Creating temporary B2B quote for shipping calculation
+index-ClfMSOSM.js:747 Products: 2
+index-ClfMSOSM.js:747 Shipping to: STAFFORD Queensland
+index-ClfMSOSM.js:747 Endpoint: /api/b2b/quotes/create-for-shipping
+api/b2b/quotes/create-for-shipping:1  Failed to load resource: the server responded with a status of 422 ()
+index-ClfMSOSM.js:747 Create Response Status: 422
+index-ClfMSOSM.js:747 Quote creation failed: Object
+Ct @ index-ClfMSOSM.js:747
+index-ClfMSOSM.js:756 🚨 B2B SHIPPING RATES ERROR CAPTURED: Error: Failed to create B2B quote for shipping calculation
+    at Ct (index-ClfMSOSM.js:747:37781)
+Ct @ index-ClfMSOSM.js:756
+index-ClfMSOSM.js:761 Creating quote with shipping method: null
+index-ClfMSOSM.js:761 Quote creation data: Object
+index-ClfMSOSM.js:761 Creating quote with data: Object
+api/b2b-quotes:1  Failed to load resource: the server responded with a status of 422 ()
+index-ClfMSOSM.js:761 Quote creation response: Object
+index-ClfMSOSM.js:761 Quote creation failed: Object
+mutationFn @ index-ClfMSOSM.js:761
+index-ClfMSOSM.js:761 Quote creation error: Error: Failed to create quote in BigCommerce B2B
+    at Object.mutationFn (index-ClfMSOSM.js:761:402)
+onError @ index-ClfMSOSM.js:761
