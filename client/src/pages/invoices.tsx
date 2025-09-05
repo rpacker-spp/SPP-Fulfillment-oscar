@@ -1,0 +1,625 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { queryClient } from "@/lib/queryClient";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+  DialogFooter,
+} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { useToast } from "@/hooks/use-toast";
+import {
+  Mail,
+  FileText,
+  History,
+  Settings,
+  Send,
+  Eye,
+  Edit,
+  Download,
+  CheckCircle,
+  XCircle,
+  AlertCircle,
+  Loader2,
+} from "lucide-react";
+import { format } from "date-fns";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+
+export default function InvoicesPage() {
+  const { toast } = useToast();
+  const [selectedInvoice, setSelectedInvoice] = useState<any>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [createDialogOpen, setCreateDialogOpen] = useState(false);
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  
+  // Form states
+  const [orderId, setOrderId] = useState("");
+  const [sendEmail, setSendEmail] = useState(true);
+  const [toEmail, setToEmail] = useState("");
+  const [ccEmail, setCcEmail] = useState("");
+  const [editData, setEditData] = useState<any>({});
+  
+  // Fetch invoices
+  const { data: invoices = [], isLoading: invoicesLoading } = useQuery({
+    queryKey: ['/api/invoices'],
+    refetchInterval: 30000,
+  });
+  
+  // Fetch auto mode setting
+  const { data: autoModeSetting } = useQuery({
+    queryKey: ['/api/invoices/settings/auto_mode'],
+  });
+  
+  // Fetch invoice history
+  const { data: invoiceHistory = [] } = useQuery({
+    queryKey: ['/api/invoices', selectedInvoice?.id, 'history'],
+    enabled: showHistory && !!selectedInvoice,
+  });
+  
+  // Create invoice mutation
+  const createInvoice = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch('/api/invoices/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      if (!response.ok) throw new Error('Failed to create invoice');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: data.success ? "Success" : "Error",
+        description: data.message,
+        variant: data.success ? "default" : "destructive",
+      });
+      setCreateDialogOpen(false);
+      setOrderId("");
+      setToEmail("");
+      setCcEmail("");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to create invoice",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Update invoice mutation
+  const updateInvoice = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch(`/api/invoices/${data.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data.updates),
+      });
+      if (!response.ok) throw new Error('Failed to update invoice');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: "Success",
+        description: "Invoice updated successfully",
+      });
+      setEditDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update invoice",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Resend invoice mutation
+  const resendInvoice = useMutation({
+    mutationFn: async (data: any) => {
+      const response = await fetch(`/api/invoices/${data.orderId}/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ toEmail: data.toEmail, ccEmail: data.ccEmail }),
+      });
+      if (!response.ok) throw new Error('Failed to resend invoice');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: data.success ? "Success" : "Error",
+        description: data.message,
+        variant: data.success ? "default" : "destructive",
+      });
+      setSendDialogOpen(false);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to resend invoice",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  // Update auto mode
+  const updateAutoMode = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      const response = await fetch('/api/invoices/settings/auto_mode', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: enabled }),
+      });
+      if (!response.ok) throw new Error('Failed to update auto mode');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices/settings/auto_mode'] });
+      toast({
+        title: "Success",
+        description: "Auto mode setting updated",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update setting",
+        variant: "destructive",
+      });
+    },
+  });
+  
+  const formatCurrency = (amount: string | number) => {
+    const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+    return new Intl.NumberFormat('en-AU', {
+      style: 'currency',
+      currency: 'AUD',
+    }).format(num);
+  };
+  
+  const getStatusBadge = (invoice: any) => {
+    if (invoice.paymentStatus === 'paid') {
+      return <Badge className="bg-green-500">Paid</Badge>;
+    }
+    if (invoice.sendCount > 0) {
+      return <Badge className="bg-blue-500">Sent ({invoice.sendCount})</Badge>;
+    }
+    return <Badge variant="secondary">Draft</Badge>;
+  };
+  
+  return (
+    <div className="container mx-auto py-6 space-y-6">
+      <div className="flex justify-between items-center">
+        <div>
+          <h1 className="text-3xl font-bold">Invoice Management</h1>
+          <p className="text-gray-600 mt-1">Create, manage, and send tax invoices</p>
+        </div>
+        <div className="flex gap-4 items-center">
+          <div className="flex items-center space-x-2">
+            <Label htmlFor="auto-mode">Auto Mode</Label>
+            <Switch
+              id="auto-mode"
+              checked={autoModeSetting?.value === true}
+              onCheckedChange={(checked) => updateAutoMode.mutate(checked)}
+              disabled={updateAutoMode.isPending}
+            />
+          </div>
+          <Button onClick={() => setCreateDialogOpen(true)}>
+            <FileText className="mr-2 h-4 w-4" />
+            Create Invoice
+          </Button>
+        </div>
+      </div>
+      
+      <Tabs defaultValue="invoices" className="w-full">
+        <TabsList>
+          <TabsTrigger value="invoices">Invoices</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
+        
+        <TabsContent value="invoices">
+          <Card>
+            <CardHeader>
+              <CardTitle>Tax Invoices</CardTitle>
+              <CardDescription>
+                All generated invoices with their status and history
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              {invoicesLoading ? (
+                <div className="flex justify-center py-8">
+                  <Loader2 className="h-8 w-8 animate-spin" />
+                </div>
+              ) : invoices.length === 0 ? (
+                <div className="text-center py-8 text-gray-500">
+                  No invoices found. Create your first invoice to get started.
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Order ID</TableHead>
+                      <TableHead>Customer</TableHead>
+                      <TableHead>Total</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Created</TableHead>
+                      <TableHead>Last Sent</TableHead>
+                      <TableHead>Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {invoices.map((invoice: any) => (
+                      <TableRow key={invoice.id}>
+                        <TableCell className="font-medium">
+                          #{invoice.orderId}
+                        </TableCell>
+                        <TableCell>
+                          <div>
+                            <div>{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
+                            <div className="text-sm text-gray-500">{invoice.billingEmail}</div>
+                          </div>
+                        </TableCell>
+                        <TableCell>{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
+                        <TableCell>{getStatusBadge(invoice)}</TableCell>
+                        <TableCell>
+                          {format(new Date(invoice.createdAt), 'dd/MM/yyyy')}
+                        </TableCell>
+                        <TableCell>
+                          {invoice.lastSentAt
+                            ? format(new Date(invoice.lastSentAt), 'dd/MM/yyyy HH:mm')
+                            : '-'}
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex gap-2">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => window.open(invoice.pdfUrl, '_blank')}
+                            >
+                              <Eye className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedInvoice(invoice);
+                                setSendDialogOpen(true);
+                              }}
+                            >
+                              <Send className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedInvoice(invoice);
+                                setEditData(invoice.billingDetails || {});
+                                setEditDialogOpen(true);
+                              }}
+                            >
+                              <Edit className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedInvoice(invoice);
+                                setShowHistory(true);
+                              }}
+                            >
+                              <History className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </TabsContent>
+        
+        <TabsContent value="settings">
+          <Card>
+            <CardHeader>
+              <CardTitle>Invoice Settings</CardTitle>
+              <CardDescription>
+                Configure invoice generation and email settings
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label>Auto Mode</Label>
+                <div className="flex items-center space-x-2">
+                  <Switch
+                    checked={autoModeSetting?.value === true}
+                    onCheckedChange={(checked) => updateAutoMode.mutate(checked)}
+                    disabled={updateAutoMode.isPending}
+                  />
+                  <Label className="font-normal">
+                    {autoModeSetting?.value === true
+                      ? "Automatically generate and send invoices for new orders"
+                      : "Manual invoice generation only"}
+                  </Label>
+                </div>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Default CC Email</Label>
+                <Input
+                  value="onlineinvoices@superpharmacyplus.com.au"
+                  disabled
+                  className="bg-gray-50"
+                />
+                <p className="text-sm text-gray-500">
+                  All invoices are automatically CC'd to this address
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>Error Notifications</Label>
+                <Input
+                  value="onlineinvoices@superpharmacyplus.com.au"
+                  disabled
+                  className="bg-gray-50"
+                />
+                <p className="text-sm text-gray-500">
+                  Send errors are automatically reported to this address
+                </p>
+              </div>
+              
+              <div className="space-y-2">
+                <Label>BigCommerce Webhook</Label>
+                <div className="flex gap-2">
+                  <Input
+                    value={`${window.location.origin}/api/webhooks/order-created`}
+                    disabled
+                    className="bg-gray-50 flex-1"
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      navigator.clipboard.writeText(
+                        `${window.location.origin}/api/webhooks/order-created`
+                      );
+                      toast({
+                        title: "Copied",
+                        description: "Webhook URL copied to clipboard",
+                      });
+                    }}
+                  >
+                    Copy
+                  </Button>
+                </div>
+                <p className="text-sm text-gray-500">
+                  Configure this URL in BigCommerce Webhooks for order_created events
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+      </Tabs>
+      
+      {/* Create Invoice Dialog */}
+      <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Create Invoice</DialogTitle>
+            <DialogDescription>
+              Generate a new tax invoice for a BigCommerce order
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="order-id">Order ID *</Label>
+              <Input
+                id="order-id"
+                value={orderId}
+                onChange={(e) => setOrderId(e.target.value)}
+                placeholder="Enter BigCommerce order ID"
+              />
+            </div>
+            
+            <div className="flex items-center space-x-2">
+              <Switch
+                id="send-email"
+                checked={sendEmail}
+                onCheckedChange={setSendEmail}
+              />
+              <Label htmlFor="send-email">Send email immediately</Label>
+            </div>
+            
+            {sendEmail && (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="to-email">Send To (optional)</Label>
+                  <Input
+                    id="to-email"
+                    type="email"
+                    value={toEmail}
+                    onChange={(e) => setToEmail(e.target.value)}
+                    placeholder="Leave blank to use billing email"
+                  />
+                </div>
+                
+                <div className="space-y-2">
+                  <Label htmlFor="cc-email">CC (optional)</Label>
+                  <Input
+                    id="cc-email"
+                    type="email"
+                    value={ccEmail}
+                    onChange={(e) => setCcEmail(e.target.value)}
+                    placeholder="Additional CC recipient"
+                  />
+                  <p className="text-sm text-gray-500">
+                    Always CC'd: onlineinvoices@superpharmacyplus.com.au
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() =>
+                createInvoice.mutate({
+                  orderId,
+                  sendEmail,
+                  toEmail: toEmail || undefined,
+                  ccEmail: ccEmail || undefined,
+                })
+              }
+              disabled={!orderId || createInvoice.isPending}
+            >
+              {createInvoice.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <FileText className="h-4 w-4 mr-2" />
+              )}
+              Create Invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* Send Invoice Dialog */}
+      <Dialog open={sendDialogOpen} onOpenChange={setSendDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Send Invoice</DialogTitle>
+            <DialogDescription>
+              Send invoice #{selectedInvoice?.orderId} via email
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="send-to">Send To</Label>
+              <Input
+                id="send-to"
+                type="email"
+                defaultValue={selectedInvoice?.billingEmail}
+                onChange={(e) => setToEmail(e.target.value)}
+              />
+            </div>
+            
+            <div className="space-y-2">
+              <Label htmlFor="send-cc">CC (optional)</Label>
+              <Input
+                id="send-cc"
+                type="email"
+                value={ccEmail}
+                onChange={(e) => setCcEmail(e.target.value)}
+                placeholder="Additional CC recipient"
+              />
+              <p className="text-sm text-gray-500">
+                Always CC'd: onlineinvoices@superpharmacyplus.com.au
+              </p>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setSendDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() =>
+                resendInvoice.mutate({
+                  orderId: selectedInvoice?.orderId,
+                  toEmail: toEmail || selectedInvoice?.billingEmail,
+                  ccEmail: ccEmail || undefined,
+                })
+              }
+              disabled={resendInvoice.isPending}
+            >
+              {resendInvoice.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Send Invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      
+      {/* History Dialog */}
+      <Dialog open={showHistory} onOpenChange={setShowHistory}>
+        <DialogContent className="max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>Invoice History</DialogTitle>
+            <DialogDescription>
+              Order #{selectedInvoice?.orderId}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="max-h-96 overflow-y-auto">
+            {invoiceHistory.length === 0 ? (
+              <p className="text-center py-4 text-gray-500">No history available</p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Date</TableHead>
+                    <TableHead>Action</TableHead>
+                    <TableHead>Details</TableHead>
+                    <TableHead>Performed By</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {invoiceHistory.map((entry: any) => (
+                    <TableRow key={entry.id}>
+                      <TableCell>
+                        {format(new Date(entry.createdAt), 'dd/MM/yyyy HH:mm')}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={entry.action === 'failed' ? 'destructive' : 'default'}>
+                          {entry.action}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {entry.sentTo && <div>Sent to: {entry.sentTo}</div>}
+                        {entry.emailError && (
+                          <div className="text-red-500">Error: {entry.emailError}</div>
+                        )}
+                      </TableCell>
+                      <TableCell>{entry.performedBy || 'System'}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

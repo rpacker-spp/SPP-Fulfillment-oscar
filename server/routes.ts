@@ -12028,6 +12028,254 @@ ${urls}`
     }
   });
 
+  // Invoice Management Routes
+  
+  // Create and send invoice for an order
+  app.post('/api/invoices/create', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId, sendEmail, toEmail, ccEmail } = req.body;
+      
+      if (!orderId) {
+        return res.status(400).json({ message: "Order ID is required" });
+      }
+      
+      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
+      
+      if (sendEmail) {
+        const result = await sendInvoice(orderId, toEmail, ccEmail, req.user?.email);
+        res.json(result);
+      } else {
+        const result = await createInvoice(orderId);
+        res.json(result);
+      }
+    } catch (error: any) {
+      console.error('Error creating invoice:', error);
+      res.status(500).json({ 
+        success: false,
+        message: "Failed to create invoice", 
+        error: error.message 
+      });
+    }
+  });
+  
+  // Get invoice by order ID
+  app.get('/api/invoices/order/:orderId', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const invoice = await storage.getInvoiceByOrderId(orderId);
+      
+      if (!invoice) {
+        return res.status(404).json({ message: "Invoice not found" });
+      }
+      
+      res.json(invoice);
+    } catch (error) {
+      console.error('Error fetching invoice:', error);
+      res.status(500).json({ message: "Failed to fetch invoice" });
+    }
+  });
+  
+  // Get all invoices
+  app.get('/api/invoices', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const invoices = await storage.getInvoices(limit);
+      res.json(invoices);
+    } catch (error) {
+      console.error('Error fetching invoices:', error);
+      res.status(500).json({ message: "Failed to fetch invoices" });
+    }
+  });
+  
+  // Update invoice details
+  app.put('/api/invoices/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      
+      const invoice = await storage.updateInvoice(parseInt(id), updates);
+      
+      // Record history
+      await storage.createInvoiceHistory({
+        invoiceId: parseInt(id),
+        action: 'edited',
+        changedFields: updates,
+        performedBy: req.user?.email
+      });
+      
+      res.json(invoice);
+    } catch (error) {
+      console.error('Error updating invoice:', error);
+      res.status(500).json({ message: "Failed to update invoice" });
+    }
+  });
+  
+  // Resend invoice email
+  app.post('/api/invoices/:id/resend', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { toEmail, ccEmail } = req.body;
+      
+      const invoice = await storage.getInvoiceByOrderId(id);
+      if (!invoice) {
+        return res.status(404).json({ message: "Invoice not found" });
+      }
+      
+      const { sendInvoice } = await import('./services/invoice-service');
+      const result = await sendInvoice(invoice.orderId, toEmail, ccEmail, req.user?.email);
+      
+      res.json(result);
+    } catch (error: any) {
+      console.error('Error resending invoice:', error);
+      res.status(500).json({ 
+        success: false,
+        message: "Failed to resend invoice",
+        error: error.message 
+      });
+    }
+  });
+  
+  // Get invoice history
+  app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const history = await storage.getInvoiceHistory(parseInt(id));
+      res.json(history);
+    } catch (error) {
+      console.error('Error fetching invoice history:', error);
+      res.status(500).json({ message: "Failed to fetch invoice history" });
+    }
+  });
+  
+  // Serve PDF by token (public endpoint for B2B Edition)
+  app.get('/api/invoices/pdf/:token', async (req, res) => {
+    try {
+      const { token } = req.params;
+      const invoice = await storage.getInvoiceByToken(token);
+      
+      if (!invoice || !invoice.pdfPath) {
+        return res.status(404).json({ message: "Invoice not found" });
+      }
+      
+      const fs = await import('fs/promises');
+      const path = await import('path');
+      
+      const pdfPath = path.join(process.cwd(), invoice.pdfPath);
+      const pdfBuffer = await fs.readFile(pdfPath);
+      
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `inline; filename="invoice-${invoice.orderId}.pdf"`);
+      res.send(pdfBuffer);
+    } catch (error) {
+      console.error('Error serving PDF:', error);
+      res.status(500).json({ message: "Failed to serve PDF" });
+    }
+  });
+  
+  // Update B2B invoice with external PDF URL
+  app.post('/api/invoices/b2b/sync', isAuthenticated, async (req, res) => {
+    try {
+      const { quoteId, orderId } = req.body;
+      
+      if (!quoteId || !orderId) {
+        return res.status(400).json({ message: "Quote ID and Order ID are required" });
+      }
+      
+      const invoice = await storage.getInvoiceByOrderId(orderId);
+      if (!invoice) {
+        return res.status(404).json({ message: "Invoice not found" });
+      }
+      
+      const { updateB2BInvoice } = await import('./services/invoice-service');
+      await updateB2BInvoice(quoteId, invoice.pdfUrl || '');
+      
+      // Update invoice record
+      await storage.updateInvoice(invoice.id, {
+        b2bQuoteId: quoteId,
+        b2bSyncStatus: 'synced',
+        b2bSyncedAt: new Date()
+      });
+      
+      // Record history
+      await storage.createInvoiceHistory({
+        invoiceId: invoice.id,
+        action: 'b2b_synced',
+        performedBy: req.user?.email
+      });
+      
+      res.json({ 
+        success: true, 
+        message: "Invoice synced with B2B Edition successfully" 
+      });
+    } catch (error: any) {
+      console.error('Error syncing B2B invoice:', error);
+      res.status(500).json({ 
+        success: false,
+        message: "Failed to sync B2B invoice",
+        error: error.message 
+      });
+    }
+  });
+  
+  // Invoice settings endpoints
+  app.get('/api/invoices/settings/:key', isAuthenticated, async (req, res) => {
+    try {
+      const { key } = req.params;
+      const setting = await storage.getInvoiceSetting(key);
+      res.json(setting || { key, value: null });
+    } catch (error) {
+      console.error('Error fetching invoice setting:', error);
+      res.status(500).json({ message: "Failed to fetch setting" });
+    }
+  });
+  
+  app.put('/api/invoices/settings/:key', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { key } = req.params;
+      const { value } = req.body;
+      const setting = await storage.setInvoiceSetting(key, value);
+      res.json(setting);
+    } catch (error) {
+      console.error('Error updating invoice setting:', error);
+      res.status(500).json({ message: "Failed to update setting" });
+    }
+  });
+  
+  // Webhook endpoint for BigCommerce order created events
+  app.post('/api/webhooks/order-created', async (req, res) => {
+    try {
+      // Verify webhook signature (if configured)
+      const signature = req.headers['x-hub-signature'] as string;
+      // TODO: Verify signature with BigCommerce webhook secret
+      
+      const { data } = req.body;
+      const orderId = data?.id;
+      
+      if (!orderId) {
+        return res.status(400).json({ message: "Invalid webhook payload" });
+      }
+      
+      // Check if auto mode is enabled
+      const autoModeSetting = await storage.getInvoiceSetting('auto_mode');
+      const autoMode = autoModeSetting?.value === true;
+      
+      if (!autoMode) {
+        return res.json({ message: "Auto mode disabled, skipping invoice generation" });
+      }
+      
+      // Generate and send invoice asynchronously
+      const { sendInvoice } = await import('./services/invoice-service');
+      sendInvoice(orderId.toString()).catch(error => {
+        console.error('Error auto-sending invoice:', error);
+      });
+      
+      res.json({ message: "Webhook received, invoice generation initiated" });
+    } catch (error) {
+      console.error('Error processing webhook:', error);
+      res.status(500).json({ message: "Failed to process webhook" });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

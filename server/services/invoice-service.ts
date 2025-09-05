@@ -1,0 +1,359 @@
+import { storage } from "../storage";
+import { generateInvoicePDF, saveInvoicePDF, InvoiceData } from "./invoice-pdf";
+import { sendInvoiceEmail } from "./invoice-email";
+import { nanoid } from "nanoid";
+import * as path from "path";
+import * as fs from "fs/promises";
+
+interface BigCommerceOrder {
+  id: number;
+  date_created: string;
+  billing_address: {
+    first_name: string;
+    last_name: string;
+    company?: string;
+    street_1: string;
+    street_2?: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+    phone?: string;
+    email: string;
+  };
+  shipping_addresses?: Array<{
+    first_name: string;
+    last_name: string;
+    company?: string;
+    street_1: string;
+    street_2?: string;
+    city: string;
+    state: string;
+    zip: string;
+    country: string;
+    phone?: string;
+  }>;
+  products: Array<{
+    sku: string;
+    name: string;
+    quantity: number;
+    price_ex_tax: string;
+    price_inc_tax: string;
+    total_ex_tax: string;
+    total_inc_tax: string;
+  }>;
+  subtotal_ex_tax: string;
+  subtotal_inc_tax: string;
+  shipping_cost_ex_tax: string;
+  shipping_cost_inc_tax: string;
+  total_tax: string;
+  total_inc_tax: string;
+  payment_method: string;
+  payment_status?: string;
+}
+
+export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerceOrder> {
+  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+  
+  if (!storeHash || !accessToken) {
+    throw new Error('BigCommerce API credentials not configured');
+  }
+  
+  // Fetch order details
+  const orderResponse = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+    {
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json'
+      }
+    }
+  );
+  
+  if (!orderResponse.ok) {
+    throw new Error(`Failed to fetch order: ${orderResponse.statusText}`);
+  }
+  
+  const order = await orderResponse.json();
+  
+  // Fetch order products
+  const productsResponse = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/products`,
+    {
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json'
+      }
+    }
+  );
+  
+  if (!productsResponse.ok) {
+    throw new Error(`Failed to fetch order products: ${productsResponse.statusText}`);
+  }
+  
+  const products = await productsResponse.json();
+  
+  // Fetch shipping addresses
+  const shippingResponse = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/shipping_addresses`,
+    {
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json'
+      }
+    }
+  );
+  
+  const shipping_addresses = shippingResponse.ok ? await shippingResponse.json() : [];
+  
+  return {
+    ...order,
+    products,
+    shipping_addresses
+  };
+}
+
+export async function createInvoice(orderId: string, manualEmail?: string) {
+  try {
+    // Check if invoice already exists
+    const existingInvoice = await storage.getInvoiceByOrderId(orderId);
+    
+    if (existingInvoice && !manualEmail) {
+      return {
+        success: true,
+        invoice: existingInvoice,
+        message: 'Invoice already exists'
+      };
+    }
+    
+    // Fetch order from BigCommerce
+    const order = await fetchBigCommerceOrder(orderId);
+    
+    // Prepare invoice data
+    const invoiceData: InvoiceData = {
+      orderId: order.id.toString(),
+      orderDate: new Date(order.date_created),
+      billingDetails: {
+        firstName: order.billing_address.first_name,
+        lastName: order.billing_address.last_name,
+        company: order.billing_address.company,
+        street1: order.billing_address.street_1,
+        street2: order.billing_address.street_2,
+        city: order.billing_address.city,
+        state: order.billing_address.state,
+        zipCode: order.billing_address.zip,
+        country: order.billing_address.country || 'Australia',
+        phone: order.billing_address.phone
+      },
+      shippingDetails: order.shipping_addresses?.[0] ? {
+        firstName: order.shipping_addresses[0].first_name,
+        lastName: order.shipping_addresses[0].last_name,
+        company: order.shipping_addresses[0].company,
+        street1: order.shipping_addresses[0].street_1,
+        street2: order.shipping_addresses[0].street_2,
+        city: order.shipping_addresses[0].city,
+        state: order.shipping_addresses[0].state,
+        zipCode: order.shipping_addresses[0].zip,
+        country: order.shipping_addresses[0].country || 'Australia',
+        phone: order.shipping_addresses[0].phone
+      } : {
+        firstName: order.billing_address.first_name,
+        lastName: order.billing_address.last_name,
+        company: order.billing_address.company,
+        street1: order.billing_address.street_1,
+        street2: order.billing_address.street_2,
+        city: order.billing_address.city,
+        state: order.billing_address.state,
+        zipCode: order.billing_address.zip,
+        country: order.billing_address.country || 'Australia',
+        phone: order.billing_address.phone
+      },
+      lineItems: order.products.map(product => ({
+        sku: product.sku,
+        name: product.name,
+        quantity: product.quantity,
+        priceExTax: parseFloat(product.price_ex_tax),
+        priceIncTax: parseFloat(product.price_inc_tax),
+        totalExTax: parseFloat(product.total_ex_tax),
+        totalIncTax: parseFloat(product.total_inc_tax)
+      })),
+      totals: {
+        subtotalExTax: parseFloat(order.subtotal_ex_tax),
+        subtotalIncTax: parseFloat(order.subtotal_inc_tax),
+        shippingExTax: parseFloat(order.shipping_cost_ex_tax),
+        shippingIncTax: parseFloat(order.shipping_cost_inc_tax),
+        taxTotal: parseFloat(order.total_tax),
+        grandTotal: parseFloat(order.total_inc_tax)
+      },
+      paymentMethod: order.payment_method,
+      paymentStatus: order.payment_status
+    };
+    
+    // Determine payment status
+    const isPaid = ['paypal', 'credit card', 'creditcard'].includes(invoiceData.paymentMethod?.toLowerCase() || '');
+    if (isPaid) {
+      invoiceData.paymentStatus = 'paid';
+      invoiceData.amountPaid = invoiceData.totals.grandTotal;
+      invoiceData.amountOwing = 0;
+    } else {
+      invoiceData.amountOwing = invoiceData.totals.grandTotal;
+      invoiceData.amountPaid = 0;
+    }
+    
+    // Generate PDF
+    const { pdfBuffer, fileName } = await generateInvoicePDF(invoiceData);
+    
+    // Save PDF to disk
+    const { path: pdfPath, token } = await saveInvoicePDF(pdfBuffer, fileName);
+    
+    // Generate public URL
+    const baseUrl = process.env.BASE_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
+    const pdfUrl = `${baseUrl}/api/invoices/pdf/${token}`;
+    
+    // Save or update invoice in database
+    let invoice;
+    if (existingInvoice) {
+      invoice = await storage.updateInvoice(existingInvoice.id, {
+        billingEmail: manualEmail || order.billing_address.email,
+        billingDetails: invoiceData.billingDetails,
+        shippingDetails: invoiceData.shippingDetails,
+        lineItems: invoiceData.lineItems,
+        totals: invoiceData.totals,
+        paymentMethod: invoiceData.paymentMethod,
+        paymentStatus: invoiceData.paymentStatus || 'pending',
+        amountPaid: invoiceData.amountPaid?.toString() || '0',
+        amountOwing: invoiceData.amountOwing?.toString() || invoiceData.totals.grandTotal.toString(),
+        pdfUrl,
+        pdfPath,
+        pdfToken: token,
+        externalPdfUrl: pdfUrl
+      });
+    } else {
+      invoice = await storage.createInvoice({
+        orderId,
+        billingEmail: manualEmail || order.billing_address.email,
+        billingDetails: invoiceData.billingDetails,
+        shippingDetails: invoiceData.shippingDetails,
+        lineItems: invoiceData.lineItems,
+        totals: invoiceData.totals,
+        paymentMethod: invoiceData.paymentMethod,
+        paymentStatus: invoiceData.paymentStatus || 'pending',
+        amountPaid: invoiceData.amountPaid?.toString() || '0',
+        amountOwing: invoiceData.amountOwing?.toString() || invoiceData.totals.grandTotal.toString(),
+        pdfUrl,
+        pdfPath,
+        pdfToken: token,
+        externalPdfUrl: pdfUrl
+      });
+    }
+    
+    // Record history
+    await storage.createInvoiceHistory({
+      invoiceId: invoice.id,
+      action: 'generated',
+      performedBy: 'system'
+    });
+    
+    return {
+      success: true,
+      invoice,
+      pdfUrl,
+      pdfBuffer
+    };
+  } catch (error: any) {
+    console.error('Error creating invoice:', error);
+    throw error;
+  }
+}
+
+export async function sendInvoice(
+  orderId: string, 
+  toEmail?: string,
+  ccEmail?: string,
+  performedBy?: string
+) {
+  try {
+    // Get or create invoice
+    const invoiceResult = await createInvoice(orderId, toEmail);
+    
+    if (!invoiceResult.success || !invoiceResult.invoice) {
+      throw new Error('Failed to create invoice');
+    }
+    
+    const invoice = invoiceResult.invoice;
+    const recipientEmail = toEmail || invoice.billingEmail;
+    
+    // Send email
+    const emailResult = await sendInvoiceEmail({
+      toEmail: recipientEmail,
+      ccEmail,
+      orderId,
+      pdfBuffer: invoiceResult.pdfBuffer!,
+      fileName: `invoice-${orderId}.pdf`
+    });
+    
+    // Update invoice
+    await storage.updateInvoice(invoice.id, {
+      lastSentAt: new Date(),
+      sendCount: (invoice.sendCount || 0) + 1
+    });
+    
+    // Record history
+    await storage.createInvoiceHistory({
+      invoiceId: invoice.id,
+      action: emailResult.success ? 'sent' : 'failed',
+      sentTo: recipientEmail,
+      sentCc: ccEmail,
+      emailStatus: emailResult.success ? 'sent' : 'failed',
+      emailError: emailResult.error,
+      sendgridMessageId: emailResult.messageId,
+      performedBy: performedBy || 'system'
+    });
+    
+    return {
+      success: emailResult.success,
+      message: emailResult.success ? 'Invoice sent successfully' : 'Failed to send invoice',
+      error: emailResult.error,
+      invoice
+    };
+  } catch (error: any) {
+    console.error('Error sending invoice:', error);
+    return {
+      success: false,
+      message: 'Failed to send invoice',
+      error: error.message
+    };
+  }
+}
+
+export async function updateB2BInvoice(quoteId: string, pdfUrl: string) {
+  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+  const accessToken = process.env.BIGCOMMERCE_B2B_ACCESS_TOKEN;
+  
+  if (!storeHash || !accessToken) {
+    throw new Error('B2B API credentials not configured');
+  }
+  
+  const response = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v3/io/invoices`,
+    {
+      method: 'PUT',
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        quoteId,
+        externalPdfUrlstring: pdfUrl
+      })
+    }
+  );
+  
+  if (!response.ok) {
+    const error = await response.text();
+    throw new Error(`Failed to update B2B invoice: ${error}`);
+  }
+  
+  return await response.json();
+}

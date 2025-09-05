@@ -63,6 +63,15 @@ import {
   type OrderStatusItem,
   type InsertOrderStatusItem,
   authorizedUsers,
+  invoices,
+  type Invoice,
+  type InsertInvoice,
+  invoiceHistory,
+  type InvoiceHistory,
+  type InsertInvoiceHistory,
+  invoiceSettings,
+  type InvoiceSettings,
+  type InsertInvoiceSettings,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -202,6 +211,21 @@ export interface IStorage {
   createSyncStatus(status: InsertSyncStatus): Promise<SyncStatus>;
   updateSyncStatus(id: number, updates: Partial<InsertSyncStatus>): Promise<SyncStatus>;
   getActiveSyncs(): Promise<SyncStatus[]>;
+  
+  // Invoice operations
+  getInvoiceByOrderId(orderId: string): Promise<Invoice | undefined>;
+  getInvoiceByToken(token: string): Promise<Invoice | undefined>;
+  getInvoices(limit?: number): Promise<Invoice[]>;
+  createInvoice(invoice: InsertInvoice): Promise<Invoice>;
+  updateInvoice(id: number, updates: Partial<InsertInvoice>): Promise<Invoice>;
+  
+  // Invoice history operations
+  createInvoiceHistory(history: InsertInvoiceHistory): Promise<InvoiceHistory>;
+  getInvoiceHistory(invoiceId: number): Promise<InvoiceHistory[]>;
+  
+  // Invoice settings operations
+  getInvoiceSetting(key: string): Promise<InvoiceSettings | undefined>;
+  setInvoiceSetting(key: string, value: any): Promise<InvoiceSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -1534,6 +1558,96 @@ export class DatabaseStorage implements IStorage {
       .from(syncStatus)
       .where(eq(syncStatus.status, 'running'))
       .orderBy(desc(syncStatus.startedAt));
+  }
+  
+  // Invoice operations
+  async getInvoiceByOrderId(orderId: string): Promise<Invoice | undefined> {
+    const [invoice] = await db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.orderId, orderId))
+      .limit(1);
+    return invoice;
+  }
+  
+  async getInvoiceByToken(token: string): Promise<Invoice | undefined> {
+    const [invoice] = await db
+      .select()
+      .from(invoices)
+      .where(eq(invoices.pdfToken, token))
+      .limit(1);
+    return invoice;
+  }
+  
+  async getInvoices(limit: number = 100): Promise<Invoice[]> {
+    return db
+      .select()
+      .from(invoices)
+      .orderBy(desc(invoices.createdAt))
+      .limit(limit);
+  }
+  
+  async createInvoice(invoice: InsertInvoice): Promise<Invoice> {
+    const [created] = await db.insert(invoices).values(invoice).returning();
+    return created;
+  }
+  
+  async updateInvoice(id: number, updates: Partial<InsertInvoice>): Promise<Invoice> {
+    const [updated] = await db
+      .update(invoices)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(invoices.id, id))
+      .returning();
+    return updated;
+  }
+  
+  // Invoice history operations
+  async createInvoiceHistory(history: InsertInvoiceHistory): Promise<InvoiceHistory> {
+    const [created] = await db.insert(invoiceHistory).values(history).returning();
+    return created;
+  }
+  
+  async getInvoiceHistory(invoiceId: number): Promise<InvoiceHistory[]> {
+    return db
+      .select()
+      .from(invoiceHistory)
+      .where(eq(invoiceHistory.invoiceId, invoiceId))
+      .orderBy(desc(invoiceHistory.createdAt));
+  }
+  
+  // Invoice settings operations
+  async getInvoiceSetting(key: string): Promise<InvoiceSettings | undefined> {
+    const [setting] = await db
+      .select()
+      .from(invoiceSettings)
+      .where(eq(invoiceSettings.key, key))
+      .limit(1);
+    return setting;
+  }
+  
+  async setInvoiceSetting(key: string, value: any): Promise<InvoiceSettings> {
+    const existing = await this.getInvoiceSetting(key);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(invoiceSettings)
+        .set({
+          value,
+          updatedAt: new Date()
+        })
+        .where(eq(invoiceSettings.key, key))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(invoiceSettings)
+        .values({ key, value })
+        .returning();
+      return created;
+    }
   }
 }
 

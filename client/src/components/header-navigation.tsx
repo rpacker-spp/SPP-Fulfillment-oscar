@@ -36,6 +36,7 @@ export function HeaderNavigation() {
     { href: '/lookup', icon: Package, label: 'Product Lookup' },
     { href: '/history', icon: History, label: 'Order History' },
     { href: '/bigcommerce-orders', icon: ShoppingCart, label: 'All Orders' },
+    { href: '/invoices', icon: FileText, label: 'Invoices' },
     { href: '/roster', icon: Calendar, label: 'Weekly Roster' },
     { href: '/dashboard', icon: BarChart3, label: 'Performance Dashboard' },
     { href: '/bigcommerce-performance', icon: TrendingUp, label: 'BigCommerce Performance' },
