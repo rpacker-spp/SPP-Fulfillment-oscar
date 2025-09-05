@@ -6558,18 +6558,30 @@ Date Calculation Details:
             customerName: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
             customerCompany: billingAddress?.company || "",
             shippingAddress: shippingAddress ? {
+              firstName: shippingAddress.firstName,
+              lastName: shippingAddress.lastName,
+              company: shippingAddress.company,
               street: shippingAddress.street,
+              street2: shippingAddress.street2,
               city: shippingAddress.city,
               state: shippingAddress.state || "",
-              zip: shippingAddress.zip || "",
-              country: shippingAddress.country || "AU"
+              zipCode: shippingAddress.zipCode || "", // Use zipCode to match frontend
+              country: shippingAddress.country || "Australia",
+              phone: shippingAddress.phone,
+              email: shippingAddress.email
             } : undefined,
             billingAddress: billingAddress ? {
+              firstName: billingAddress.firstName,
+              lastName: billingAddress.lastName,
+              company: billingAddress.company,
               street: billingAddress.street,
+              street2: billingAddress.street2,
               city: billingAddress.city,
               state: billingAddress.state || "",
-              zip: billingAddress.zip || "",
-              country: billingAddress.country || "AU"
+              zipCode: billingAddress.zipCode || "", // Use zipCode to match frontend
+              country: billingAddress.country || "Australia",
+              phone: billingAddress.phone,
+              email: billingAddress.email
             } : undefined,
             totalAmount: grandTotal.toString()
           });
@@ -6639,6 +6651,43 @@ Date Calculation Details:
       });
     }
   });
+
+  // Map country names to ISO country codes for BigCommerce API
+  const mapCountryToCode = (country: string): string => {
+    const countryMap: { [key: string]: string } = {
+      'australia': 'AU',
+      'united states': 'US',
+      'united kingdom': 'GB',
+      'canada': 'CA',
+      'new zealand': 'NZ',
+      'germany': 'DE',
+      'france': 'FR',
+      'italy': 'IT',
+      'spain': 'ES',
+      'netherlands': 'NL',
+      'belgium': 'BE',
+      'austria': 'AT',
+      'switzerland': 'CH',
+      'sweden': 'SE',
+      'norway': 'NO',
+      'denmark': 'DK',
+      'finland': 'FI',
+      'japan': 'JP',
+      'singapore': 'SG',
+      'hong kong': 'HK',
+      'south korea': 'KR',
+      'china': 'CN',
+      'india': 'IN',
+      'brazil': 'BR',
+      'mexico': 'MX',
+      'south africa': 'ZA'
+    };
+    
+    if (!country) return 'AU'; // Default to Australia
+    
+    const normalized = country.toLowerCase().trim();
+    return countryMap[normalized] || country.toUpperCase().substring(0, 2);
+  };
 
   // === SYSTEMATIC ENDPOINT TESTING FUNCTION ===
   const testCalculatedShippingEndpoints = async (quoteId: string, authToken: string) => {
@@ -6746,7 +6795,7 @@ Date Calculation Details:
           // Use the ShippingConsignmentsService for proper workflow
           const consignmentsService = new ShippingConsignmentsService();
           
-          // Prepare shipping address for consignments with proper fallbacks
+          // Prepare shipping address for consignments with proper field mapping
           const consignmentAddress = {
             first_name: shippingAddress?.firstName || billingAddress?.firstName || "Customer",
             last_name: shippingAddress?.lastName || billingAddress?.lastName || "Customer",
@@ -6756,8 +6805,10 @@ Date Calculation Details:
             city: shippingAddress?.city || billingAddress?.city || "Brisbane",
             state_or_province: shippingAddress?.state || billingAddress?.state || "Queensland",
             state_or_province_code: shippingAddress?.state || billingAddress?.state || "QLD",
-            postal_code: shippingAddress?.zip || billingAddress?.zip || "4000",
-            country_code: shippingAddress?.country || billingAddress?.country || "AU",
+            // Fix mapping: frontend sends 'zipCode', backend needs 'postal_code'
+            postal_code: shippingAddress?.zipCode || shippingAddress?.zip || billingAddress?.zipCode || billingAddress?.zip || "4000",
+            // Map country to country_code format (AU, US, etc.)
+            country_code: mapCountryToCode(shippingAddress?.country || billingAddress?.country || "Australia"),
             phone: shippingAddress?.phone || billingAddress?.phone || "",
             email: shippingAddress?.email || billingAddress?.email || "customer@example.com"
           };
