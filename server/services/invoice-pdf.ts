@@ -545,6 +545,16 @@ function generateInvoiceHTML(data: InvoiceData): string {
         `,
           )
           .join("")}
+        ${data.totals.shippingIncTax > 0 ? `
+        <tr>
+          <td>SHIPPING</td>
+          <td class="item-name">Australia Post Delivery</td>
+          <td class="quantity-cell">1</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
+          <td style="text-align: right;">10%</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
+        </tr>
+        ` : ''}
       </tbody>
     </table>
     
