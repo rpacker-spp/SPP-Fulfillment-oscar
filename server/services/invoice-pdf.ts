@@ -72,20 +72,17 @@ function formatDate(date: Date): string {
 }
 
 function getSPPLogo(): string {
-  return `<svg class="logo" viewBox="0 0 1024 234" xmlns="http://www.w3.org/2000/svg">
-    <defs>
-      <style>
-        .super { fill: #2E86AB; font-family: Arial, sans-serif; font-weight: bold; }
-        .pharmacy { fill: #E63946; font-family: Arial, sans-serif; font-weight: bold; }
-        .plus { fill: #2E86AB; font-family: Arial, sans-serif; font-style: italic; font-weight: bold; }
-        .tagline { fill: #457B9D; font-family: Arial, sans-serif; font-size: 28px; }
-      </style>
-    </defs>
-    <text x="10" y="90" class="super" font-size="72">Super</text>
-    <text x="230" y="90" class="pharmacy" font-size="72">Pharmacy</text>
-    <text x="680" y="90" class="plus" font-size="72">Plus</text>
-    <text x="250" y="150" class="tagline">convenience + care</text>
-  </svg>`;
+  // Using the complete base64 encoded PNG logo
+  const fs = require('fs');
+  const path = require('path');
+  try {
+    const logoPath = path.join(process.cwd(), 'server/assets/spp-logo-complete.txt');
+    const base64Logo = fs.readFileSync(logoPath, 'utf8').trim();
+    return `<img class="logo" src="data:image/png;base64,${base64Logo}" alt="SuperPharmacyPlus Logo" style="height: 50px; width: auto;" />`;
+  } catch (error) {
+    // Fallback to simple text if file not found
+    return `<div class="logo" style="font-size: 24px; font-weight: bold; color: #2E86AB;">SuperPharmacyPlus</div>`;
+  }
 }
 
 function generateInvoiceHTML(data: InvoiceData): string {
