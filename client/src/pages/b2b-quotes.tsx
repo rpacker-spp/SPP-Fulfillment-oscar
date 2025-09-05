@@ -1044,10 +1044,25 @@ export default function B2BQuotes() {
     onSuccess: (data) => {
       if (data.extractedData) {
         setExtractedData(data.extractedData);
-        toast({
-          title: "Data Extracted",
-          description: "Successfully extracted quote information from email",
-        });
+        
+        // Check for extraction warnings (missing products)
+        const summary = data.extractedData.extractionSummary;
+        if (summary && !summary.extractionSuccess) {
+          setExtractionWarnings(summary);
+          setShowExtractionWarnings(true);
+          
+          toast({
+            title: "Data Extracted with Warnings",
+            description: `${summary.productsFound} products found, ${summary.productsMissing} missing. Review missing products below.`,
+            variant: "default",
+          });
+        } else {
+          toast({
+            title: "Data Extracted Successfully",
+            description: "All quote information extracted successfully",
+          });
+        }
+        
         setActiveTab("review");
       }
     },
@@ -1097,6 +1112,8 @@ export default function B2BQuotes() {
   const [shippingRatesError, setShippingRatesError] = useState<string | null>(null);
   const [invalidProducts, setInvalidProducts] = useState<any[]>([]);
   const [showProductErrors, setShowProductErrors] = useState(false);
+  const [extractionWarnings, setExtractionWarnings] = useState<any>(null);
+  const [showExtractionWarnings, setShowExtractionWarnings] = useState(false);
 
   // Function to fetch B2B shipping rates using proper B2B Edition API
   const fetchB2BShippingRates = async () => {
@@ -2343,6 +2360,100 @@ export default function B2BQuotes() {
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-6">
+                {/* Extraction Warnings */}
+                {showExtractionWarnings && extractionWarnings && (
+                  <div className="border border-yellow-300 bg-yellow-50 rounded-lg p-4 space-y-3">
+                    <div className="flex items-start justify-between">
+                      <div className="flex items-center space-x-2">
+                        <div className="w-5 h-5 rounded-full bg-yellow-400 flex items-center justify-center">
+                          <span className="text-white text-xs font-bold">!</span>
+                        </div>
+                        <div>
+                          <h4 className="font-semibold text-yellow-800">Extraction Warning</h4>
+                          <p className="text-sm text-yellow-700">
+                            {extractionWarnings.warningMessage}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="ghost" 
+                        size="sm"
+                        onClick={() => setShowExtractionWarnings(false)}
+                        className="text-yellow-600 hover:text-yellow-800"
+                      >
+                        ×
+                      </Button>
+                    </div>
+                    
+                    {extractionWarnings.missingProducts && extractionWarnings.missingProducts.length > 0 && (
+                      <div className="space-y-3">
+                        <h5 className="font-medium text-yellow-800">Missing Products:</h5>
+                        <div className="space-y-2">
+                          {extractionWarnings.missingProducts.map((missing: any, index: number) => (
+                            <div key={index} className="bg-white border border-yellow-200 rounded p-3 space-y-2">
+                              <div className="flex justify-between items-start">
+                                <div>
+                                  <p className="font-medium text-gray-900">
+                                    {missing.originalName}
+                                    {missing.originalSku && (
+                                      <span className="text-sm text-gray-500 ml-2">SKU: {missing.originalSku}</span>
+                                    )}
+                                  </p>
+                                  <p className="text-sm text-gray-600">Quantity: {missing.quantity}</p>
+                                  <p className="text-sm text-red-600">{missing.reason}</p>
+                                </div>
+                              </div>
+                              
+                              {missing.suggestions && missing.suggestions.length > 0 && (
+                                <div className="text-xs text-gray-600">
+                                  <p className="font-medium">Suggestions:</p>
+                                  <ul className="list-disc list-inside space-y-1 ml-2">
+                                    {missing.suggestions.map((suggestion: string, idx: number) => (
+                                      <li key={idx}>{suggestion}</li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
+                              
+                              {missing.searchAttempts && missing.searchAttempts.length > 0 && (
+                                <details className="text-xs text-gray-500">
+                                  <summary className="cursor-pointer font-medium">Search attempts ({missing.searchAttempts.length})</summary>
+                                  <div className="mt-1 space-y-1">
+                                    {missing.searchAttempts.map((attempt: any, idx: number) => (
+                                      <div key={idx}>
+                                        • {attempt.method}: "{attempt.query}" → {attempt.results} results
+                                      </div>
+                                    ))}
+                                  </div>
+                                </details>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                        
+                        <div className="flex gap-2 pt-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setActiveTab("products")}
+                            className="text-yellow-700 border-yellow-300"
+                          >
+                            Add Products Manually
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowExtractionWarnings(false)}
+                            className="text-yellow-700 border-yellow-300"
+                          >
+                            Continue with Available Products
+                          </Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+                
                 {/* Customer Information */}
                 <div className="space-y-4">
                   <h3 className="text-lg font-medium">Customer Information</h3>

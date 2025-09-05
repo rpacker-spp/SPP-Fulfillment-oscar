@@ -10563,23 +10563,27 @@ Date Calculation Details:
       const extractedData = JSON.parse(completion.choices[0].message.content || '{}');
       console.log("Extracted data from email:", extractedData);
       
-      // Now search for products based on extracted information
+      // Now search for products based on extracted information and track missing ones
       if (extractedData.products && extractedData.products.length > 0) {
         console.log("Searching for products based on extracted data...");
         
         const enrichedProducts = [];
+        const missingProducts = [];
         
         for (const product of extractedData.products) {
           // Search for product by SKU first, then by name/searchTerm
           let foundProduct = null;
+          const searchAttempts = [];
           
           // Try SKU search first
           if (product.sku) {
             const skuResults = await storage.searchProducts(product.sku);
+            searchAttempts.push({ method: 'SKU', query: product.sku, results: skuResults?.length || 0 });
+            
             if (skuResults && skuResults.length > 0) {
               // Find exact SKU match first, otherwise take first result
               foundProduct = skuResults.find(p => p.sku === product.sku) || skuResults[0];
-              console.log(`Found product by SKU ${product.sku}:`, foundProduct.name);
+              console.log(`✅ Found product by SKU ${product.sku}:`, foundProduct.name);
             }
           }
           
@@ -10587,9 +10591,11 @@ Date Calculation Details:
           if (!foundProduct && (product.searchTerm || product.name)) {
             const searchQuery = product.searchTerm || product.name;
             const searchResults = await storage.searchProducts(searchQuery);
+            searchAttempts.push({ method: 'Name/SearchTerm', query: searchQuery, results: searchResults?.length || 0 });
+            
             if (searchResults && searchResults.length > 0) {
               foundProduct = searchResults[0];
-              console.log(`Found product by search "${searchQuery}":`, foundProduct.name);
+              console.log(`✅ Found product by search "${searchQuery}":`, foundProduct.name);
             }
           }
           
@@ -10613,12 +10619,54 @@ Date Calculation Details:
               }
             });
           } else {
-            // Product not found - log but DO NOT add to product list
-            console.log(`⚠️ Product not found in database: ${product.sku || product.name || product.searchTerm} - will not be added to quote`);
+            // Product not found - track detailed information about the failure
+            const missingProduct = {
+              originalSku: product.sku || null,
+              originalName: product.name || "Unknown Product",
+              searchTerm: product.searchTerm || product.name || "No search term",
+              quantity: product.quantity || 1,
+              searchAttempts: searchAttempts,
+              reason: searchAttempts.length === 0 ? 
+                "No search criteria provided (missing SKU and name)" :
+                `No matches found across ${searchAttempts.length} search attempts`,
+              suggestions: []
+            };
+            
+            // Generate helpful suggestions based on the search attempts
+            if (product.sku) {
+              missingProduct.suggestions.push(`Check if SKU "${product.sku}" is correct or active in BigCommerce`);
+            }
+            if (product.name || product.searchTerm) {
+              const searchTerm = product.searchTerm || product.name;
+              missingProduct.suggestions.push(`Try searching manually for "${searchTerm}" in the products section`);
+              missingProduct.suggestions.push(`Consider using a broader search term or partial product name`);
+            }
+            missingProduct.suggestions.push("You can add this product manually after creating the quote");
+            
+            missingProducts.push(missingProduct);
+            console.log(`❌ Product not found in database:`, {
+              sku: product.sku,
+              name: product.name,
+              searchTerm: product.searchTerm,
+              attempts: searchAttempts.length
+            });
           }
         }
         
         extractedData.products = enrichedProducts;
+        
+        // Add extraction validation summary
+        extractedData.extractionSummary = {
+          totalProductsRequested: extractedData.products.length + missingProducts.length,
+          productsFound: enrichedProducts.length,
+          productsMissing: missingProducts.length,
+          missingProducts: missingProducts,
+          extractionSuccess: missingProducts.length === 0,
+          warningMessage: missingProducts.length > 0 ? 
+            `${missingProducts.length} product(s) could not be found in the store and will need to be added manually.` : null
+        };
+        
+        console.log(`📊 Product extraction summary: ${enrichedProducts.length} found, ${missingProducts.length} missing`);
       }
 
       // Auto-populate reference number and PO number with shipping recipient name if not provided
