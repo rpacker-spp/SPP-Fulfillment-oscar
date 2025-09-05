@@ -207,9 +207,9 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
     // Save PDF to disk
     const { path: pdfPath, token } = await saveInvoicePDF(pdfBuffer, fileName);
     
-    // Generate public URL
-    const baseUrl = process.env.BASE_URL || `https://${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`;
-    const pdfUrl = `${baseUrl}/api/invoices/pdf/${token}`;
+    // Generate public URL - use relative URL for better compatibility
+    const baseUrl = process.env.BASE_URL || '';
+    const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
     
     // Save or update invoice in database
     let invoice;
