@@ -71,6 +71,23 @@ function formatDate(date: Date): string {
   }).format(date);
 }
 
+function getSPPLogo(): string {
+  return `<svg class="logo" viewBox="0 0 1024 234" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <style>
+        .super { fill: #2E86AB; font-family: Arial, sans-serif; font-weight: bold; }
+        .pharmacy { fill: #E63946; font-family: Arial, sans-serif; font-weight: bold; }
+        .plus { fill: #2E86AB; font-family: Arial, sans-serif; font-style: italic; font-weight: bold; }
+        .tagline { fill: #457B9D; font-family: Arial, sans-serif; font-size: 28px; }
+      </style>
+    </defs>
+    <text x="10" y="90" class="super" font-size="72">Super</text>
+    <text x="230" y="90" class="pharmacy" font-size="72">Pharmacy</text>
+    <text x="580" y="90" class="plus" font-size="72">Plus</text>
+    <text x="250" y="150" class="tagline">convenience + care</text>
+  </svg>`;
+}
+
 function generateInvoiceHTML(data: InvoiceData): string {
   const isPaid =
     data.paymentMethod?.toLowerCase() === "paypal" ||
@@ -416,7 +433,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
   <div class="container">
     <header>
       <div class="logo-section">
-        <img class="logo" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAACMoAAAKjCAYAAADmwnFWAAAACXBIWXMAACE4AAAhOAFFljFgAAAE02lUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPD94cGFja2V0IGJlZ2luPSfvu78nIGlkPSdXNU0wTXBDZWhpSHpyZVN6TlRjemtjOWQnPz4KPHg6eG1wbWV0YSB4bWxuczp4PSdhZG9iZTpuczptZXRhLyc+CjxyZGY6UkRGIHhtbG5zOnJkZj0naHR0cDovL3d3dy53My5vcmcvMTk5OS8wMi8yMi1yZGYtc3ludGF4LW5zIyc+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczpBdHRyaWI9J2h0dHA6Ly9ucy5hdHRyaWJ1dGlvbi5jb20vYWRzLzEuMC8nPgogIDxBdHRyaWI6QWRzPgogIDxyZGY6U2VxPgogICAgPHJkZjpsaSByZGY6cGFyc2VUeXBlPSdSZXNvdXJjZSc+CiAgICAgPEF0dHJpYjpDcmVhdGVkPjIwMjUtMDgtMjE8L0F0dHJpYjpDcmVhdGVkPgogICAgIDxBdHRyaWI6RXh0SWQ+NDc0NTE0YWMtNjY1YS00MjE1LTg2MWItNzRiODVmNGM1ZWEyPC9BdHRyaWI6RXh0SWQ+CiAgICAgPEF0dHJpYjpGYklkPjUyNTI2NTkxNDE3OTU4MDwvQXR0cmliOkZiSWQ+CiAgICAgPEF0dHJpYjpUb3VjaFR5cGU+MjwvQXR0cmliOlRvdWNoVHlwZT4KICAgIDwvcmRmOmxpPgogICA8L3JkZjpTZXE+CiAgPC9BdHRyaWI6QWRzPgogPC9yZGY6RGVzY3JpcHRpb24+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczpkYz0naHR0cDovL3B1cmwub3JnL2RjL2VsZW1lbnRzLzEuMS8nPgogIDxkYzp0aXRsZT4KICAgPHJkZjpBbHQ+CiAgICA8cmRmOmxpIHhtbDpsYW5nPSd4LWRlZmF1bHQnPlNQUCBMb2dvIDIwMjUgVHJhbnNwYXJlbnQgU1ZHIC0gMTwvcmRmOmxpPgogICA8L3JkZjpBbHQ+CiAgPC9kYzp0aXRsZT4KIDwvcmRmOkRlc2NyaXB0aW9uPgoKIDxyZGY6RGVzY3JpcHRpb24gcmRmOmFib3V0PScnCiAgeG1sbnM6cGRmPSdodHRwOi8vbnMuYWRvYmUuY29tL3BkZi8xLjMvJz4KICA8cGRmOkF1dGhvcj5TdXBlcnBoYXJtYWN5cGx1cyBQbHVzPC9wZGY6QXV0aG9yPgogPC9yZGY6RGVzY3JpcHRpb24+CgogPHJkZjpEZXNjcmlwdGlvbiByZGY6YWJvdXQ9JycKICB4bWxuczp4bXA9J2h0dHA6Ly9ucy5hZG9iZS5jb20veGFwLzEuMC8nPgogIDx4bXA6Q3JlYXRvclRvb2w+Q2FudmEgKFJlbmRlcmVyKSBkb2M9REFHaHFRSVFXU2sgdXNlcj1VQUZwSDluOUhMRSBicmFuZD1CQUZwSDBMeFpCNCB0ZW1wbGF0ZT08L3htcDpDcmVhdG9yVG9vbD4KIDwvcmRmOkRlc2NyaXB0aW9uPgo8L3JkZjpSREY+CjwveDp4bXBtZXRhPgo8P3hwYWNrZXQgZW5kPSdyJz8+wVEWLAAA7c5LEREVHic7NoxAQAwDICw1r/putgOEgUIYAcAAAAAAAAAAAL2dwAAAAAAAAAAALxglAEAAAAAAAAAIMEoAwAAAAAAABAgwSgDAAAAAAAAAECCUQYAAAAAAAAAgASjDAAAAAAAAAAACUYZAAAAAAAAAAASjDIAAAAAAAAAACQYZQAAAAAAAAAASDDKAAAAAAAAAACQYJQBAAAAAAAAACDBKAMAAAAAAAAAQIJRBgAAAAAAAACABKMMAAAAAAAAAAAJRhkAAAAAAAAAABKMMgAAAAAAAAAAJBhlAAAAAAAAAABIMMoAAAAAAAAAAJBglAEAAAAAAAAAIMEoAwAAAAAAAABAglEGAAAAAAAAAIAEowwAAAAAAAAAAAlGGQAAAAAAAAAAEowyAAAAAAAAAAAkGGUAAAAAAAAAAEgwygAAAAAAAAAAkGCUAQAAAAAAAAAgwSgDAAAAAAAAAECC" alt="SuperPharmacyPlus Logo" />
+        ${getSPPLogo()}
       </div>
       
       <div class="invoice-header">
