@@ -1680,6 +1680,54 @@ export default function B2BQuotes() {
     extractMutation.mutate(emailText);
   };
 
+  // Validate shipping address against BigCommerce ConsignmentAddress requirements
+  const validateShippingAddress = (data: ExtractedData): string[] => {
+    const errors: string[] = [];
+    const address = data.shippingAddress;
+    
+    if (!address) {
+      errors.push("• Shipping Address: Complete shipping address is required");
+      return errors;
+    }
+
+    // Check required BigCommerce ConsignmentAddress fields
+    if (!address.street) {
+      errors.push("• Shipping Address: Street address is required");
+    }
+    
+    if (!address.city) {
+      errors.push("• Shipping Address: City is required");
+    }
+    
+    if (!address.state) {
+      errors.push("• Shipping Address: State/Province is required");
+    }
+    
+    if (!address.zipCode) {
+      errors.push("• Shipping Address: Postal code is required");
+    }
+    
+    if (!address.country) {
+      errors.push("• Shipping Address: Country is required");
+    }
+
+    // Check for contact information (required for BigCommerce API)
+    if (!address.firstName && !data.buyerName?.split(' ')[0]) {
+      errors.push("• Contact Info: First name is required for shipping");
+    }
+    
+    if (!address.lastName && !data.buyerName?.split(' ')[1]) {
+      errors.push("• Contact Info: Last name is required for shipping");
+    }
+    
+    // Email is handled separately but required for ConsignmentAddress
+    if (!data.buyerEmail) {
+      // This will be caught by the existing email validation
+    }
+
+    return errors;
+  };
+
   const handleCreateQuote = () => {
     // Enhanced validation with detailed error messages
     const missingFields: string[] = [];
@@ -1709,17 +1757,20 @@ export default function B2BQuotes() {
       // Provide specific guidance based on current state
       if (shippingRatesError) {
         warnings.push("• Shipping calculation failed - consider using custom shipping method");
-      } else if (!extractedData.shippingAddress?.street) {
+      } else if (validateShippingAddress(extractedData).length > 0) {
         warnings.push("• Complete shipping address needed for accurate shipping calculation");
       } else if (isLoadingShippingRates) {
         warnings.push("• Shipping rates are still loading - please wait");
       }
     }
 
-    // Check addresses
-    if (!extractedData.shippingAddress?.street) {
-      missingFields.push("• Shipping Address: Complete street address is required");
+    // Check shipping address - validate all BigCommerce required fields
+    const shippingValidation = validateShippingAddress(extractedData);
+    if (shippingValidation.length > 0) {
+      missingFields.push(...shippingValidation);
     }
+    
+    // Check billing address (optional but recommended)
     if (!extractedData.billingAddress?.street) {
       warnings.push("• Billing Address: Recommended for complete quote information");
     }
