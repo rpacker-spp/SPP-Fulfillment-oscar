@@ -432,14 +432,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
     <div class="info-section">
       <div class="info-block">
         <h3>FROM</h3>
-        <div class="company-name">SUPERPHARMACYPLUS</div>
+        <div class="company-name">SUPERPHARMACY PLUS</div>
         <div class="address">
           621 Stafford Road<br>
           STAFFORD QLD 4053<br>
           ABN: 50 280 623 275<br>
           <div class="contact-details">
             <div>superpharmacyplus.com.au</div>
-            <div>onlineinvoices@superpharmacyplus.com.au</div>
+            <div>cs@superpharmacyplus.com.au</div>
           </div>
         </div>
       </div>
@@ -486,8 +486,8 @@ function generateInvoiceHTML(data: InvoiceData): string {
           payment details:<br>
           SuperPharmacyPlus<br>
           Account Name: SuperPharmacyPlus<br>
-          BSB: 064 104<br>
-          Account Number: 30768433<br>
+          BSB: 084-034<br>
+          Account Number: 30-713-4433<br>
           ABN 50 280 623 275<br><br>
           **Please include Order #${data.orderId}/INV.0.5% as the<br>
           reference**<br><br>
