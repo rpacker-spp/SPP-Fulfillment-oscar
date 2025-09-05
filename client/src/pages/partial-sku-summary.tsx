@@ -455,20 +455,12 @@ export default function PartialSkuSummary() {
 
     // Filter by order creation date (not by log timestamp) for accuracy
     const latestPartialLogs = currentPartialOrders.filter(log => {
-      // Debug specific orders
-      if (log.orderId === '477990' || log.orderId === '476363') {
-        console.log(`🔍 PROCESSING ORDER ${log.orderId} - Status: ${log.status}`);
-      }
-      
       // Ensure consistent string comparison for order matching
       const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
       
       // Only include orders that have valid creation dates within range
       if (!orderData?.createdAt) {
         console.log(`Warning: No creation date for order ${log.orderId}, excluding from results`);
-        if (log.orderId === '477990' || log.orderId === '476363') {
-          console.log(`🚨 EXCLUDING ORDER ${log.orderId} - No creation date found`);
-        }
         return false;
       }
       
@@ -479,13 +471,7 @@ export default function PartialSkuSummary() {
       }
       
       const orderDate = new Date(orderData.createdAt);
-      const inRange = orderDate >= start && orderDate <= end;
-      
-      if (log.orderId === '477990' || log.orderId === '476363') {
-        console.log(`🔍 ORDER ${log.orderId} - CreatedAt: ${orderData.createdAt}, InRange: ${inRange}, Start: ${start.toISOString()}, End: ${end.toISOString()}`);
-      }
-      
-      return inRange;
+      return orderDate >= start && orderDate <= end;
     });
 
     console.log(`Partial orders in date range: ${latestPartialLogs.length}`);

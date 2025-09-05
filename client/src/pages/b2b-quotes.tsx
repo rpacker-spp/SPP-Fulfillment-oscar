@@ -1326,9 +1326,35 @@ export default function B2BQuotes() {
     },
     onError: (error) => {
       console.error("Quote creation error:", error);
+      
+      // Enhanced error message parsing for better user feedback
+      let errorMessage = "Unknown error occurred";
+      let errorDetails = "";
+      
+      if (error instanceof Error) {
+        errorMessage = error.message;
+        
+        // Parse specific error types for better feedback
+        if (errorMessage.includes("PRODUCTS_NOT_FOUND")) {
+          errorDetails = "Some products are not available in BigCommerce. Please check product SKUs and try again.";
+        } else if (errorMessage.includes("SHIPPING_ADDRESS")) {
+          errorDetails = "Invalid shipping address provided. Please verify all address fields are complete.";
+        } else if (errorMessage.includes("API Error:")) {
+          errorDetails = "BigCommerce API error. Please check your internet connection and try again.";
+        } else if (errorMessage.includes("Unauthorized")) {
+          errorDetails = "Authentication failed. Please refresh the page and try again.";
+        } else if (errorMessage.includes("Network Error")) {
+          errorDetails = "Connection issue detected. Please check your internet connection.";
+        } else if (errorMessage.includes("timeout")) {
+          errorDetails = "Request timed out. The server may be busy, please try again in a moment.";
+        } else {
+          errorDetails = `Technical details: ${errorMessage}`;
+        }
+      }
+      
       toast({
         title: editingQuoteId ? "Quote Update Failed" : "Quote Creation Failed",
-        description: error instanceof Error ? error.message : `Failed to ${editingQuoteId ? 'update' : 'create'} quote`,
+        description: `${errorDetails}\n\nIf this problem persists, please contact support.`,
         variant: "destructive",
       });
     },
@@ -1655,13 +1681,86 @@ export default function B2BQuotes() {
   };
 
   const handleCreateQuote = () => {
+    // Enhanced validation with detailed error messages
+    const missingFields: string[] = [];
+    const warnings: string[] = [];
+
+    // Check buyer email
     if (!extractedData.buyerEmail) {
+      missingFields.push("• Buyer Email: Required for quote creation and communication");
+    }
+
+    // Check products
+    if (!extractedData.products || extractedData.products.length === 0) {
+      missingFields.push("• Products: At least one product must be added to the quote");
+    } else {
+      // Check product details
+      const invalidProducts = extractedData.products.filter(p => !p.sku || !p.price);
+      if (invalidProducts.length > 0) {
+        missingFields.push(`• Product Issues: ${invalidProducts.length} product(s) missing SKU or price information`);
+      }
+    }
+
+    // Check shipping method
+    const hasShippingMethod = selectedShipping || useCustomShipping || extractedData.customShipping?.name;
+    if (!hasShippingMethod) {
+      missingFields.push("• Shipping Method: Select from calculated rates or enable custom shipping");
+      
+      // Provide specific guidance based on current state
+      if (shippingRatesError) {
+        warnings.push("• Shipping calculation failed - consider using custom shipping method");
+      } else if (!extractedData.shippingAddress?.street) {
+        warnings.push("• Complete shipping address needed for accurate shipping calculation");
+      } else if (isLoadingShippingRates) {
+        warnings.push("• Shipping rates are still loading - please wait");
+      }
+    }
+
+    // Check addresses
+    if (!extractedData.shippingAddress?.street) {
+      missingFields.push("• Shipping Address: Complete street address is required");
+    }
+    if (!extractedData.billingAddress?.street) {
+      warnings.push("• Billing Address: Recommended for complete quote information");
+    }
+
+    // Check company selection in manual mode
+    if (isManualMode && !selectedCompanyId) {
+      missingFields.push("• Company Selection: Choose a B2B company for manual quote creation");
+    }
+
+    // Show detailed error message if any required fields are missing
+    if (missingFields.length > 0) {
+      const errorMessage = [
+        "Please complete the following required fields:",
+        "",
+        ...missingFields,
+        ...(warnings.length > 0 ? ["", "Additional recommendations:", ...warnings] : [])
+      ].join("\n");
+
       toast({
-        title: "Missing Information",
-        description: "Buyer email is required to create a quote",
-        variant: "destructive"
+        title: `Quote Creation Requirements (${missingFields.length} issues)`,
+        description: errorMessage,
+        variant: "destructive",
       });
       return;
+    }
+
+    // Show warnings if any (but still allow quote creation)
+    if (warnings.length > 0) {
+      const warningMessage = [
+        "Note: Some optional information is missing:",
+        "",
+        ...warnings,
+        "",
+        "Quote will still be created successfully."
+      ].join("\n");
+
+      toast({
+        title: "Quote Creation Notice",
+        description: warningMessage,
+        variant: "default",
+      });
     }
 
     // Determine shipping method: calculated rate, custom method with cost, or manual entry
@@ -3181,9 +3280,14 @@ export default function B2BQuotes() {
                 <div className="flex gap-2">
                   <Button 
                     onClick={handleCreateQuote}
-                    disabled={(createQuoteMutation.isPending || updateQuoteMutation.isPending) || !extractedData.buyerEmail || 
-                             (!extractedData.products || extractedData.products.length === 0) || 
-                             (!selectedShipping && !useCustomShipping && !extractedData.customShipping?.name)}
+                    disabled={(createQuoteMutation.isPending || updateQuoteMutation.isPending)}
+                    title={
+                      !extractedData.buyerEmail ? "Buyer email required" :
+                      !extractedData.products?.length ? "At least one product required" :
+                      (!selectedShipping && !useCustomShipping && !extractedData.customShipping?.name) ? "Shipping method required" :
+                      (isManualMode && !selectedCompanyId) ? "Company selection required in manual mode" :
+                      "Create quote with current data"
+                    }
                   >
                     {(createQuoteMutation.isPending || updateQuoteMutation.isPending) ? (
                       <>

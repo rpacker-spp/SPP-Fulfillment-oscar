@@ -6599,7 +6599,44 @@ Date Calculation Details:
       
     } catch (error: any) {
       console.error("Error creating B2B quote:", error);
-      res.status(500).json({ message: "Failed to create quote", error: error.message });
+      
+      // Enhanced error response with specific details
+      let statusCode = 500;
+      let message = "Failed to create quote";
+      let details = "";
+      
+      if (error.message) {
+        if (error.message.includes("PRODUCTS_NOT_FOUND")) {
+          statusCode = 400;
+          message = "Product validation failed";
+          details = "Some products are not available in your BigCommerce store. Please verify product SKUs.";
+        } else if (error.message.includes("SHIPPING_ADDRESS")) {
+          statusCode = 400;
+          message = "Invalid shipping address";
+          details = "The shipping address provided is incomplete or invalid. Please check all address fields.";
+        } else if (error.message.includes("Unauthorized") || error.message.includes("401")) {
+          statusCode = 401;
+          message = "Authentication failed";
+          details = "BigCommerce API authentication failed. Please check your API credentials.";
+        } else if (error.message.includes("timeout")) {
+          statusCode = 408;
+          message = "Request timeout";
+          details = "The request to BigCommerce API timed out. Please try again.";
+        } else if (error.message.includes("Network") || error.message.includes("fetch")) {
+          statusCode = 503;
+          message = "Service unavailable";
+          details = "Unable to connect to BigCommerce API. Please check your internet connection.";
+        } else {
+          details = `Technical error: ${error.message}`;
+        }
+      }
+      
+      res.status(statusCode).json({ 
+        message, 
+        error: error.message,
+        details,
+        timestamp: new Date().toISOString()
+      });
     }
   });
 
