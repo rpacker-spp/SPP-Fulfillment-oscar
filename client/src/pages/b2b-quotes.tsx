@@ -3714,6 +3714,37 @@ export default function B2BQuotes() {
                                   Delete
                                 </Button>
                               </div>
+                              
+                              {/* Quote Number - Copy to Clipboard */}
+                              <div className="mt-3 pt-3 border-t border-gray-200">
+                                <button
+                                  onClick={async () => {
+                                    try {
+                                      await navigator.clipboard.writeText(quote.quoteNumber || `${quoteId}`);
+                                      // Visual feedback - you could add a toast here if needed
+                                      const button = event.target as HTMLButtonElement;
+                                      const originalText = button.textContent;
+                                      button.textContent = "Copied!";
+                                      setTimeout(() => {
+                                        button.textContent = originalText;
+                                      }, 1000);
+                                    } catch (err) {
+                                      console.error('Failed to copy:', err);
+                                      // Fallback for older browsers
+                                      const textArea = document.createElement('textarea');
+                                      textArea.value = quote.quoteNumber || `${quoteId}`;
+                                      document.body.appendChild(textArea);
+                                      textArea.select();
+                                      document.execCommand('copy');
+                                      document.body.removeChild(textArea);
+                                    }
+                                  }}
+                                  className="text-sm text-gray-600 hover:text-blue-600 hover:underline transition-colors cursor-pointer"
+                                  title="Click to copy quote number to clipboard"
+                                >
+                                  Quote Number: {quote.quoteNumber || `#${quoteId}`}
+                                </button>
+                              </div>
                             </div>
                           </AccordionContent>
                         </AccordionItem>
