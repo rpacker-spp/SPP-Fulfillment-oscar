@@ -6343,7 +6343,7 @@ Date Calculation Details:
           
           const variantId = item.variant_id || item.variantId || 0;
           
-          const productData = {
+          const productData: any = {
             sku: item.sku || `SKU-${bigcommerceId}`,
             productId: parseInt(bigcommerceId) || 0,
             variantId: parseInt(variantId) || 0,
@@ -6358,6 +6358,19 @@ Date Calculation Details:
             ...(item.imageUrl && { imageUrl: item.imageUrl }),
             ...(item.productUrl && { productUrl: item.productUrl })
           };
+
+          // 🎯 SHIPPING CALC FIX: Include variant options if this product has them
+          if (item.b2bProductData?.option_values && item.b2bProductData.option_values.length > 0) {
+            console.log(`🔧 [Shipping] Product ${item.sku} has variants - including option values:`, item.b2bProductData.option_values);
+            productData.options = item.b2bProductData.option_values.map((opt: any) => ({
+              type: 'swatch', // Default type, adjust if needed
+              optionId: opt.option_id,
+              optionName: opt.option_display_name,
+              optionType: 'swatch',
+              optionLabel: opt.label,
+              optionValue: opt.id
+            }));
+          }
           
           console.log(`Product ${index + 1} data for B2B API:`, {
             originalItem: item,
@@ -8829,7 +8842,8 @@ Date Calculation Details:
           }
         });
         
-        return {
+        // 🔧 VARIANT HANDLING FIX: For products with variants, include option values
+        const productData: any = {
           sku: product.sku,
           productId: parseInt(bigcommerceId) || 0,
           variantId: parseInt(variantId) || 0,
@@ -8842,8 +8856,6 @@ Date Calculation Details:
           productName: product.name || product.productName || `Product ${product.sku}`,
           imageUrl: product.imageUrl || product.image_url || '',
           productUrl: product.productUrl || product.product_url || '',
-          // Add any product options/variants if available
-          ...(product.options && product.options.length > 0 && { options: product.options }),
           // Additional BigCommerce fields for complete product data
           ...(product.b2bProductData && {
             type: product.b2bProductData.type || 'physical',
@@ -8851,6 +8863,30 @@ Date Calculation Details:
             inventoryTracking: product.b2bProductData.inventoryTracking || 'none'
           })
         };
+
+        // 🎯 CRITICAL FIX: Include variant options if this product has them
+        if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
+          console.log(`🔧 Product ${product.sku} has variants - including option values:`, product.b2bProductData.option_values);
+          productData.options = product.b2bProductData.option_values.map((opt: any) => ({
+            type: 'swatch', // Default type, adjust if needed
+            optionId: opt.option_id,
+            optionName: opt.option_display_name,
+            optionType: 'swatch',
+            optionLabel: opt.label,
+            optionValue: opt.id
+          }));
+        }
+
+        // 📋 VARIANT DEBUGGING: Log what we're sending to B2B API
+        console.log(`📤 Final product data for B2B API (${product.sku}):`, {
+          productId: productData.productId,
+          variantId: productData.variantId,
+          hasOptions: !!productData.options,
+          optionCount: productData.options?.length || 0,
+          optionDetails: productData.options || 'none'
+        });
+
+        return productData;
       }));
       
       // Calculate GST for Australian tax system using new GST calculator
