@@ -572,6 +572,196 @@ export default function InvoicesPage() {
         </DialogContent>
       </Dialog>
       
+      {/* Edit Invoice Dialog */}
+      <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
+        <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>View & Edit Invoice</DialogTitle>
+            <DialogDescription>
+              Edit invoice details for Order #{selectedInvoice?.orderId}
+            </DialogDescription>
+          </DialogHeader>
+          {selectedInvoice && (
+            <div className="space-y-6">
+              {/* Order Information */}
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label className="text-sm font-semibold">Order ID</Label>
+                  <p className="text-sm bg-gray-50 p-2 rounded">{selectedInvoice.orderId}</p>
+                </div>
+                <div>
+                  <Label className="text-sm font-semibold">Invoice Number</Label>
+                  <p className="text-sm bg-gray-50 p-2 rounded">{selectedInvoice.invoiceNumber}</p>
+                </div>
+              </div>
+
+              {/* Customer Details */}
+              <div className="space-y-4">
+                <h3 className="font-semibold text-lg">Customer Details</h3>
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="customer-name">Customer Name</Label>
+                    <Input
+                      id="customer-name"
+                      value={editData.customerName || selectedInvoice.customerName || ''}
+                      onChange={(e) => setEditData({...editData, customerName: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="customer-email">Email</Label>
+                    <Input
+                      id="customer-email"
+                      value={editData.customerEmail || selectedInvoice.customerEmail || ''}
+                      onChange={(e) => setEditData({...editData, customerEmail: e.target.value})}
+                    />
+                  </div>
+                </div>
+                
+                {/* Billing Address */}
+                <div className="space-y-3">
+                  <h4 className="font-medium">Billing Address</h4>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <Label htmlFor="first-name">First Name</Label>
+                      <Input
+                        id="first-name"
+                        value={editData.firstName || selectedInvoice.billingDetails?.firstName || ''}
+                        onChange={(e) => setEditData({...editData, firstName: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="last-name">Last Name</Label>
+                      <Input
+                        id="last-name"
+                        value={editData.lastName || selectedInvoice.billingDetails?.lastName || ''}
+                        onChange={(e) => setEditData({...editData, lastName: e.target.value})}
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <Label htmlFor="company">Company</Label>
+                    <Input
+                      id="company"
+                      value={editData.company || selectedInvoice.billingDetails?.company || ''}
+                      onChange={(e) => setEditData({...editData, company: e.target.value})}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="street">Street Address</Label>
+                    <Input
+                      id="street"
+                      value={editData.street1 || selectedInvoice.billingDetails?.street1 || ''}
+                      onChange={(e) => setEditData({...editData, street1: e.target.value})}
+                    />
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <Label htmlFor="city">City</Label>
+                      <Input
+                        id="city"
+                        value={editData.city || selectedInvoice.billingDetails?.city || ''}
+                        onChange={(e) => setEditData({...editData, city: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="state">State</Label>
+                      <Input
+                        id="state"
+                        value={editData.state || selectedInvoice.billingDetails?.state || ''}
+                        onChange={(e) => setEditData({...editData, state: e.target.value})}
+                      />
+                    </div>
+                    <div>
+                      <Label htmlFor="zipcode">Postcode</Label>
+                      <Input
+                        id="zipcode"
+                        value={editData.zipCode || selectedInvoice.billingDetails?.zipCode || ''}
+                        onChange={(e) => setEditData({...editData, zipCode: e.target.value})}
+                      />
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* Invoice Totals (Read-only) */}
+              <div className="space-y-3">
+                <h3 className="font-semibold text-lg">Invoice Totals</h3>
+                <div className="bg-gray-50 p-4 rounded space-y-2">
+                  <div className="flex justify-between">
+                    <span>Subtotal (ex GST):</span>
+                    <span>{formatCurrency(selectedInvoice.subtotalExTax || 0)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>GST (10%):</span>
+                    <span>{formatCurrency(selectedInvoice.taxTotal || 0)}</span>
+                  </div>
+                  <div className="flex justify-between font-semibold border-t pt-2">
+                    <span>Total Amount:</span>
+                    <span>{formatCurrency(selectedInvoice.totalAmount || 0)}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Payment Status:</span>
+                    <Badge className={selectedInvoice.paymentStatus === 'paid' ? 'bg-green-500' : 'bg-blue-500'}>
+                      {selectedInvoice.paymentStatus === 'paid' ? 'PAID' : 'Pending'}
+                    </Badge>
+                  </div>
+                </div>
+              </div>
+
+              {/* PDF Actions */}
+              <div className="space-y-3">
+                <h3 className="font-semibold text-lg">Invoice PDF</h3>
+                <div className="flex gap-2">
+                  {selectedInvoice.pdfUrl && (
+                    <Button 
+                      variant="outline" 
+                      onClick={() => window.open(selectedInvoice.pdfUrl, '_blank')}
+                    >
+                      <ExternalLink className="h-4 w-4 mr-2" />
+                      View PDF
+                    </Button>
+                  )}
+                  <Button 
+                    variant="outline"
+                    onClick={() => {
+                      setSendDialogOpen(true);
+                      setToEmail(selectedInvoice.customerEmail || '');
+                      setCcEmail('onlineinvoices@superpharmacyplus.com.au');
+                    }}
+                  >
+                    <Send className="h-4 w-4 mr-2" />
+                    Resend Email
+                  </Button>
+                </div>
+              </div>
+
+              {/* Dialog Actions */}
+              <div className="flex justify-end gap-2 pt-4 border-t">
+                <Button variant="outline" onClick={() => setEditDialogOpen(false)}>
+                  Cancel
+                </Button>
+                <Button 
+                  onClick={() => {
+                    editInvoice.mutate({
+                      id: selectedInvoice.id,
+                      updates: editData
+                    });
+                  }}
+                  disabled={editInvoice.isPending}
+                >
+                  {editInvoice.isPending ? (
+                    <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4 mr-2" />
+                  )}
+                  Save Changes
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+
       {/* History Dialog */}
       <Dialog open={showHistory} onOpenChange={setShowHistory}>
         <DialogContent className="max-w-3xl">
