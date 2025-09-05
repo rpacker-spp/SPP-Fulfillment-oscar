@@ -83,7 +83,7 @@ function getSPPLogo(): string {
     </defs>
     <text x="10" y="90" class="super" font-size="72">Super</text>
     <text x="230" y="90" class="pharmacy" font-size="72">Pharmacy</text>
-    <text x="580" y="90" class="plus" font-size="72">Plus</text>
+    <text x="680" y="90" class="plus" font-size="72">Plus</text>
     <text x="250" y="150" class="tagline">convenience + care</text>
   </svg>`;
 }
