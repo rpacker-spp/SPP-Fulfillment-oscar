@@ -785,7 +785,7 @@ export default function B2BQuotes() {
           if (product.productUrl && productDescription === `Product ${product.sku}`) {
             // Extract product name from URL (e.g., "/hugo-offset-handle-cane-rose/" -> "Hugo Offset Handle Cane Rose")
             const urlPath = product.productUrl.replace(/^\/|\/$/g, ''); // Remove leading/trailing slashes
-            const urlName = urlPath.split('-').map(word => 
+            const urlName = urlPath.split('-').map((word: string) => 
               word.charAt(0).toUpperCase() + word.slice(1)
             ).join(' ');
             if (urlName && urlName !== product.sku) {
@@ -1135,10 +1135,10 @@ export default function B2BQuotes() {
         companyId: selectedCompanyId || null, // Can be null for temporary shipping quotes
         customerId: null,
         lineItems: (extractedData.products || []).map(p => ({
-          productId: p.b2bProductData?.productId || p.productId || p.sku,
-          variantId: p.b2bProductData?.variantId || p.variantId || null,
+          productId: (p as any).b2bProductData?.productId || (p as any).productId || p.sku,
+          variantId: (p as any).b2bProductData?.variantId || (p as any).variantId || null,
           sku: p.sku,
-          bigcommerce_id: p.productId || p.b2bProductData?.productId,
+          bigcommerce_id: (p as any).productId || (p as any).b2bProductData?.productId,
           quantity: p.quantity || 1,
           price: p.price
         })),
@@ -3718,7 +3718,7 @@ export default function B2BQuotes() {
                               {/* Quote Number - Copy to Clipboard */}
                               <div className="mt-3 pt-3 border-t border-gray-200">
                                 <button
-                                  onClick={async () => {
+                                  onClick={async (event) => {
                                     try {
                                       await navigator.clipboard.writeText(quote.quoteNumber || `${quoteId}`);
                                       // Visual feedback - you could add a toast here if needed
