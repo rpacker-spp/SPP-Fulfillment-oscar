@@ -10601,6 +10601,16 @@ Date Calculation Details:
             - Phone Number (first one) → Contact phone
             - Phone Number (second one) → Client phone for shipping address
             
+            **CLIENT NAME PARSING RULE:**
+            When any form contains "Client Name" (or similar variations like "Client:", "Client Name:", "Patient Name:", etc.), 
+            the corresponding value should be parsed as follows:
+            - Split the client name into first and last name components
+            - Use these for shippingAddress.firstName and shippingAddress.lastName
+            - Examples:
+              * "Client Name: John Smith" → firstName: "John", lastName: "Smith"
+              * "Patient: Mary Johnson-Brown" → firstName: "Mary", lastName: "Johnson-Brown"
+              * "Client: Dr. Sarah Wilson" → firstName: "Dr. Sarah", lastName: "Wilson"
+            
             Return a JSON object with this EXACT structure:
             {
               "buyerName": "Full name of the buyer/contact person",
@@ -10622,8 +10632,8 @@ Date Calculation Details:
                 "phone": "Phone number"
               },
               "shippingAddress": {
-                "firstName": "For SPP forms: Client Name first word, otherwise contact first name",
-                "lastName": "For SPP forms: Client Name last word, otherwise contact last name", 
+                "firstName": "For any forms with Client Name field: Parse first name from client name. For SPP forms: Client Name first word, otherwise contact first name",
+                "lastName": "For any forms with Client Name field: Parse last name from client name. For SPP forms: Client Name last word, otherwise contact last name", 
                 "company": "Company name",
                 "street": "Street address line 1",
                 "street2": "Street address line 2 (optional)",
