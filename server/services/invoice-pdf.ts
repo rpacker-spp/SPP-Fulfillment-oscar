@@ -1,8 +1,8 @@
-import puppeteer from 'puppeteer';
-import { Invoice } from '@shared/schema';
-import * as fs from 'fs/promises';
-import * as path from 'path';
-import { nanoid } from 'nanoid';
+import puppeteer from "puppeteer";
+import { Invoice } from "@shared/schema";
+import * as fs from "fs/promises";
+import * as path from "path";
+import { nanoid } from "nanoid";
 
 export interface InvoiceData {
   orderId: string;
@@ -55,30 +55,33 @@ export interface InvoiceData {
 }
 
 function formatCurrency(amount: number): string {
-  return new Intl.NumberFormat('en-AU', {
-    style: 'currency',
-    currency: 'AUD',
+  return new Intl.NumberFormat("en-AU", {
+    style: "currency",
+    currency: "AUD",
     minimumFractionDigits: 2,
-    maximumFractionDigits: 2
+    maximumFractionDigits: 2,
   }).format(amount);
 }
 
 function formatDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-AU', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
+  return new Intl.DateTimeFormat("en-AU", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
   }).format(date);
 }
 
 function generateInvoiceHTML(data: InvoiceData): string {
-  const isPaid = data.paymentMethod?.toLowerCase() === 'paypal' || 
-                 data.paymentMethod?.toLowerCase() === 'credit card' ||
-                 data.paymentMethod?.toLowerCase() === 'creditcard' ||
-                 data.paymentStatus === 'paid';
+  const isPaid =
+    data.paymentMethod?.toLowerCase() === "paypal" ||
+    data.paymentMethod?.toLowerCase() === "credit card" ||
+    data.paymentMethod?.toLowerCase() === "credit cards" ||
+    data.paymentMethod?.toLowerCase() === "creditcard" ||
+    data.paymentStatus === "paid" ||
+    data.paymentStatus === "captured";
 
-  const paymentDetails = isPaid 
-    ? `<div class="payment-status paid">PAID</div>` 
+  const paymentDetails = isPaid
+    ? `<div class="payment-status paid">PAID</div>`
     : `
       <div class="payment-method">
         <strong>PAYMENT METHOD</strong><br>
@@ -86,8 +89,9 @@ function generateInvoiceHTML(data: InvoiceData): string {
         <span>#1042</span>
       </div>`;
 
-  const totalSection = isPaid && data.amountPaid && data.amountOwing
-    ? `
+  const totalSection =
+    isPaid && data.amountPaid && data.amountOwing
+      ? `
       <tr class="total-paid">
         <td colspan="4">AMOUNT PAID</td>
         <td class="amount">${formatCurrency(data.amountPaid)}</td>
@@ -96,7 +100,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
         <td colspan="4">AMOUNT OWING</td>
         <td class="amount">${formatCurrency(data.amountOwing)}</td>
       </tr>`
-    : '';
+      : "";
 
   return `
 <!DOCTYPE html>
@@ -452,10 +456,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
         <div class="address">
           ${data.shippingDetails.firstName} ${data.shippingDetails.lastName}<br>
           ${data.shippingDetails.street1}<br>
-          ${data.shippingDetails.street2 ? `${data.shippingDetails.street2}<br>` : ''}
+          ${data.shippingDetails.street2 ? `${data.shippingDetails.street2}<br>` : ""}
           ${data.shippingDetails.city}, ${data.shippingDetails.state} ${data.shippingDetails.zipCode}<br>
           ${data.shippingDetails.country}<br>
-          ${data.shippingDetails.phone ? `Phone: ${data.shippingDetails.phone}` : ''}
+          ${data.shippingDetails.phone ? `Phone: ${data.shippingDetails.phone}` : ""}
         </div>
       </div>
       
@@ -467,10 +471,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
         <div class="address">
           ${data.billingDetails.firstName} ${data.billingDetails.lastName}<br>
           ${data.billingDetails.street1}<br>
-          ${data.billingDetails.street2 ? `${data.billingDetails.street2}<br>` : ''}
+          ${data.billingDetails.street2 ? `${data.billingDetails.street2}<br>` : ""}
           ${data.billingDetails.city}, ${data.billingDetails.state} ${data.billingDetails.zipCode}<br>
           ${data.billingDetails.country}<br>
-          ${data.billingDetails.phone ? `Phone: ${data.billingDetails.phone}` : ''}
+          ${data.billingDetails.phone ? `Phone: ${data.billingDetails.phone}` : ""}
         </div>
       </div>
     </div>
@@ -479,21 +483,22 @@ function generateInvoiceHTML(data: InvoiceData): string {
       ${paymentDetails}
       <div class="thank-you">
         <h2>THANK YOU FOR YOUR PURCHASE.</h2>
-        ${!isPaid ? `
+        ${
+          !isPaid
+            ? `
         <div class="payment-details-text">
-          For payment of invoice via Bank Deposit/Purchase<br>
-          Order payment methods, please use the following<br>
-          payment details:<br>
-          SuperPharmacyPlus<br>
+          For payment of invoice via Bank Deposit/Purchase Order payment methods, <br>please use the following payment details:<br>
+          <strong>SuperPharmacyPlus</strong><br>
           Account Name: SuperPharmacyPlus<br>
           BSB: 084-034<br>
           Account Number: 30-713-4433<br>
           ABN 50 280 623 275<br><br>
-          **Please include Order #${data.orderId}/INV.0.5% as the<br>
-          reference**<br><br>
+          **Please include Order #${data.orderId} as the reference**<br><br>
           Please send remittance advice to:<br>
           remittance@superpharmacyplus.com.au
-        </div>` : ''}
+        </div>`
+            : ""
+        }
       </div>
     </div>
     
@@ -509,7 +514,9 @@ function generateInvoiceHTML(data: InvoiceData): string {
         </tr>
       </thead>
       <tbody>
-        ${data.lineItems.map(item => `
+        ${data.lineItems
+          .map(
+            (item) => `
         <tr>
           <td>${item.sku}</td>
           <td class="item-name">${item.name}</td>
@@ -518,7 +525,9 @@ function generateInvoiceHTML(data: InvoiceData): string {
           <td style="text-align: right;">10%</td>
           <td style="text-align: right;">${formatCurrency(item.totalIncTax)}</td>
         </tr>
-        `).join('')}
+        `,
+          )
+          .join("")}
       </tbody>
     </table>
     
@@ -558,57 +567,63 @@ function generateInvoiceHTML(data: InvoiceData): string {
   `;
 }
 
-export async function generateInvoicePDF(data: InvoiceData): Promise<{ pdfBuffer: Buffer; fileName: string }> {
+export async function generateInvoicePDF(
+  data: InvoiceData,
+): Promise<{ pdfBuffer: Buffer; fileName: string }> {
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath: '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium',
+    executablePath:
+      "/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium",
     args: [
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-accelerated-2d-canvas',
-      '--no-first-run',
-      '--no-zygote',
-      '--single-process',
-      '--disable-gpu',
-      '--disable-background-timer-throttling',
-      '--disable-backgrounding-occluded-windows',
-      '--disable-renderer-backgrounding'
-    ]
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--disable-dev-shm-usage",
+      "--disable-accelerated-2d-canvas",
+      "--no-first-run",
+      "--no-zygote",
+      "--single-process",
+      "--disable-gpu",
+      "--disable-background-timer-throttling",
+      "--disable-backgrounding-occluded-windows",
+      "--disable-renderer-backgrounding",
+    ],
   });
-  
+
   try {
     const page = await browser.newPage();
     const html = generateInvoiceHTML(data);
-    
-    await page.setContent(html, { waitUntil: 'networkidle0' });
-    
+
+    await page.setContent(html, { waitUntil: "networkidle0" });
+
     const pdfBuffer = await page.pdf({
-      format: 'A4',
+      format: "A4",
       printBackground: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 }
+      margin: { top: 0, right: 0, bottom: 0, left: 0 },
     });
-    
+
     const fileName = `invoice-${data.orderId}-${Date.now()}.pdf`;
-    
+
     return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
   } finally {
     await browser.close();
   }
 }
 
-export async function saveInvoicePDF(pdfBuffer: Buffer, fileName: string): Promise<{ path: string; token: string }> {
+export async function saveInvoicePDF(
+  pdfBuffer: Buffer,
+  fileName: string,
+): Promise<{ path: string; token: string }> {
   const token = nanoid(32);
-  const invoicesDir = path.join(process.cwd(), 'invoices');
-  
+  const invoicesDir = path.join(process.cwd(), "invoices");
+
   // Create invoices directory if it doesn't exist
   await fs.mkdir(invoicesDir, { recursive: true });
-  
+
   const filePath = path.join(invoicesDir, fileName);
   await fs.writeFile(filePath, pdfBuffer);
-  
+
   return {
     path: `invoices/${fileName}`,
-    token
+    token,
   };
 }
