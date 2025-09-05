@@ -1102,11 +1102,40 @@ export default function B2BQuotes() {
   const fetchB2BShippingRates = async () => {
     console.log("=== Fetching B2B Shipping Rates (New Implementation) ===");
     
-    // Validate required fields
-    if (!extractedData.shippingAddress?.street || !extractedData.shippingAddress?.city || 
-        !extractedData.shippingAddress?.state || !extractedData.shippingAddress?.zipCode || 
-        !extractedData.products || extractedData.products.length === 0) {
-      setShippingRatesError("Please fill in all shipping address fields and add at least one product");
+    // Enhanced validation with specific field guidance
+    const validationErrors = [];
+    
+    // Check shipping address fields
+    if (!extractedData.shippingAddress?.street) {
+      validationErrors.push("• Street address is required");
+    }
+    if (!extractedData.shippingAddress?.city) {
+      validationErrors.push("• City is required");
+    }
+    if (!extractedData.shippingAddress?.state) {
+      validationErrors.push("• State/Province is required");
+    }
+    if (!extractedData.shippingAddress?.zipCode) {
+      validationErrors.push("• Postal code is required");
+    }
+    if (!extractedData.shippingAddress?.country) {
+      validationErrors.push("• Country is required");
+    }
+    
+    // Check contact information
+    if (!extractedData.buyerEmail) {
+      validationErrors.push("• Customer email is required");
+    }
+    
+    // Check products
+    if (!extractedData.products || extractedData.products.length === 0) {
+      validationErrors.push("• At least one product is required");
+    }
+    
+    if (validationErrors.length > 0) {
+      const errorMessage = "Cannot calculate shipping rates:\n\n" + validationErrors.join("\n") + 
+        "\n\nPlease complete the missing information and try again.";
+      setShippingRatesError(errorMessage);
       return;
     }
 
@@ -1270,12 +1299,42 @@ export default function B2BQuotes() {
     } catch (error: any) {
       console.error("🚨 B2B SHIPPING RATES ERROR CAPTURED:", error);
       
-      // Enhanced error display with debug information
-      const detailedErrorMessage = error.message.includes('API Error:') ? 
-        error.message : // Already formatted error from API response
-        `Network Error: ${error.message}\n\nTroubleshooting:\n1. Check network connection\n2. Verify BigCommerce API status\n3. Try refreshing the page`;
+      // Map different error types to user-friendly messages with actionable guidance
+      let userMessage = "";
       
-      setShippingRatesError(detailedErrorMessage);
+      if (error.message.includes('Network Error') || error.message.includes('fetch')) {
+        userMessage = "Connection Error: Unable to reach the shipping service.\n\n" +
+          "Please try:\n" +
+          "• Check your internet connection\n" +
+          "• Refresh the page and try again\n" +
+          "• If the problem persists, contact support";
+      } else if (error.message.includes('Shipping address incomplete') || 
+                 error.message.includes('Contact information missing')) {
+        userMessage = error.message + "\n\n" +
+          "Tip: Make sure all required address fields are filled in completely.";
+      } else if (error.message.includes('Invalid postal code') || 
+                 error.message.includes('Invalid location')) {
+        userMessage = error.message + "\n\n" +
+          "Suggestion: Try using the address autocomplete feature to ensure the address format is correct.";
+      } else if (error.message.includes('Product shipping error') || 
+                 error.message.includes('not available')) {
+        userMessage = error.message + "\n\n" +
+          "Alternative: You can use the 'Custom Shipping' option to manually enter shipping costs.";
+      } else if (error.message.includes('service unavailable') || 
+                 error.message.includes('temporarily down')) {
+        userMessage = error.message + "\n\n" +
+          "Alternative: Use 'Custom Shipping' to manually enter shipping costs while the service is restored.";
+      } else {
+        // Generic error with helpful guidance
+        userMessage = "Shipping Calculation Error: " + (error.message || "Unable to calculate shipping rates") + "\n\n" +
+          "What you can do:\n" +
+          "• Verify all address fields are complete and accurate\n" +
+          "• Try refreshing the page\n" +
+          "• Use 'Custom Shipping' to manually enter costs\n" +
+          "• Contact support if the issue continues";
+      }
+      
+      setShippingRatesError(userMessage);
     } finally {
       setIsLoadingShippingRates(false);
     }
