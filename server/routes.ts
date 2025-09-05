@@ -10668,6 +10668,55 @@ Date Calculation Details:
       const extractedData = JSON.parse(completion.choices[0].message.content || '{}');
       console.log("Extracted data from email:", extractedData);
       
+      // Normalize Australian state names to their codes for frontend dropdown compatibility
+      const normalizeAustralianState = (stateName: string): string => {
+        if (!stateName) return stateName;
+        
+        const stateMapping: Record<string, string> = {
+          // Full names to abbreviations
+          "Queensland": "QLD",
+          "New South Wales": "NSW", 
+          "Victoria": "VIC",
+          "Western Australia": "WA",
+          "South Australia": "SA",
+          "Tasmania": "TAS",
+          "Northern Territory": "NT",
+          "Australian Capital Territory": "ACT",
+          // Alternative formats
+          "QLD": "QLD", // Already correct
+          "NSW": "NSW",
+          "VIC": "VIC", 
+          "WA": "WA",
+          "SA": "SA",
+          "TAS": "TAS",
+          "NT": "NT",
+          "ACT": "ACT",
+          // Common variations
+          "Qld": "QLD",
+          "Queensland.": "QLD",
+          "queensland": "QLD"
+        };
+        
+        return stateMapping[stateName] || stateName;
+      };
+      
+      // Apply state normalization to billing and shipping addresses
+      if (extractedData.billingAddress?.state) {
+        const originalState = extractedData.billingAddress.state;
+        extractedData.billingAddress.state = normalizeAustralianState(originalState);
+        if (originalState !== extractedData.billingAddress.state) {
+          console.log(`🗺️ Normalized billing address state: "${originalState}" → "${extractedData.billingAddress.state}"`);
+        }
+      }
+      
+      if (extractedData.shippingAddress?.state) {
+        const originalState = extractedData.shippingAddress.state;
+        extractedData.shippingAddress.state = normalizeAustralianState(originalState);
+        if (originalState !== extractedData.shippingAddress.state) {
+          console.log(`🗺️ Normalized shipping address state: "${originalState}" → "${extractedData.shippingAddress.state}"`);
+        }
+      }
+      
       // Now search for products based on extracted information and track missing ones
       if (extractedData.products && extractedData.products.length > 0) {
         console.log("Searching for products based on extracted data...");
