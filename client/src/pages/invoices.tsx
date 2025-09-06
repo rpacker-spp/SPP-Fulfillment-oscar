@@ -244,6 +244,93 @@ export default function InvoicesPage() {
     },
   });
 
+  // Bulk email invoices
+  const bulkSendEmails = useMutation({
+    mutationFn: async ({ invoiceIds, ccEmail }: { invoiceIds: number[], ccEmail?: string }) => {
+      const response = await fetch('/api/invoices/bulk/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceIds, ccEmail }),
+      });
+      if (!response.ok) throw new Error('Failed to send emails');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      setBulkEmailDialogOpen(false);
+      setSelectedInvoices([]);
+      toast({
+        title: "Bulk Email Complete",
+        description: `${data.summary.successful} emails sent successfully, ${data.summary.failed} failed`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to send emails",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk generate invoices
+  const bulkGenerateInvoices = useMutation({
+    mutationFn: async ({ orderIds, sendEmail }: { orderIds: string[], sendEmail?: boolean }) => {
+      const response = await fetch('/api/invoices/bulk/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ orderIds, sendEmail }),
+      });
+      if (!response.ok) throw new Error('Failed to generate invoices');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      setBulkGenerateDialogOpen(false);
+      setBulkOrderIds("");
+      toast({
+        title: "Bulk Generation Complete",
+        description: `${data.summary.successful} invoices created, ${data.summary.skipped} already existed, ${data.summary.failed} failed`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to generate invoices",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Bulk delete invoices
+  const bulkDeleteInvoices = useMutation({
+    mutationFn: async (invoiceIds: number[]) => {
+      const response = await fetch('/api/invoices/bulk', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ invoiceIds }),
+      });
+      if (!response.ok) throw new Error('Failed to delete invoices');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      setBulkDeleteDialogOpen(false);
+      setSelectedInvoices([]);
+      toast({
+        title: "Bulk Delete Complete",
+        description: `${data.summary.successful} invoices deleted successfully, ${data.summary.failed} failed`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete invoices",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Update auto mode
   const updateAutoMode = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -1071,6 +1158,169 @@ export default function InvoicesPage() {
                 <Trash2 className="h-4 w-4 mr-2" />
               )}
               Delete Invoice
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Email Dialog */}
+      <Dialog open={bulkEmailDialogOpen} onOpenChange={setBulkEmailDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Send Bulk Emails</DialogTitle>
+            <DialogDescription>
+              Send emails for {selectedInvoices.length} selected invoice{selectedInvoices.length !== 1 ? 's' : ''}
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="bulk-cc-email">CC Email (Optional)</Label>
+              <Input
+                id="bulk-cc-email"
+                type="email"
+                value={ccEmail}
+                onChange={(e) => setCcEmail(e.target.value)}
+                placeholder="admin@example.com"
+              />
+              <p className="text-sm text-gray-500 mt-1">
+                All invoices will be sent to the customer's email address
+              </p>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkEmailDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => bulkSendEmails.mutate({ invoiceIds: selectedInvoices, ccEmail })}
+              disabled={bulkSendEmails.isPending}
+            >
+              {bulkSendEmails.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Send className="h-4 w-4 mr-2" />
+              )}
+              Send {selectedInvoices.length} Email{selectedInvoices.length !== 1 ? 's' : ''}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Generate Dialog */}
+      <Dialog open={bulkGenerateDialogOpen} onOpenChange={setBulkGenerateDialogOpen}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Generate Multiple Invoices</DialogTitle>
+            <DialogDescription>
+              Enter Order IDs to generate invoices in bulk
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="bulk-order-ids">Order IDs</Label>
+              <Textarea
+                id="bulk-order-ids"
+                value={bulkOrderIds}
+                onChange={(e) => setBulkOrderIds(e.target.value)}
+                placeholder="Enter Order IDs separated by commas or new lines:&#10;478613, 478614, 478615&#10;&#10;or&#10;&#10;478613&#10;478614&#10;478615"
+                rows={6}
+                className="font-mono"
+              />
+              <p className="text-sm text-gray-500 mt-1">
+                Separate Order IDs with commas or new lines
+              </p>
+            </div>
+            <div className="flex items-center space-x-2">
+              <input
+                type="checkbox"
+                id="bulk-send-email"
+                checked={sendEmail}
+                onChange={(e) => setSendEmail(e.target.checked)}
+                className="rounded"
+              />
+              <Label htmlFor="bulk-send-email" className="font-normal">
+                Send emails automatically after generation
+              </Label>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkGenerateDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                const orderIds = bulkOrderIds
+                  .split(/[,\n]/)
+                  .map(id => id.trim())
+                  .filter(id => id.length > 0);
+                
+                if (orderIds.length === 0) {
+                  toast({
+                    title: "Error",
+                    description: "Please enter at least one Order ID",
+                    variant: "destructive",
+                  });
+                  return;
+                }
+                
+                bulkGenerateInvoices.mutate({ orderIds, sendEmail });
+              }}
+              disabled={bulkGenerateInvoices.isPending || !bulkOrderIds.trim()}
+            >
+              {bulkGenerateInvoices.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <FileText className="h-4 w-4 mr-2" />
+              )}
+              Generate Invoices
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Bulk Delete Dialog */}
+      <Dialog open={bulkDeleteDialogOpen} onOpenChange={setBulkDeleteDialogOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>Delete Multiple Invoices</DialogTitle>
+            <DialogDescription>
+              Are you sure you want to delete {selectedInvoices.length} selected invoice{selectedInvoices.length !== 1 ? 's' : ''}?
+            </DialogDescription>
+          </DialogHeader>
+          
+          <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+            <div className="flex">
+              <AlertCircle className="h-5 w-5 text-yellow-600 mt-0.5 mr-3" />
+              <div>
+                <h4 className="text-sm font-medium text-yellow-800">
+                  This action cannot be undone
+                </h4>
+                <p className="text-sm text-yellow-700 mt-1">
+                  All selected invoices and their PDF files will be permanently deleted from the system.
+                </p>
+              </div>
+            </div>
+          </div>
+          
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setBulkDeleteDialogOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => bulkDeleteInvoices.mutate(selectedInvoices)}
+              disabled={bulkDeleteInvoices.isPending}
+            >
+              {bulkDeleteInvoices.isPending ? (
+                <Loader2 className="h-4 w-4 animate-spin mr-2" />
+              ) : (
+                <Trash2 className="h-4 w-4 mr-2" />
+              )}
+              Delete {selectedInvoices.length} Invoice{selectedInvoices.length !== 1 ? 's' : ''}
             </Button>
           </DialogFooter>
         </DialogContent>
