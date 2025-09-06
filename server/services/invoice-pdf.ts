@@ -98,7 +98,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
     data.paymentStatus === "captured";
 
   const paymentDetails = isPaid
-    ? `<div class="payment-status paid">PAID</div>`
+    ? `<div class="payment-status paid">PAID</div>
+       <div class="payment-method-info" style="margin-top: 8px; font-size: 10px; color: #666;">
+         <strong>PAYMENT METHOD:</strong> ${data.paymentMethod || 'Online Payment'}
+       </div>`
     : `
       <div class="payment-method">
         <strong>PAYMENT METHOD</strong><br>
@@ -595,8 +598,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
     <footer>
       <div class="footer-company">SuperPharmacyPlus</div>
       <div class="footer-details">
-        <div>onlineinvoices@superpharmacyplus.com.au</div>
-        <div>View this document online at:</div>
+        <div>cs@superpharmacyplus.com.au</div>
       </div>
       <div>
         <a href="https://superpharmacyplus.com.au" class="footer-link">https://superpharmacyplus.com.au</a>

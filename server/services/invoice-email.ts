@@ -100,8 +100,8 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
     currentDate: format(new Date(), 'dd/MM/yyyy'),
     
     // Contact info
-    supportEmail: 'onlineinvoices@superpharmacyplus.com.au',
-    companyEmail: 'onlineinvoices@superpharmacyplus.com.au'
+    supportEmail: 'cs@superpharmacyplus.com.au',
+    companyEmail: 'cs@superpharmacyplus.com.au'
   };
 }
 
@@ -117,23 +117,23 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     const variables = extractTemplateVariables(orderData, orderId);
     
     // Substitute variables in the template
-    const customizedBody = substituteVariables(emailTemplate, variables);
+    const customizedBody = substituteVariables(emailTemplate, variables || {});
     
-    // Always CC to onlineinvoices@superpharmacyplus.com.au
-    const ccAddresses = ['onlineinvoices@superpharmacyplus.com.au'];
-    if (ccEmail && ccEmail !== 'onlineinvoices@superpharmacyplus.com.au') {
+    // Always CC to cs@superpharmacyplus.com.au
+    const ccAddresses = ['cs@superpharmacyplus.com.au'];
+    if (ccEmail && ccEmail !== 'cs@superpharmacyplus.com.au') {
       ccAddresses.push(ccEmail);
     }
     
     // Create HTML version of the email
     const htmlBody = customizedBody
       .replace(/\n/g, '<br>')
-      .replace(/{{supportEmail}}/g, '<a href="mailto:onlineinvoices@superpharmacyplus.com.au">onlineinvoices@superpharmacyplus.com.au</a>');
+      .replace(/{{supportEmail}}/g, '<a href="mailto:cs@superpharmacyplus.com.au">cs@superpharmacyplus.com.au</a>');
     
     const msg = {
       to: toEmail,
       cc: ccAddresses,
-      from: 'onlineinvoices@superpharmacyplus.com.au',
+      from: 'cs@superpharmacyplus.com.au',
       subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
       text: customizedBody,
       html: `
@@ -160,7 +160,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
   } catch (error: any) {
     console.error('SendGrid error:', error);
     
-    // Send error notification to onlineinvoices@superpharmacyplus.com.au
+    // Send error notification to cs@superpharmacyplus.com.au
     try {
       await sendErrorNotification(orderId, toEmail, error.message);
     } catch (notificationError) {
@@ -176,8 +176,8 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
 
 async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string) {
   const errorMsg = {
-    to: 'onlineinvoices@superpharmacyplus.com.au',
-    from: 'onlineinvoices@superpharmacyplus.com.au',
+    to: 'cs@superpharmacyplus.com.au',
+    from: 'cs@superpharmacyplus.com.au',
     subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
     text: `An error occurred while sending the invoice for Order #${orderId}.
     

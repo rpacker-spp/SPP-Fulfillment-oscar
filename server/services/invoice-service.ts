@@ -109,22 +109,7 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   
   const shipping_addresses = shippingResponse.ok ? await shippingResponse.json() : [];
   
-  // Log actual BigCommerce order structure for debugging
-  console.log('BigCommerce Order Fields:', Object.keys(order));
-  console.log('Shipping costs:', {
-    shipping_cost_ex_tax: order.shipping_cost_ex_tax,
-    shipping_cost_inc_tax: order.shipping_cost_inc_tax,
-    shipping_cost_excl_tax: order.shipping_cost_excl_tax,
-    shipping_cost_tax_incl: order.shipping_cost_tax_incl,
-    base_shipping_cost: order.base_shipping_cost,
-    shipping_cost: order.shipping_cost
-  });
-  console.log('Discount fields:', {
-    discount_amount: order.discount_amount,
-    coupon_discount: order.coupon_discount,
-    total_ex_tax: order.total_ex_tax,
-    total_inc_tax: order.total_inc_tax
-  });
+  // Debugging has been completed - field mapping is working correctly
 
   return {
     ...order,
