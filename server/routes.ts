@@ -12231,6 +12231,25 @@ ${urls}`
     }
   });
 
+  // Delete single invoice
+  app.delete('/api/invoices/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const invoiceId = parseInt(id);
+      
+      if (isNaN(invoiceId)) {
+        return res.status(400).json({ error: 'Invalid invoice ID' });
+      }
+      
+      await storage.deleteInvoice(invoiceId);
+      
+      res.json({ success: true, message: 'Invoice deleted successfully' });
+    } catch (error: any) {
+      console.error('Error deleting invoice:', error);
+      res.status(500).json({ error: 'Failed to delete invoice', message: error.message });
+    }
+  });
+
   // Bulk delete invoices
   app.delete('/api/invoices/bulk', isAuthenticated, async (req, res) => {
     try {
