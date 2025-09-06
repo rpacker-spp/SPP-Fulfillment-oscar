@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet, Receipt } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
@@ -187,6 +187,20 @@ export default function Home() {
                   </h3>
                   <p className="text-secondary/70 text-base">
                     Extract and process quote requests from emails with AI assistance
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+
+            <Link href="/invoices">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                <CardContent className="p-8 text-center">
+                  <Receipt className="h-12 w-12 text-primary mb-4 mx-auto" />
+                  <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                    Invoices
+                  </h3>
+                  <p className="text-secondary/70 text-base">
+                    Generate and manage PDF invoices for BigCommerce orders
                   </p>
                 </CardContent>
               </Card>
@@ -399,6 +413,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   Extract and process quote requests from emails with AI assistance
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/invoices">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <Receipt className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Invoices
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  Generate and manage PDF invoices for BigCommerce orders
                 </p>
               </CardContent>
             </Card>
