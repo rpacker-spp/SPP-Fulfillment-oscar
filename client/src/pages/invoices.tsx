@@ -529,11 +529,27 @@ export default function InvoicesPage() {
                     <Button
                       variant="outline"
                       size="sm"
-                      onClick={() => {
+                      onClick={async () => {
                         const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
-                        selectedInvoiceData.forEach(invoice => {
-                          window.open(invoice.pdfUrl, '_blank');
-                        });
+                        
+                        if (selectedInvoiceData.length === 1) {
+                          // Single PDF - open immediately
+                          window.open(selectedInvoiceData[0].pdfUrl, '_blank');
+                        } else {
+                          // Multiple PDFs - open with delays to avoid popup blocker
+                          toast({
+                            title: "Opening PDFs",
+                            description: `Opening ${selectedInvoiceData.length} PDF files. Please allow popups if prompted.`,
+                          });
+                          
+                          for (let i = 0; i < selectedInvoiceData.length; i++) {
+                            const invoice = selectedInvoiceData[i];
+                            // Add delay between opens to avoid popup blocker
+                            setTimeout(() => {
+                              window.open(invoice.pdfUrl, '_blank');
+                            }, i * 500); // 500ms delay between each PDF
+                          }
+                        }
                       }}
                       disabled={selectedInvoices.length === 0}
                     >
@@ -645,11 +661,27 @@ export default function InvoicesPage() {
                           <Button
                             variant="outline"
                             size="sm"
-                            onClick={() => {
+                            onClick={async () => {
                               const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
-                              selectedInvoiceData.forEach(invoice => {
-                                window.open(invoice.pdfUrl, '_blank');
-                              });
+                              
+                              if (selectedInvoiceData.length === 1) {
+                                // Single PDF - open immediately
+                                window.open(selectedInvoiceData[0].pdfUrl, '_blank');
+                              } else {
+                                // Multiple PDFs - open with delays to avoid popup blocker
+                                toast({
+                                  title: "Opening PDFs",
+                                  description: `Opening ${selectedInvoiceData.length} PDF files. Please allow popups if prompted.`,
+                                });
+                                
+                                for (let i = 0; i < selectedInvoiceData.length; i++) {
+                                  const invoice = selectedInvoiceData[i];
+                                  // Add delay between opens to avoid popup blocker
+                                  setTimeout(() => {
+                                    window.open(invoice.pdfUrl, '_blank');
+                                  }, i * 500); // 500ms delay between each PDF
+                                }
+                              }
                             }}
                             className="hidden md:flex"
                           >

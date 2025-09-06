@@ -12186,7 +12186,7 @@ ${urls}`
         return res.status(400).json({ error: 'orderIds must be a non-empty array' });
       }
 
-      const { generateInvoice } = await import('./services/invoice-service');
+      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
       const results = [];
       
       for (const orderId of orderIds) {
@@ -12203,8 +12203,10 @@ ${urls}`
             continue;
           }
 
-          // Create the invoice
-          const result = await generateInvoice(orderId.toString(), sendEmail, req.user?.email);
+          // Create the invoice (and send email if requested)
+          const result = sendEmail 
+            ? await sendInvoice(orderId.toString(), undefined, undefined, req.user?.email)
+            : await createInvoice(orderId.toString());
           results.push({ orderId, success: true, invoiceId: result.invoice.id });
         } catch (error: any) {
           console.error(`Failed to create invoice for order ${orderId}:`, error);
@@ -12271,9 +12273,9 @@ ${urls}`
         return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
       }
 
-      const AdmZip = require('adm-zip');
-      const fs = require('fs').promises;
-      const path = require('path');
+      const AdmZip = (await import('adm-zip')).default;
+      const fs = await import('fs');
+      const path = await import('path');
       
       const zip = new AdmZip();
       const results = [];
@@ -12287,7 +12289,7 @@ ${urls}`
           }
 
           const pdfPath = path.join(process.cwd(), invoice.pdfPath);
-          const pdfBuffer = await fs.readFile(pdfPath);
+          const pdfBuffer = await fs.promises.readFile(pdfPath);
           zip.addFile(`invoice-${invoice.orderId}.pdf`, pdfBuffer);
           results.push({ id, success: true });
         } catch (error: any) {
