@@ -109,7 +109,14 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   
   const shipping_addresses = shippingResponse.ok ? await shippingResponse.json() : [];
   
-  // Debugging has been completed - field mapping is working correctly
+  // Debug shipping method fields
+  console.log('Shipping method fields:', {
+    shipping_method: order.shipping_method,
+    shipping_description: order.shipping_description,
+    shipping_option: order.shipping_option,
+    consignments: order.consignments,
+    shipping_addresses: order.shipping_addresses?.[0]?.shipping_method
+  });
 
   return {
     ...order,
@@ -211,7 +218,10 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
         taxTotal: parseFloat(order.total_tax || '0'),
         grandTotal: parseFloat(order.total_inc_tax || '0')
       },
-      shippingMethod: order.shipping_method || undefined,
+      shippingMethod: order.shipping_method || order.shipping_description || 
+                    (order.consignments && order.consignments[0]?.shipping_description) ||
+                    (order.shipping_addresses && order.shipping_addresses[0]?.shipping_method) || 
+                    'Standard Shipping',
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status
     };
