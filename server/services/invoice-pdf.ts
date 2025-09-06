@@ -548,14 +548,14 @@ function generateInvoiceHTML(data: InvoiceData): string {
             }
           )
           .join("")}
-        ${(data.totals.shippingIncTax && parseFloat(data.totals.shippingIncTax.toString()) > 0) ? `
+        ${(data.shippingMethod || (data.totals.shippingIncTax && data.totals.shippingIncTax >= 0)) ? `
         <tr>
           <td>SHIPPING</td>
           <td class="item-name">${data.shippingMethod || 'Shipping'}</td>
           <td class="quantity-cell">1</td>
-          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
-          <td style="text-align: right;">${formatCurrency(calculateGstFromInclusive(data.totals.shippingIncTax).gstAmount)}</td>
-          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 0)}</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax ? calculateGstFromInclusive(data.totals.shippingIncTax).gstAmount : 0)}</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 0)}</td>
         </tr>
         ` : ''}
       </tbody>
