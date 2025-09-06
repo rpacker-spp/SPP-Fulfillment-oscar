@@ -988,21 +988,21 @@ SuperPharmacyPlus Team`;
                     <div className="bg-gray-50 p-3 rounded-md text-sm space-y-2">
                       <p className="font-medium text-gray-700">Order Variables:</p>
                       <div className="grid grid-cols-1 gap-1 text-xs font-mono">
-                        <div><code>{{orderId}}</code> - Order number</div>
-                        <div><code>{{customerName}}</code> - Customer full name</div>
-                        <div><code>{{customerEmail}}</code> - Customer email</div>
-                        <div><code>{{orderTotal}}</code> - Total amount</div>
-                        <div><code>{{orderDate}}</code> - Order date</div>
-                        <div><code>{{companyName}}</code> - Billing company</div>
-                        <div><code>{{invoiceNumber}}</code> - Invoice number</div>
-                        <div><code>{{paymentMethod}}</code> - Payment method</div>
+                        <div><code>{"{{orderId}}"}</code> - Order number</div>
+                        <div><code>{"{{customerName}}"}</code> - Customer full name</div>
+                        <div><code>{"{{customerEmail}}"}</code> - Customer email</div>
+                        <div><code>{"{{orderTotal}}"}</code> - Total amount</div>
+                        <div><code>{"{{orderDate}}"}</code> - Order date</div>
+                        <div><code>{"{{companyName}}"}</code> - Billing company</div>
+                        <div><code>{"{{invoiceNumber}}"}</code> - Invoice number</div>
+                        <div><code>{"{{paymentMethod}}"}</code> - Payment method</div>
                       </div>
                       
                       <p className="font-medium text-gray-700 pt-2">System Variables:</p>
                       <div className="grid grid-cols-1 gap-1 text-xs font-mono">
-                        <div><code>{{supportEmail}}</code> - Support email address</div>
-                        <div><code>{{companyEmail}}</code> - Company email</div>
-                        <div><code>{{currentDate}}</code> - Current date</div>
+                        <div><code>{"{{supportEmail}}"}</code> - Support email address</div>
+                        <div><code>{"{{companyEmail}}"}</code> - Company email</div>
+                        <div><code>{"{{currentDate}}"}</code> - Current date</div>
                       </div>
 
                       <div className="pt-2 border-t border-gray-200">
