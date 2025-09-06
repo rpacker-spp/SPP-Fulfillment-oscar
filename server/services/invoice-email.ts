@@ -1,5 +1,7 @@
 import sgMail from '@sendgrid/mail';
 import { InvoiceHistory } from '@shared/schema';
+import { storage } from '../storage';
+import { format } from 'date-fns';
 
 // Initialize SendGrid
 sgMail.setApiKey(process.env.SENDGRID_API_KEY || '');
@@ -10,6 +12,7 @@ export interface EmailInvoiceParams {
   orderId: string;
   pdfBuffer: Buffer;
   fileName: string;
+  orderData?: any; // BigCommerce order data for template variables
 }
 
 export interface EmailResult {
@@ -18,48 +21,98 @@ export interface EmailResult {
   error?: string;
 }
 
-export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<EmailResult> {
-  const { toEmail, ccEmail, orderId, pdfBuffer, fileName } = params;
-  
-  // Always CC to onlineinvoices@superpharmacyplus.com.au
-  const ccAddresses = ['onlineinvoices@superpharmacyplus.com.au'];
-  if (ccEmail && ccEmail !== 'onlineinvoices@superpharmacyplus.com.au') {
-    ccAddresses.push(ccEmail);
-  }
-  
-  const msg = {
-    to: toEmail,
-    cc: ccAddresses,
-    from: 'onlineinvoices@superpharmacyplus.com.au',
-    subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
-    text: `Thank you for your order. Please find your tax invoice attached.
-    
-If you have any questions about this invoice, please contact us at onlineinvoices@superpharmacyplus.com.au
+// Default email template
+const DEFAULT_EMAIL_TEMPLATE = `Dear {{customerName}},
+
+Thank you for your order #{{orderId}}. Please find your tax invoice attached for the amount of {{orderTotal}}.
+
+Order Date: {{orderDate}}
+Payment Method: {{paymentMethod}}
+
+If you have any questions about this invoice, please contact us at {{supportEmail}}.
 
 Best regards,
-SuperPharmacyPlus Team`,
-    html: `
-      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
-        <h2 style="color: #0066CC;">SuperPharmacyPlus</h2>
-        <p>Thank you for your order. Please find your tax invoice attached.</p>
-        <p>If you have any questions about this invoice, please contact us at 
-           <a href="mailto:onlineinvoices@superpharmacyplus.com.au">onlineinvoices@superpharmacyplus.com.au</a>
-        </p>
-        <br>
-        <p>Best regards,<br>SuperPharmacyPlus Team</p>
-      </div>
-    `,
-    attachments: [
-      {
-        content: pdfBuffer.toString('base64'),
-        filename: fileName,
-        type: 'application/pdf',
-        disposition: 'attachment'
-      }
-    ]
+SuperPharmacyPlus Team`;
+
+// Template variable substitution
+function substituteVariables(template: string, variables: Record<string, any>): string {
+  let result = template;
+  
+  for (const [key, value] of Object.entries(variables)) {
+    const regex = new RegExp(`{{${key}}}`, 'g');
+    result = result.replace(regex, value || '');
+  }
+  
+  return result;
+}
+
+// Extract template variables from order data
+function extractTemplateVariables(orderData: any, orderId: string): Record<string, any> {
+  const billingAddress = orderData?.billing_address || {};
+  const customerName = `${billingAddress.first_name || ''} ${billingAddress.last_name || ''}`.trim() || 'Valued Customer';
+  
+  return {
+    orderId: orderId,
+    customerName: customerName,
+    customerEmail: billingAddress.email || '',
+    orderTotal: orderData?.total_inc_tax ? `$${parseFloat(orderData.total_inc_tax).toFixed(2)}` : 'N/A',
+    orderDate: orderData?.date_created ? format(new Date(orderData.date_created), 'dd/MM/yyyy') : 'N/A',
+    companyName: billingAddress.company || '',
+    invoiceNumber: orderId, // Using order ID as invoice number
+    paymentMethod: orderData?.payment_method || 'N/A',
+    supportEmail: 'onlineinvoices@superpharmacyplus.com.au',
+    companyEmail: 'onlineinvoices@superpharmacyplus.com.au',
+    currentDate: format(new Date(), 'dd/MM/yyyy')
   };
+}
+
+export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<EmailResult> {
+  const { toEmail, ccEmail, orderId, pdfBuffer, fileName, orderData } = params;
   
   try {
+    // Get custom email template from settings
+    const templateSetting = await storage.getInvoiceSetting('email_template');
+    const emailTemplate = templateSetting?.value || DEFAULT_EMAIL_TEMPLATE;
+    
+    // Extract variables for template substitution
+    const variables = extractTemplateVariables(orderData, orderId);
+    
+    // Substitute variables in the template
+    const customizedBody = substituteVariables(emailTemplate, variables);
+    
+    // Always CC to onlineinvoices@superpharmacyplus.com.au
+    const ccAddresses = ['onlineinvoices@superpharmacyplus.com.au'];
+    if (ccEmail && ccEmail !== 'onlineinvoices@superpharmacyplus.com.au') {
+      ccAddresses.push(ccEmail);
+    }
+    
+    // Create HTML version of the email
+    const htmlBody = customizedBody
+      .replace(/\n/g, '<br>')
+      .replace(/{{supportEmail}}/g, '<a href="mailto:onlineinvoices@superpharmacyplus.com.au">onlineinvoices@superpharmacyplus.com.au</a>');
+    
+    const msg = {
+      to: toEmail,
+      cc: ccAddresses,
+      from: 'onlineinvoices@superpharmacyplus.com.au',
+      subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
+      text: customizedBody,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h2 style="color: #0066CC;">SuperPharmacyPlus</h2>
+          ${htmlBody}
+        </div>
+      `,
+      attachments: [
+        {
+          content: pdfBuffer.toString('base64'),
+          filename: fileName,
+          type: 'application/pdf',
+          disposition: 'attachment'
+        }
+      ]
+    };
+    
     const response = await sgMail.send(msg);
     return {
       success: true,

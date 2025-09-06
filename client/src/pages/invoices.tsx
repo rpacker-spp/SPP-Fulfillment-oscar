@@ -60,7 +60,6 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
 
 export default function InvoicesPage() {
   const { toast } = useToast();
