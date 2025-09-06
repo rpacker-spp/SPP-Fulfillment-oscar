@@ -1,6 +1,7 @@
 import puppeteer from "puppeteer";
 import { Invoice } from "@shared/schema";
 import * as fs from "fs/promises";
+import * as fsSync from "fs";
 import * as path from "path";
 import { nanoid } from "nanoid";
 
@@ -73,11 +74,10 @@ function formatDate(date: Date): string {
 
 function getSPPLogo(): string {
   // Using the complete base64 encoded PNG logo
-  const fs = require('fs');
-  const path = require('path');
   try {
-    const logoPath = path.join(process.cwd(), 'server/assets/spp-logo-complete.txt');
-    const base64Logo = fs.readFileSync(logoPath, 'utf8').trim();
+    const logoPath = path.join(process.cwd(), 'server/assets/spp-logo-complete.png');
+    const logoBuffer = fsSync.readFileSync(logoPath);
+    const base64Logo = logoBuffer.toString('base64');
     return `<img class="logo" src="data:image/png;base64,${base64Logo}" alt="SuperPharmacyPlus Logo" style="height: 50px; width: auto;" />`;
   } catch (error) {
     // Fallback to simple text if file not found
