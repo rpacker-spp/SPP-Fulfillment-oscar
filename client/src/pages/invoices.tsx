@@ -29,6 +29,12 @@ import {
   DialogTrigger,
   DialogFooter,
 } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -47,6 +53,8 @@ import {
   ExternalLink,
   Save,
   Trash2,
+  MoreHorizontal,
+  Check,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +68,13 @@ export default function InvoicesPage() {
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  
+  // Bulk action states
+  const [selectedInvoices, setSelectedInvoices] = useState<number[]>([]);
+  const [bulkEmailDialogOpen, setBulkEmailDialogOpen] = useState(false);
+  const [bulkGenerateDialogOpen, setBulkGenerateDialogOpen] = useState(false);
+  const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
+  const [bulkOrderIds, setBulkOrderIds] = useState("");
   
   // Form states
   const [orderId, setOrderId] = useState("");
@@ -273,6 +288,113 @@ export default function InvoicesPage() {
     }
     return <Badge variant="secondary">Draft</Badge>;
   };
+
+  // Bulk selection handlers
+  const toggleInvoiceSelection = (invoiceId: number) => {
+    setSelectedInvoices(prev => 
+      prev.includes(invoiceId) 
+        ? prev.filter(id => id !== invoiceId)
+        : [...prev, invoiceId]
+    );
+  };
+
+  const toggleSelectAll = () => {
+    const allIds = (invoices as any[]).map(inv => inv.id);
+    setSelectedInvoices(prev => 
+      prev.length === allIds.length ? [] : allIds
+    );
+  };
+
+  // Mobile-responsive actions component
+  const InvoiceActions = ({ invoice }: { invoice: any }) => {
+    const actions = [
+      {
+        label: "View PDF",
+        icon: Eye,
+        onClick: () => window.open(invoice.pdfUrl, '_blank'),
+        className: ""
+      },
+      {
+        label: "Send Email",
+        icon: Send,
+        onClick: () => {
+          setSelectedInvoice(invoice);
+          setSendDialogOpen(true);
+        },
+        className: ""
+      },
+      {
+        label: "Edit Invoice",
+        icon: Edit,
+        onClick: () => {
+          setSelectedInvoice(invoice);
+          setEditData(invoice.billingDetails || {});
+          setEditDialogOpen(true);
+        },
+        className: ""
+      },
+      {
+        label: "View History",
+        icon: History,
+        onClick: () => {
+          setSelectedInvoice(invoice);
+          setShowHistory(true);
+        },
+        className: ""
+      },
+      {
+        label: "Delete",
+        icon: Trash2,
+        onClick: () => {
+          setSelectedInvoice(invoice);
+          setDeleteDialogOpen(true);
+        },
+        className: "text-red-600 hover:text-red-700"
+      }
+    ];
+
+    return (
+      <>
+        {/* Desktop: Show all buttons */}
+        <div className="hidden md:flex gap-2">
+          {actions.map((action, index) => (
+            <Button
+              key={index}
+              variant="ghost"
+              size="sm"
+              onClick={action.onClick}
+              className={action.className}
+            >
+              <action.icon className="h-4 w-4" />
+            </Button>
+          ))}
+        </div>
+
+        {/* Mobile: Show dropdown */}
+        <div className="md:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="ghost" size="sm">
+                <MoreHorizontal className="h-4 w-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              {actions.map((action, index) => (
+                <DropdownMenuItem
+                  key={index}
+                  onClick={action.onClick}
+                  className={action.className}
+                >
+                  <action.icon className="h-4 w-4 mr-2" />
+                  {action.label}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </>
+    );
+  };
   
   return (
     <div className="container mx-auto py-6 space-y-6">
@@ -307,10 +429,52 @@ export default function InvoicesPage() {
         <TabsContent value="invoices">
           <Card>
             <CardHeader>
-              <CardTitle>Tax Invoices</CardTitle>
-              <CardDescription>
-                All generated invoices with their status and history
-              </CardDescription>
+              <div className="flex justify-between items-center">
+                <div>
+                  <CardTitle>Tax Invoices</CardTitle>
+                  <CardDescription>
+                    All generated invoices with their status and history
+                  </CardDescription>
+                </div>
+                {selectedInvoices.length > 0 && (
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setBulkEmailDialogOpen(true)}
+                      disabled={selectedInvoices.length === 0}
+                    >
+                      <Send className="h-4 w-4 mr-2" />
+                      Send Emails ({selectedInvoices.length})
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setBulkDeleteDialogOpen(true)}
+                      className="text-red-600 hover:text-red-700"
+                      disabled={selectedInvoices.length === 0}
+                    >
+                      <Trash2 className="h-4 w-4 mr-2" />
+                      Delete ({selectedInvoices.length})
+                    </Button>
+                  </div>
+                )}
+              </div>
+              {selectedInvoices.length > 0 && (
+                <div className="flex justify-between items-center mt-4 p-3 bg-blue-50 rounded-lg">
+                  <span className="text-sm text-blue-700">
+                    {selectedInvoices.length} invoice{selectedInvoices.length !== 1 ? 's' : ''} selected
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSelectedInvoices([])}
+                    className="text-blue-600 hover:text-blue-700"
+                  >
+                    Clear Selection
+                  </Button>
+                </div>
+              )}
             </CardHeader>
             <CardContent>
               {invoicesLoading ? (
@@ -322,97 +486,91 @@ export default function InvoicesPage() {
                   No invoices found. Create your first invoice to get started.
                 </div>
               ) : (
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Order ID</TableHead>
-                      <TableHead>Customer</TableHead>
-                      <TableHead>Total</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead>Created</TableHead>
-                      <TableHead>Last Sent</TableHead>
-                      <TableHead>Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {(invoices as any[]).map((invoice: any) => (
-                      <TableRow key={invoice.id}>
-                        <TableCell className="font-medium">
-                          #{invoice.orderId}
-                        </TableCell>
-                        <TableCell>
-                          <div>
-                            <div>{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
-                            <div className="text-sm text-gray-500">{invoice.billingEmail}</div>
-                          </div>
-                        </TableCell>
-                        <TableCell>{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
-                        <TableCell>{getStatusBadge(invoice)}</TableCell>
-                        <TableCell>
-                          {format(new Date(invoice.createdAt), 'dd/MM/yyyy')}
-                        </TableCell>
-                        <TableCell>
-                          {invoice.lastSentAt
-                            ? format(new Date(invoice.lastSentAt), 'dd/MM/yyyy HH:mm')
-                            : '-'}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex gap-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => window.open(invoice.pdfUrl, '_blank')}
-                            >
-                              <Eye className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice(invoice);
-                                setSendDialogOpen(true);
-                              }}
-                            >
-                              <Send className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice(invoice);
-                                setEditData(invoice.billingDetails || {});
-                                setEditDialogOpen(true);
-                              }}
-                            >
-                              <Edit className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice(invoice);
-                                setShowHistory(true);
-                              }}
-                            >
-                              <History className="h-4 w-4" />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSelectedInvoice(invoice);
-                                setDeleteDialogOpen(true);
-                              }}
-                              className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </div>
-                        </TableCell>
+                <div className="space-y-4">
+                  {/* Bulk Actions Toolbar */}
+                  <div className="flex justify-between items-center">
+                    <div className="flex items-center gap-4">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setBulkGenerateDialogOpen(true)}
+                      >
+                        <FileText className="h-4 w-4 mr-2" />
+                        Generate Multiple
+                      </Button>
+                    </div>
+                  </div>
+
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead className="w-12">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={toggleSelectAll}
+                            className="p-0 h-auto"
+                          >
+                            {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
+                              <Check className="h-4 w-4" />
+                            ) : (
+                              <div className="h-4 w-4 border rounded-sm" />
+                            )}
+                          </Button>
+                        </TableHead>
+                        <TableHead>Order ID</TableHead>
+                        <TableHead>Customer</TableHead>
+                        <TableHead>Total</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead>Created</TableHead>
+                        <TableHead className="hidden md:table-cell">Last Sent</TableHead>
+                        <TableHead>Actions</TableHead>
                       </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {(invoices as any[]).map((invoice: any) => (
+                          <TableRow key={invoice.id}>
+                          <TableCell>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => toggleInvoiceSelection(invoice.id)}
+                              className="p-0 h-auto"
+                            >
+                              {selectedInvoices.includes(invoice.id) ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <div className="h-4 w-4 border rounded-sm" />
+                              )}
+                            </Button>
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            #{invoice.orderId}
+                          </TableCell>
+                          <TableCell>
+                            <div>
+                              <div>{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
+                              <div className="text-sm text-gray-500">{invoice.billingEmail}</div>
+                            </div>
+                          </TableCell>
+                          <TableCell>{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
+                          <TableCell>{getStatusBadge(invoice)}</TableCell>
+                          <TableCell>
+                            {format(new Date(invoice.createdAt), 'dd/MM/yyyy')}
+                          </TableCell>
+                          <TableCell className="hidden md:table-cell">
+                            {invoice.lastSentAt
+                              ? format(new Date(invoice.lastSentAt), 'dd/MM/yyyy HH:mm')
+                              : '-'}
+                          </TableCell>
+                          <TableCell>
+                            <InvoiceActions invoice={invoice} />
+                          </TableCell>
+                        </TableRow>
                     ))}
                   </TableBody>
-                </Table>
+                  </Table>
+                </div>
               )}
             </CardContent>
           </Card>
