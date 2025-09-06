@@ -4,6 +4,7 @@ import * as fs from "fs/promises";
 import * as fsSync from "fs";
 import * as path from "path";
 import { nanoid } from "nanoid";
+import { calculateGstFromInclusive } from "@shared/gst-calculator";
 
 export interface InvoiceData {
   orderId: string;
@@ -523,33 +524,39 @@ function generateInvoiceHTML(data: InvoiceData): string {
           <th>DESCRIPTION</th>
           <th style="text-align: center;">QUANTITY</th>
           <th>UNIT PRICE INCL. GST</th>
-          <th>GST</th>
+          <th>GST AMOUNT</th>
           <th>TOTAL</th>
         </tr>
       </thead>
       <tbody>
         ${data.lineItems
           .map(
-            (item) => `
+            (item) => {
+              const itemGst = calculateGstFromInclusive(item.priceIncTax);
+              const totalGstAmount = itemGst.gstAmount * item.quantity;
+              return `
         <tr>
           <td>${item.sku}</td>
           <td class="item-name">${item.name}</td>
           <td class="quantity-cell">${item.quantity}</td>
           <td style="text-align: right;">${formatCurrency(item.priceIncTax)}</td>
-          <td style="text-align: right;">10%</td>
+          <td style="text-align: right;">${formatCurrency(totalGstAmount)}</td>
           <td style="text-align: right;">${formatCurrency(item.totalIncTax)}</td>
         </tr>
-        `,
+        `;
+            }
           )
           .join("")}
+        ${data.totals.shippingIncTax > 0 ? `
         <tr>
           <td>SHIPPING</td>
           <td class="item-name">Australia Post Delivery</td>
           <td class="quantity-cell">1</td>
-          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 19)}</td>
-          <td style="text-align: right;">10%</td>
-          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 19)}</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
+          <td style="text-align: right;">${formatCurrency(calculateGstFromInclusive(data.totals.shippingIncTax).gstAmount)}</td>
+          <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
         </tr>
+        ` : ''}
       </tbody>
     </table>
     
