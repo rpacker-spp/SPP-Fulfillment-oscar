@@ -12280,23 +12280,33 @@ ${urls}`
       const zip = new AdmZip();
       const results = [];
       
-      for (const id of invoiceIds) {
+      // Get all invoices and filter by the requested IDs
+      const allInvoices = await storage.getInvoices(1000); // Get more invoices to ensure we find all requested ones
+      const requestedInvoices = allInvoices.filter(invoice => invoiceIds.includes(invoice.id.toString()));
+
+      for (const invoice of requestedInvoices) {
         try {
-          const invoice = await storage.getInvoice(parseInt(id));
-          if (!invoice || !invoice.pdfPath) {
-            results.push({ id, success: false, error: 'Invoice or PDF not found' });
+          if (!invoice.pdfPath) {
+            results.push({ id: invoice.id, success: false, error: 'PDF not found for invoice' });
             continue;
           }
 
           const pdfPath = path.join(process.cwd(), invoice.pdfPath);
           const pdfBuffer = await fs.promises.readFile(pdfPath);
           zip.addFile(`invoice-${invoice.orderId}.pdf`, pdfBuffer);
-          results.push({ id, success: true });
+          results.push({ id: invoice.id, success: true });
         } catch (error: any) {
-          console.error(`Failed to add invoice ${id} to ZIP:`, error);
-          results.push({ id, success: false, error: error.message });
+          console.error(`Failed to add invoice ${invoice.id} to ZIP:`, error);
+          results.push({ id: invoice.id, success: false, error: error.message });
         }
       }
+
+      // Add entries for IDs that weren't found
+      const foundIds = requestedInvoices.map(inv => inv.id.toString());
+      const missingIds = invoiceIds.filter(id => !foundIds.includes(id));
+      missingIds.forEach(id => {
+        results.push({ id, success: false, error: 'Invoice not found' });
+      });
       
       const successful = results.filter(r => r.success).length;
       
