@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import {
@@ -36,6 +36,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/hooks/use-toast";
 import {
   Mail,
@@ -83,6 +84,7 @@ export default function InvoicesPage() {
   const [toEmail, setToEmail] = useState("");
   const [ccEmail, setCcEmail] = useState("");
   const [editData, setEditData] = useState<any>({});
+  const [emailTemplate, setEmailTemplate] = useState("");
   
   // Fetch invoices
   const { data: invoices = [], isLoading: invoicesLoading } = useQuery({
@@ -94,6 +96,33 @@ export default function InvoicesPage() {
   const { data: autoModeSetting } = useQuery({
     queryKey: ['/api/invoices/settings/auto_mode'],
   });
+
+  // Fetch email template setting
+  const { data: emailTemplateSetting } = useQuery({
+    queryKey: ['/api/invoices/settings/email_template'],
+  });
+
+  // Default email template
+  const defaultEmailTemplate = `Dear {{customerName}},
+
+Thank you for your order #{{orderId}}. Please find your tax invoice attached for the amount of {{orderTotal}}.
+
+Order Date: {{orderDate}}
+Payment Method: {{paymentMethod}}
+
+If you have any questions about this invoice, please contact us at {{supportEmail}}.
+
+Best regards,
+SuperPharmacyPlus Team`;
+  
+  // Initialize email template from settings
+  useEffect(() => {
+    if (emailTemplateSetting) {
+      setEmailTemplate((emailTemplateSetting as any)?.value || defaultEmailTemplate);
+    } else {
+      setEmailTemplate(defaultEmailTemplate);
+    }
+  }, [emailTemplateSetting, defaultEmailTemplate]);
   
   // Fetch invoice history
   const { data: invoiceHistory = [] } = useQuery({
@@ -354,6 +383,33 @@ export default function InvoicesPage() {
       toast({
         title: "Error",
         description: error.message || "Failed to update setting",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update email template mutation
+  const updateEmailTemplate = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/settings/email_template', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: emailTemplate }),
+      });
+      if (!response.ok) throw new Error('Failed to update email template');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices/settings/email_template'] });
+      toast({
+        title: "Success",
+        description: "Email template updated successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update email template",
         variant: "destructive",
       });
     },
@@ -885,6 +941,79 @@ export default function InvoicesPage() {
                 <p className="text-sm text-gray-500">
                   Configure this URL in BigCommerce Webhooks for order_created events
                 </p>
+              </div>
+
+              <div className="space-y-4 pt-4 border-t">
+                <div className="space-y-2">
+                  <Label>Email Template</Label>
+                  <p className="text-sm text-gray-500">
+                    Customize the email body content sent with invoice PDFs
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="email-template">Email Body Content</Label>
+                    <Textarea
+                      id="email-template"
+                      placeholder="Enter your email template content..."
+                      value={emailTemplate}
+                      onChange={(e) => setEmailTemplate(e.target.value)}
+                      className="min-h-32 font-mono text-sm"
+                    />
+                    <div className="flex gap-2">
+                      <Button
+                        onClick={() => updateEmailTemplate.mutate()}
+                        disabled={updateEmailTemplate.isPending}
+                        size="sm"
+                      >
+                        {updateEmailTemplate.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Save className="h-4 w-4 mr-2" />
+                        )}
+                        Save Template
+                      </Button>
+                      <Button
+                        variant="outline"
+                        onClick={() => setEmailTemplate(defaultEmailTemplate)}
+                        size="sm"
+                      >
+                        Reset to Default
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label>Available Variables</Label>
+                    <div className="bg-gray-50 p-3 rounded-md text-sm space-y-2">
+                      <p className="font-medium text-gray-700">Order Variables:</p>
+                      <div className="grid grid-cols-1 gap-1 text-xs font-mono">
+                        <div><code>{{orderId}}</code> - Order number</div>
+                        <div><code>{{customerName}}</code> - Customer full name</div>
+                        <div><code>{{customerEmail}}</code> - Customer email</div>
+                        <div><code>{{orderTotal}}</code> - Total amount</div>
+                        <div><code>{{orderDate}}</code> - Order date</div>
+                        <div><code>{{companyName}}</code> - Billing company</div>
+                        <div><code>{{invoiceNumber}}</code> - Invoice number</div>
+                        <div><code>{{paymentMethod}}</code> - Payment method</div>
+                      </div>
+                      
+                      <p className="font-medium text-gray-700 pt-2">System Variables:</p>
+                      <div className="grid grid-cols-1 gap-1 text-xs font-mono">
+                        <div><code>{{supportEmail}}</code> - Support email address</div>
+                        <div><code>{{companyEmail}}</code> - Company email</div>
+                        <div><code>{{currentDate}}</code> - Current date</div>
+                      </div>
+
+                      <div className="pt-2 border-t border-gray-200">
+                        <p className="text-xs text-gray-600">
+                          Use these variables in your email template and they will be automatically replaced with the actual values for each order.
+                        </p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
