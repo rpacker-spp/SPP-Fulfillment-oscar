@@ -213,11 +213,13 @@ export interface IStorage {
   getActiveSyncs(): Promise<SyncStatus[]>;
   
   // Invoice operations
+  getInvoice(id: number): Promise<Invoice | undefined>;
   getInvoiceByOrderId(orderId: string): Promise<Invoice | undefined>;
   getInvoiceByToken(token: string): Promise<Invoice | undefined>;
   getInvoices(limit?: number): Promise<Invoice[]>;
   createInvoice(invoice: InsertInvoice): Promise<Invoice>;
   updateInvoice(id: number, updates: Partial<InsertInvoice>): Promise<Invoice>;
+  deleteInvoice(id: number): Promise<void>;
   
   // Invoice history operations
   createInvoiceHistory(history: InsertInvoiceHistory): Promise<InvoiceHistory>;
@@ -1561,6 +1563,11 @@ export class DatabaseStorage implements IStorage {
   }
   
   // Invoice operations
+  async getInvoice(id: number): Promise<Invoice | undefined> {
+    const [invoice] = await db.select().from(invoices).where(eq(invoices.id, id));
+    return invoice;
+  }
+
   async getInvoiceByOrderId(orderId: string): Promise<Invoice | undefined> {
     const [invoice] = await db
       .select()
@@ -1602,6 +1609,10 @@ export class DatabaseStorage implements IStorage {
       .where(eq(invoices.id, id))
       .returning();
     return updated;
+  }
+
+  async deleteInvoice(id: number): Promise<void> {
+    await db.delete(invoices).where(eq(invoices.id, id));
   }
   
   // Invoice history operations
