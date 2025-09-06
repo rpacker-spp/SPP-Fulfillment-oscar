@@ -300,6 +300,35 @@ export async function sendInvoice(
     let orderData = null;
     try {
       const order = await storage.getOrderByBigCommerceId(orderId);
+      let paymentMethod = 'Online Payment'; // Default fallback
+      
+      // Fetch payment method from BigCommerce API
+      try {
+        const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+        const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+        
+        if (storeHash && accessToken) {
+          const response = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+            {
+              headers: {
+                'X-Auth-Client': process.env.BIGCOMMERCE_CLIENT_ID || '',
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (response.ok) {
+            const bcOrder = await response.json();
+            paymentMethod = bcOrder.payment_method || 'Online Payment';
+          }
+        }
+      } catch (apiError) {
+        console.log('Could not fetch payment method from BigCommerce, using default');
+      }
+      
       if (order) {
         // Create order data object for email template with full order details
         orderData = {
@@ -314,7 +343,7 @@ export async function sendInvoice(
           shipping_cost_ex_tax: order.shippingCostExTax,
           total_tax: order.totalIncTax && order.totalExTax ? 
             (parseFloat(order.totalIncTax.toString()) - parseFloat(order.totalExTax.toString())).toFixed(2) : null,
-          payment_method: 'Online Payment', // Payment method not stored locally
+          payment_method: paymentMethod,
           shipping_method: order.shippingMethod,
           tracking_number: order.trackingNumber,
           carrier: order.carrier,
