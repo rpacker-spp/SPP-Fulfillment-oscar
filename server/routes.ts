@@ -17,9 +17,11 @@ import {
   type User,
   type AuthorizedUser,
   products,
-  b2bQuotes
+  b2bQuotes,
+  invoices,
+  invoiceHistory
 } from "@shared/schema";
-import { sql, inArray } from "drizzle-orm";
+import { sql, inArray, eq } from "drizzle-orm";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
@@ -12242,7 +12244,15 @@ ${urls}`
       
       for (const id of invoiceIds) {
         try {
-          await storage.deleteInvoice(parseInt(id));
+          // Manually handle cascade deletion to avoid foreign key constraint issues
+          const invoiceId = parseInt(id);
+          
+          // First delete related invoice history records
+          await db.delete(invoiceHistory).where(eq(invoiceHistory.invoiceId, invoiceId));
+          
+          // Then delete the invoice itself
+          await db.delete(invoices).where(eq(invoices.id, invoiceId));
+          
           results.push({ id, success: true });
         } catch (error: any) {
           console.error(`Failed to delete invoice ${id}:`, error);
