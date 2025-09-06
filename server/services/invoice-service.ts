@@ -8,6 +8,8 @@ import * as fs from "fs/promises";
 interface BigCommerceOrder {
   id: number;
   date_created: string;
+  status?: string;
+  shipping_method?: string;
   billing_address: {
     first_name: string;
     last_name: string;
@@ -130,6 +132,15 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
     // Fetch order from BigCommerce
     const order = await fetchBigCommerceOrder(orderId);
     
+    // Validate order status - prevent invoice generation for incomplete orders
+    const invalidStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Awaiting Payment'];
+    if (order.status && invalidStatuses.includes(order.status)) {
+      return {
+        success: false,
+        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only completed orders can have invoices generated.`
+      };
+    }
+    
     // Prepare invoice data
     const invoiceData: InvoiceData = {
       orderId: order.id.toString(),
@@ -186,7 +197,7 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
         taxTotal: parseFloat(order.total_tax),
         grandTotal: parseFloat(order.total_inc_tax)
       },
-      shippingMethod: order.shipping_method || null,
+      shippingMethod: order.shipping_method || undefined,
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status
     };
@@ -296,8 +307,7 @@ export async function sendInvoice(
     
     // Update invoice
     await storage.updateInvoice(invoice.id, {
-      lastSentAt: new Date(),
-      sendCount: (invoice.sendCount || 0) + 1
+      lastSentAt: new Date()
     });
     
     // Record history
