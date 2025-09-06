@@ -50,6 +50,7 @@ export interface InvoiceData {
     taxTotal: number;
     grandTotal: number;
   };
+  shippingMethod?: string;
   paymentMethod: string;
   paymentStatus?: string;
   amountPaid?: number;
@@ -547,10 +548,10 @@ function generateInvoiceHTML(data: InvoiceData): string {
             }
           )
           .join("")}
-        ${data.totals.shippingIncTax > 0 ? `
+        ${(data.totals.shippingIncTax && parseFloat(data.totals.shippingIncTax.toString()) > 0) ? `
         <tr>
           <td>SHIPPING</td>
-          <td class="item-name">Australia Post Delivery</td>
+          <td class="item-name">${data.shippingMethod || 'Shipping'}</td>
           <td class="quantity-cell">1</td>
           <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax)}</td>
           <td style="text-align: right;">${formatCurrency(calculateGstFromInclusive(data.totals.shippingIncTax).gstAmount)}</td>

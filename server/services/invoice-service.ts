@@ -181,11 +181,12 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
       totals: {
         subtotalExTax: parseFloat(order.subtotal_ex_tax),
         subtotalIncTax: parseFloat(order.subtotal_inc_tax),
-        shippingExTax: parseFloat(order.shipping_cost_ex_tax),
-        shippingIncTax: parseFloat(order.shipping_cost_inc_tax),
+        shippingExTax: parseFloat(order.shipping_cost_ex_tax || '0'),
+        shippingIncTax: parseFloat(order.shipping_cost_inc_tax || '0'),
         taxTotal: parseFloat(order.total_tax),
         grandTotal: parseFloat(order.total_inc_tax)
       },
+      shippingMethod: order.shipping_method || null,
       paymentMethod: order.payment_method,
       paymentStatus: order.payment_status
     };
