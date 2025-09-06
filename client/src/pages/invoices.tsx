@@ -1193,7 +1193,7 @@ SuperPharmacyPlus Team`;
                     <Label htmlFor="customer-name">Customer Name</Label>
                     <Input
                       id="customer-name"
-                      value={editData.customerName || selectedInvoice.customerName || ''}
+                      value={editData.customerName || `${selectedInvoice.billingFirstName || ''} ${selectedInvoice.billingLastName || ''}`.trim() || ''}
                       onChange={(e) => setEditData({...editData, customerName: e.target.value})}
                     />
                   </div>

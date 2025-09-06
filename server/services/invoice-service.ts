@@ -296,6 +296,29 @@ export async function sendInvoice(
     const invoice = invoiceResult.invoice;
     const recipientEmail = toEmail || invoice.billingEmail;
     
+    // Fetch order data for email template variables
+    let orderData = null;
+    try {
+      const order = await storage.getOrderByBigCommerceId(orderId);
+      if (order) {
+        // Create order data object for email template
+        orderData = {
+          id: orderId,
+          date_created: order.dateCreated?.toISOString(),
+          total_inc_tax: order.orderTotal,
+          payment_method: order.paymentMethod || 'Online Payment',
+          billing_address: {
+            first_name: order.billingFirstName,
+            last_name: order.billingLastName,
+            company: order.billingCompany,
+            email: order.customerEmail || invoice.billingEmail
+          }
+        };
+      }
+    } catch (error) {
+      console.log('Could not fetch order data for email template, using defaults');
+    }
+
     // Send email
     const emailResult = await sendInvoiceEmail({
       toEmail: recipientEmail,
@@ -303,7 +326,7 @@ export async function sendInvoice(
       orderId,
       pdfBuffer: invoiceResult.pdfBuffer!,
       fileName: `invoice-${orderId}.pdf`,
-      orderData: invoice.bigcommerceOrderData
+      orderData: orderData
     });
     
     // Update invoice
