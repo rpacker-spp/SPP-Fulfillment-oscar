@@ -109,6 +109,23 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   
   const shipping_addresses = shippingResponse.ok ? await shippingResponse.json() : [];
   
+  // Log actual BigCommerce order structure for debugging
+  console.log('BigCommerce Order Fields:', Object.keys(order));
+  console.log('Shipping costs:', {
+    shipping_cost_ex_tax: order.shipping_cost_ex_tax,
+    shipping_cost_inc_tax: order.shipping_cost_inc_tax,
+    shipping_cost_excl_tax: order.shipping_cost_excl_tax,
+    shipping_cost_tax_incl: order.shipping_cost_tax_incl,
+    base_shipping_cost: order.base_shipping_cost,
+    shipping_cost: order.shipping_cost
+  });
+  console.log('Discount fields:', {
+    discount_amount: order.discount_amount,
+    coupon_discount: order.coupon_discount,
+    total_ex_tax: order.total_ex_tax,
+    total_inc_tax: order.total_inc_tax
+  });
+
   return {
     ...order,
     products,
@@ -190,12 +207,13 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
         totalIncTax: parseFloat(product.total_inc_tax)
       })),
       totals: {
-        subtotalExTax: parseFloat(order.subtotal_ex_tax),
-        subtotalIncTax: parseFloat(order.subtotal_inc_tax),
-        shippingExTax: parseFloat(order.shipping_cost_ex_tax || '0'),
-        shippingIncTax: parseFloat(order.shipping_cost_inc_tax || '0'),
-        taxTotal: parseFloat(order.total_tax),
-        grandTotal: parseFloat(order.total_inc_tax)
+        subtotalExTax: parseFloat(order.subtotal_ex_tax || order.subtotal_excl_tax || '0'),
+        subtotalIncTax: parseFloat(order.subtotal_inc_tax || order.subtotal_tax_incl || '0'),
+        shippingExTax: parseFloat(order.shipping_cost_ex_tax || order.shipping_cost_excl_tax || order.base_shipping_cost || '0'),
+        shippingIncTax: parseFloat(order.shipping_cost_inc_tax || order.shipping_cost_tax_incl || order.shipping_cost || '0'),
+        discountAmount: parseFloat(order.discount_amount || order.coupon_discount || '0'),
+        taxTotal: parseFloat(order.total_tax || '0'),
+        grandTotal: parseFloat(order.total_inc_tax || '0')
       },
       shippingMethod: order.shipping_method || undefined,
       paymentMethod: order.payment_method,

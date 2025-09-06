@@ -47,6 +47,7 @@ export interface InvoiceData {
     subtotalIncTax: number;
     shippingExTax: number;
     shippingIncTax: number;
+    discountAmount: number;
     taxTotal: number;
     grandTotal: number;
   };
@@ -548,7 +549,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
             }
           )
           .join("")}
-        ${(data.shippingMethod || (data.totals.shippingIncTax && data.totals.shippingIncTax >= 0)) ? `
+        ${(data.shippingMethod || (data.totals.shippingIncTax && data.totals.shippingIncTax > 0)) ? `
         <tr>
           <td>SHIPPING</td>
           <td class="item-name">${data.shippingMethod || 'Shipping'}</td>
@@ -556,6 +557,16 @@ function generateInvoiceHTML(data: InvoiceData): string {
           <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 0)}</td>
           <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax ? calculateGstFromInclusive(data.totals.shippingIncTax).gstAmount : 0)}</td>
           <td style="text-align: right;">${formatCurrency(data.totals.shippingIncTax || 0)}</td>
+        </tr>
+        ` : ''}
+        ${(data.totals.discountAmount && data.totals.discountAmount > 0) ? `
+        <tr>
+          <td>DISCOUNT</td>
+          <td class="item-name">Order Discount</td>
+          <td class="quantity-cell">1</td>
+          <td style="text-align: right;">-${formatCurrency(data.totals.discountAmount || 0)}</td>
+          <td style="text-align: right;">-${formatCurrency(data.totals.discountAmount ? calculateGstFromInclusive(data.totals.discountAmount).gstAmount : 0)}</td>
+          <td style="text-align: right;">-${formatCurrency(data.totals.discountAmount || 0)}</td>
         </tr>
         ` : ''}
       </tbody>
@@ -566,7 +577,7 @@ function generateInvoiceHTML(data: InvoiceData): string {
         <table>
           <tr>
             <td colspan="4">Total excl. GST</td>
-            <td class="amount">${formatCurrency(data.totals.subtotalExTax + data.totals.shippingExTax)}</td>
+            <td class="amount">${formatCurrency(data.totals.subtotalExTax + data.totals.shippingExTax - (data.totals.discountAmount ? calculateGstFromInclusive(data.totals.discountAmount).exGstAmount : 0))}</td>
           </tr>
           <tr>
             <td colspan="4">GST</td>
