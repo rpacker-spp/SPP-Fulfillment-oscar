@@ -12134,6 +12134,133 @@ ${urls}`
       });
     }
   });
+
+  // Bulk email invoices
+  app.post('/api/invoices/bulk/send', isAuthenticated, async (req, res) => {
+    try {
+      const { invoiceIds, ccEmail } = req.body;
+      
+      if (!Array.isArray(invoiceIds) || invoiceIds.length === 0) {
+        return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
+      }
+
+      const { sendInvoice } = await import('./services/invoice-service');
+      const results = [];
+      
+      for (const id of invoiceIds) {
+        try {
+          const invoice = await storage.getInvoice(parseInt(id));
+          if (!invoice) {
+            results.push({ id, success: false, error: 'Invoice not found' });
+            continue;
+          }
+
+          await sendInvoice(invoice.orderId, invoice.billingEmail, ccEmail, req.user?.email);
+          results.push({ id, success: true });
+        } catch (error: any) {
+          console.error(`Failed to send invoice ${id}:`, error);
+          results.push({ id, success: false, error: error.message });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      
+      res.json({ 
+        success: true, 
+        results,
+        summary: { successful, failed, total: invoiceIds.length }
+      });
+    } catch (error) {
+      console.error('Bulk send error:', error);
+      res.status(500).json({ error: 'Failed to send emails' });
+    }
+  });
+
+  // Bulk generate invoices
+  app.post('/api/invoices/bulk/create', isAuthenticated, async (req, res) => {
+    try {
+      const { orderIds, sendEmail = false } = req.body;
+      
+      if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ error: 'orderIds must be a non-empty array' });
+      }
+
+      const { generateInvoice } = await import('./services/invoice-service');
+      const results = [];
+      
+      for (const orderId of orderIds) {
+        try {
+          // Check if invoice already exists
+          const existingInvoice = await storage.getInvoiceByOrderId(orderId.toString());
+          if (existingInvoice) {
+            results.push({ 
+              orderId, 
+              success: false, 
+              error: 'Invoice already exists',
+              invoiceId: existingInvoice.id 
+            });
+            continue;
+          }
+
+          // Create the invoice
+          const result = await generateInvoice(orderId.toString(), sendEmail, req.user?.email);
+          results.push({ orderId, success: true, invoiceId: result.invoice.id });
+        } catch (error: any) {
+          console.error(`Failed to create invoice for order ${orderId}:`, error);
+          results.push({ orderId, success: false, error: error.message });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      const skipped = results.filter(r => r.error === 'Invoice already exists').length;
+      
+      res.json({ 
+        success: true, 
+        results,
+        summary: { successful, failed, skipped, total: orderIds.length }
+      });
+    } catch (error) {
+      console.error('Bulk create error:', error);
+      res.status(500).json({ error: 'Failed to create invoices' });
+    }
+  });
+
+  // Bulk delete invoices
+  app.delete('/api/invoices/bulk', isAuthenticated, async (req, res) => {
+    try {
+      const { invoiceIds } = req.body;
+      
+      if (!Array.isArray(invoiceIds) || invoiceIds.length === 0) {
+        return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
+      }
+
+      const results = [];
+      
+      for (const id of invoiceIds) {
+        try {
+          await storage.deleteInvoice(parseInt(id));
+          results.push({ id, success: true });
+        } catch (error: any) {
+          console.error(`Failed to delete invoice ${id}:`, error);
+          results.push({ id, success: false, error: error.message });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      
+      res.json({ 
+        success: true, 
+        results,
+        summary: { successful, failed, total: invoiceIds.length }
+      });
+    } catch (error) {
+      console.error('Bulk delete error:', error);
+      res.status(500).json({ error: 'Failed to delete invoices' });
+    }
+  });
   
   // Get invoice history
   app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {
