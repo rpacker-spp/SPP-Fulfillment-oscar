@@ -588,32 +588,33 @@ export default function InvoicesPage() {
                     </div>
                   </div>
 
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead className="w-12">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={toggleSelectAll}
-                            className="p-0 h-auto"
-                          >
-                            {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
-                              <Check className="h-4 w-4" />
-                            ) : (
-                              <div className="h-4 w-4 border rounded-sm" />
-                            )}
-                          </Button>
-                        </TableHead>
-                        <TableHead>Order ID</TableHead>
-                        <TableHead>Customer</TableHead>
-                        <TableHead>Total</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead>Created</TableHead>
-                        <TableHead className="hidden md:table-cell">Last Sent</TableHead>
-                        <TableHead>Actions</TableHead>
-                      </TableRow>
-                    </TableHeader>
+                  <div className="overflow-x-auto">
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-12 min-w-12">
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={toggleSelectAll}
+                              className="p-0 h-auto"
+                            >
+                              {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
+                                <Check className="h-4 w-4" />
+                              ) : (
+                                <div className="h-4 w-4 border rounded-sm" />
+                              )}
+                            </Button>
+                          </TableHead>
+                          <TableHead className="min-w-24">Order ID</TableHead>
+                          <TableHead className="hidden sm:table-cell min-w-48">Customer</TableHead>
+                          <TableHead className="min-w-20">Total</TableHead>
+                          <TableHead className="hidden lg:table-cell min-w-16">Status</TableHead>
+                          <TableHead className="hidden lg:table-cell min-w-20">Created</TableHead>
+                          <TableHead className="hidden xl:table-cell min-w-32">Last Sent</TableHead>
+                          <TableHead className="min-w-24">Actions</TableHead>
+                        </TableRow>
+                      </TableHeader>
                     <TableBody>
                       {(invoices as any[]).map((invoice: any) => (
                           <TableRow key={invoice.id}>
@@ -631,21 +632,21 @@ export default function InvoicesPage() {
                               )}
                             </Button>
                           </TableCell>
-                          <TableCell className="font-medium">
+                          <TableCell className="font-medium whitespace-nowrap">
                             #{invoice.orderId}
                           </TableCell>
-                          <TableCell>
-                            <div>
-                              <div>{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
-                              <div className="text-sm text-gray-500">{invoice.billingEmail}</div>
+                          <TableCell className="hidden sm:table-cell">
+                            <div className="min-w-0">
+                              <div className="truncate">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
+                              <div className="text-sm text-gray-500 truncate">{invoice.billingEmail}</div>
                             </div>
                           </TableCell>
-                          <TableCell>{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
-                          <TableCell>{getStatusBadge(invoice)}</TableCell>
-                          <TableCell>
+                          <TableCell className="whitespace-nowrap">{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
+                          <TableCell className="hidden lg:table-cell">{getStatusBadge(invoice)}</TableCell>
+                          <TableCell className="hidden lg:table-cell whitespace-nowrap">
                             {format(new Date(invoice.createdAt), 'dd/MM/yyyy')}
                           </TableCell>
-                          <TableCell className="hidden md:table-cell">
+                          <TableCell className="hidden xl:table-cell whitespace-nowrap">
                             {invoice.lastSentAt
                               ? format(new Date(invoice.lastSentAt), 'dd/MM/yyyy HH:mm')
                               : '-'}
@@ -654,9 +655,10 @@ export default function InvoicesPage() {
                             <InvoiceActions invoice={invoice} />
                           </TableCell>
                         </TableRow>
-                    ))}
-                  </TableBody>
-                  </Table>
+                      ))}
+                    </TableBody>
+                    </Table>
+                  </div>
                 </div>
               )}
             </CardContent>
