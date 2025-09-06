@@ -135,11 +135,22 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
     const order = await fetchBigCommerceOrder(orderId);
     
     // Validate order status - prevent invoice generation for incomplete orders
-    const invalidStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Awaiting Payment'];
+    // Allow "Awaiting Payment" for Bank Deposit orders as they need invoices for payment
+    const invalidStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+    const isBankDeposit = order.payment_method?.toLowerCase().includes('bank') || order.payment_method?.toLowerCase().includes('deposit');
+    
     if (order.status && invalidStatuses.includes(order.status)) {
       return {
         success: false,
         message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only completed orders can have invoices generated.`
+      };
+    }
+    
+    // Allow "Awaiting Payment" only for Bank Deposit orders
+    if (order.status === 'Awaiting Payment' && !isBankDeposit) {
+      return {
+        success: false,
+        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only bank deposit orders awaiting payment can have invoices generated.`
       };
     }
     

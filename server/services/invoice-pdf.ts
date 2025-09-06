@@ -97,16 +97,27 @@ function generateInvoiceHTML(data: InvoiceData): string {
     data.paymentStatus === "paid" ||
     data.paymentStatus === "captured";
 
+  const isBankDeposit = data.paymentMethod?.toLowerCase().includes('bank') || data.paymentMethod?.toLowerCase().includes('deposit');
+  
   const paymentDetails = isPaid
     ? `<div class="payment-status paid">PAID</div>
        <div class="payment-method-info" style="margin-top: 8px; font-size: 10px; color: #666;">
          <strong>PAYMENT METHOD:</strong> ${data.paymentMethod || 'Online Payment'}
        </div>`
     : `
+      <div class="payment-status unpaid">UNPAID</div>
       <div class="payment-method">
         <strong>PAYMENT METHOD</strong><br>
-        <span>BANK TRANSFER</span><br>
-        <span>#1042</span>
+        <span>${isBankDeposit ? 'BANK DEPOSIT' : 'BANK TRANSFER'}</span><br>
+        ${isBankDeposit ? `
+        <div style="margin-top: 8px; font-size: 9px; line-height: 1.3;">
+          <strong>Bank Details:</strong><br>
+          Account Name: SuperPharmacyPlus Pty Ltd<br>
+          BSB: 062-000<br>
+          Account Number: 1042 8501<br>
+          Reference: Order #${data.orderId}
+        </div>
+        ` : '<span>#1042</span>'}
       </div>`;
 
   const totalSection =
@@ -284,6 +295,15 @@ function generateInvoiceHTML(data: InvoiceData): string {
     
     .payment-status.paid {
       background: #4CAF50;
+      color: white;
+      padding: 0.5em 1.5em;
+      font-weight: bold;
+      font-size: 1.2em;
+      border-radius: 3px;
+    }
+    
+    .payment-status.unpaid {
+      background: #FF6B35;
       color: white;
       padding: 0.5em 1.5em;
       font-weight: bold;
