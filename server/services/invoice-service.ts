@@ -302,7 +302,8 @@ export async function sendInvoice(
       ccEmail,
       orderId,
       pdfBuffer: invoiceResult.pdfBuffer!,
-      fileName: `invoice-${orderId}.pdf`
+      fileName: `invoice-${orderId}.pdf`,
+      orderData: invoice.bigcommerceOrderData
     });
     
     // Update invoice
