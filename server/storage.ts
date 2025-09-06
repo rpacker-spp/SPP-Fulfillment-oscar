@@ -1612,6 +1612,10 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteInvoice(id: number): Promise<void> {
+    // First delete all related invoice history records to avoid foreign key constraint violation
+    await db.delete(invoiceHistory).where(eq(invoiceHistory.invoiceId, id));
+    
+    // Then delete the invoice itself
     await db.delete(invoices).where(eq(invoices.id, id));
   }
   
