@@ -12261,6 +12261,60 @@ ${urls}`
       res.status(500).json({ error: 'Failed to delete invoices' });
     }
   });
+
+  // Bulk export invoices as ZIP
+  app.post('/api/invoices/bulk/export', isAuthenticated, async (req, res) => {
+    try {
+      const { invoiceIds } = req.body;
+      
+      if (!Array.isArray(invoiceIds) || invoiceIds.length === 0) {
+        return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
+      }
+
+      const AdmZip = require('adm-zip');
+      const fs = require('fs').promises;
+      const path = require('path');
+      
+      const zip = new AdmZip();
+      const results = [];
+      
+      for (const id of invoiceIds) {
+        try {
+          const invoice = await storage.getInvoice(parseInt(id));
+          if (!invoice || !invoice.pdfPath) {
+            results.push({ id, success: false, error: 'Invoice or PDF not found' });
+            continue;
+          }
+
+          const pdfPath = path.join(process.cwd(), invoice.pdfPath);
+          const pdfBuffer = await fs.readFile(pdfPath);
+          zip.addFile(`invoice-${invoice.orderId}.pdf`, pdfBuffer);
+          results.push({ id, success: true });
+        } catch (error: any) {
+          console.error(`Failed to add invoice ${id} to ZIP:`, error);
+          results.push({ id, success: false, error: error.message });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      
+      if (successful === 0) {
+        return res.status(404).json({ error: 'No PDFs found for the selected invoices' });
+      }
+      
+      const zipBuffer = zip.toBuffer();
+      const timestamp = new Date().toISOString().split('T')[0];
+      
+      res.setHeader('Content-Type', 'application/zip');
+      res.setHeader('Content-Disposition', `attachment; filename="invoices-${timestamp}.zip"`);
+      res.setHeader('Content-Length', zipBuffer.length);
+      res.send(zipBuffer);
+      
+    } catch (error) {
+      console.error('Bulk export error:', error);
+      res.status(500).json({ error: 'Failed to export invoices' });
+    }
+  });
   
   // Get invoice history
   app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {

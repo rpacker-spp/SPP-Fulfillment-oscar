@@ -55,6 +55,7 @@ import {
   Trash2,
   MoreHorizontal,
   Check,
+  Archive,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -524,7 +525,21 @@ export default function InvoicesPage() {
                   </CardDescription>
                 </div>
                 {selectedInvoices.length > 0 && (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
+                        selectedInvoiceData.forEach(invoice => {
+                          window.open(invoice.pdfUrl, '_blank');
+                        });
+                      }}
+                      disabled={selectedInvoices.length === 0}
+                    >
+                      <Eye className="h-4 w-4 mr-2" />
+                      View PDFs ({selectedInvoices.length})
+                    </Button>
                     <Button
                       variant="outline"
                       size="sm"
@@ -533,6 +548,46 @@ export default function InvoicesPage() {
                     >
                       <Send className="h-4 w-4 mr-2" />
                       Send Emails ({selectedInvoices.length})
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        try {
+                          const response = await fetch('/api/invoices/bulk/export', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ invoiceIds: selectedInvoices }),
+                          });
+                          
+                          if (!response.ok) throw new Error('Failed to export PDFs');
+                          
+                          const blob = await response.blob();
+                          const url = window.URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `invoices-${new Date().toISOString().split('T')[0]}.zip`;
+                          document.body.appendChild(a);
+                          a.click();
+                          window.URL.revokeObjectURL(url);
+                          document.body.removeChild(a);
+                          
+                          toast({
+                            title: "Export Complete",
+                            description: `${selectedInvoices.length} PDF files downloaded as ZIP`,
+                          });
+                        } catch (error: any) {
+                          toast({
+                            title: "Export Failed",
+                            description: error.message || "Failed to export PDFs",
+                            variant: "destructive",
+                          });
+                        }
+                      }}
+                      disabled={selectedInvoices.length === 0}
+                    >
+                      <Archive className="h-4 w-4 mr-2" />
+                      Export ZIP ({selectedInvoices.length})
                     </Button>
                     <Button
                       variant="outline"
@@ -576,7 +631,7 @@ export default function InvoicesPage() {
                 <div className="space-y-4">
                   {/* Bulk Actions Toolbar */}
                   <div className="flex justify-between items-center">
-                    <div className="flex items-center gap-4">
+                    <div className="flex flex-wrap items-center gap-2">
                       <Button
                         variant="outline"
                         size="sm"
@@ -585,6 +640,64 @@ export default function InvoicesPage() {
                         <FileText className="h-4 w-4 mr-2" />
                         Generate Multiple
                       </Button>
+                      {selectedInvoices.length > 0 && (
+                        <>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
+                              selectedInvoiceData.forEach(invoice => {
+                                window.open(invoice.pdfUrl, '_blank');
+                              });
+                            }}
+                            className="hidden md:flex"
+                          >
+                            <Eye className="h-4 w-4 mr-2" />
+                            View All PDFs
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={async () => {
+                              try {
+                                const response = await fetch('/api/invoices/bulk/export', {
+                                  method: 'POST',
+                                  headers: { 'Content-Type': 'application/json' },
+                                  body: JSON.stringify({ invoiceIds: selectedInvoices }),
+                                });
+                                
+                                if (!response.ok) throw new Error('Failed to export PDFs');
+                                
+                                const blob = await response.blob();
+                                const url = window.URL.createObjectURL(blob);
+                                const a = document.createElement('a');
+                                a.href = url;
+                                a.download = `invoices-${new Date().toISOString().split('T')[0]}.zip`;
+                                document.body.appendChild(a);
+                                a.click();
+                                window.URL.revokeObjectURL(url);
+                                document.body.removeChild(a);
+                                
+                                toast({
+                                  title: "Export Complete",
+                                  description: `${selectedInvoices.length} PDF files downloaded as ZIP`,
+                                });
+                              } catch (error: any) {
+                                toast({
+                                  title: "Export Failed",
+                                  description: error.message || "Failed to export PDFs",
+                                  variant: "destructive",
+                                });
+                              }
+                            }}
+                            className="hidden md:flex"
+                          >
+                            <Archive className="h-4 w-4 mr-2" />
+                            Export ZIP
+                          </Button>
+                        </>
+                      )}
                     </div>
                   </div>
 
