@@ -986,16 +986,36 @@ SuperPharmacyPlus Team`;
                   <div className="space-y-2">
                     <Label>Available Variables</Label>
                     <div className="bg-gray-50 p-3 rounded-md text-sm space-y-2">
-                      <p className="font-medium text-gray-700">Order Variables:</p>
+                      <p className="font-medium text-gray-700">Core Order Variables:</p>
                       <div className="grid grid-cols-1 gap-1 text-xs font-mono">
                         <div><code>{"{{orderId}}"}</code> - Order number</div>
                         <div><code>{"{{customerName}}"}</code> - Customer full name</div>
                         <div><code>{"{{customerEmail}}"}</code> - Customer email</div>
-                        <div><code>{"{{orderTotal}}"}</code> - Total amount</div>
-                        <div><code>{"{{orderDate}}"}</code> - Order date</div>
                         <div><code>{"{{companyName}}"}</code> - Billing company</div>
                         <div><code>{"{{invoiceNumber}}"}</code> - Invoice number</div>
+                        <div><code>{"{{orderDate}}"}</code> - Order date</div>
+                        <div><code>{"{{orderStatus}}"}</code> - Order status</div>
+                      </div>
+                      
+                      <p className="font-medium text-gray-700 pt-2">Financial Variables:</p>
+                      <div className="grid grid-cols-1 gap-1 text-xs font-mono">
+                        <div><code>{"{{orderTotal}}"}</code> - Total amount (inc. tax)</div>
+                        <div><code>{"{{totalExTax}}"}</code> - Total excluding tax</div>
+                        <div><code>{"{{totalIncTax}}"}</code> - Total including tax</div>
+                        <div><code>{"{{subtotalExTax}}"}</code> - Subtotal excluding tax</div>
+                        <div><code>{"{{subtotalIncTax}}"}</code> - Subtotal including tax</div>
+                        <div><code>{"{{taxTotal}}"}</code> - Total tax amount</div>
+                        <div><code>{"{{shippingCostExTax}}"}</code> - Shipping cost ex-tax</div>
+                        <div><code>{"{{shippingCostIncTax}}"}</code> - Shipping cost inc-tax</div>
+                      </div>
+                      
+                      <p className="font-medium text-gray-700 pt-2">Payment & Shipping Variables:</p>
+                      <div className="grid grid-cols-1 gap-1 text-xs font-mono">
                         <div><code>{"{{paymentMethod}}"}</code> - Payment method</div>
+                        <div><code>{"{{shippingMethod}}"}</code> - Shipping method</div>
+                        <div><code>{"{{trackingNumber}}"}</code> - Package tracking number</div>
+                        <div><code>{"{{carrier}}"}</code> - Shipping carrier</div>
+                        <div><code>{"{{dateShipped}}"}</code> - Date shipped</div>
                       </div>
                       
                       <p className="font-medium text-gray-700 pt-2">System Variables:</p>

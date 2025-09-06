@@ -51,18 +51,57 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
   const billingAddress = orderData?.billing_address || {};
   const customerName = `${billingAddress.first_name || ''} ${billingAddress.last_name || ''}`.trim() || 'Valued Customer';
   
+  // Helper function to format currency
+  const formatCurrency = (amount: any) => {
+    if (!amount) return 'N/A';
+    return `$${parseFloat(amount.toString()).toFixed(2)}`;
+  };
+  
+  // Helper function to format date
+  const formatDate = (dateString: any) => {
+    if (!dateString) return 'N/A';
+    try {
+      return format(new Date(dateString), 'dd/MM/yyyy');
+    } catch {
+      return 'N/A';
+    }
+  };
+  
   return {
+    // Core order info
     orderId: orderId,
     customerName: customerName,
     customerEmail: billingAddress.email || '',
-    orderTotal: orderData?.total_inc_tax ? `$${parseFloat(orderData.total_inc_tax).toFixed(2)}` : 'N/A',
-    orderDate: orderData?.date_created ? format(new Date(orderData.date_created), 'dd/MM/yyyy') : 'N/A',
     companyName: billingAddress.company || '',
     invoiceNumber: orderId, // Using order ID as invoice number
-    paymentMethod: orderData?.payment_method || 'N/A',
+    
+    // Financial details
+    orderTotal: formatCurrency(orderData?.total_inc_tax),
+    subtotalExTax: formatCurrency(orderData?.subtotal_ex_tax),
+    subtotalIncTax: formatCurrency(orderData?.subtotal_inc_tax),
+    totalExTax: formatCurrency(orderData?.total_ex_tax),
+    totalIncTax: formatCurrency(orderData?.total_inc_tax),
+    taxTotal: formatCurrency(orderData?.total_tax),
+    shippingCostExTax: formatCurrency(orderData?.shipping_cost_ex_tax),
+    shippingCostIncTax: formatCurrency(orderData?.shipping_cost_inc_tax),
+    
+    // Order status and method info
+    orderStatus: orderData?.status || 'Pending',
+    paymentMethod: orderData?.payment_method || 'Online Payment',
+    shippingMethod: orderData?.shipping_method || 'N/A',
+    
+    // Tracking and shipping
+    trackingNumber: orderData?.tracking_number || 'N/A',
+    carrier: orderData?.carrier || 'N/A',
+    dateShipped: formatDate(orderData?.date_shipped),
+    
+    // Dates
+    orderDate: formatDate(orderData?.date_created),
+    currentDate: format(new Date(), 'dd/MM/yyyy'),
+    
+    // Contact info
     supportEmail: 'onlineinvoices@superpharmacyplus.com.au',
-    companyEmail: 'onlineinvoices@superpharmacyplus.com.au',
-    currentDate: format(new Date(), 'dd/MM/yyyy')
+    companyEmail: 'onlineinvoices@superpharmacyplus.com.au'
   };
 }
 

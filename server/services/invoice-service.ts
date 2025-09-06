@@ -301,12 +301,24 @@ export async function sendInvoice(
     try {
       const order = await storage.getOrderByBigCommerceId(orderId);
       if (order) {
-        // Create order data object for email template
+        // Create order data object for email template with full order details
         orderData = {
           id: orderId,
           date_created: order.dateCreated?.toISOString(),
-          total_inc_tax: order.orderTotal,
-          payment_method: order.paymentMethod || 'Online Payment',
+          status: order.orderStatus || 'Pending',
+          total_inc_tax: order.totalIncTax || order.orderTotal,
+          total_ex_tax: order.totalExTax,
+          subtotal_inc_tax: order.subtotalIncTax,
+          subtotal_ex_tax: order.subtotalExTax,
+          shipping_cost_inc_tax: order.shippingCostIncTax,
+          shipping_cost_ex_tax: order.shippingCostExTax,
+          total_tax: order.totalIncTax && order.totalExTax ? 
+            (parseFloat(order.totalIncTax.toString()) - parseFloat(order.totalExTax.toString())).toFixed(2) : null,
+          payment_method: 'Online Payment', // Payment method not stored locally
+          shipping_method: order.shippingMethod,
+          tracking_number: order.trackingNumber,
+          carrier: order.carrier,
+          date_shipped: order.dateShipped?.toISOString(),
           billing_address: {
             first_name: order.billingFirstName,
             last_name: order.billingLastName,
