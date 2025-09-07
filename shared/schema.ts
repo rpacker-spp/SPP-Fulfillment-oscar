@@ -1128,3 +1128,23 @@ export type InvoiceHistory = typeof invoiceHistory.$inferSelect;
 export type InsertInvoiceHistory = z.infer<typeof insertInvoiceHistorySchema>;
 export type InvoiceSettings = typeof invoiceSettings.$inferSelect;
 export type InsertInvoiceSettings = z.infer<typeof insertInvoiceSettingsSchema>;
+
+// Backup download logs table
+export const backupLogs = pgTable("backup_logs", {
+  id: serial("id").primaryKey(),
+  userId: text("user_id").notNull(),
+  userEmail: text("user_email").notNull(),
+  userName: text("user_name").notNull(),
+  ipAddress: text("ip_address").notNull(),
+  userAgent: text("user_agent"),
+  backupSize: text("backup_size"),
+  recordCount: integer("record_count"),
+  downloadedAt: timestamp("downloaded_at").defaultNow().notNull(),
+});
+
+export type BackupLog = typeof backupLogs.$inferSelect;
+export const insertBackupLogSchema = createInsertSchema(backupLogs).omit({
+  id: true,
+  downloadedAt: true
+});
+export type InsertBackupLog = z.infer<typeof insertBackupLogSchema>;

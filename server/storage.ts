@@ -72,6 +72,9 @@ import {
   invoiceSettings,
   type InvoiceSettings,
   type InsertInvoiceSettings,
+  backupLogs,
+  type BackupLog,
+  type InsertBackupLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -88,6 +91,10 @@ export interface IStorage {
   getAllPickLists(): Promise<PickList[]>;
   getAllPickListItems(): Promise<PickListItemDB[]>;
   getAllSyncStatus(): Promise<SyncStatus[]>;
+
+  // Backup log operations
+  createBackupLog(log: InsertBackupLog): Promise<BackupLog>;
+  getBackupLogs(limit?: number): Promise<BackupLog[]>;
 
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
@@ -1716,6 +1723,20 @@ export class DatabaseStorage implements IStorage {
 
   async getAllSyncStatus(): Promise<SyncStatus[]> {
     return db.select().from(syncStatus).orderBy(desc(syncStatus.startedAt));
+  }
+
+  // Backup log operations
+  async createBackupLog(log: InsertBackupLog): Promise<BackupLog> {
+    const [created] = await db.insert(backupLogs).values(log).returning();
+    return created;
+  }
+
+  async getBackupLogs(limit: number = 50): Promise<BackupLog[]> {
+    return db
+      .select()
+      .from(backupLogs)
+      .orderBy(desc(backupLogs.downloadedAt))
+      .limit(limit);
   }
 }
 

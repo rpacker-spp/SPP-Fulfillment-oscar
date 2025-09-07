@@ -12517,6 +12517,12 @@ ${urls}`
 
       console.log(`Creating secure backup requested by: ${user.email}`);
       
+      // Capture request details for logging
+      const clientIp = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 
+                       (req.connection.socket ? req.connection.socket.remoteAddress : null) || 
+                       req.headers['x-forwarded-for'] || 'unknown';
+      const userAgent = req.headers['user-agent'] || 'unknown';
+      
       // Import backup service
       const { createSecureBackup, generateBackupReport, sendBackupNotification } = await import('./services/backup-service');
       
@@ -12537,7 +12543,24 @@ ${urls}`
       // Send encrypted backup data
       res.json(backupData);
       
-      console.log(`Backup completed successfully: ${backupData.metadata.recordCounts.orders} orders, ${Object.values(backupData.metadata.recordCounts).reduce((sum, count) => sum + count, 0)} total records`);
+      const totalRecords = Object.values(backupData.metadata.recordCounts).reduce((sum, count) => sum + count, 0);
+      console.log(`Backup completed successfully: ${backupData.metadata.recordCounts.orders} orders, ${totalRecords} total records`);
+      
+      // Log the backup download
+      try {
+        await storage.createBackupLog({
+          userId: user.id,
+          userEmail: user.email,
+          userName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+          ipAddress: Array.isArray(clientIp) ? clientIp[0] : clientIp,
+          userAgent,
+          backupSize: `${(JSON.stringify(backupData).length / 1024 / 1024).toFixed(2)} MB`,
+          recordCount: totalRecords
+        });
+      } catch (logError) {
+        console.error('Failed to log backup download:', logError);
+        // Don't fail the backup for logging errors
+      }
       
       // Send success notification email
       sendBackupNotification(backupData, true).catch(error => {
@@ -12619,6 +12642,29 @@ ${urls}`
     } catch (error: any) {
       console.error('Backup report failed:', error);
       res.status(500).json({ error: 'Failed to generate backup report' });
+    }
+  });
+
+  // Get backup download logs
+  app.get('/api/backup/logs', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict backup logs to rpacker@gmail.com only
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Backup access restricted to authorized personnel only' });
+      }
+
+      const limit = parseInt(req.query.limit as string) || 50;
+      const logs = await storage.getBackupLogs(limit);
+
+      res.json(logs);
+    } catch (error: any) {
+      console.error('Backup logs failed:', error);
+      res.status(500).json({ error: 'Failed to retrieve backup logs' });
     }
   });
 

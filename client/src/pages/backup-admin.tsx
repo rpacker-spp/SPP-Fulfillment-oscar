@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Separator } from '@/components/ui/separator';
-import { Download, Shield, Database, CheckCircle, AlertTriangle, Loader2 } from 'lucide-react';
+import { Download, Shield, Database, CheckCircle, AlertTriangle, Loader2, History, User, Calendar, Monitor } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 interface BackupReport {
@@ -14,6 +14,18 @@ interface BackupReport {
   environment: string;
   recordCounts: Record<string, number>;
   totalRecords: number;
+}
+
+interface BackupLog {
+  id: number;
+  userId: string;
+  userEmail: string;
+  userName: string;
+  ipAddress: string;
+  userAgent: string | null;
+  backupSize: string | null;
+  recordCount: number | null;
+  downloadedAt: string;
 }
 
 export function BackupAdminPage() {
@@ -43,6 +55,18 @@ export function BackupAdminPage() {
       const response = await fetch('/api/backup/report');
       if (!response.ok) {
         throw new Error('Failed to fetch backup report');
+      }
+      return response.json();
+    }
+  });
+
+  // Fetch backup logs (download history)
+  const { data: backupLogs, isLoading: logsLoading } = useQuery<BackupLog[]>({
+    queryKey: ['/api/backup/logs'],
+    queryFn: async () => {
+      const response = await fetch('/api/backup/logs?limit=20');
+      if (!response.ok) {
+        throw new Error('Failed to fetch backup logs');
       }
       return response.json();
     }
@@ -86,8 +110,9 @@ export function BackupAdminPage() {
         description: `Warehouse data backup downloaded: ${filename}`,
       });
 
-      // Refresh the report
+      // Refresh the report and logs
       queryClient.invalidateQueries({ queryKey: ['/api/backup/report'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/backup/logs'] });
 
     } catch (error: any) {
       console.error('Backup creation failed:', error);
@@ -259,6 +284,90 @@ export function BackupAdminPage() {
                 </ul>
               </div>
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Backup Download History */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <History className="h-5 w-5" />
+              Download History
+            </CardTitle>
+            <CardDescription>
+              Recent backup downloads with user details and access information
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {logsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin mr-2" />
+                Loading download history...
+              </div>
+            ) : !backupLogs || backupLogs.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <History className="h-12 w-12 mx-auto mb-2 opacity-50" />
+                <p>No backup downloads recorded yet</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {backupLogs.map((log) => (
+                  <div
+                    key={log.id}
+                    className="border rounded-lg p-4 bg-muted/30"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div className="space-y-2">
+                        <div className="flex items-center gap-2">
+                          <User className="h-4 w-4 text-blue-600" />
+                          <span className="font-medium">{log.userName}</span>
+                          <Badge variant="secondary" className="text-xs">
+                            {log.userEmail}
+                          </Badge>
+                        </div>
+                        
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm text-muted-foreground">
+                          <div className="flex items-center gap-2">
+                            <Calendar className="h-3 w-3" />
+                            <span>{new Date(log.downloadedAt).toLocaleString()}</span>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Monitor className="h-3 w-3" />
+                            <span className="font-mono">{log.ipAddress}</span>
+                          </div>
+                        </div>
+
+                        {log.backupSize && (
+                          <div className="text-sm text-muted-foreground">
+                            <strong>Size:</strong> {log.backupSize}
+                            {log.recordCount && (
+                              <span> • <strong>Records:</strong> {log.recordCount.toLocaleString()}</span>
+                            )}
+                          </div>
+                        )}
+
+                        {log.userAgent && (
+                          <details className="text-xs text-muted-foreground">
+                            <summary className="cursor-pointer hover:text-foreground">
+                              User Agent
+                            </summary>
+                            <p className="mt-1 font-mono bg-muted p-2 rounded text-xs break-all">
+                              {log.userAgent}
+                            </p>
+                          </details>
+                        )}
+                      </div>
+                      
+                      <div className="text-right">
+                        <Badge variant="outline" className="text-green-600 border-green-600">
+                          ✓ Downloaded
+                        </Badge>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       </div>
