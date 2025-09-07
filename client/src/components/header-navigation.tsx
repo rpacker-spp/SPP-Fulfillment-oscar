@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import SupermanLogo from "@/components/superman-logo";
-import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut, Bot } from "lucide-react";
+import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut, Bot, Database } from "lucide-react";
 
 export function HeaderNavigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -46,6 +46,7 @@ export function HeaderNavigation() {
 
   const adminItems = [
     { href: '/admin/users', icon: Shield, label: 'User Management' },
+    { href: '/admin/backup', icon: Database, label: 'Database Backup' },
   ];
 
   return (

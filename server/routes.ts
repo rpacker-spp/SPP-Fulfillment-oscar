@@ -12498,6 +12498,104 @@ ${urls}`
     }
   });
 
+  // ================================
+  // SECURE BACKUP ENDPOINTS
+  // ================================
+  
+  // Create secure backup (READ-ONLY operation)
+  app.post('/api/backup/create', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Check if user is authorized for backups (admin only)
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required for backup operations' });
+      }
+
+      console.log(`Creating secure backup requested by: ${user.email}`);
+      
+      // Import backup service
+      const { createSecureBackup, generateBackupReport } = await import('./services/backup-service');
+      
+      // Create comprehensive backup (READ-ONLY operations)
+      const backupData = await createSecureBackup();
+      
+      // Generate backup report
+      const report = generateBackupReport(backupData);
+      
+      // Set secure download headers
+      const timestamp = new Date().toISOString().split('T')[0];
+      const filename = `oscar-warehouse-backup-${timestamp}.json`;
+      
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.setHeader('Content-Type', 'application/json');
+      res.setHeader('X-Backup-Report', Buffer.from(report).toString('base64'));
+      
+      // Send encrypted backup data
+      res.json(backupData);
+      
+      console.log(`Backup completed successfully: ${backupData.metadata.recordCounts.orders} orders, ${Object.values(backupData.metadata.recordCounts).reduce((sum, count) => sum + count, 0)} total records`);
+      
+    } catch (error: any) {
+      console.error('Backup creation failed:', error);
+      res.status(500).json({ 
+        error: 'Backup creation failed',
+        message: error.message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
+  // Get backup report only (for UI display)
+  app.get('/api/backup/report', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      // Get record counts for backup preview (READ-ONLY)
+      const counts = await Promise.all([
+        storage.getAllOrders().then(data => data.length),
+        storage.getFulfillmentLogs().then(data => data.length),
+        storage.getAllInvoices().then(data => data.length),
+        storage.getAllB2bQuotes().then(data => data.length),
+        storage.getAllProducts().then(data => data.length),
+        storage.getAllPickLists().then(data => data.length),
+        storage.getAuthorizedUsers().then(data => data.length)
+      ]);
+
+      const summary = {
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV || 'development',
+        recordCounts: {
+          orders: counts[0],
+          fulfillmentLogs: counts[1], 
+          invoices: counts[2],
+          b2bQuotes: counts[3],
+          products: counts[4],
+          pickLists: counts[5],
+          users: counts[6]
+        },
+        totalRecords: counts.reduce((sum, count) => sum + count, 0)
+      };
+
+      res.json(summary);
+    } catch (error: any) {
+      console.error('Backup report failed:', error);
+      res.status(500).json({ error: 'Failed to generate backup report' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

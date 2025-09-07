@@ -77,6 +77,18 @@ import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
 
 export interface IStorage {
+  // Backup operations (READ-ONLY for data protection)
+  getAllOrders(): Promise<Order[]>;
+  getAllInvoices(): Promise<Invoice[]>;
+  getAllInvoiceHistory(): Promise<InvoiceHistory[]>;
+  getAllInvoiceSettings(): Promise<InvoiceSettings[]>;
+  getAllB2bQuotes(): Promise<B2bQuote[]>;
+  getAllB2bQuoteItems(): Promise<B2bQuoteItem[]>;
+  getAllProducts(): Promise<Product[]>;
+  getAllPickLists(): Promise<PickList[]>;
+  getAllPickListItems(): Promise<PickListItemDB[]>;
+  getAllSyncStatus(): Promise<SyncStatus[]>;
+
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
@@ -1663,6 +1675,47 @@ export class DatabaseStorage implements IStorage {
         .returning();
       return created;
     }
+  }
+
+  // Backup operations (READ-ONLY for data protection)
+  async getAllOrders(): Promise<Order[]> {
+    return db.select().from(orders).orderBy(desc(orders.createdAt));
+  }
+
+  async getAllInvoices(): Promise<Invoice[]> {
+    return db.select().from(invoices).orderBy(desc(invoices.createdAt));
+  }
+
+  async getAllInvoiceHistory(): Promise<InvoiceHistory[]> {
+    return db.select().from(invoiceHistory).orderBy(desc(invoiceHistory.createdAt));
+  }
+
+  async getAllInvoiceSettings(): Promise<InvoiceSettings[]> {
+    return db.select().from(invoiceSettings).orderBy(invoiceSettings.key);
+  }
+
+  async getAllB2bQuotes(): Promise<B2bQuote[]> {
+    return db.select().from(b2bQuotes).orderBy(desc(b2bQuotes.createdAt));
+  }
+
+  async getAllB2bQuoteItems(): Promise<B2bQuoteItem[]> {
+    return db.select().from(b2bQuoteItems).orderBy(b2bQuoteItems.quoteId);
+  }
+
+  async getAllProducts(): Promise<Product[]> {
+    return db.select().from(products).orderBy(products.sku);
+  }
+
+  async getAllPickLists(): Promise<PickList[]> {
+    return db.select().from(pickLists).orderBy(desc(pickLists.createdAt));
+  }
+
+  async getAllPickListItems(): Promise<PickListItemDB[]> {
+    return db.select().from(pickListItems).orderBy(pickListItems.pickListId);
+  }
+
+  async getAllSyncStatus(): Promise<SyncStatus[]> {
+    return db.select().from(syncStatus).orderBy(desc(syncStatus.startedAt));
   }
 }
 
