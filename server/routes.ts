@@ -12510,10 +12510,9 @@ ${urls}`
         return res.status(401).json({ error: 'Authentication required' });
       }
 
-      // Check if user is authorized for backups (admin only)
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required for backup operations' });
+      // Check if user is authorized for backups (rpacker@gmail.com only)
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Backup access restricted to authorized personnel only' });
       }
 
       console.log(`Creating secure backup requested by: ${user.email}`);
@@ -12558,9 +12557,9 @@ ${urls}`
         return res.status(401).json({ error: 'Authentication required' });
       }
 
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
+      // Restrict backup reports to rpacker@gmail.com only
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Backup access restricted to authorized personnel only' });
       }
 
       // Get record counts for backup preview (READ-ONLY)

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -19,6 +20,21 @@ export function BackupAdminPage() {
   const [isCreatingBackup, setIsCreatingBackup] = useState(false);
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+
+  // Restrict access to rpacker@gmail.com only
+  if (user?.email !== 'rpacker@gmail.com') {
+    return (
+      <div className="container mx-auto p-6 max-w-2xl">
+        <Alert>
+          <AlertTriangle className="h-4 w-4" />
+          <AlertDescription>
+            <strong>Access Denied:</strong> Database backup functionality is restricted to authorized personnel only.
+          </AlertDescription>
+        </Alert>
+      </div>
+    );
+  }
 
   // Fetch backup report (preview of data to be backed up)
   const { data: backupReport, isLoading: reportLoading } = useQuery<BackupReport>({
