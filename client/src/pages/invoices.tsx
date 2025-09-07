@@ -79,6 +79,7 @@ export default function InvoicesPage() {
   const [bulkGenerateDialogOpen, setBulkGenerateDialogOpen] = useState(false);
   const [bulkDeleteDialogOpen, setBulkDeleteDialogOpen] = useState(false);
   const [bulkOrderIds, setBulkOrderIds] = useState("");
+  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false);
   
   // Form states
   const [orderId, setOrderId] = useState("");
@@ -154,7 +155,6 @@ export default function InvoicesPage() {
         description: `Connected to ${data.account?.type || 'Unknown'} account`,
       });
       setApiKeyDialogOpen(false);
-      setNewApiKey("");
     },
     onError: (error: any) => {
       toast({
