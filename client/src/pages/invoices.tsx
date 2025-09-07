@@ -53,6 +53,8 @@ import {
   Loader2,
   ExternalLink,
   Save,
+  Key,
+  AlertTriangle,
   Trash2,
   MoreHorizontal,
   Check,
@@ -60,6 +62,7 @@ import {
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
+import { ApiKeyDialog } from "./invoices-api-key-dialog";
 
 export default function InvoicesPage() {
   const { toast } = useToast();
@@ -85,6 +88,11 @@ export default function InvoicesPage() {
   const [editData, setEditData] = useState<any>({});
   const [emailTemplate, setEmailTemplate] = useState("");
   
+  // SendGrid API key management
+  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false);
+  const [newApiKey, setNewApiKey] = useState("");
+  const [validatingApiKey, setValidatingApiKey] = useState(false);
+  
   // Fetch invoices
   const { data: invoices = [], isLoading: invoicesLoading } = useQuery({
     queryKey: ['/api/invoices'],
@@ -99,6 +107,62 @@ export default function InvoicesPage() {
   // Fetch email template setting
   const { data: emailTemplateSetting } = useQuery({
     queryKey: ['/api/invoices/settings/email_template'],
+  });
+
+  // Validate SendGrid API key
+  const validateSendGrid = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/validate-sendgrid');
+      if (!response.ok) throw new Error('Failed to validate SendGrid');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: data.valid ? "✅ SendGrid Valid" : "❌ SendGrid Invalid",
+        description: data.valid ? 
+          `Connected to ${data.account?.type || 'Unknown'} account` :
+          `Error: ${data.error?.message || 'Unknown error'}`,
+        variant: data.valid ? "default" : "destructive",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "SendGrid Check Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update SendGrid API key mutation
+  const updateApiKey = useMutation({
+    mutationFn: async (apiKey: string) => {
+      const response = await fetch('/api/invoices/update-sendgrid-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey }),
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.error || 'Failed to update API key');
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "✅ API Key Updated",
+        description: `Connected to ${data.account?.type || 'Unknown'} account`,
+      });
+      setApiKeyDialogOpen(false);
+      setNewApiKey("");
+    },
+    onError: (error: any) => {
+      toast({
+        title: "API Key Update Failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
   });
 
   // Default email template
@@ -865,7 +929,43 @@ SuperPharmacyPlus Team`;
           </Card>
         </TabsContent>
         
-        <TabsContent value="settings">
+        <TabsContent value="settings" className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>SendGrid Configuration</CardTitle>
+              <CardDescription>Manage email delivery settings</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex items-center justify-between p-4 border rounded-lg">
+                <div>
+                  <h3 className="font-medium">API Key Status</h3>
+                  <p className="text-sm text-muted-foreground">Validate and update SendGrid API key</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button 
+                    variant="outline" 
+                    onClick={() => validateSendGrid.mutate()}
+                    disabled={validateSendGrid.isPending}
+                  >
+                    {validateSendGrid.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                    ) : (
+                      <AlertTriangle className="h-4 w-4 mr-2" />
+                    )}
+                    Check Status
+                  </Button>
+                  <Button 
+                    variant="secondary"
+                    onClick={() => setApiKeyDialogOpen(true)}
+                  >
+                    <Key className="h-4 w-4 mr-2" />
+                    Update API Key
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+          
           <Card>
             <CardHeader>
               <CardTitle>Invoice Settings</CardTitle>
@@ -1620,6 +1720,14 @@ SuperPharmacyPlus Team`;
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* SendGrid API Key Dialog */}
+      <ApiKeyDialog
+        open={apiKeyDialogOpen}
+        onOpenChange={setApiKeyDialogOpen}
+        onUpdateApiKey={(apiKey) => updateApiKey.mutateAsync(apiKey)}
+        isUpdating={updateApiKey.isPending}
+      />
     </div>
   );
 }

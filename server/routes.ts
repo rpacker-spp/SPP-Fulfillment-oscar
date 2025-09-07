@@ -12700,6 +12700,86 @@ ${urls}`
     }
   });
 
+  // Update SendGrid API key endpoint
+  app.post('/api/invoices/update-sendgrid-key', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict to rpacker@gmail.com only
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Access restricted to authorized personnel only' });
+      }
+
+      const { apiKey } = req.body;
+      if (!apiKey) {
+        return res.status(400).json({ error: 'API key is required' });
+      }
+
+      // Validate the new API key format
+      if (!apiKey.startsWith('SG.') || apiKey.length < 60) {
+        return res.status(400).json({ error: 'Invalid SendGrid API key format' });
+      }
+
+      console.log(`Updating SendGrid API Key requested by: ${user.email}`);
+      console.log(`New API Key prefix: ${apiKey.substring(0, 10)}...`);
+
+      // Test the new API key before updating
+      const testResponse = await fetch('https://api.sendgrid.com/v3/user/account', {
+        method: 'GET',
+        headers: {
+          'Authorization': `Bearer ${apiKey}`,
+          'Content-Type': 'application/json'
+        }
+      });
+
+      const accountInfo = await testResponse.json();
+
+      if (!testResponse.ok) {
+        return res.status(400).json({ 
+          error: 'Invalid API key',
+          details: accountInfo.errors || accountInfo
+        });
+      }
+
+      // Update environment variable (this updates the runtime environment)
+      process.env.SENDGRID_API_KEY = apiKey;
+      
+      // Re-initialize SendGrid with new key
+      const sgMail = await import('@sendgrid/mail');
+      sgMail.default.setApiKey(apiKey);
+
+      console.log(`✅ SendGrid API Key updated successfully`);
+      console.log(`New account info:`, {
+        type: accountInfo.type,
+        reputation: accountInfo.reputation,
+        package: accountInfo.package
+      });
+
+      res.json({
+        success: true,
+        message: 'SendGrid API key updated successfully',
+        account: {
+          type: accountInfo.type,
+          reputation: accountInfo.reputation,
+          package: accountInfo.package
+        },
+        apiKeyPrefix: apiKey.substring(0, 10) + '...',
+        timestamp: new Date().toISOString()
+      });
+
+    } catch (error: any) {
+      console.error('SendGrid API key update failed:', error);
+      res.status(500).json({ 
+        error: 'Failed to update API key',
+        message: error.message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
   // Test email endpoint for debugging delivery issues
   app.post('/api/invoices/test-email', isAuthenticated, async (req, res) => {
     try {
