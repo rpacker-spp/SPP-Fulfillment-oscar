@@ -1,6 +1,9 @@
 import { storage } from '../storage';
 import * as crypto from 'crypto';
 
+// Email notification constants
+const BACKUP_NOTIFICATION_EMAIL = 'roy.p@superpharmacyplus.com.au';
+
 export interface BackupMetadata {
   timestamp: string;
   version: string;
@@ -229,4 +232,68 @@ Note: This backup contains all warehouse management data including:
 orders, fulfillment logs, invoices, B2B quotes, product catalog,
 pick lists, and system configuration data.
 `;
+}
+
+/**
+ * Send backup notification email
+ */
+export async function sendBackupNotification(backupData: SecureBackupData, success: boolean = true): Promise<void> {
+  try {
+    // Use existing SendGrid service
+    const { sendEmail } = await import('./invoice-email');
+    
+    const subject = success 
+      ? 'OSCAR Backup Completed Successfully'
+      : 'OSCAR Backup Failed - Attention Required';
+    
+    const totalRecords = Object.values(backupData.metadata.recordCounts).reduce((sum, count) => sum + count, 0);
+    
+    const html = success ? `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #2563eb;">✅ OSCAR Database Backup Completed</h2>
+        
+        <div style="background-color: #f0f9ff; padding: 20px; border-radius: 8px; margin: 20px 0;">
+          <h3>Backup Summary</h3>
+          <p><strong>Timestamp:</strong> ${new Date(backupData.metadata.timestamp).toLocaleString()}</p>
+          <p><strong>Environment:</strong> ${backupData.metadata.environment.toUpperCase()}</p>
+          <p><strong>Total Records:</strong> ${totalRecords.toLocaleString()}</p>
+          <p><strong>Checksum:</strong> ${backupData.metadata.checksum.substring(0, 16)}...</p>
+        </div>
+        
+        <div style="background-color: #f9fafb; padding: 15px; border-radius: 8px;">
+          <h4>Data Included:</h4>
+          <ul>
+            ${Object.entries(backupData.metadata.recordCounts)
+              .map(([type, count]) => `<li>${type}: ${count.toLocaleString()} records</li>`)
+              .join('')}
+          </ul>
+        </div>
+        
+        <p style="margin-top: 20px; font-size: 14px; color: #6b7280;">
+          This backup contains sensitive warehouse management data. Store securely and ensure compliance with data protection regulations.
+        </p>
+      </div>
+    ` : `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+        <h2 style="color: #dc2626;">❌ OSCAR Database Backup Failed</h2>
+        
+        <div style="background-color: #fef2f2; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #dc2626;">
+          <p><strong>Backup attempt failed:</strong> ${new Date().toLocaleString()}</p>
+          <p>The automated backup process encountered an error and was unable to complete successfully.</p>
+          <p><strong>Action Required:</strong> Please check the backup system and retry manually if needed.</p>
+        </div>
+      </div>
+    `;
+
+    await sendEmail({
+      to: BACKUP_NOTIFICATION_EMAIL,
+      subject,
+      html
+    });
+
+    console.log(`Backup notification sent to ${BACKUP_NOTIFICATION_EMAIL}`);
+  } catch (error) {
+    console.error('Failed to send backup notification:', error);
+    // Don't throw error as this shouldn't break the backup process
+  }
 }

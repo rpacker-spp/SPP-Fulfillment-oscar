@@ -12518,7 +12518,7 @@ ${urls}`
       console.log(`Creating secure backup requested by: ${user.email}`);
       
       // Import backup service
-      const { createSecureBackup, generateBackupReport } = await import('./services/backup-service');
+      const { createSecureBackup, generateBackupReport, sendBackupNotification } = await import('./services/backup-service');
       
       // Create comprehensive backup (READ-ONLY operations)
       const backupData = await createSecureBackup();
@@ -12539,8 +12539,35 @@ ${urls}`
       
       console.log(`Backup completed successfully: ${backupData.metadata.recordCounts.orders} orders, ${Object.values(backupData.metadata.recordCounts).reduce((sum, count) => sum + count, 0)} total records`);
       
+      // Send success notification email
+      sendBackupNotification(backupData, true).catch(error => {
+        console.error('Failed to send backup notification:', error);
+      });
+      
     } catch (error: any) {
       console.error('Backup creation failed:', error);
+      
+      // Send failure notification email
+      try {
+        const { sendBackupNotification } = await import('./services/backup-service');
+        const failureData = {
+          metadata: {
+            timestamp: new Date().toISOString(),
+            version: '1.0.0',
+            environment: process.env.NODE_ENV || 'development',
+            dataTypes: [],
+            recordCounts: {},
+            checksum: ''
+          },
+          data: {} as any
+        };
+        sendBackupNotification(failureData, false).catch(notificationError => {
+          console.error('Failed to send backup failure notification:', notificationError);
+        });
+      } catch (notificationError) {
+        console.error('Failed to send backup failure notification:', notificationError);
+      }
+      
       res.status(500).json({ 
         error: 'Backup creation failed',
         message: error.message,
