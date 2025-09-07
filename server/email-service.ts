@@ -9,6 +9,7 @@ interface EmailParams {
   subject: string;
   html: string;
   from?: string;
+  replyTo?: string;
 }
 
 export async function sendEmail(params: EmailParams): Promise<boolean> {
@@ -20,7 +21,8 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
   try {
     const msg = {
       to: params.to,
-      from: params.from || 'noreply@superpharmacyplus.com', // Use your verified sender
+      from: params.from || 'donotreply@invoices.superpharmacyplus.com.au',
+      replyTo: params.replyTo || 'cs@superpharmacyplus.com.au',
       subject: params.subject,
       html: params.html,
     };

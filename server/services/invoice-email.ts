@@ -131,7 +131,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     const variables = extractTemplateVariables(orderData, orderId);
     
     // Substitute variables in the template
-    const customizedBody = substituteVariables(emailTemplate, variables || {});
+    const customizedBody = substituteVariables(emailTemplate, variables);
     
     // Always CC to cs@superpharmacyplus.com.au
     const ccAddresses = ['cs@superpharmacyplus.com.au'];
@@ -147,7 +147,8 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     const msg = {
       to: toEmail,
       cc: ccAddresses,
-      from: 'onlineinvoices@superpharmacyplus.com.au',
+      from: 'donotreply@invoices.superpharmacyplus.com.au',
+      replyTo: 'cs@superpharmacyplus.com.au',
       subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
       text: customizedBody,
       html: `
@@ -199,7 +200,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     
     // Log successful email submission
     console.log(`✅ Email successfully submitted to SendGrid for Order #${orderId}`);
-    console.log(`📧 Email sent from: onlineinvoices@superpharmacyplus.com.au to: ${toEmail}`);
+    console.log(`📧 Email sent from: donotreply@invoices.superpharmacyplus.com.au to: ${toEmail}`);
     console.log(`📋 CC addresses: ${ccAddresses.join(', ')}`);
     console.log(`🆔 SendGrid Message ID: ${messageId}`);
     
@@ -239,7 +240,8 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
 async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string, errorCode?: string, statusCode?: number) {
   const errorMsg = {
     to: 'cs@superpharmacyplus.com.au',
-    from: 'onlineinvoices@superpharmacyplus.com.au',
+    from: 'donotreply@invoices.superpharmacyplus.com.au',
+    replyTo: 'cs@superpharmacyplus.com.au',
     subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
     text: `An error occurred while sending the invoice for Order #${orderId}.
     
@@ -249,7 +251,7 @@ Error Code: ${errorCode || 'N/A'}
 HTTP Status: ${statusCode || 'N/A'}
 Time: ${new Date().toISOString()}
 
-This email was sent from: onlineinvoices@superpharmacyplus.com.au
+This email was sent from: donotreply@invoices.superpharmacyplus.com.au
 Please check the system logs and retry sending the invoice manually.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 2px solid #ff0000; padding: 20px;">
@@ -261,7 +263,7 @@ Please check the system logs and retry sending the invoice manually.`,
           <p><strong>Error Code:</strong> ${errorCode || 'N/A'}</p>
           <p><strong>HTTP Status:</strong> ${statusCode || 'N/A'}</p>
           <p><strong>Time:</strong> ${new Date().toISOString()}</p>
-          <p><strong>From Address:</strong> onlineinvoices@superpharmacyplus.com.au</p>
+          <p><strong>From Address:</strong> donotreply@invoices.superpharmacyplus.com.au</p>
         </div>
         <p>Please check the system logs and retry sending the invoice manually.</p>
       </div>
