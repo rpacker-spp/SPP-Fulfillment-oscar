@@ -105,10 +105,24 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
   };
 }
 
+// Email validation helper
+function isValidEmail(email: string): boolean {
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  return emailRegex.test(email);
+}
+
 export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<EmailResult> {
   const { toEmail, ccEmail, orderId, pdfBuffer, fileName, orderData } = params;
   
   try {
+    // Validate email addresses before sending
+    if (!isValidEmail(toEmail)) {
+      throw new Error(`Invalid recipient email address: ${toEmail}`);
+    }
+    
+    if (ccEmail && !isValidEmail(ccEmail)) {
+      throw new Error(`Invalid CC email address: ${ccEmail}`);
+    }
     // Get custom email template from settings
     const templateSetting = await storage.getInvoiceSetting('email_template');
     const emailTemplate = templateSetting?.value || DEFAULT_EMAIL_TEMPLATE;
@@ -133,7 +147,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     const msg = {
       to: toEmail,
       cc: ccAddresses,
-      from: 'cs@superpharmacyplus.com.au',
+      from: 'onlineinvoices@superpharmacyplus.com.au',
       subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
       text: customizedBody,
       html: `
@@ -152,17 +166,60 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
       ]
     };
     
+    console.log(`Attempting to send invoice email for Order #${orderId} to ${toEmail}`);
+    console.log(`Email details:`, {
+      to: toEmail,
+      cc: ccAddresses,
+      from: 'onlineinvoices@superpharmacyplus.com.au',
+      subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
+      attachmentSize: `${(pdfBuffer.length / 1024).toFixed(2)}KB`
+    });
+
     const response = await sgMail.send(msg);
+    
+    // Enhanced logging for SendGrid response
+    const messageId = response[0].headers['x-message-id'] || '';
+    const statusCode = response[0].statusCode;
+    
+    console.log(`SendGrid response for Order #${orderId}:`, {
+      statusCode,
+      messageId,
+      body: response[0].body,
+      headers: {
+        'x-message-id': messageId,
+        'x-ratelimit-remaining': response[0].headers['x-ratelimit-remaining'],
+        'x-ratelimit-reset': response[0].headers['x-ratelimit-reset']
+      }
+    });
+    
+    // Log successful email submission
+    console.log(`✅ Email successfully submitted to SendGrid for Order #${orderId}`);
+    console.log(`📧 Email sent from: onlineinvoices@superpharmacyplus.com.au to: ${toEmail}`);
+    console.log(`📋 CC addresses: ${ccAddresses.join(', ')}`);
+    console.log(`🆔 SendGrid Message ID: ${messageId}`);
+    
     return {
       success: true,
-      messageId: response[0].headers['x-message-id'] || ''
+      messageId: messageId
     };
   } catch (error: any) {
-    console.error('SendGrid error:', error);
+    // Enhanced error logging
+    console.error(`❌ Failed to send invoice email for Order #${orderId}:`, {
+      recipient: toEmail,
+      errorCode: error.code,
+      errorMessage: error.message,
+      response: error.response?.body,
+      statusCode: error.response?.statusCode
+    });
+    
+    // Check if it's a specific SendGrid error
+    if (error.response && error.response.body && error.response.body.errors) {
+      console.error('SendGrid API errors:', error.response.body.errors);
+    }
     
     // Send error notification to cs@superpharmacyplus.com.au
     try {
-      await sendErrorNotification(orderId, toEmail, error.message);
+      await sendErrorNotification(orderId, toEmail, error.message, error.code, error.response?.statusCode);
     } catch (notificationError) {
       console.error('Failed to send error notification:', notificationError);
     }
@@ -174,17 +231,20 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
   }
 }
 
-async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string) {
+async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string, errorCode?: string, statusCode?: number) {
   const errorMsg = {
     to: 'cs@superpharmacyplus.com.au',
-    from: 'cs@superpharmacyplus.com.au',
+    from: 'onlineinvoices@superpharmacyplus.com.au',
     subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
     text: `An error occurred while sending the invoice for Order #${orderId}.
     
 Original Recipient: ${originalRecipient}
 Error: ${errorMessage}
+Error Code: ${errorCode || 'N/A'}
+HTTP Status: ${statusCode || 'N/A'}
 Time: ${new Date().toISOString()}
 
+This email was sent from: onlineinvoices@superpharmacyplus.com.au
 Please check the system logs and retry sending the invoice manually.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 2px solid #ff0000; padding: 20px;">
@@ -193,7 +253,10 @@ Please check the system logs and retry sending the invoice manually.`,
         <div style="background: #f5f5f5; padding: 10px; margin: 10px 0;">
           <p><strong>Original Recipient:</strong> ${originalRecipient}</p>
           <p><strong>Error:</strong> ${errorMessage}</p>
+          <p><strong>Error Code:</strong> ${errorCode || 'N/A'}</p>
+          <p><strong>HTTP Status:</strong> ${statusCode || 'N/A'}</p>
           <p><strong>Time:</strong> ${new Date().toISOString()}</p>
+          <p><strong>From Address:</strong> onlineinvoices@superpharmacyplus.com.au</p>
         </div>
         <p>Please check the system logs and retry sending the invoice manually.</p>
       </div>
@@ -201,4 +264,69 @@ Please check the system logs and retry sending the invoice manually.`,
   };
   
   await sgMail.send(errorMsg);
+}
+
+// Function to send test email for debugging
+export async function sendTestEmail(toEmail: string): Promise<EmailResult> {
+  if (!isValidEmail(toEmail)) {
+    return {
+      success: false,
+      error: `Invalid email address: ${toEmail}`
+    };
+  }
+
+  try {
+    console.log(`Sending test email to: ${toEmail}`);
+    
+    const testMsg = {
+      to: toEmail,
+      from: 'onlineinvoices@superpharmacyplus.com.au',
+      subject: 'SuperPharmacyPlus Email Test',
+      text: `This is a test email from SuperPharmacyPlus invoice system.
+      
+From: onlineinvoices@superpharmacyplus.com.au
+To: ${toEmail}
+Time: ${new Date().toISOString()}
+
+If you receive this email, the email system is working correctly.`,
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px; border: 2px solid #0066CC;">
+          <h2 style="color: #0066CC;">✅ SuperPharmacyPlus Email Test</h2>
+          <p>This is a test email from the SuperPharmacyPlus invoice system.</p>
+          <div style="background: #f0f9ff; padding: 15px; margin: 15px 0; border-radius: 8px;">
+            <p><strong>From:</strong> onlineinvoices@superpharmacyplus.com.au</p>
+            <p><strong>To:</strong> ${toEmail}</p>
+            <p><strong>Time:</strong> ${new Date().toISOString()}</p>
+          </div>
+          <p style="color: #28a745;">If you receive this email, the email system is working correctly!</p>
+        </div>
+      `
+    };
+
+    const response = await sgMail.send(testMsg);
+    const messageId = response[0].headers['x-message-id'] || '';
+    
+    console.log(`✅ Test email sent successfully:`, {
+      to: toEmail,
+      messageId,
+      statusCode: response[0].statusCode
+    });
+
+    return {
+      success: true,
+      messageId
+    };
+
+  } catch (error: any) {
+    console.error(`❌ Test email failed:`, {
+      recipient: toEmail,
+      error: error.message,
+      code: error.code
+    });
+
+    return {
+      success: false,
+      error: error.message || 'Failed to send test email'
+    };
+  }
 }

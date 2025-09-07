@@ -12668,6 +12668,54 @@ ${urls}`
     }
   });
 
+  // Test email endpoint for debugging delivery issues
+  app.post('/api/invoices/test-email', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict test email to rpacker@gmail.com only
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Test email access restricted to authorized personnel only' });
+      }
+
+      const { testEmail } = req.body;
+      if (!testEmail) {
+        return res.status(400).json({ error: 'Test email address is required' });
+      }
+
+      console.log(`Test email requested by ${user.email} for address: ${testEmail}`);
+      
+      const { sendTestEmail } = await import('./services/invoice-email');
+      const result = await sendTestEmail(testEmail);
+
+      if (result.success) {
+        res.json({
+          success: true,
+          message: `Test email sent to ${testEmail}`,
+          messageId: result.messageId,
+          timestamp: new Date().toISOString()
+        });
+      } else {
+        res.status(500).json({
+          success: false,
+          error: result.error,
+          timestamp: new Date().toISOString()
+        });
+      }
+
+    } catch (error: any) {
+      console.error('Test email endpoint error:', error);
+      res.status(500).json({ 
+        error: 'Test email failed',
+        message: error.message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }

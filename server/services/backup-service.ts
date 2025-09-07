@@ -240,7 +240,8 @@ pick lists, and system configuration data.
 export async function sendBackupNotification(backupData: SecureBackupData, success: boolean = true): Promise<void> {
   try {
     // Use existing SendGrid service
-    const { sendEmail } = await import('./invoice-email');
+    const sgMail = await import('@sendgrid/mail');
+    sgMail.default.setApiKey(process.env.SENDGRID_API_KEY || '');
     
     const subject = success 
       ? 'OSCAR Backup Completed Successfully'
@@ -285,11 +286,14 @@ export async function sendBackupNotification(backupData: SecureBackupData, succe
       </div>
     `;
 
-    await sendEmail({
+    const msg = {
       to: BACKUP_NOTIFICATION_EMAIL,
+      from: 'onlineinvoices@superpharmacyplus.com.au',
       subject,
       html
-    });
+    };
+
+    await sgMail.default.send(msg);
 
     console.log(`Backup notification sent to ${BACKUP_NOTIFICATION_EMAIL}`);
   } catch (error) {
