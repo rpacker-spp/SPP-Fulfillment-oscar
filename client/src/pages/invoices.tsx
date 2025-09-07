@@ -90,7 +90,6 @@ export default function InvoicesPage() {
   const [emailTemplate, setEmailTemplate] = useState("");
   
   // SendGrid API key management
-  const [apiKeyDialogOpen, setApiKeyDialogOpen] = useState(false);
   const [newApiKey, setNewApiKey] = useState("");
   const [validatingApiKey, setValidatingApiKey] = useState(false);
   
