@@ -12668,6 +12668,38 @@ ${urls}`
     }
   });
 
+  // Validate SendGrid API key endpoint
+  app.get('/api/invoices/validate-sendgrid', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict to rpacker@gmail.com only
+      if (user.email !== 'rpacker@gmail.com') {
+        return res.status(403).json({ error: 'Access restricted to authorized personnel only' });
+      }
+
+      const { validateSendGridKey } = await import('./services/invoice-email');
+      const validation = await validateSendGridKey();
+
+      res.json({
+        ...validation,
+        timestamp: new Date().toISOString(),
+        apiKeyPrefix: (process.env.SENDGRID_API_KEY || '').substring(0, 10) + '...'
+      });
+
+    } catch (error: any) {
+      console.error('SendGrid validation error:', error);
+      res.status(500).json({ 
+        error: 'Validation failed',
+        message: error.message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
   // Test email endpoint for debugging delivery issues
   app.post('/api/invoices/test-email', isAuthenticated, async (req, res) => {
     try {

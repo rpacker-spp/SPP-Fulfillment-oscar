@@ -167,6 +167,11 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     };
     
     console.log(`Attempting to send invoice email for Order #${orderId} to ${toEmail}`);
+    
+    // Log API key info for debugging (first 10 chars only for security)
+    const apiKey = process.env.SENDGRID_API_KEY || '';
+    console.log(`Using SendGrid API Key: ${apiKey.substring(0, 10)}...`);
+    
     console.log(`Email details:`, {
       to: toEmail,
       cc: ccAddresses,
@@ -264,6 +269,40 @@ Please check the system logs and retry sending the invoice manually.`,
   };
   
   await sgMail.send(errorMsg);
+}
+
+// Function to validate SendGrid API key and get account info
+export async function validateSendGridKey(): Promise<any> {
+  try {
+    const apiKey = process.env.SENDGRID_API_KEY || '';
+    console.log(`Validating SendGrid API Key: ${apiKey.substring(0, 10)}...`);
+    
+    // Test API key by making a simple API call
+    const response = await fetch('https://api.sendgrid.com/v3/user/account', {
+      method: 'GET',
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      }
+    });
+
+    const accountInfo = await response.json();
+    
+    if (response.ok) {
+      console.log(`✅ SendGrid API Key Valid - Account:`, {
+        type: accountInfo.type,
+        reputation: accountInfo.reputation,
+        package: accountInfo.package
+      });
+      return { valid: true, account: accountInfo };
+    } else {
+      console.error(`❌ SendGrid API Key Invalid:`, accountInfo);
+      return { valid: false, error: accountInfo };
+    }
+  } catch (error: any) {
+    console.error(`❌ SendGrid API Key Validation Failed:`, error.message);
+    return { valid: false, error: error.message };
+  }
 }
 
 // Function to send test email for debugging
