@@ -696,45 +696,29 @@ SuperPharmacyPlus Team`;
     ];
 
     return (
-      <>
-        {/* Desktop: Show all buttons */}
-        <div className="hidden md:flex gap-2">
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            className="h-6 w-6 p-0 data-[state=open]:bg-muted"
+          >
+            <MoreHorizontal className="h-3 w-3" />
+            <span className="sr-only">Open menu</span>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-36">
           {actions.map((action, index) => (
-            <Button
+            <DropdownMenuItem
               key={index}
-              variant="ghost"
-              size="sm"
               onClick={action.onClick}
-              className={action.className}
+              className={`cursor-pointer text-xs ${action.className}`}
             >
-              <action.icon className="h-4 w-4" />
-            </Button>
+              <action.icon className="mr-2 h-3 w-3" />
+              <span>{action.label}</span>
+            </DropdownMenuItem>
           ))}
-        </div>
-
-        {/* Mobile: Show dropdown */}
-        <div className="md:hidden">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm">
-                <MoreHorizontal className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-48">
-              {actions.map((action, index) => (
-                <DropdownMenuItem
-                  key={index}
-                  onClick={action.onClick}
-                  className={action.className}
-                >
-                  <action.icon className="h-4 w-4 mr-2" />
-                  {action.label}
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </>
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   };
   
@@ -1071,11 +1055,11 @@ SuperPharmacyPlus Team`;
                     </div>
                   </div>
 
-                  <div className="overflow-x-auto">
+                  <div className="w-full">
                     <Table>
                       <TableHeader>
                         <TableRow>
-                          <TableHead className="w-12 min-w-12">
+                          <TableHead className="w-8 p-2">
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1083,25 +1067,25 @@ SuperPharmacyPlus Team`;
                               className="p-0 h-auto"
                             >
                               {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
-                                <Check className="h-4 w-4" />
+                                <Check className="h-3 w-3" />
                               ) : (
-                                <div className="h-4 w-4 border rounded-sm" />
+                                <div className="h-3 w-3 border rounded-sm" />
                               )}
                             </Button>
                           </TableHead>
-                          <TableHead className="min-w-24">Order ID</TableHead>
-                          <TableHead className="hidden sm:table-cell min-w-48">Customer</TableHead>
-                          <TableHead className="min-w-20">Total</TableHead>
-                          <TableHead className="hidden lg:table-cell min-w-16">Status</TableHead>
-                          <TableHead className="hidden lg:table-cell min-w-20">Created</TableHead>
-                          <TableHead className="hidden xl:table-cell min-w-32">Last Sent</TableHead>
-                          <TableHead className="min-w-24">Actions</TableHead>
+                          <TableHead className="w-20 p-2">Order</TableHead>
+                          <TableHead className="hidden md:table-cell p-2">Customer</TableHead>
+                          <TableHead className="w-16 p-2 text-right">Total</TableHead>
+                          <TableHead className="hidden lg:table-cell w-16 p-2">Status</TableHead>
+                          <TableHead className="hidden xl:table-cell w-20 p-2">Created</TableHead>
+                          <TableHead className="hidden 2xl:table-cell w-24 p-2">Last Sent</TableHead>
+                          <TableHead className="w-16 p-2">Actions</TableHead>
                         </TableRow>
                       </TableHeader>
                     <TableBody>
                       {(invoices as any[]).map((invoice: any) => (
                           <TableRow key={invoice.id}>
-                          <TableCell>
+                          <TableCell className="p-2">
                             <Button
                               variant="ghost"
                               size="sm"
@@ -1109,32 +1093,36 @@ SuperPharmacyPlus Team`;
                               className="p-0 h-auto"
                             >
                               {selectedInvoices.includes(invoice.id) ? (
-                                <Check className="h-4 w-4" />
+                                <Check className="h-3 w-3" />
                               ) : (
-                                <div className="h-4 w-4 border rounded-sm" />
+                                <div className="h-3 w-3 border rounded-sm" />
                               )}
                             </Button>
                           </TableCell>
-                          <TableCell className="font-medium whitespace-nowrap">
-                            #{invoice.orderId}
+                          <TableCell className="font-medium p-2">
+                            <div className="text-xs">#{invoice.orderId}</div>
                           </TableCell>
-                          <TableCell className="hidden sm:table-cell">
-                            <div className="min-w-0">
-                              <div className="truncate">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
-                              <div className="text-sm text-gray-500 truncate">{invoice.billingEmail}</div>
+                          <TableCell className="hidden md:table-cell p-2">
+                            <div className="min-w-0 max-w-40">
+                              <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
+                              <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
                             </div>
                           </TableCell>
-                          <TableCell className="whitespace-nowrap">{formatCurrency(invoice.totals?.grandTotal || 0)}</TableCell>
-                          <TableCell className="hidden lg:table-cell">{getStatusBadge(invoice)}</TableCell>
-                          <TableCell className="hidden lg:table-cell whitespace-nowrap">
-                            {format(new Date(invoice.createdAt), 'dd/MM/yyyy')}
+                          <TableCell className="text-right p-2">
+                            <div className="text-sm font-medium">{formatCurrency(invoice.totals?.grandTotal || 0)}</div>
                           </TableCell>
-                          <TableCell className="hidden xl:table-cell whitespace-nowrap">
-                            {invoice.lastSentAt
-                              ? format(new Date(invoice.lastSentAt), 'dd/MM/yyyy HH:mm')
-                              : '-'}
+                          <TableCell className="hidden lg:table-cell p-2">{getStatusBadge(invoice)}</TableCell>
+                          <TableCell className="hidden xl:table-cell p-2">
+                            <div className="text-xs">{format(new Date(invoice.createdAt), 'dd/MM')}</div>
                           </TableCell>
-                          <TableCell>
+                          <TableCell className="hidden 2xl:table-cell p-2">
+                            <div className="text-xs">
+                              {invoice.lastSentAt
+                                ? format(new Date(invoice.lastSentAt), 'dd/MM HH:mm')
+                                : '-'}
+                            </div>
+                          </TableCell>
+                          <TableCell className="p-2">
                             <InvoiceActions invoice={invoice} />
                           </TableCell>
                         </TableRow>
