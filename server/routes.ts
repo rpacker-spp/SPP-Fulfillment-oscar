@@ -12490,7 +12490,7 @@ ${urls}`
   });
 
   // SendGrid event webhook for email tracking (opens, clicks, deliveries)
-  app.post('/api/webhooks/sendgrid-events', express.json({ limit: '10mb' }), async (req, res) => {
+  app.post('/api/webhooks/sendgrid-events', async (req, res) => {
     try {
       console.log('📧 SendGrid webhook events received:', req.body?.length || 0, 'events');
       
