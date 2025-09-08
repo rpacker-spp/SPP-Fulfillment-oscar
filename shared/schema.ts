@@ -1195,3 +1195,30 @@ export const insertWebhookLogSchema = createInsertSchema(webhookLogs).omit({
   createdAt: true
 });
 export type InsertWebhookLog = z.infer<typeof insertWebhookLogSchema>;
+
+// Webhook event tracking table for duplicate prevention
+export const webhookEvents = pgTable("webhook_events", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull(),
+  eventType: text("event_type").notNull(), // 'created' or 'statusUpdated'
+  scope: text("scope").notNull(), // e.g. store/order/created, store/order/statusUpdated
+  webhookHash: text("webhook_hash"), // BigCommerce webhook hash for verification
+  orderStatus: text("order_status"), // Order status at time of processing
+  previousStatus: text("previous_status"), // For status update events
+  invoiceGenerated: boolean("invoice_generated").default(false),
+  invoiceId: integer("invoice_id"),
+  processedAt: timestamp("processed_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdEventTypeIdx: index("webhook_events_order_event_idx").on(table.orderId, table.eventType),
+  orderIdIdx: index("webhook_events_order_id_idx").on(table.orderId),
+  processedAtIdx: index("webhook_events_processed_at_idx").on(table.processedAt)
+}));
+
+export type WebhookEvent = typeof webhookEvents.$inferSelect;
+export const insertWebhookEventSchema = createInsertSchema(webhookEvents).omit({
+  id: true,
+  processedAt: true,
+  createdAt: true
+});
+export type InsertWebhookEvent = z.infer<typeof insertWebhookEventSchema>;

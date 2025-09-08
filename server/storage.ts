@@ -78,6 +78,9 @@ import {
   webhookLogs,
   type WebhookLog,
   type InsertWebhookLog,
+  webhookEvents,
+  type WebhookEvent,
+  type InsertWebhookEvent,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -103,6 +106,11 @@ export interface IStorage {
   createWebhookLog(log: InsertWebhookLog): Promise<WebhookLog>;
   getWebhookLogs(limit?: number): Promise<WebhookLog[]>;
   getWebhookLogsByOrderId(orderId: string): Promise<WebhookLog[]>;
+
+  // Webhook event tracking operations
+  createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent>;
+  getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]>;
+  hasExistingInvoiceForOrder(orderId: string): Promise<boolean>;
 
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
@@ -1767,6 +1775,30 @@ export class DatabaseStorage implements IStorage {
       .from(webhookLogs)
       .where(eq(webhookLogs.orderId, orderId))
       .orderBy(desc(webhookLogs.createdAt));
+  }
+
+  // Webhook event tracking operations
+  async createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent> {
+    const [created] = await db.insert(webhookEvents).values(event).returning();
+    return created;
+  }
+
+  async getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]> {
+    return db
+      .select()
+      .from(webhookEvents)
+      .where(eq(webhookEvents.orderId, orderId))
+      .orderBy(desc(webhookEvents.processedAt));
+  }
+
+  async hasExistingInvoiceForOrder(orderId: string): Promise<boolean> {
+    const existingInvoice = await db
+      .select({ id: invoices.id })
+      .from(invoices)
+      .where(eq(invoices.orderId, orderId))
+      .limit(1);
+    
+    return existingInvoice.length > 0;
   }
 }
 
