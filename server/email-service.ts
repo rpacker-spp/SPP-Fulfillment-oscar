@@ -22,7 +22,7 @@ export async function sendEmail(params: EmailParams): Promise<boolean> {
     const msg = {
       to: params.to,
       from: params.from || 'donotreply@invoices.superpharmacyplus.com.au',
-      replyTo: params.replyTo || 'cs@superpharmacyplus.com.au',
+      replyTo: params.replyTo || 'online@superpharmacyplus.com.au',
       subject: params.subject,
       html: params.html,
     };

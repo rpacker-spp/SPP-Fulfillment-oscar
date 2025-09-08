@@ -108,8 +108,8 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
     shippingCompany: orderData?.shipping_addresses?.[0]?.company || orderData?.shippingCompany || '',
     
     // Contact info
-    supportEmail: 'cs@superpharmacyplus.com.au',
-    companyEmail: 'cs@superpharmacyplus.com.au'
+    supportEmail: 'online@superpharmacyplus.com.au',
+    companyEmail: 'online@superpharmacyplus.com.au'
   };
 }
 
@@ -167,13 +167,13 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     // Create HTML version of the email
     const htmlBody = customizedBody
       .replace(/\n/g, '<br>')
-      .replace(/{{supportEmail}}/g, '<a href="mailto:cs@superpharmacyplus.com.au">cs@superpharmacyplus.com.au</a>');
+      .replace(/{{supportEmail}}/g, '<a href="mailto:online@superpharmacyplus.com.au">online@superpharmacyplus.com.au</a>');
     
     const msg = {
       to: toEmail,
       cc: ccAddresses,
       from: 'donotreply@invoices.superpharmacyplus.com.au',
-      replyTo: 'cs@superpharmacyplus.com.au',
+      replyTo: 'online@superpharmacyplus.com.au',
       subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
       text: customizedBody,
       html: `
@@ -266,7 +266,7 @@ async function sendErrorNotification(orderId: string, originalRecipient: string,
   const errorMsg = {
     to: 'onlineinvoices@superpharmacyplus.com.au',
     from: 'donotreply@invoices.superpharmacyplus.com.au',
-    replyTo: 'cs@superpharmacyplus.com.au',
+    replyTo: 'online@superpharmacyplus.com.au',
     subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
     text: `An error occurred while sending the invoice for Order #${orderId}.
     
