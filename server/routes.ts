@@ -12256,11 +12256,17 @@ ${urls}`
   // Bulk delete invoices
   app.delete('/api/invoices/bulk', isAuthenticated, async (req, res) => {
     try {
+      console.log('🗑️ Bulk delete API called with body:', req.body);
+      console.log('🗑️ User authenticated:', req.user?.email);
+      
       const { invoiceIds } = req.body;
       
       if (!Array.isArray(invoiceIds) || invoiceIds.length === 0) {
+        console.log('🗑️ Invalid invoice IDs provided:', invoiceIds);
         return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
       }
+      
+      console.log(`🗑️ Attempting to delete ${invoiceIds.length} invoices:`, invoiceIds);
 
       const results = [];
       

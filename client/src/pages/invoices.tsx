@@ -435,12 +435,28 @@ SuperPharmacyPlus Team`;
   // Bulk delete invoices
   const bulkDeleteInvoices = useMutation({
     mutationFn: async (invoiceIds: number[]) => {
+      console.log('🗑️ Bulk delete triggered for invoice IDs:', invoiceIds);
+      
       const response = await fetch('/api/invoices/bulk', {
         method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json'
+        },
         body: JSON.stringify({ invoiceIds }),
+        credentials: 'include'
       });
-      if (!response.ok) throw new Error('Failed to delete invoices');
+      
+      console.log('🗑️ Bulk delete response:', {
+        status: response.status,
+        statusText: response.statusText,
+        ok: response.ok
+      });
+      
+      if (!response.ok) {
+        const errorText = await response.text();
+        console.error('🗑️ Bulk delete error response:', errorText);
+        throw new Error(`Failed to delete invoices: ${response.status} ${errorText}`);
+      }
       return response.json();
     },
     onSuccess: (data) => {
