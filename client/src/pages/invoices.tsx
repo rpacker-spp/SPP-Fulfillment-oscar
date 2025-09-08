@@ -625,6 +625,9 @@ SuperPharmacyPlus Team`;
     if (invoice.paymentStatus === 'paid') {
       return <Badge className="bg-green-500">Paid</Badge>;
     }
+    if (invoice.paymentStatus === 'unpaid') {
+      return <Badge className="bg-orange-500">Unpaid</Badge>;
+    }
     if (invoice.sendCount > 0) {
       return <Badge className="bg-blue-500">Sent ({invoice.sendCount})</Badge>;
     }
