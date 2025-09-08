@@ -1,0 +1,315 @@
+/**
+ * Delayed Order Processing System
+ * 
+ * Implements a three-tier delayed processing system:
+ * 1. Immediate check (0 minutes): Create pending record
+ * 2. First delay check (2 minutes): Check if order status has changed
+ * 3. Fallback check (10 minutes): Final attempt to process order
+ * 
+ * This ensures invoices are sent only when orders are properly confirmed,
+ * avoiding issues with declined PayPal orders or incomplete transactions.
+ */
+
+import { storage } from '../storage';
+
+class DelayedOrderProcessor {
+  private timers: Map<string, NodeJS.Timeout> = new Map();
+  private isRunning = false;
+  private checkInterval: NodeJS.Timeout | null = null;
+
+  constructor() {
+    console.log('🕐 Delayed Order Processor initialized');
+  }
+
+  start() {
+    if (this.isRunning) {
+      console.log('⚠️ Delayed Order Processor already running');
+      return;
+    }
+
+    this.isRunning = true;
+    console.log('🚀 Starting Delayed Order Processor');
+    
+    // Check for pending orders every 30 seconds
+    this.checkInterval = setInterval(() => {
+      this.processPendingOrders().catch(error => {
+        console.error('❌ Error in delayed order processing:', error);
+      });
+    }, 30000);
+
+    // Process any existing pending orders on startup
+    this.processPendingOrders().catch(error => {
+      console.error('❌ Error in initial pending order processing:', error);
+    });
+  }
+
+  stop() {
+    if (!this.isRunning) return;
+
+    this.isRunning = false;
+    console.log('⏹️ Stopping Delayed Order Processor');
+
+    // Clear interval
+    if (this.checkInterval) {
+      clearInterval(this.checkInterval);
+      this.checkInterval = null;
+    }
+
+    // Clear all timers
+    this.timers.forEach(timer => clearTimeout(timer));
+    this.timers.clear();
+  }
+
+  /**
+   * Create a pending order for delayed processing
+   */
+  async createPendingOrder(orderId: string, currentStatus: string): Promise<void> {
+    try {
+      // Check if already exists
+      const existing = await storage.getPendingOrderByOrderId(orderId);
+      if (existing) {
+        console.log(`⚠️ Pending order ${orderId} already exists - skipping creation`);
+        return;
+      }
+
+      const now = new Date();
+      const twoMinutesLater = new Date(now.getTime() + 2 * 60 * 1000); // 2 minutes
+
+      await storage.createPendingOrder({
+        orderId,
+        initialStatus: currentStatus,
+        currentStatus,
+        nextCheckAt: twoMinutesLater,
+        attemptsCount: 0,
+        status: 'pending'
+      });
+
+      console.log(`📝 Created pending order ${orderId} - first check scheduled for ${twoMinutesLater.toISOString()}`);
+
+      // Schedule immediate timer for 2-minute check
+      this.scheduleOrderCheck(orderId, twoMinutesLater);
+
+    } catch (error) {
+      console.error(`❌ Error creating pending order ${orderId}:`, error);
+    }
+  }
+
+  /**
+   * Schedule a specific order check at a given time
+   */
+  private scheduleOrderCheck(orderId: string, checkTime: Date): void {
+    const delay = checkTime.getTime() - Date.now();
+    
+    if (delay <= 0) {
+      // Time has already passed, process immediately
+      this.processSpecificOrder(orderId);
+      return;
+    }
+
+    // Clear existing timer for this order
+    const existingTimer = this.timers.get(orderId);
+    if (existingTimer) {
+      clearTimeout(existingTimer);
+    }
+
+    // Set new timer
+    const timer = setTimeout(() => {
+      this.processSpecificOrder(orderId);
+      this.timers.delete(orderId);
+    }, delay);
+
+    this.timers.set(orderId, timer);
+    console.log(`⏰ Scheduled check for order ${orderId} in ${Math.round(delay / 1000)} seconds`);
+  }
+
+  /**
+   * Process all pending orders that are ready for checking
+   */
+  private async processPendingOrders(): Promise<void> {
+    try {
+      const pendingOrders = await storage.getPendingOrdersReadyForCheck();
+      
+      if (pendingOrders.length === 0) {
+        return; // No orders to process
+      }
+
+      console.log(`🔄 Processing ${pendingOrders.length} pending orders`);
+
+      for (const pendingOrder of pendingOrders) {
+        await this.processSpecificOrder(pendingOrder.orderId);
+      }
+
+    } catch (error) {
+      console.error('❌ Error processing pending orders:', error);
+    }
+  }
+
+  /**
+   * Process a specific order by checking its current status
+   */
+  private async processSpecificOrder(orderId: string): Promise<void> {
+    try {
+      const pendingOrder = await storage.getPendingOrderByOrderId(orderId);
+      
+      if (!pendingOrder || pendingOrder.status !== 'pending') {
+        console.log(`⚠️ Order ${orderId} no longer pending - skipping`);
+        return;
+      }
+
+      console.log(`🔍 Checking order ${orderId} (attempt ${pendingOrder.attemptsCount + 1})`);
+
+      // Fetch current order status from BigCommerce
+      const currentStatus = await this.fetchOrderStatus(orderId);
+      
+      if (!currentStatus) {
+        console.error(`❌ Could not fetch status for order ${orderId}`);
+        await this.handleFailedCheck(pendingOrder);
+        return;
+      }
+
+      // Update current status
+      await storage.updatePendingOrder(pendingOrder.id, {
+        currentStatus,
+        attemptsCount: pendingOrder.attemptsCount + 1
+      });
+
+      // Check if status has changed to a confirmed state
+      const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment'];
+      const isConfirmed = confirmedStatuses.includes(currentStatus);
+
+      if (isConfirmed) {
+        console.log(`✅ Order ${orderId} now confirmed (${currentStatus}) - processing invoice`);
+        await this.processConfirmedOrder(orderId, currentStatus);
+        return;
+      }
+
+      // Still not confirmed - check if we should try again
+      const maxAttempts = 2; // 2-minute check + 10-minute check
+      if (pendingOrder.attemptsCount + 1 >= maxAttempts) {
+        console.log(`⏰ Order ${orderId} reached max attempts (${maxAttempts}) - final status: ${currentStatus}`);
+        await this.markOrderCompleted(orderId, `max_attempts_reached_${currentStatus}`);
+        return;
+      }
+
+      // Schedule next check (10 minutes after the 2-minute check)
+      const nextCheck = new Date(Date.now() + 8 * 60 * 1000); // 8 more minutes (total 10)
+      await storage.updatePendingOrder(pendingOrder.id, {
+        nextCheckAt: nextCheck
+      });
+
+      console.log(`⏰ Order ${orderId} still ${currentStatus} - next check at ${nextCheck.toISOString()}`);
+      this.scheduleOrderCheck(orderId, nextCheck);
+
+    } catch (error) {
+      console.error(`❌ Error processing order ${orderId}:`, error);
+      const pendingOrder = await storage.getPendingOrderByOrderId(orderId);
+      if (pendingOrder) {
+        await this.handleFailedCheck(pendingOrder);
+      }
+    }
+  }
+
+  /**
+   * Process a confirmed order by creating and sending invoice
+   */
+  private async processConfirmedOrder(orderId: string, status: string): Promise<void> {
+    try {
+      const { sendInvoice } = await import('./invoice-service');
+      const result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true
+
+      if (result.success) {
+        console.log(`📧 Successfully sent invoice for order ${orderId} (${status})`);
+        await this.markOrderCompleted(orderId, `confirmed_${status}`);
+      } else {
+        console.error(`❌ Failed to send invoice for order ${orderId}:`, result.message);
+        await this.markOrderCompleted(orderId, `failed_${result.message?.substring(0, 50) || 'unknown'}`);
+      }
+
+    } catch (error) {
+      console.error(`❌ Error sending invoice for order ${orderId}:`, error);
+      await this.markOrderCompleted(orderId, `error_${error.message?.substring(0, 50) || 'unknown'}`);
+    }
+  }
+
+  /**
+   * Fetch order status from BigCommerce API
+   */
+  private async fetchOrderStatus(orderId: string): Promise<string | null> {
+    try {
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        throw new Error('BigCommerce credentials not configured');
+      }
+
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+        {
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error(`API request failed: ${response.statusText}`);
+      }
+
+      const order = await response.json();
+      return order.status || null;
+
+    } catch (error) {
+      console.error(`❌ Error fetching order status for ${orderId}:`, error);
+      return null;
+    }
+  }
+
+  /**
+   * Handle a failed check attempt
+   */
+  private async handleFailedCheck(pendingOrder: any): Promise<void> {
+    const maxAttempts = 2;
+    if (pendingOrder.attemptsCount + 1 >= maxAttempts) {
+      await this.markOrderCompleted(pendingOrder.orderId, 'failed_max_attempts');
+    } else {
+      // Schedule retry in 2 minutes
+      const retryTime = new Date(Date.now() + 2 * 60 * 1000);
+      await storage.updatePendingOrder(pendingOrder.id, {
+        nextCheckAt: retryTime,
+        attemptsCount: pendingOrder.attemptsCount + 1
+      });
+      this.scheduleOrderCheck(pendingOrder.orderId, retryTime);
+    }
+  }
+
+  /**
+   * Mark order as completed and remove from pending queue
+   */
+  private async markOrderCompleted(orderId: string, processedVia: string): Promise<void> {
+    await storage.markPendingOrderCompleted(orderId, processedVia);
+    
+    // Clear any scheduled timer
+    const timer = this.timers.get(orderId);
+    if (timer) {
+      clearTimeout(timer);
+      this.timers.delete(orderId);
+    }
+
+    console.log(`✅ Order ${orderId} processing completed via: ${processedVia}`);
+  }
+
+  /**
+   * Get status of the processor
+   */
+  getStatus() {
+    return {
+      isRunning: this.isRunning,
+      activeTimers: this.timers.size,
+      uptime: this.isRunning ? Date.now() : 0
+    };
+  }
+}
+
+export const delayedOrderProcessor = new DelayedOrderProcessor();

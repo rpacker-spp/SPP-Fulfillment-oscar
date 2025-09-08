@@ -56,6 +56,10 @@ app.use((req, res, next) => {
 
   const server = await registerRoutes(app);
 
+  // Start delayed order processor
+  const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
+  delayedOrderProcessor.start();
+
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";

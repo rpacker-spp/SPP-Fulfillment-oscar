@@ -81,6 +81,9 @@ import {
   webhookEvents,
   type WebhookEvent,
   type InsertWebhookEvent,
+  pendingOrderProcessing,
+  type PendingOrderProcessing,
+  type InsertPendingOrderProcessing,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
