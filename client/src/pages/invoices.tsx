@@ -172,6 +172,9 @@ Thank you for your order #{{orderId}}. Please find your tax invoice attached for
 Order Date: {{orderDate}}
 Payment Method: {{paymentMethod}}
 
+Shipping to: {{shippingFirstName}} {{shippingLastName}}
+{{shippingCompany}}
+
 If you have any questions about this invoice, please contact us at {{supportEmail}}.
 
 Best regards,
@@ -1115,6 +1118,13 @@ SuperPharmacyPlus Team`;
                         <div><code>{"{{trackingNumber}}"}</code> - Package tracking number</div>
                         <div><code>{"{{carrier}}"}</code> - Shipping carrier</div>
                         <div><code>{"{{dateShipped}}"}</code> - Date shipped</div>
+                      </div>
+                      
+                      <p className="font-medium text-gray-700 pt-2">Shipping Address Variables:</p>
+                      <div className="grid grid-cols-1 gap-1 text-xs font-mono">
+                        <div><code>{"{{shippingFirstName}}"}</code> - Shipping first name</div>
+                        <div><code>{"{{shippingLastName}}"}</code> - Shipping last name</div>
+                        <div><code>{"{{shippingCompany}}"}</code> - Shipping company name</div>
                       </div>
                       
                       <p className="font-medium text-gray-700 pt-2">System Variables:</p>
