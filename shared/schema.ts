@@ -1069,14 +1069,26 @@ export const invoices = pgTable("invoices", {
 export const invoiceHistory = pgTable("invoice_history", {
   id: serial("id").primaryKey(),
   invoiceId: integer("invoice_id").notNull().references(() => invoices.id),
-  action: text("action").notNull(), // generated, sent, edited, resent, b2b_synced, failed
+  action: text("action").notNull(), // generated, sent, edited, resent, b2b_synced, failed, opened, clicked, auto_generated
   
   // Email details (if sent)
   sentTo: text("sent_to"),
   sentCc: text("sent_cc"),
-  emailStatus: text("email_status"), // pending, sent, failed
+  emailStatus: text("email_status"), // pending, sent, failed, delivered, opened, clicked
   emailError: text("email_error"),
   sendgridMessageId: text("sendgrid_message_id"),
+  
+  // Read confirmation tracking
+  readAt: timestamp("read_at"), // When email was first opened
+  readCount: integer("read_count").default(0), // Number of times opened
+  lastReadAt: timestamp("last_read_at"), // Most recent read time
+  readConfirmed: boolean("read_confirmed").default(false), // Whether read confirmation received
+  
+  // Email engagement tracking
+  linksClicked: integer("links_clicked").default(0), // Number of links clicked in email
+  timeSpentReading: integer("time_spent_reading"), // Seconds (if trackable)
+  userAgent: text("user_agent"), // From email client
+  readLocation: text("read_location"), // IP-based location
   
   // Changed data (for edits)
   changedFields: jsonb("changed_fields").$type<Record<string, any>>(),
@@ -1085,6 +1097,10 @@ export const invoiceHistory = pgTable("invoice_history", {
   // PDF snapshot
   pdfVersion: text("pdf_version"), // Path to stored version
   
+  // Enhanced action details
+  actionDetails: jsonb("action_details").$type<Record<string, any>>(), // Detailed context
+  ipAddress: text("ip_address"), // For tracking actions
+  
   // User who performed action
   performedBy: text("performed_by"),
   notes: text("notes"),
@@ -1092,7 +1108,9 @@ export const invoiceHistory = pgTable("invoice_history", {
   createdAt: timestamp("created_at").defaultNow().notNull()
 }, (table) => ({
   invoiceIdIdx: index("invoice_history_invoice_id_idx").on(table.invoiceId),
-  actionIdx: index("invoice_history_action_idx").on(table.action)
+  actionIdx: index("invoice_history_action_idx").on(table.action),
+  readAtIdx: index("invoice_history_read_at_idx").on(table.readAt),
+  sendgridMessageIdIdx: index("invoice_history_sendgrid_id_idx").on(table.sendgridMessageId)
 }));
 
 // Invoice Settings for global configuration

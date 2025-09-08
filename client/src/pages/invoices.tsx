@@ -1159,6 +1159,63 @@ SuperPharmacyPlus Team`;
                 </div>
               </div>
 
+              <div className="space-y-4 p-4 border rounded-lg bg-green-50">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                  <Label className="text-base font-medium">Email Tracking Configuration</Label>
+                </div>
+                
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">SendGrid Event Webhook URL</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        value={`${window.location.origin}/api/webhooks/sendgrid-events`}
+                        disabled
+                        className="bg-white border-green-200 flex-1 text-sm"
+                      />
+                      <Button
+                        variant="outline"
+                        className="border-green-300 hover:bg-green-100"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `${window.location.origin}/api/webhooks/sendgrid-events`
+                          );
+                          toast({
+                            title: "Copied",
+                            description: "SendGrid webhook URL copied to clipboard",
+                          });
+                        }}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-3 rounded border border-green-200">
+                    <Label className="text-sm font-medium mb-2 block">SendGrid Setup Instructions</Label>
+                    <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
+                      <li>Go to SendGrid Dashboard → Settings → Mail Settings → Event Webhooks</li>
+                      <li>Click "Create new webhook"</li>
+                      <li>Set HTTP Post URL to the webhook URL above</li>
+                      <li>Select events: Delivered, Open, Click, Bounce, Drop</li>
+                      <li>Set Status to "Enabled"</li>
+                      <li>Click "Save" to enable read confirmation tracking</li>
+                    </ol>
+                  </div>
+
+                  <div className="bg-blue-50 border border-blue-200 p-3 rounded">
+                    <div className="flex items-start gap-2">
+                      <div className="w-4 h-4 bg-blue-400 rounded-full flex-shrink-0 mt-0.5"></div>
+                      <div className="text-xs text-blue-800">
+                        <p className="font-medium mb-1">Enhanced Invoice History</p>
+                        <p>Invoice history now shows detailed actions, read confirmations, email opens, link clicks, and engagement tracking. Each action includes timestamps, user information, and comprehensive event details.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <div className="space-y-4 pt-4 border-t">
                 <div className="space-y-2">
                   <Label>Email Template</Label>
@@ -1619,25 +1676,95 @@ SuperPharmacyPlus Team`;
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {(invoiceHistory as any[]).map((entry: any) => (
-                    <TableRow key={entry.id}>
-                      <TableCell>
-                        {format(new Date(entry.createdAt), 'dd/MM/yyyy HH:mm')}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={entry.action === 'failed' ? 'destructive' : 'default'}>
-                          {entry.action}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        {entry.sentTo && <div>Sent to: {entry.sentTo}</div>}
-                        {entry.emailError && (
-                          <div className="text-red-500">Error: {entry.emailError}</div>
-                        )}
-                      </TableCell>
-                      <TableCell>{entry.performedBy || 'System'}</TableCell>
-                    </TableRow>
-                  ))}
+                  {(invoiceHistory as any[]).map((entry: any) => {
+                    const getActionDisplay = (action: string, entry: any) => {
+                      const actionMap: Record<string, { label: string; color: string; description?: string }> = {
+                        'generated': { label: '📄 Generated', color: 'bg-blue-100 text-blue-800', description: 'PDF invoice created' },
+                        'auto_generated': { label: '🤖 Auto Generated', color: 'bg-purple-100 text-purple-800', description: 'Automatically generated via webhook' },
+                        'sent': { label: '📧 Sent', color: 'bg-green-100 text-green-800', description: 'Email successfully sent' },
+                        'delivered': { label: '✅ Delivered', color: 'bg-green-100 text-green-800', description: 'Email delivered to recipient' },
+                        'opened': { label: '👁️ Opened', color: 'bg-blue-100 text-blue-800', description: 'Email opened by recipient' },
+                        'clicked': { label: '🖱️ Clicked', color: 'bg-indigo-100 text-indigo-800', description: 'Links clicked in email' },
+                        'resent': { label: '🔄 Resent', color: 'bg-orange-100 text-orange-800', description: 'Email sent again' },
+                        'edited': { label: '✏️ Edited', color: 'bg-yellow-100 text-yellow-800', description: 'Invoice details modified' },
+                        'failed': { label: '❌ Failed', color: 'bg-red-100 text-red-800', description: 'Email sending failed' },
+                        'b2b_synced': { label: '🔗 B2B Synced', color: 'bg-cyan-100 text-cyan-800', description: 'Synchronized with B2B Edition' }
+                      };
+                      
+                      return actionMap[action] || { label: action, color: 'bg-gray-100 text-gray-800' };
+                    };
+                    
+                    const actionDisplay = getActionDisplay(entry.action, entry);
+                    
+                    return (
+                      <TableRow key={entry.id}>
+                        <TableCell>
+                          <div className="text-sm">
+                            {format(new Date(entry.createdAt), 'dd/MM/yyyy')}
+                          </div>
+                          <div className="text-xs text-gray-500">
+                            {format(new Date(entry.createdAt), 'HH:mm:ss')}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${actionDisplay.color}`}>
+                            {actionDisplay.label}
+                          </div>
+                          {actionDisplay.description && (
+                            <div className="text-xs text-gray-500 mt-1">
+                              {actionDisplay.description}
+                            </div>
+                          )}
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            {entry.sentTo && (
+                              <div className="text-sm">
+                                <span className="font-medium">To:</span> {entry.sentTo}
+                              </div>
+                            )}
+                            {entry.sentCc && (
+                              <div className="text-sm text-gray-600">
+                                <span className="font-medium">CC:</span> {entry.sentCc}
+                              </div>
+                            )}
+                            {entry.readConfirmed && entry.readAt && (
+                              <div className="flex items-center text-xs text-green-600">
+                                <div className="w-2 h-2 bg-green-500 rounded-full mr-2"></div>
+                                Read {format(new Date(entry.readAt), 'dd/MM HH:mm')}
+                                {entry.readCount > 1 && <span className="ml-2">({entry.readCount}x)</span>}
+                              </div>
+                            )}
+                            {entry.linksClicked > 0 && (
+                              <div className="text-xs text-blue-600">
+                                🖱️ {entry.linksClicked} link{entry.linksClicked > 1 ? 's' : ''} clicked
+                              </div>
+                            )}
+                            {entry.emailError && (
+                              <div className="text-xs text-red-600 font-medium">
+                                Error: {entry.emailError}
+                              </div>
+                            )}
+                            {entry.actionDetails && (
+                              <div className="text-xs text-gray-500">
+                                {JSON.stringify(entry.actionDetails)}
+                              </div>
+                            )}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="text-sm">
+                            {entry.performedBy || 'System'}
+                          </div>
+                          {entry.ipAddress && (
+                            <div className="text-xs text-gray-500">
+                              IP: {entry.ipAddress}
+                            </div>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             )}

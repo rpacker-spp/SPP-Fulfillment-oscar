@@ -12488,6 +12488,164 @@ ${urls}`
       res.status(500).json({ message: "Failed to fetch webhook logs for order" });
     }
   });
+
+  // SendGrid event webhook for email tracking (opens, clicks, deliveries)
+  app.post('/api/webhooks/sendgrid-events', express.json({ limit: '10mb' }), async (req, res) => {
+    try {
+      console.log('📧 SendGrid webhook events received:', req.body?.length || 0, 'events');
+      
+      // Always respond with 200 first
+      res.status(200).send('OK');
+
+      // Process each event
+      const events = Array.isArray(req.body) ? req.body : [req.body];
+      
+      for (const event of events) {
+        await processSendGridEvent(event);
+      }
+    } catch (error) {
+      console.error('❌ Error processing SendGrid webhook:', error);
+      // Still return 200 to prevent retries
+    }
+  });
+
+  // Process SendGrid event and update invoice history
+  async function processSendGridEvent(event: any) {
+    try {
+      const { event: eventType, email, timestamp, sg_message_id, url, useragent, ip } = event;
+      
+      if (!sg_message_id) {
+        console.warn('⚠️ SendGrid event missing message ID:', eventType);
+        return;
+      }
+
+      // Find the invoice history entry by SendGrid message ID
+      const existingHistory = await db
+        .select()
+        .from(invoiceHistory)
+        .where(eq(invoiceHistory.sendgridMessageId, sg_message_id))
+        .limit(1);
+
+      if (existingHistory.length === 0) {
+        console.warn(`⚠️ No invoice history found for SendGrid message ID: ${sg_message_id}`);
+        return;
+      }
+
+      const historyEntry = existingHistory[0];
+      console.log(`📬 Processing ${eventType} event for invoice ${historyEntry.invoiceId}`);
+
+      // Handle different event types
+      switch (eventType) {
+        case 'delivered':
+          await storage.createInvoiceHistory({
+            invoiceId: historyEntry.invoiceId,
+            action: 'delivered',
+            emailStatus: 'delivered',
+            sendgridMessageId: sg_message_id,
+            sentTo: email,
+            actionDetails: { 
+              originalEventTimestamp: timestamp,
+              deliveryConfirmed: true 
+            },
+            performedBy: 'system'
+          });
+          break;
+
+        case 'open':
+          const currentReadCount = historyEntry.readCount || 0;
+          const isFirstRead = currentReadCount === 0;
+          
+          // Update existing history entry with read information
+          await db
+            .update(invoiceHistory)
+            .set({
+              readConfirmed: true,
+              readAt: isFirstRead ? new Date(timestamp * 1000) : historyEntry.readAt,
+              lastReadAt: new Date(timestamp * 1000),
+              readCount: currentReadCount + 1,
+              userAgent: useragent,
+              readLocation: ip,
+              emailStatus: 'opened'
+            })
+            .where(eq(invoiceHistory.id, historyEntry.id));
+
+          // Create new history entry for the open event
+          await storage.createInvoiceHistory({
+            invoiceId: historyEntry.invoiceId,
+            action: 'opened',
+            emailStatus: 'opened',
+            sendgridMessageId: sg_message_id,
+            sentTo: email,
+            readAt: new Date(timestamp * 1000),
+            readConfirmed: true,
+            readCount: currentReadCount + 1,
+            userAgent: useragent,
+            readLocation: ip,
+            actionDetails: {
+              originalEventTimestamp: timestamp,
+              isFirstRead,
+              readCount: currentReadCount + 1
+            },
+            performedBy: 'recipient'
+          });
+          break;
+
+        case 'click':
+          const currentClickCount = historyEntry.linksClicked || 0;
+          
+          // Update existing history entry
+          await db
+            .update(invoiceHistory)
+            .set({
+              linksClicked: currentClickCount + 1
+            })
+            .where(eq(invoiceHistory.id, historyEntry.id));
+
+          // Create new history entry for the click event
+          await storage.createInvoiceHistory({
+            invoiceId: historyEntry.invoiceId,
+            action: 'clicked',
+            emailStatus: 'clicked',
+            sendgridMessageId: sg_message_id,
+            sentTo: email,
+            linksClicked: currentClickCount + 1,
+            userAgent: useragent,
+            actionDetails: {
+              originalEventTimestamp: timestamp,
+              clickedUrl: url,
+              totalClicks: currentClickCount + 1
+            },
+            performedBy: 'recipient'
+          });
+          break;
+
+        case 'bounce':
+        case 'dropped':
+          await storage.createInvoiceHistory({
+            invoiceId: historyEntry.invoiceId,
+            action: 'failed',
+            emailStatus: 'failed',
+            sendgridMessageId: sg_message_id,
+            sentTo: email,
+            emailError: event.reason || `Email ${eventType}`,
+            actionDetails: {
+              originalEventTimestamp: timestamp,
+              eventType,
+              reason: event.reason,
+              status: event.status
+            },
+            performedBy: 'system'
+          });
+          break;
+
+        default:
+          console.log(`📬 Unhandled SendGrid event type: ${eventType}`);
+      }
+
+    } catch (error: any) {
+      console.error(`❌ Error processing SendGrid event:`, error.message);
+    }
+  }
   
   // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
