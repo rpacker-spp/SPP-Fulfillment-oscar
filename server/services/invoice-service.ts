@@ -404,15 +404,14 @@ export async function sendInvoice(
         // Create fallback data from invoice if order not found
         console.log(`DEBUG: Invoice fields available:`, {
           invoiceKeys: Object.keys(invoice),
-          totalAmount: invoice.totalAmount,
-          orderTotal: invoice.orderTotal,
-          grandTotal: invoice.grandTotal
+          totalsObject: invoice.totals,
+          grandTotal: invoice.totals?.grandTotal
         });
         
         orderData = {
           id: orderId,
           date_created: invoice.createdAt?.toISOString(),
-          total_inc_tax: invoice.orderTotal || invoice.totalAmount || invoice.grandTotal,
+          total_inc_tax: invoice.totals?.grandTotal,
           payment_method: paymentMethod,
           billing_address: {
             first_name: 'Valued',
