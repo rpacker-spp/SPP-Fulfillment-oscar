@@ -32,6 +32,8 @@ Payment Method: {{paymentMethod}}
 Shipping to: {{shippingFirstName}} {{shippingLastName}}
 {{shippingCompany}}
 
+To view the progress of your order, or to track shipping please login to your account at SuperPharmacyPlus.
+
 If you have any questions about this invoice, please contact us at {{supportEmail}}.
 
 Best regards,
@@ -167,7 +169,8 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     // Create HTML version of the email
     const htmlBody = customizedBody
       .replace(/\n/g, '<br>')
-      .replace(/{{supportEmail}}/g, '<a href="mailto:online@superpharmacyplus.com.au">online@superpharmacyplus.com.au</a>');
+      .replace(/{{supportEmail}}/g, '<a href="mailto:online@superpharmacyplus.com.au">online@superpharmacyplus.com.au</a>')
+      .replace(/SuperPharmacyPlus\./g, '<a href="https://superpharmacyplus.com.au/#/login">SuperPharmacyPlus</a>.');
     
     const msg = {
       to: toEmail,

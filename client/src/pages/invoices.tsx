@@ -175,6 +175,8 @@ Payment Method: {{paymentMethod}}
 Shipping to: {{shippingFirstName}} {{shippingLastName}}
 {{shippingCompany}}
 
+To view the progress of your order, or to track shipping please login to your account at SuperPharmacyPlus.
+
 If you have any questions about this invoice, please contact us at {{supportEmail}}.
 
 Best regards,
