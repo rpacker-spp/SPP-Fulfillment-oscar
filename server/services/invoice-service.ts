@@ -323,6 +323,13 @@ export async function sendInvoice(
       const order = await storage.getOrderByBigCommerceId(orderId);
       let paymentMethod = 'Online Payment'; // Default fallback
       
+      console.log(`DEBUG: Fetching order data for ${orderId}:`, {
+        orderFound: !!order,
+        orderKeys: order ? Object.keys(order) : [],
+        totalIncTax: order?.totalIncTax,
+        dateCreated: order?.dateCreated
+      });
+      
       // Fetch payment method from BigCommerce API
       try {
         const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
@@ -374,11 +381,51 @@ export async function sendInvoice(
             last_name: order.billingLastName,
             company: order.billingCompany,
             email: order.customerEmail || invoice.billingEmail
+          },
+          shipping_addresses: order.shippingFirstName ? [{
+            first_name: order.shippingFirstName,
+            last_name: order.shippingLastName,
+            company: order.shippingCompany
+          }] : [],
+          shippingFirstName: order.shippingFirstName,
+          shippingLastName: order.shippingLastName,
+          shippingCompany: order.shippingCompany
+        };
+        
+        console.log(`DEBUG: Order data constructed:`, {
+          hasData: !!orderData,
+          totalIncTax: orderData.total_inc_tax,
+          dateCreated: orderData.date_created,
+          billingFirstName: orderData.billing_address?.first_name,
+          shippingFirstName: orderData.shippingFirstName
+        });
+      } else {
+        console.log(`DEBUG: No order found for ${orderId}, creating fallback data`);
+        // Create fallback data from invoice if order not found
+        orderData = {
+          id: orderId,
+          date_created: invoice.createdAt?.toISOString(),
+          total_inc_tax: invoice.totalAmount,
+          payment_method: paymentMethod,
+          billing_address: {
+            first_name: 'Valued',
+            last_name: 'Customer',
+            email: invoice.billingEmail
           }
         };
       }
     } catch (error) {
-      console.log('Could not fetch order data for email template, using defaults');
+      console.error('Error fetching order data for email template:', error);
+      // Create minimal fallback data
+      orderData = {
+        id: orderId,
+        payment_method: 'Online Payment',
+        billing_address: {
+          first_name: 'Valued',
+          last_name: 'Customer',
+          email: invoice.billingEmail
+        }
+      };
     }
 
     // Send email
