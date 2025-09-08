@@ -56,17 +56,17 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
   
   // Helper function to format currency
   const formatCurrency = (amount: any) => {
-    if (!amount) return 'N/A';
+    if (!amount) return '';
     return `$${parseFloat(amount.toString()).toFixed(2)}`;
   };
   
   // Helper function to format date
   const formatDate = (dateString: any) => {
-    if (!dateString) return 'N/A';
+    if (!dateString) return '';
     try {
       return format(new Date(dateString), 'dd/MM/yyyy');
     } catch {
-      return 'N/A';
+      return '';
     }
   };
   
@@ -91,11 +91,11 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
     // Order status and method info
     orderStatus: orderData?.status || 'Pending',
     paymentMethod: orderData?.payment_method || 'Online Payment',
-    shippingMethod: orderData?.shipping_method || 'N/A',
+    shippingMethod: orderData?.shipping_method || '',
     
     // Tracking and shipping
-    trackingNumber: orderData?.tracking_number || 'N/A',
-    carrier: orderData?.carrier || 'N/A',
+    trackingNumber: orderData?.tracking_number || '',
+    carrier: orderData?.carrier || '',
     dateShipped: formatDate(orderData?.date_shipped),
     
     // Dates
@@ -103,9 +103,9 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
     currentDate: format(new Date(), 'dd/MM/yyyy'),
     
     // Shipping address info
-    shippingFirstName: orderData?.shipping_addresses?.[0]?.first_name || orderData?.shippingFirstName || 'N/A',
-    shippingLastName: orderData?.shipping_addresses?.[0]?.last_name || orderData?.shippingLastName || 'N/A',
-    shippingCompany: orderData?.shipping_addresses?.[0]?.company || orderData?.shippingCompany || 'N/A',
+    shippingFirstName: orderData?.shipping_addresses?.[0]?.first_name || orderData?.shippingFirstName || '',
+    shippingLastName: orderData?.shipping_addresses?.[0]?.last_name || orderData?.shippingLastName || '',
+    shippingCompany: orderData?.shipping_addresses?.[0]?.company || orderData?.shippingCompany || '',
     
     // Contact info
     supportEmail: 'cs@superpharmacyplus.com.au',
