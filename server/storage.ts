@@ -1653,11 +1653,36 @@ export class DatabaseStorage implements IStorage {
   }
   
   async getInvoiceHistory(invoiceId: number): Promise<InvoiceHistory[]> {
-    return db
+    const results = await db
       .select()
       .from(invoiceHistory)
       .where(eq(invoiceHistory.invoiceId, invoiceId))
       .orderBy(desc(invoiceHistory.createdAt));
+    
+    // Convert snake_case to camelCase for frontend compatibility
+    return results.map(entry => ({
+      ...entry,
+      createdAt: entry.created_at,
+      performedBy: entry.performed_by,
+      actionDetails: entry.action_details,
+      sentTo: entry.sent_to,
+      sentCc: entry.sent_cc,
+      emailStatus: entry.email_status,
+      emailError: entry.email_error,
+      sendgridMessageId: entry.sendgrid_message_id,
+      readAt: entry.read_at,
+      readCount: entry.read_count,
+      lastReadAt: entry.last_read_at,
+      readConfirmed: entry.read_confirmed,
+      linksClicked: entry.links_clicked,
+      timeSpentReading: entry.time_spent_reading,
+      userAgent: entry.user_agent,
+      readLocation: entry.read_location,
+      changedFields: entry.changed_fields,
+      previousValues: entry.previous_values,
+      pdfVersion: entry.pdf_version,
+      ipAddress: entry.ip_address
+    }));
   }
   
   // Invoice settings operations
