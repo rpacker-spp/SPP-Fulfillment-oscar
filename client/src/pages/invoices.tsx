@@ -108,11 +108,25 @@ export default function InvoicesPage() {
   const [validatingApiKey, setValidatingApiKey] = useState(false);
   
   // Search and pagination states
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchInput, setSearchInput] = useState(""); // What user types
+  const [searchTerm, setSearchTerm] = useState(""); // What actually gets searched
   const [sortBy, setSortBy] = useState<'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus'>('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+
+  // Function to perform search
+  const performSearch = () => {
+    setSearchTerm(searchInput);
+    setCurrentPage(1);
+  };
+
+  // Handle Enter key press
+  const handleSearchKeyPress = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      performSearch();
+    }
+  };
 
   // Fetch invoices with search/sort/pagination
   const { data: invoiceData, isLoading: invoicesLoading } = useQuery({
@@ -980,30 +994,38 @@ SuperPharmacyPlus Team`;
                     <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
                       <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
                         {/* Search Input */}
-                        <div className="relative">
-                          <Search className="h-4 w-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
-                          <Input
-                            placeholder="Search by order ID, email, name, or company..."
-                            value={searchTerm}
-                            onChange={(e) => {
-                              setSearchTerm(e.target.value);
-                              setCurrentPage(1); // Reset to first page when searching
-                            }}
-                            className="pl-10 w-full sm:w-80"
-                          />
-                          {searchTerm && (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => {
-                                setSearchTerm("");
-                                setCurrentPage(1);
-                              }}
-                              className="absolute right-2 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
-                            >
-                              <X className="h-3 w-3" />
-                            </Button>
-                          )}
+                        <div className="relative flex gap-2">
+                          <div className="relative flex-1">
+                            <Search className="h-4 w-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                            <Input
+                              placeholder="Search by order ID, email, name, or company..."
+                              value={searchInput}
+                              onChange={(e) => setSearchInput(e.target.value)}
+                              onKeyPress={handleSearchKeyPress}
+                              className="pl-10 w-full sm:w-80"
+                            />
+                            {searchInput && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => {
+                                  setSearchInput("");
+                                  setSearchTerm("");
+                                  setCurrentPage(1);
+                                }}
+                                className="absolute right-2 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
+                              >
+                                <X className="h-3 w-3" />
+                              </Button>
+                            )}
+                          </div>
+                          <Button 
+                            onClick={performSearch}
+                            size="sm"
+                            className="px-3"
+                          >
+                            <Search className="h-4 w-4" />
+                          </Button>
                         </div>
 
                         {/* Sort Controls */}
