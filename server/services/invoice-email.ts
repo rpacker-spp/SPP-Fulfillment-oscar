@@ -130,6 +130,14 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     // Extract variables for template substitution
     const variables = extractTemplateVariables(orderData, orderId);
     
+    // Debug logging for template variables
+    console.log(`Template variables for Order #${orderId}:`, {
+      orderTotal: variables.orderTotal,
+      orderDate: variables.orderDate,
+      customerName: variables.customerName,
+      paymentMethod: variables.paymentMethod
+    });
+    
     // Substitute variables in the template
     const customizedBody = substituteVariables(emailTemplate, variables);
     
@@ -176,7 +184,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     console.log(`Email details:`, {
       to: toEmail,
       cc: ccAddresses,
-      from: 'onlineinvoices@superpharmacyplus.com.au',
+      from: 'donotreply@invoices.superpharmacyplus.com.au',
       subject: `SuperPharmacyPlus Tax Invoice – Order #${orderId}`,
       attachmentSize: `${(pdfBuffer.length / 1024).toFixed(2)}KB`
     });
