@@ -58,8 +58,14 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
   
   // Helper function to format currency
   const formatCurrency = (amount: any) => {
-    if (!amount) return '';
-    return `$${parseFloat(amount.toString()).toFixed(2)}`;
+    if (!amount && amount !== 0) return '';
+    try {
+      const numValue = typeof amount === 'number' ? amount : parseFloat(String(amount));
+      if (isNaN(numValue)) return '';
+      return `$${numValue.toFixed(2)}`;
+    } catch {
+      return '';
+    }
   };
   
   // Helper function to format date

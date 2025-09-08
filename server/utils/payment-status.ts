@@ -36,7 +36,11 @@ export function determinePaymentStatus(paymentMethod: string | null | undefined)
     'direct deposit',
     'bank draft',
     'electronic funds transfer',
-    'eft'
+    'eft',
+    'purchase order',
+    'approved credit',
+    'credit account',
+    'invoice'
   ];
   
   // Check if payment method matches any unpaid method
