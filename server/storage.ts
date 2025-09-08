@@ -75,6 +75,9 @@ import {
   backupLogs,
   type BackupLog,
   type InsertBackupLog,
+  webhookLogs,
+  type WebhookLog,
+  type InsertWebhookLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -95,6 +98,11 @@ export interface IStorage {
   // Backup log operations
   createBackupLog(log: InsertBackupLog): Promise<BackupLog>;
   getBackupLogs(limit?: number): Promise<BackupLog[]>;
+
+  // Webhook log operations
+  createWebhookLog(log: InsertWebhookLog): Promise<WebhookLog>;
+  getWebhookLogs(limit?: number): Promise<WebhookLog[]>;
+  getWebhookLogsByOrderId(orderId: string): Promise<WebhookLog[]>;
 
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
@@ -1737,6 +1745,28 @@ export class DatabaseStorage implements IStorage {
       .from(backupLogs)
       .orderBy(desc(backupLogs.downloadedAt))
       .limit(limit);
+  }
+
+  // Webhook log operations
+  async createWebhookLog(log: InsertWebhookLog): Promise<WebhookLog> {
+    const [created] = await db.insert(webhookLogs).values(log).returning();
+    return created;
+  }
+
+  async getWebhookLogs(limit: number = 100): Promise<WebhookLog[]> {
+    return db
+      .select()
+      .from(webhookLogs)
+      .orderBy(desc(webhookLogs.createdAt))
+      .limit(limit);
+  }
+
+  async getWebhookLogsByOrderId(orderId: string): Promise<WebhookLog[]> {
+    return db
+      .select()
+      .from(webhookLogs)
+      .where(eq(webhookLogs.orderId, orderId))
+      .orderBy(desc(webhookLogs.createdAt));
   }
 }
 

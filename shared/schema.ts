@@ -1148,3 +1148,32 @@ export const insertBackupLogSchema = createInsertSchema(backupLogs).omit({
   downloadedAt: true
 });
 export type InsertBackupLog = z.infer<typeof insertBackupLogSchema>;
+
+// Webhook activity logs table
+export const webhookLogs = pgTable("webhook_logs", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id"),
+  webhookScope: text("webhook_scope"), // e.g. store/order/created
+  requestBody: jsonb("request_body").$type<Record<string, any>>(),
+  requestHeaders: jsonb("request_headers").$type<Record<string, any>>(),
+  authStatus: text("auth_status"), // verified, failed, none
+  orderStatus: text("order_status"), // Status from BigCommerce order
+  paymentMethod: text("payment_method"),
+  autoModeEnabled: boolean("auto_mode_enabled"),
+  shouldGenerateInvoice: boolean("should_generate_invoice"),
+  invoiceGenerated: boolean("invoice_generated"),
+  invoiceError: text("invoice_error"),
+  processingTime: integer("processing_time"), // milliseconds
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdIdx: index("webhook_logs_order_id_idx").on(table.orderId),
+  scopeIdx: index("webhook_logs_scope_idx").on(table.webhookScope),
+  createdAtIdx: index("webhook_logs_created_at_idx").on(table.createdAt)
+}));
+
+export type WebhookLog = typeof webhookLogs.$inferSelect;
+export const insertWebhookLogSchema = createInsertSchema(webhookLogs).omit({
+  id: true,
+  createdAt: true
+});
+export type InsertWebhookLog = z.infer<typeof insertWebhookLogSchema>;

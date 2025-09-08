@@ -12468,11 +12468,27 @@ ${urls}`
   
   // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
+    const startTime = Date.now();
+    let webhookLog: any = {
+      requestBody: req.body,
+      requestHeaders: {
+        authorization: req.headers['authorization'] ? '[REDACTED]' : undefined,
+        'content-type': req.headers['content-type'],
+        'user-agent': req.headers['user-agent']
+      }
+    };
+
     try {
+      const { scope, data, store_id } = req.body;
+      const orderId = data?.id?.toString();
+
+      webhookLog.orderId = orderId;
+      webhookLog.webhookScope = scope;
+
       console.log('🔔 BigCommerce webhook received:', {
-        scope: req.body.scope,
-        orderId: req.body.data?.id,
-        storeId: req.body.store_id,
+        scope,
+        orderId,
+        storeId: store_id,
         hash: req.body.hash
       });
 
@@ -12484,31 +12500,42 @@ ${urls}`
       const webhookSecretSetting = await storage.getInvoiceSetting('webhook_secret');
       const webhookSecret = webhookSecretSetting?.value;
       
+      let authStatus = 'none';
       if (webhookSecret && authHeader) {
         const expectedAuth = `Bearer ${webhookSecret}`;
         if (authHeader !== expectedAuth) {
           console.error('❌ Webhook authentication failed - invalid secret');
-          return; // Still return 200 to prevent BigCommerce retries
+          authStatus = 'failed';
+          webhookLog.authStatus = authStatus;
+          webhookLog.processingTime = Date.now() - startTime;
+          await storage.createWebhookLog(webhookLog);
+          return;
         }
         console.log('🔐 Webhook authentication verified');
+        authStatus = 'verified';
       } else if (webhookSecret) {
         console.warn('⚠️ Webhook secret configured but no Authorization header received');
       }
-      
-      const { scope, data, store_id } = req.body;
-      const orderId = data?.id;
+
+      webhookLog.authStatus = authStatus;
       
       if (!orderId) {
         console.error('❌ Invalid webhook payload - missing order ID');
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
       // Check if auto mode is enabled
       const autoModeSetting = await storage.getInvoiceSetting('auto_mode');
       const autoMode = autoModeSetting?.value === true;
+      webhookLog.autoModeEnabled = autoMode;
       
       if (!autoMode) {
         console.log('⏸️ Auto mode disabled, skipping invoice generation for order', orderId);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
@@ -12516,22 +12543,31 @@ ${urls}`
       const supportedScopes = ['store/order/created', 'store/order/updated', 'store/order/statusUpdated'];
       if (!supportedScopes.includes(scope)) {
         console.log('🔄 Unsupported webhook scope:', scope);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
       // Process webhook asynchronously to avoid timeout
-      processOrderWebhook(orderId.toString(), scope).catch(error => {
+      processOrderWebhook(orderId, scope, webhookLog, startTime).catch(error => {
         console.error('❌ Error processing order webhook:', error);
       });
 
     } catch (error) {
       console.error('❌ Critical webhook error:', error);
-      // Note: We already sent 200 response, so BigCommerce won't retry
+      webhookLog.invoiceError = error instanceof Error ? error.message : 'Unknown error';
+      webhookLog.processingTime = Date.now() - startTime;
+      try {
+        await storage.createWebhookLog(webhookLog);
+      } catch (logError) {
+        console.error('❌ Failed to log webhook error:', logError);
+      }
     }
   });
 
   // Async function to process order webhooks with status validation
-  async function processOrderWebhook(orderId: string, scope: string) {
+  async function processOrderWebhook(orderId: string, scope: string, webhookLog: any, startTime: number) {
     try {
       console.log(`🔄 Processing ${scope} for order ${orderId}`);
       
@@ -12541,10 +12577,16 @@ ${urls}`
       // Fetch complete order details from BigCommerce
       const order = await fetchBigCommerceOrder(orderId);
       
+      webhookLog.orderStatus = order.status;
+      webhookLog.paymentMethod = order.payment_method;
+      
       // Filter out orders that shouldn't get invoices
       const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
       if (order.status && excludedStatuses.includes(order.status)) {
         console.log(`🚫 Skipping invoice for order ${orderId} - status: ${order.status}`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
@@ -12552,6 +12594,10 @@ ${urls}`
       const existingInvoice = await storage.getInvoiceByOrderId(orderId);
       if (existingInvoice) {
         console.log(`📄 Invoice already exists for order ${orderId}, skipping generation`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.invoiceGenerated = false;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
@@ -12561,22 +12607,36 @@ ${urls}`
       
       if (order.status === 'Awaiting Payment' && !isBankDeposit) {
         console.log(`💳 Skipping invoice for order ${orderId} - awaiting payment (not bank deposit)`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
         return;
       }
 
       console.log(`✅ Generating invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}`);
       
+      webhookLog.shouldGenerateInvoice = true;
+      
       // Generate and send invoice
       const result = await sendInvoice(orderId);
+      
+      webhookLog.invoiceGenerated = result.success;
+      webhookLog.processingTime = Date.now() - startTime;
       
       if (result.success) {
         console.log(`📧 Successfully auto-generated invoice for order ${orderId}`);
       } else {
         console.error(`❌ Failed to generate invoice for order ${orderId}:`, result.message);
+        webhookLog.invoiceError = result.message;
       }
+
+      await storage.createWebhookLog(webhookLog);
 
     } catch (error: any) {
       console.error(`❌ Error processing webhook for order ${orderId}:`, error.message);
+      webhookLog.invoiceError = error.message;
+      webhookLog.processingTime = Date.now() - startTime;
+      await storage.createWebhookLog(webhookLog);
     }
   }
 
