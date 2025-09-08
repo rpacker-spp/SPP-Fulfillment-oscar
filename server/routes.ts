@@ -12986,12 +12986,12 @@ ${urls}`
       if (shouldCreateInvoice && shouldSendInvoice) {
         console.log(`📧 Creating and sending invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = true;
-        result = await sendInvoice(orderId);
+        result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true for any status
       } else if (shouldCreateInvoice && !shouldSendInvoice) {
         console.log(`📝 Creating draft invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = true;
         const { createInvoice } = await import('./services/invoice-service');
-        result = await createInvoice(orderId);
+        result = await createInvoice(orderId, undefined, true); // allowDraft=true for incomplete orders
       } else if (!shouldCreateInvoice && shouldSendInvoice) {
         console.log(`📧 Sending existing invoice for order ${orderId} - status: ${order.status}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = false; // Not generating, just sending

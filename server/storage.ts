@@ -112,6 +112,14 @@ export interface IStorage {
   getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]>;
   hasExistingInvoiceForOrder(orderId: string): Promise<boolean>;
 
+  // Pending order processing operations
+  createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing>;
+  getPendingOrderByOrderId(orderId: string): Promise<PendingOrderProcessing | undefined>;
+  getPendingOrdersReadyForCheck(): Promise<PendingOrderProcessing[]>;
+  updatePendingOrder(id: number, updates: Partial<InsertPendingOrderProcessing>): Promise<PendingOrderProcessing>;
+  markPendingOrderCompleted(orderId: string, processedVia: string): Promise<void>;
+  deletePendingOrder(id: number): Promise<void>;
+
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
@@ -1799,6 +1807,62 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return existingInvoice.length > 0;
+  }
+
+  // Pending order processing operations
+  async createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing> {
+    const [created] = await db.insert(pendingOrderProcessing).values(pendingOrder).returning();
+    return created;
+  }
+
+  async getPendingOrderByOrderId(orderId: string): Promise<PendingOrderProcessing | undefined> {
+    const [pendingOrder] = await db
+      .select()
+      .from(pendingOrderProcessing)
+      .where(eq(pendingOrderProcessing.orderId, orderId))
+      .limit(1);
+    return pendingOrder;
+  }
+
+  async getPendingOrdersReadyForCheck(): Promise<PendingOrderProcessing[]> {
+    const now = new Date();
+    return db
+      .select()
+      .from(pendingOrderProcessing)
+      .where(
+        and(
+          eq(pendingOrderProcessing.status, 'pending'),
+          lte(pendingOrderProcessing.nextCheckAt, now)
+        )
+      )
+      .orderBy(pendingOrderProcessing.nextCheckAt);
+  }
+
+  async updatePendingOrder(id: number, updates: Partial<InsertPendingOrderProcessing>): Promise<PendingOrderProcessing> {
+    const [updated] = await db
+      .update(pendingOrderProcessing)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(pendingOrderProcessing.id, id))
+      .returning();
+    return updated;
+  }
+
+  async markPendingOrderCompleted(orderId: string, processedVia: string): Promise<void> {
+    await db
+      .update(pendingOrderProcessing)
+      .set({
+        status: 'completed',
+        processedVia,
+        updatedAt: new Date()
+      })
+      .where(eq(pendingOrderProcessing.orderId, orderId));
+  }
+
+  async deletePendingOrder(id: number): Promise<void> {
+    await db.delete(pendingOrderProcessing).where(eq(pendingOrderProcessing.id, id));
   }
 }
 

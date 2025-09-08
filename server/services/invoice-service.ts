@@ -135,7 +135,7 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   };
 }
 
-export async function createInvoice(orderId: string, manualEmail?: string) {
+export async function createInvoice(orderId: string, manualEmail?: string, allowDraft = false) {
   try {
     // Check if invoice already exists
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
@@ -153,20 +153,31 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
     // Fetch order from BigCommerce
     const order = await fetchBigCommerceOrder(orderId);
     
-    // Validate order status - prevent invoice generation for incomplete orders
-    // Allow "Awaiting Payment" for Bank Deposit orders as they need invoices for payment
-    const invalidStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+    // Validate order status - prevent invoice generation for declined/cancelled orders
+    // Allow draft creation for "Incomplete" orders when allowDraft=true (for delayed processing)
+    const invalidStatuses = ['Declined', 'Cancelled', 'Disputed'];
     const isBankDeposit = order.payment_method?.toLowerCase().includes('bank') || order.payment_method?.toLowerCase().includes('deposit');
     
     if (order.status && invalidStatuses.includes(order.status)) {
       return {
         success: false,
-        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only completed orders can have invoices generated.`
+        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only valid orders can have invoices generated.`
       };
     }
     
-    // Allow "Awaiting Payment" only for Bank Deposit orders
-    if (order.status === 'Awaiting Payment' && !isBankDeposit) {
+    // Handle incomplete orders
+    if (order.status === 'Incomplete') {
+      if (!allowDraft) {
+        return {
+          success: false,
+          message: `Cannot generate invoice for order ${orderId}. Order status is "Incomplete". Use allowDraft=true to create draft invoices for incomplete orders.`
+        };
+      }
+      console.log(`📝 Creating draft invoice for incomplete order ${orderId}`);
+    }
+    
+    // Allow "Awaiting Payment" only for Bank Deposit orders (unless allowDraft)
+    if (order.status === 'Awaiting Payment' && !isBankDeposit && !allowDraft) {
       return {
         success: false,
         message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only bank deposit orders awaiting payment can have invoices generated.`
@@ -325,11 +336,12 @@ export async function sendInvoice(
   orderId: string, 
   toEmail?: string,
   ccEmail?: string,
+  allowDraft = false,
   performedBy?: string
 ) {
   try {
     // Get or create invoice
-    const invoiceResult = await createInvoice(orderId, toEmail);
+    const invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     
     if (!invoiceResult.success || !invoiceResult.invoice) {
       throw new Error('Failed to create invoice');
