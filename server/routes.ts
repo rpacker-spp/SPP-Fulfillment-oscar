@@ -12035,7 +12035,10 @@ ${urls}`
   // Create and send invoice for an order
   app.post('/api/invoices/create', isAuthenticated, async (req, res) => {
     try {
-      const { orderId, sendEmail, toEmail, ccEmail } = req.body;
+      const { orderId: rawOrderId, sendEmail, toEmail, ccEmail } = req.body;
+      
+      // Trim whitespace and tab characters from order ID
+      const orderId = rawOrderId?.trim();
       
       if (!orderId) {
         return res.status(400).json({ message: "Order ID is required" });
