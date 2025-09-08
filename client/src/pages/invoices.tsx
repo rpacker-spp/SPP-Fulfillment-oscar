@@ -88,6 +88,7 @@ export default function InvoicesPage() {
   const [ccEmail, setCcEmail] = useState("");
   const [editData, setEditData] = useState<any>({});
   const [emailTemplate, setEmailTemplate] = useState("");
+  const [webhookSecret, setWebhookSecret] = useState("");
   
   // SendGrid API key management
   const [newApiKey, setNewApiKey] = useState("");
@@ -107,6 +108,10 @@ export default function InvoicesPage() {
   // Fetch email template setting
   const { data: emailTemplateSetting } = useQuery({
     queryKey: ['/api/invoices/settings/email_template'],
+  });
+  
+  const { data: webhookSecretSetting } = useQuery({
+    queryKey: ['/api/invoices/settings/webhook_secret'],
   });
 
   // Validate SendGrid API key
@@ -190,6 +195,13 @@ SuperPharmacyPlus Team`;
       setEmailTemplate(defaultEmailTemplate);
     }
   }, [emailTemplateSetting, defaultEmailTemplate]);
+
+  // Initialize webhook secret from settings
+  useEffect(() => {
+    if (webhookSecretSetting) {
+      setWebhookSecret((webhookSecretSetting as any)?.value || "");
+    }
+  }, [webhookSecretSetting]);
   
   // Fetch invoice history
   const { data: invoiceHistory = [] } = useQuery({
@@ -477,6 +489,33 @@ SuperPharmacyPlus Team`;
       toast({
         title: "Error",
         description: error.message || "Failed to update email template",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Update webhook secret mutation
+  const updateWebhookSecret = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/settings/webhook_secret', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ value: webhookSecret }),
+      });
+      if (!response.ok) throw new Error('Failed to update webhook secret');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices/settings/webhook_secret'] });
+      toast({
+        title: "Success",
+        description: "Webhook security configured successfully",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update webhook secret",
         variant: "destructive",
       });
     },
@@ -1018,32 +1057,106 @@ SuperPharmacyPlus Team`;
                 </p>
               </div>
               
-              <div className="space-y-2">
-                <Label>BigCommerce Webhook</Label>
-                <div className="flex gap-2">
-                  <Input
-                    value={`${window.location.origin}/api/webhooks/order-created`}
-                    disabled
-                    className="bg-gray-50 flex-1"
-                  />
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      navigator.clipboard.writeText(
-                        `${window.location.origin}/api/webhooks/order-created`
-                      );
-                      toast({
-                        title: "Copied",
-                        description: "Webhook URL copied to clipboard",
-                      });
-                    }}
-                  >
-                    Copy
-                  </Button>
+              <div className="space-y-4 p-4 border rounded-lg bg-blue-50">
+                <div className="flex items-center gap-2">
+                  <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                  <Label className="text-base font-medium">BigCommerce Webhook Configuration</Label>
                 </div>
-                <p className="text-sm text-gray-500">
-                  Configure this URL in BigCommerce Webhooks for order_created events
-                </p>
+                
+                <div className="space-y-3">
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Webhook URL</Label>
+                    <div className="flex gap-2">
+                      <Input
+                        value={`${window.location.origin}/api/webhooks/order-created`}
+                        disabled
+                        className="bg-white border-blue-200 flex-1 text-sm"
+                      />
+                      <Button
+                        variant="outline"
+                        className="border-blue-300 hover:bg-blue-100"
+                        onClick={() => {
+                          navigator.clipboard.writeText(
+                            `${window.location.origin}/api/webhooks/order-created`
+                          );
+                          toast({
+                            title: "Copied",
+                            description: "Webhook URL copied to clipboard",
+                          });
+                        }}
+                      >
+                        Copy
+                      </Button>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <Label className="text-sm font-medium">Supported Events</Label>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-sm">
+                      <div className="bg-white p-2 rounded border border-blue-200">
+                        <code className="text-blue-700">store/order/created</code>
+                      </div>
+                      <div className="bg-white p-2 rounded border border-blue-200">
+                        <code className="text-blue-700">store/order/updated</code>
+                      </div>
+                      <div className="bg-white p-2 rounded border border-blue-200">
+                        <code className="text-blue-700">store/order/statusUpdated</code>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="space-y-2">
+                      <Label className="text-sm font-medium">Webhook Secret (Optional)</Label>
+                      <div className="flex gap-2">
+                        <Input
+                          type="password"
+                          placeholder="Enter webhook secret for security verification"
+                          value={webhookSecret}
+                          onChange={(e) => setWebhookSecret(e.target.value)}
+                          className="flex-1 text-sm"
+                        />
+                        <Button
+                          onClick={() => updateWebhookSecret.mutate()}
+                          disabled={updateWebhookSecret.isPending}
+                          size="sm"
+                        >
+                          {updateWebhookSecret.isPending ? (
+                            <Loader2 className="h-4 w-4 animate-spin" />
+                          ) : (
+                            "Save"
+                          )}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-gray-500">
+                        Configure the same secret in BigCommerce webhook headers for enhanced security
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="bg-white p-3 rounded border border-blue-200">
+                    <Label className="text-sm font-medium mb-2 block">Setup Instructions</Label>
+                    <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
+                      <li>Go to BigCommerce Admin → Settings → API → Webhooks</li>
+                      <li>Click "Create Webhook"</li>
+                      <li>Set Scope to: <code>store/order/created</code> (recommended)</li>
+                      <li>Set Destination to the webhook URL above</li>
+                      <li>Optional: Add custom header <code>Authorization: Bearer [webhook-secret]</code></li>
+                      <li>Set Active to "Yes"</li>
+                      <li>Click "Save" to enable automatic invoice generation</li>
+                    </ol>
+                  </div>
+
+                  <div className="bg-amber-50 border border-amber-200 p-3 rounded">
+                    <div className="flex items-start gap-2">
+                      <div className="w-4 h-4 bg-amber-400 rounded-full flex-shrink-0 mt-0.5"></div>
+                      <div className="text-xs text-amber-800">
+                        <p className="font-medium mb-1">Smart Order Filtering</p>
+                        <p>The system automatically excludes incomplete, declined, cancelled, and disputed orders from invoice generation. Only valid orders will trigger invoices when auto mode is enabled.</p>
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="space-y-4 pt-4 border-t">

@@ -12480,8 +12480,20 @@ ${urls}`
       res.status(200).json({ message: "Webhook received" });
 
       // Verify webhook signature for security
-      const signature = req.headers['x-hub-signature'] as string;
-      // TODO: Implement proper signature verification with webhook secret
+      const authHeader = req.headers['authorization'] as string;
+      const webhookSecretSetting = await storage.getInvoiceSetting('webhook_secret');
+      const webhookSecret = webhookSecretSetting?.value;
+      
+      if (webhookSecret && authHeader) {
+        const expectedAuth = `Bearer ${webhookSecret}`;
+        if (authHeader !== expectedAuth) {
+          console.error('❌ Webhook authentication failed - invalid secret');
+          return; // Still return 200 to prevent BigCommerce retries
+        }
+        console.log('🔐 Webhook authentication verified');
+      } else if (webhookSecret) {
+        console.warn('⚠️ Webhook secret configured but no Authorization header received');
+      }
       
       const { scope, data, store_id } = req.body;
       const orderId = data?.id;
