@@ -140,10 +140,19 @@ function InlineProductSearch({
 
   // Helper function to detect if a product is a parent product that needs variant selection
   const isParentProduct = (product: B2BProduct): boolean => {
-    // Check if product has no option_values (indicating it's a parent)
-    // or if variantId is "0" or empty (common for parent products)
-    return (!product.option_values || product.option_values.length === 0) ||
-           (product.variantId === "0" || product.variantId === "" || !product.variantId);
+    // A product is a parent ONLY if it has no specific variantId AND has configurable options
+    // Parent products typically have variantId = "0", "", or null AND have potential variants to choose from
+    const hasNoVariantId = (product.variantId === "0" || product.variantId === "" || !product.variantId);
+    
+    // If it has a specific variantId (not "0" or empty), it's definitely a specific variant/SKU
+    if (!hasNoVariantId) {
+      return false;
+    }
+    
+    // If it has no variantId, it's only a parent if it's meant to have variants
+    // For now, we'll be conservative and treat products with no variantId as selectable SKUs
+    // unless we have clear indication they need variant selection
+    return false;
   };
 
   const selectProduct = (product: B2BProduct) => {

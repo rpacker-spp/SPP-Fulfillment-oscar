@@ -402,11 +402,6 @@ export async function sendInvoice(
       } else {
         console.log(`DEBUG: No order found for ${orderId}, creating fallback data`);
         // Create fallback data from invoice if order not found
-        console.log(`DEBUG: Invoice fields available:`, {
-          invoiceKeys: Object.keys(invoice),
-          totalsObject: invoice.totals,
-          grandTotal: invoice.totals?.grandTotal
-        });
         
         orderData = {
           id: orderId,
