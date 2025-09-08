@@ -208,6 +208,14 @@ SuperPharmacyPlus Team`;
     queryKey: ['/api/invoices', selectedInvoice?.id, 'history'],
     enabled: showHistory && !!selectedInvoice,
   });
+
+  // Debug: Log when query state changes
+  console.log('📋 History Query State:', {
+    showHistory,
+    selectedInvoiceId: selectedInvoice?.id,
+    enabled: showHistory && !!selectedInvoice,
+    historyLength: invoiceHistory.length
+  });
   
   // Create invoice mutation
   const createInvoice = useMutation({
