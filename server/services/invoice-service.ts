@@ -139,7 +139,9 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
     // Check if invoice already exists
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
     
-    if (existingInvoice && !manualEmail) {
+    if (existingInvoice) {
+      // Always return existing invoice, regardless of manual email
+      // Manual email is only used for sending, not for deciding whether to create new invoice
       return {
         success: true,
         invoice: existingInvoice,
