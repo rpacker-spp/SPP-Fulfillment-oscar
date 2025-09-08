@@ -4,7 +4,7 @@ import * as fs from "fs/promises";
 import * as fsSync from "fs";
 import * as path from "path";
 import { nanoid } from "nanoid";
-import { calculateGstFromInclusive } from "@shared/gst-calculator";
+// GST calculation import removed - now using BigCommerce's authoritative tax data
 
 export interface InvoiceData {
   orderId: string;
