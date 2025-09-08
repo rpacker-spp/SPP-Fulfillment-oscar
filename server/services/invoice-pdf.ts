@@ -4,6 +4,7 @@ import * as fs from "fs/promises";
 import * as fsSync from "fs";
 import * as path from "path";
 import { nanoid } from "nanoid";
+import { determinePaymentStatus } from "../utils/payment-status";
 // GST calculation import removed - now using BigCommerce's authoritative tax data
 
 export interface InvoiceData {
@@ -90,7 +91,6 @@ function getSPPLogo(): string {
 
 function generateInvoiceHTML(data: InvoiceData): string {
   // Use centralized payment status logic
-  const { determinePaymentStatus } = require('../utils/payment-status');
   const paymentResult = determinePaymentStatus(data.paymentMethod);
   
   // Override with explicit payment status if provided  
