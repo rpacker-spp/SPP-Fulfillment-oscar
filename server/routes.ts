@@ -12083,9 +12083,33 @@ ${urls}`
   // Get all invoices
   app.get('/api/invoices', isAuthenticated, async (req, res) => {
     try {
-      const limit = parseInt(req.query.limit as string) || 100;
-      const invoices = await storage.getInvoices(limit);
-      res.json(invoices);
+      const { 
+        search, 
+        sortBy, 
+        sortOrder, 
+        page, 
+        limit, 
+        legacy 
+      } = req.query;
+
+      // Support legacy mode for backward compatibility
+      if (legacy === 'true') {
+        const limitNum = parseInt(limit as string) || 100;
+        const invoices = await storage.getInvoices(limitNum);
+        return res.json(invoices);
+      }
+
+      // Use new search functionality
+      const searchParams = {
+        search: search as string,
+        sortBy: (sortBy as string) || 'createdAt',
+        sortOrder: (sortOrder as string) || 'desc',
+        page: parseInt(page as string) || 1,
+        limit: parseInt(limit as string) || 20
+      };
+
+      const result = await storage.searchInvoices(searchParams);
+      res.json(result);
     } catch (error) {
       console.error('Error fetching invoices:', error);
       res.status(500).json({ message: "Failed to fetch invoices" });

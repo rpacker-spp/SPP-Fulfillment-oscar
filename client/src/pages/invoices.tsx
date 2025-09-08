@@ -60,7 +60,19 @@ import {
   Check,
   Archive,
   Zap,
+  Search,
+  ArrowUpDown,
+  ChevronLeft,
+  ChevronRight,
+  X,
 } from "lucide-react";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
 import { ApiKeyDialog } from "./invoices-api-key-dialog";
@@ -95,11 +107,35 @@ export default function InvoicesPage() {
   const [newApiKey, setNewApiKey] = useState("");
   const [validatingApiKey, setValidatingApiKey] = useState(false);
   
-  // Fetch invoices
-  const { data: invoices = [], isLoading: invoicesLoading } = useQuery({
-    queryKey: ['/api/invoices'],
+  // Search and pagination states
+  const [searchTerm, setSearchTerm] = useState("");
+  const [sortBy, setSortBy] = useState<'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus'>('createdAt');
+  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+
+  // Fetch invoices with search/sort/pagination
+  const { data: invoiceData, isLoading: invoicesLoading } = useQuery({
+    queryKey: ['/api/invoices', searchTerm, sortBy, sortOrder, currentPage, pageSize],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        search: searchTerm,
+        sortBy,
+        sortOrder,
+        page: currentPage.toString(),
+        limit: pageSize.toString()
+      });
+
+      const response = await fetch(`/api/invoices?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch invoices');
+      return response.json();
+    },
     refetchInterval: 30000,
   });
+
+  const invoices = invoiceData?.invoices || [];
+  const totalInvoices = invoiceData?.total || 0;
+  const totalPages = invoiceData?.totalPages || 1;
   
   // Fetch auto mode setting
   const { data: autoModeSetting } = useQuery({
@@ -951,6 +987,90 @@ SuperPharmacyPlus Team`;
                     </div>
                   </div>
 
+                  {/* Search, Sort, and Pagination Controls */}
+                  <div className="space-y-4 mb-6">
+                    {/* Search and Sort Controls */}
+                    <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+                      <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
+                        {/* Search Input */}
+                        <div className="relative">
+                          <Search className="h-4 w-4 absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+                          <Input
+                            placeholder="Search by order ID, email, name, or company..."
+                            value={searchTerm}
+                            onChange={(e) => {
+                              setSearchTerm(e.target.value);
+                              setCurrentPage(1); // Reset to first page when searching
+                            }}
+                            className="pl-10 w-full sm:w-80"
+                          />
+                          {searchTerm && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setSearchTerm("");
+                                setCurrentPage(1);
+                              }}
+                              className="absolute right-2 top-1/2 transform -translate-y-1/2 h-6 w-6 p-0"
+                            >
+                              <X className="h-3 w-3" />
+                            </Button>
+                          )}
+                        </div>
+
+                        {/* Sort Controls */}
+                        <div className="flex gap-2">
+                          <Select value={sortBy} onValueChange={(value) => setSortBy(value as any)}>
+                            <SelectTrigger className="w-40">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="createdAt">Date Created</SelectItem>
+                              <SelectItem value="orderId">Order ID</SelectItem>
+                              <SelectItem value="totalAmount">Amount</SelectItem>
+                              <SelectItem value="paymentStatus">Status</SelectItem>
+                            </SelectContent>
+                          </Select>
+
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
+                            className="px-3"
+                          >
+                            <ArrowUpDown className="h-4 w-4" />
+                            {sortOrder === 'desc' ? 'Desc' : 'Asc'}
+                          </Button>
+                        </div>
+                      </div>
+
+                      {/* Results Info and Page Size */}
+                      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center text-sm text-gray-600">
+                        <span>
+                          Showing {Math.min((currentPage - 1) * pageSize + 1, totalInvoices)} to {Math.min(currentPage * pageSize, totalInvoices)} of {totalInvoices} invoices
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span>Show:</span>
+                          <Select value={pageSize.toString()} onValueChange={(value) => {
+                            setPageSize(parseInt(value));
+                            setCurrentPage(1);
+                          }}>
+                            <SelectTrigger className="w-20">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="10">10</SelectItem>
+                              <SelectItem value="20">20</SelectItem>
+                              <SelectItem value="50">50</SelectItem>
+                              <SelectItem value="100">100</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="overflow-x-auto">
                     <Table>
                       <TableHeader>
@@ -1022,6 +1142,74 @@ SuperPharmacyPlus Team`;
                     </TableBody>
                     </Table>
                   </div>
+
+                  {/* Pagination Controls */}
+                  {totalPages > 1 && (
+                    <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mt-6 pt-4 border-t">
+                      <div className="text-sm text-gray-600">
+                        Page {currentPage} of {totalPages}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage(1)}
+                          disabled={currentPage === 1}
+                          className="hidden sm:flex"
+                        >
+                          First
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                          disabled={currentPage === 1}
+                        >
+                          <ChevronLeft className="h-4 w-4" />
+                          Previous
+                        </Button>
+                        
+                        {/* Page numbers */}
+                        <div className="flex gap-1">
+                          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                            const pageNum = Math.max(1, Math.min(totalPages - 4, currentPage - 2)) + i;
+                            if (pageNum > totalPages) return null;
+                            
+                            return (
+                              <Button
+                                key={pageNum}
+                                variant={pageNum === currentPage ? "default" : "outline"}
+                                size="sm"
+                                onClick={() => setCurrentPage(pageNum)}
+                                className="w-10"
+                              >
+                                {pageNum}
+                              </Button>
+                            );
+                          })}
+                        </div>
+
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                          disabled={currentPage === totalPages}
+                        >
+                          Next
+                          <ChevronRight className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setCurrentPage(totalPages)}
+                          disabled={currentPage === totalPages}
+                          className="hidden sm:flex"
+                        >
+                          Last
+                        </Button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               )}
             </CardContent>

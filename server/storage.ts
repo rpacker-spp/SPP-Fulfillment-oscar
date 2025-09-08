@@ -263,6 +263,13 @@ export interface IStorage {
   getInvoiceByOrderId(orderId: string): Promise<Invoice | undefined>;
   getInvoiceByToken(token: string): Promise<Invoice | undefined>;
   getInvoices(limit?: number): Promise<Invoice[]>;
+  searchInvoices(params: {
+    search?: string;
+    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<{ invoices: Invoice[]; total: number; page: number; totalPages: number }>;
   createInvoice(invoice: InsertInvoice): Promise<Invoice>;
   updateInvoice(id: number, updates: Partial<InsertInvoice>): Promise<Invoice>;
   deleteInvoice(id: number): Promise<void>;
@@ -1663,6 +1670,79 @@ export class DatabaseStorage implements IStorage {
     
     // Then delete the invoice itself
     await db.delete(invoices).where(eq(invoices.id, id));
+  }
+
+  async searchInvoices(params: {
+    search?: string;
+    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+    sortOrder?: 'asc' | 'desc';
+    page?: number;
+    limit?: number;
+  }): Promise<{ invoices: Invoice[]; total: number; page: number; totalPages: number }> {
+    const { 
+      search = '', 
+      sortBy = 'createdAt', 
+      sortOrder = 'desc', 
+      page = 1, 
+      limit = 20 
+    } = params;
+
+    // Build base query
+    let query = db.select().from(invoices);
+    let countQuery = db.select({ count: sql<number>`count(*)` }).from(invoices);
+
+    // Add search filters if provided
+    if (search && search.trim()) {
+      const searchTerm = `%${search.trim().toLowerCase()}%`;
+      
+      const searchCondition = or(
+        // Search by order ID
+        ilike(invoices.orderId, searchTerm),
+        // Search by billing email
+        ilike(invoices.billingEmail, searchTerm),
+        // Search by billing details (contains customer name and company)
+        ilike(sql`lower(${invoices.billingDetails}::text)`, searchTerm),
+        // Search by shipping details (contains name and company)
+        ilike(sql`lower(${invoices.shippingDetails}::text)`, searchTerm)
+      );
+
+      query = query.where(searchCondition);
+      countQuery = countQuery.where(searchCondition);
+    }
+
+    // Get total count for pagination
+    const [{ count: totalCount }] = await countQuery;
+
+    // Add sorting
+    const sortColumn = {
+      'createdAt': invoices.createdAt,
+      'orderId': invoices.orderId,
+      'totalAmount': sql`(${invoices.totals}->>'grandTotal')::numeric`,
+      'paymentStatus': invoices.paymentStatus
+    }[sortBy];
+
+    if (sortOrder === 'asc') {
+      query = query.orderBy(sortColumn);
+    } else {
+      query = query.orderBy(desc(sortColumn));
+    }
+
+    // Add pagination
+    const offset = (page - 1) * limit;
+    query = query.limit(limit).offset(offset);
+
+    // Execute query
+    const results = await query;
+
+    // Calculate pagination info
+    const totalPages = Math.ceil(totalCount / limit);
+
+    return {
+      invoices: results,
+      total: totalCount,
+      page,
+      totalPages
+    };
   }
   
   // Invoice history operations
