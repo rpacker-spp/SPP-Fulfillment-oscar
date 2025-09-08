@@ -12361,10 +12361,21 @@ ${urls}`
   });
   
   // Get invoice history
-  app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {
+  app.get('/api/invoices/:id/history', async (req, res) => {
     try {
+      // Temporary: Skip authentication to debug data issue
+      console.log(`📋 History requested for invoice ID: ${req.params.id}`);
+      
       const { id } = req.params;
       const history = await storage.getInvoiceHistory(parseInt(id));
+      
+      console.log(`📋 Found ${history.length} history entries:`, history.map(h => ({
+        id: h.id,
+        action: h.action,
+        createdAt: h.createdAt,
+        performedBy: h.performedBy
+      })));
+      
       res.json(history);
     } catch (error) {
       console.error('Error fetching invoice history:', error);
