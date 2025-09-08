@@ -29,6 +29,9 @@ Thank you for your order #{{orderId}}. Please find your tax invoice attached for
 Order Date: {{orderDate}}
 Payment Method: {{paymentMethod}}
 
+Shipping to: {{shippingFirstName}} {{shippingLastName}}
+{{shippingCompany}}
+
 If you have any questions about this invoice, please contact us at {{supportEmail}}.
 
 Best regards,
@@ -99,6 +102,11 @@ function extractTemplateVariables(orderData: any, orderId: string): Record<strin
     orderDate: formatDate(orderData?.date_created),
     currentDate: format(new Date(), 'dd/MM/yyyy'),
     
+    // Shipping address info
+    shippingFirstName: orderData?.shipping_addresses?.[0]?.first_name || orderData?.shippingFirstName || 'N/A',
+    shippingLastName: orderData?.shipping_addresses?.[0]?.last_name || orderData?.shippingLastName || 'N/A',
+    shippingCompany: orderData?.shipping_addresses?.[0]?.company || orderData?.shippingCompany || 'N/A',
+    
     // Contact info
     supportEmail: 'cs@superpharmacyplus.com.au',
     companyEmail: 'cs@superpharmacyplus.com.au'
@@ -150,9 +158,9 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     // Substitute variables in the template
     const customizedBody = substituteVariables(emailTemplate, variables);
     
-    // Always CC to cs@superpharmacyplus.com.au
-    const ccAddresses = ['cs@superpharmacyplus.com.au'];
-    if (ccEmail && ccEmail !== 'cs@superpharmacyplus.com.au') {
+    // Always CC to onlineinvoices@superpharmacyplus.com.au
+    const ccAddresses = ['onlineinvoices@superpharmacyplus.com.au'];
+    if (ccEmail && ccEmail !== 'onlineinvoices@superpharmacyplus.com.au') {
       ccAddresses.push(ccEmail);
     }
     
@@ -256,7 +264,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
 
 async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string, errorCode?: string, statusCode?: number) {
   const errorMsg = {
-    to: 'cs@superpharmacyplus.com.au',
+    to: 'onlineinvoices@superpharmacyplus.com.au',
     from: 'donotreply@invoices.superpharmacyplus.com.au',
     replyTo: 'cs@superpharmacyplus.com.au',
     subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
