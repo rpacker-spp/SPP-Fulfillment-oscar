@@ -89,13 +89,12 @@ function getSPPLogo(): string {
 }
 
 function generateInvoiceHTML(data: InvoiceData): string {
-  const isPaid =
-    data.paymentMethod?.toLowerCase() === "paypal" ||
-    data.paymentMethod?.toLowerCase() === "credit card" ||
-    data.paymentMethod?.toLowerCase() === "credit cards" ||
-    data.paymentMethod?.toLowerCase() === "creditcard" ||
-    data.paymentStatus === "paid" ||
-    data.paymentStatus === "captured";
+  // Use centralized payment status logic
+  const { determinePaymentStatus } = require('../utils/payment-status');
+  const paymentResult = determinePaymentStatus(data.paymentMethod);
+  
+  // Override with explicit payment status if provided  
+  const isPaid = data.paymentStatus === "paid" || data.paymentStatus === "captured" || paymentResult.isPaid;
 
   const isBankDeposit = data.paymentMethod?.toLowerCase().includes('bank') || data.paymentMethod?.toLowerCase().includes('deposit');
   

@@ -1,4 +1,5 @@
 import { storage } from "../storage";
+import { getPaymentStatusString } from "../utils/payment-status";
 import { generateInvoicePDF, saveInvoicePDF, InvoiceData } from "./invoice-pdf";
 import { sendInvoiceEmail } from "./invoice-email";
 import { nanoid } from "nanoid";
@@ -241,10 +242,12 @@ export async function createInvoice(orderId: string, manualEmail?: string) {
       paymentStatus: order.payment_status
     };
     
-    // Determine payment status
-    const isPaid = ['paypal', 'credit card', 'creditcard'].includes(invoiceData.paymentMethod?.toLowerCase() || '');
+    // Determine payment status using centralized logic
+    const paymentStatus = getPaymentStatusString(invoiceData.paymentMethod);
+    const isPaid = paymentStatus === 'paid';
+    
+    invoiceData.paymentStatus = paymentStatus;
     if (isPaid) {
-      invoiceData.paymentStatus = 'paid';
       invoiceData.amountPaid = invoiceData.totals.grandTotal;
       invoiceData.amountOwing = 0;
     } else {
