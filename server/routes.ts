@@ -12914,45 +12914,52 @@ ${urls}`
       
       console.log(`📊 Order status transition: ${previousStatus || 'N/A'} → ${order.status}`);
       
-      // Determine if we should generate an invoice based on event type and status
-      let shouldGenerate = false;
+      // Determine action based on event type and status
+      let shouldCreateInvoice = false;
+      let shouldSendInvoice = false;
       let skipReason = '';
       
       if (eventType === 'created') {
-        // For created events: Process if status is not excluded
-        const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+        // For created events: Always create invoice (even if Incomplete), but don't send yet
+        const excludedStatuses = ['Declined', 'Cancelled', 'Disputed'];
         if (order.status && excludedStatuses.includes(order.status)) {
           skipReason = `status: ${order.status}`;
         } else {
-          shouldGenerate = true;
+          shouldCreateInvoice = true;
+          
+          // Send immediately if already in confirmed state
+          const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
+          if (confirmedStatuses.includes(order.status)) {
+            shouldSendInvoice = true;
+            console.log(`📧 Order ${orderId} created in confirmed state (${order.status}) - will create and send invoice`);
+          } else {
+            console.log(`📝 Order ${orderId} created in pending state (${order.status}) - will create invoice but not send yet`);
+          }
         }
       } else if (eventType === 'statusUpdated') {
-        // For status update events: Process B2B order transitions
-        if (previousStatus === 'Incomplete' && 
-            (order.status === 'Order Confirmed' || order.status === 'Awaiting Payment')) {
-          console.log(`🎯 B2B order confirmed: ${orderId} (${previousStatus} → ${order.status})`);
-          shouldGenerate = true;
-        } else {
-          skipReason = `no relevant status transition (${previousStatus} → ${order.status})`;
-        }
-      }
-      
-      // Check if invoice already exists to avoid duplicates
-      const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
-      if (existingInvoice) {
-        skipReason = 'invoice already exists';
-        shouldGenerate = false;
-      }
-      
-      // Special handling for "Awaiting Payment" orders (only if not unpaid method)
-      if (shouldGenerate && order.status === 'Awaiting Payment') {
-        const { getPaymentStatusString } = await import('./utils/payment-status');
-        const paymentStatus = getPaymentStatusString(order.payment_method);
+        // For status update events: Send existing invoice if transitioning to confirmed state
+        const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
         
-        if (paymentStatus === 'paid') {
-          skipReason = 'awaiting payment but payment method suggests paid - may be processing delay';
-          shouldGenerate = false;
+        if (confirmedStatuses.includes(order.status)) {
+          console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
+          shouldSendInvoice = true;
+          // Don't create new invoice, just send existing one or create if missing
+        } else {
+          skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
+      }
+      
+      // Check if invoice already exists
+      const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      
+      if (eventType === 'created' && existingInvoice) {
+        skipReason = 'invoice already exists';
+        shouldCreateInvoice = false;
+        shouldSendInvoice = false;
+      } else if (eventType === 'statusUpdated' && !existingInvoice) {
+        // For status updates, create invoice if it doesn't exist then send
+        shouldCreateInvoice = true;
+        console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
       }
       
       // Record webhook event for tracking
@@ -12966,20 +12973,30 @@ ${urls}`
         invoiceGenerated: false // Will be updated if successful
       });
       
-      if (!shouldGenerate) {
-        console.log(`🚫 Skipping invoice for order ${orderId} - ${skipReason}`);
+      if (!shouldCreateInvoice && !shouldSendInvoice) {
+        console.log(`🚫 Skipping action for order ${orderId} - ${skipReason}`);
         webhookLog.shouldGenerateInvoice = false;
         webhookLog.processingTime = Date.now() - startTime;
         await storage.createWebhookLog(webhookLog);
         return;
       }
 
-      console.log(`✅ Generating invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
+      let result;
       
-      webhookLog.shouldGenerateInvoice = true;
-      
-      // Generate and send invoice
-      const result = await sendInvoice(orderId);
+      if (shouldCreateInvoice && shouldSendInvoice) {
+        console.log(`📧 Creating and sending invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
+        webhookLog.shouldGenerateInvoice = true;
+        result = await sendInvoice(orderId);
+      } else if (shouldCreateInvoice && !shouldSendInvoice) {
+        console.log(`📝 Creating draft invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
+        webhookLog.shouldGenerateInvoice = true;
+        const { createInvoice } = await import('./services/invoice-service');
+        result = await createInvoice(orderId);
+      } else if (!shouldCreateInvoice && shouldSendInvoice) {
+        console.log(`📧 Sending existing invoice for order ${orderId} - status: ${order.status}, event: ${eventType}`);
+        webhookLog.shouldGenerateInvoice = false; // Not generating, just sending
+        result = await sendInvoice(orderId);
+      }
       
       webhookLog.invoiceGenerated = result.success;
       webhookLog.processingTime = Date.now() - startTime;
