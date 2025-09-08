@@ -130,6 +130,15 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     // Extract variables for template substitution
     const variables = extractTemplateVariables(orderData, orderId);
     
+    // Debug logging for orderData structure
+    console.log(`OrderData structure for Order #${orderId}:`, {
+      hasOrderData: !!orderData,
+      keys: orderData ? Object.keys(orderData) : [],
+      total_inc_tax: orderData?.total_inc_tax,
+      date_created: orderData?.date_created,
+      billing_address: orderData?.billing_address ? 'present' : 'missing'
+    });
+    
     // Debug logging for template variables
     console.log(`Template variables for Order #${orderId}:`, {
       orderTotal: variables.orderTotal,
