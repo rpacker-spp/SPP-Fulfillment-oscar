@@ -1165,7 +1165,7 @@ SuperPharmacyPlus Team`;
               <Input
                 id="order-id"
                 value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
+                onChange={(e) => setOrderId(e.target.value.trim())}
                 placeholder="Enter BigCommerce order ID"
               />
             </div>
