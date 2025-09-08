@@ -12657,7 +12657,7 @@ ${urls}`
     }
   }
   
-  // Create BigCommerce webhook via API
+  // Create BigCommerce webhooks via API (both order creation and status updates)
   app.post('/api/webhooks/bigcommerce/create', isAuthenticated, async (req, res) => {
     try {
       const { webhookUrl, webhookSecret } = req.body;
@@ -12676,61 +12676,112 @@ ${urls}`
         });
       }
 
-      console.log('🔗 Creating BigCommerce webhook...');
+      console.log('🔗 Creating BigCommerce webhooks (order creation + status updates)...');
       console.log('Store Hash:', storeHash.substring(0, 8) + '...');
       console.log('Webhook URL:', webhookUrl);
       console.log('Using webhook secret:', webhookSecret ? 'Yes' : 'No');
 
-      // Create webhook payload
-      const webhookData: any = {
-        scope: 'store/order/created',
-        destination: webhookUrl,
-        is_active: true,
-        events_history_enabled: true
-      };
+      // Define webhook configurations for both events
+      const webhookConfigs = [
+        {
+          scope: 'store/order/created',
+          description: 'Order Creation Webhook'
+        },
+        {
+          scope: 'store/order/statusUpdated', 
+          description: 'Order Status Update Webhook'
+        }
+      ];
 
-      // Add authorization header if webhook secret is provided
-      if (webhookSecret) {
-        webhookData.headers = {
-          'Authorization': `Bearer ${webhookSecret}`
-        };
+      const createdWebhooks = [];
+      const errors = [];
+
+      // Create both webhooks
+      for (const config of webhookConfigs) {
+        try {
+          // Create webhook payload
+          const webhookData: any = {
+            scope: config.scope,
+            destination: webhookUrl,
+            is_active: true,
+            events_history_enabled: true
+          };
+
+          // Add authorization header if webhook secret is provided
+          if (webhookSecret) {
+            webhookData.headers = {
+              'Authorization': `Bearer ${webhookSecret}`
+            };
+          }
+
+          console.log(`📡 Creating ${config.description}...`);
+
+          // Call BigCommerce API to create webhook
+          const response = await fetch(`https://api.bigcommerce.com/stores/${storeHash}/v3/hooks`, {
+            method: 'POST',
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(webhookData)
+          });
+
+          const responseData = await response.json();
+
+          if (!response.ok) {
+            console.error(`❌ ${config.description} creation failed:`, responseData);
+            errors.push({
+              scope: config.scope,
+              error: responseData.title || responseData.detail || 'Failed to create webhook',
+              details: responseData
+            });
+          } else {
+            console.log(`✅ ${config.description} created successfully:`, responseData.id);
+            createdWebhooks.push({
+              webhookId: responseData.id,
+              scope: responseData.scope,
+              destination: responseData.destination,
+              isActive: responseData.is_active,
+              description: config.description
+            });
+          }
+        } catch (error: any) {
+          console.error(`❌ Error creating ${config.description}:`, error.message);
+          errors.push({
+            scope: config.scope,
+            error: error.message
+          });
+        }
       }
 
-      // Call BigCommerce API to create webhook
-      const response = await fetch(`https://api.bigcommerce.com/stores/${storeHash}/v3/hooks`, {
-        method: 'POST',
-        headers: {
-          'X-Auth-Token': accessToken,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        },
-        body: JSON.stringify(webhookData)
-      });
-
-      const responseData = await response.json();
-
-      if (!response.ok) {
-        console.error('BigCommerce webhook creation failed:', responseData);
-        return res.status(response.status).json({ 
-          message: responseData.title || responseData.detail || 'Failed to create webhook in BigCommerce',
-          details: responseData
+      // Determine response based on results
+      if (createdWebhooks.length === 0) {
+        return res.status(500).json({ 
+          message: 'Failed to create any webhooks',
+          errors
         });
       }
 
-      console.log('✅ BigCommerce webhook created successfully:', responseData.id);
+      const response = {
+        success: true,
+        message: `Successfully created ${createdWebhooks.length}/${webhookConfigs.length} webhooks`,
+        webhooks: createdWebhooks
+      };
+
+      if (errors.length > 0) {
+        response.message += ` (${errors.length} failed)`;
+        (response as any).errors = errors;
+      }
+
+      console.log(`🎉 Webhook creation complete: ${createdWebhooks.length} created, ${errors.length} failed`);
       
-      res.json({ 
-        success: true, 
-        webhookId: responseData.id,
-        scope: responseData.scope,
-        destination: responseData.destination,
-        isActive: responseData.is_active
-      });
+      res.json(response);
 
     } catch (error: any) {
-      console.error('Error creating BigCommerce webhook:', error);
+      console.error('Error creating BigCommerce webhooks:', error);
       res.status(500).json({ 
-        message: 'Failed to create BigCommerce webhook',
+        message: 'Failed to create BigCommerce webhooks',
         error: error.message 
       });
     }

@@ -555,10 +555,18 @@ SuperPharmacyPlus Team`;
       return response.json();
     },
     onSuccess: (data) => {
-      toast({
-        title: "Webhook Created Successfully! 🎉",
-        description: `BigCommerce webhook (ID: ${data.webhookId}) is now active for order events`,
-      });
+      if (data.webhooks && data.webhooks.length > 0) {
+        const webhookDetails = data.webhooks.map(w => `${w.description} (ID: ${w.webhookId})`).join(' and ');
+        toast({
+          title: "Webhooks Created Successfully! 🎉",
+          description: `${webhookDetails} are now active for B2B order processing`,
+        });
+      } else {
+        toast({
+          title: "Webhook Created Successfully! 🎉",
+          description: `BigCommerce webhook (ID: ${data.webhookId}) is now active for order events`,
+        });
+      }
     },
     onError: (error: any) => {
       toast({
