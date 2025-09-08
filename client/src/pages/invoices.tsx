@@ -205,8 +205,15 @@ SuperPharmacyPlus Team`;
   
   // Fetch invoice history
   const { data: invoiceHistory = [] } = useQuery({
-    queryKey: ['/api/invoices', selectedInvoice?.id, 'history'],
+    queryKey: [`/api/invoices/${selectedInvoice?.id}/history`],
     enabled: showHistory && !!selectedInvoice,
+    staleTime: 0, // Force fresh data every time
+    cacheTime: 0, // Don't cache the results
+    queryFn: async () => {
+      const response = await fetch(`/api/invoices/${selectedInvoice?.id}/history`);
+      if (!response.ok) throw new Error('Failed to fetch history');
+      return response.json();
+    }
   });
 
   // Debug: Log when query state changes
@@ -214,7 +221,13 @@ SuperPharmacyPlus Team`;
     showHistory,
     selectedInvoiceId: selectedInvoice?.id,
     enabled: showHistory && !!selectedInvoice,
-    historyLength: invoiceHistory.length
+    historyLength: invoiceHistory.length,
+    historyData: invoiceHistory.map(h => ({
+      id: h?.id,
+      action: h?.action,
+      createdAt: h?.createdAt,
+      performedBy: h?.performedBy
+    }))
   });
   
   // Create invoice mutation

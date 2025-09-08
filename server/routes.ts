@@ -12361,9 +12361,8 @@ ${urls}`
   });
   
   // Get invoice history
-  app.get('/api/invoices/:id/history', async (req, res) => {
+  app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {
     try {
-      // Temporary: Skip authentication to debug data issue
       console.log(`📋 History requested for invoice ID: ${req.params.id}`);
       
       const { id } = req.params;
