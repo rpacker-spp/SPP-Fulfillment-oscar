@@ -12466,40 +12466,107 @@ ${urls}`
     }
   });
   
-  // Webhook endpoint for BigCommerce order created events
+  // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
     try {
-      // Verify webhook signature (if configured)
+      console.log('🔔 BigCommerce webhook received:', {
+        scope: req.body.scope,
+        orderId: req.body.data?.id,
+        storeId: req.body.store_id,
+        hash: req.body.hash
+      });
+
+      // Always respond with 200 first (BigCommerce requirement)
+      res.status(200).json({ message: "Webhook received" });
+
+      // Verify webhook signature for security
       const signature = req.headers['x-hub-signature'] as string;
-      // TODO: Verify signature with BigCommerce webhook secret
+      // TODO: Implement proper signature verification with webhook secret
       
-      const { data } = req.body;
+      const { scope, data, store_id } = req.body;
       const orderId = data?.id;
       
       if (!orderId) {
-        return res.status(400).json({ message: "Invalid webhook payload" });
+        console.error('❌ Invalid webhook payload - missing order ID');
+        return;
       }
-      
+
       // Check if auto mode is enabled
       const autoModeSetting = await storage.getInvoiceSetting('auto_mode');
       const autoMode = autoModeSetting?.value === true;
       
       if (!autoMode) {
-        return res.json({ message: "Auto mode disabled, skipping invoice generation" });
+        console.log('⏸️ Auto mode disabled, skipping invoice generation for order', orderId);
+        return;
       }
-      
-      // Generate and send invoice asynchronously
-      const { sendInvoice } = await import('./services/invoice-service');
-      sendInvoice(orderId.toString()).catch(error => {
-        console.error('Error auto-sending invoice:', error);
+
+      // Handle different webhook event types
+      const supportedScopes = ['store/order/created', 'store/order/updated', 'store/order/statusUpdated'];
+      if (!supportedScopes.includes(scope)) {
+        console.log('🔄 Unsupported webhook scope:', scope);
+        return;
+      }
+
+      // Process webhook asynchronously to avoid timeout
+      processOrderWebhook(orderId.toString(), scope).catch(error => {
+        console.error('❌ Error processing order webhook:', error);
       });
-      
-      res.json({ message: "Webhook received, invoice generation initiated" });
+
     } catch (error) {
-      console.error('Error processing webhook:', error);
-      res.status(500).json({ message: "Failed to process webhook" });
+      console.error('❌ Critical webhook error:', error);
+      // Note: We already sent 200 response, so BigCommerce won't retry
     }
   });
+
+  // Async function to process order webhooks with status validation
+  async function processOrderWebhook(orderId: string, scope: string) {
+    try {
+      console.log(`🔄 Processing ${scope} for order ${orderId}`);
+      
+      // Import services
+      const { fetchBigCommerceOrder, sendInvoice } = await import('./services/invoice-service');
+      
+      // Fetch complete order details from BigCommerce
+      const order = await fetchBigCommerceOrder(orderId);
+      
+      // Filter out orders that shouldn't get invoices
+      const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+      if (order.status && excludedStatuses.includes(order.status)) {
+        console.log(`🚫 Skipping invoice for order ${orderId} - status: ${order.status}`);
+        return;
+      }
+
+      // Check if invoice already exists to avoid duplicates
+      const existingInvoice = await storage.getInvoiceByOrderId(orderId);
+      if (existingInvoice) {
+        console.log(`📄 Invoice already exists for order ${orderId}, skipping generation`);
+        return;
+      }
+
+      // Special handling for "Awaiting Payment" orders
+      const isBankDeposit = order.payment_method?.toLowerCase().includes('bank') || 
+                           order.payment_method?.toLowerCase().includes('deposit');
+      
+      if (order.status === 'Awaiting Payment' && !isBankDeposit) {
+        console.log(`💳 Skipping invoice for order ${orderId} - awaiting payment (not bank deposit)`);
+        return;
+      }
+
+      console.log(`✅ Generating invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}`);
+      
+      // Generate and send invoice
+      const result = await sendInvoice(orderId);
+      
+      if (result.success) {
+        console.log(`📧 Successfully auto-generated invoice for order ${orderId}`);
+      } else {
+        console.error(`❌ Failed to generate invoice for order ${orderId}:`, result.message);
+      }
+
+    } catch (error: any) {
+      console.error(`❌ Error processing webhook for order ${orderId}:`, error.message);
+    }
+  }
 
   // ================================
   // SECURE BACKUP ENDPOINTS
