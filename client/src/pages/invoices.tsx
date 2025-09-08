@@ -59,6 +59,7 @@ import {
   MoreHorizontal,
   Check,
   Archive,
+  Zap,
 } from "lucide-react";
 import { format } from "date-fns";
 import { Badge } from "@/components/ui/badge";
@@ -216,19 +217,6 @@ SuperPharmacyPlus Team`;
     }
   });
 
-  // Debug: Log when query state changes
-  console.log('📋 History Query State:', {
-    showHistory,
-    selectedInvoiceId: selectedInvoice?.id,
-    enabled: showHistory && !!selectedInvoice,
-    historyLength: invoiceHistory.length,
-    historyData: invoiceHistory.map(h => ({
-      id: h?.id,
-      action: h?.action,
-      createdAt: h?.createdAt,
-      performedBy: h?.performedBy
-    }))
-  });
   
   // Create invoice mutation
   const createInvoice = useMutation({
@@ -435,8 +423,6 @@ SuperPharmacyPlus Team`;
   // Bulk delete invoices
   const bulkDeleteInvoices = useMutation({
     mutationFn: async (invoiceIds: number[]) => {
-      console.log('🗑️ Bulk delete triggered for invoice IDs:', invoiceIds);
-      
       const response = await fetch('/api/invoices/bulk', {
         method: 'DELETE',
         headers: { 
@@ -446,15 +432,8 @@ SuperPharmacyPlus Team`;
         credentials: 'include'
       });
       
-      console.log('🗑️ Bulk delete response:', {
-        status: response.status,
-        statusText: response.statusText,
-        ok: response.ok
-      });
-      
       if (!response.ok) {
         const errorText = await response.text();
-        console.error('🗑️ Bulk delete error response:', errorText);
         throw new Error(`Failed to delete invoices: ${response.status} ${errorText}`);
       }
       return response.json();
@@ -553,6 +532,38 @@ SuperPharmacyPlus Team`;
       toast({
         title: "Error",
         description: error.message || "Failed to update webhook secret",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Create BigCommerce webhook automatically
+  const createWebhook = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/webhooks/bigcommerce/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          webhookUrl: `${window.location.origin}/api/webhooks/order-created`,
+          webhookSecret: webhookSecret || undefined
+        }),
+      });
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || 'Failed to create webhook');
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Webhook Created Successfully! 🎉",
+        description: `BigCommerce webhook (ID: ${data.webhookId}) is now active for order events`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Webhook Creation Failed",
+        description: error.message || "Failed to create BigCommerce webhook",
         variant: "destructive",
       });
     },
@@ -1171,8 +1182,35 @@ SuperPharmacyPlus Team`;
                     </div>
                   </div>
 
+                  <div className="bg-green-50 border border-green-200 p-3 rounded">
+                    <Label className="text-sm font-medium mb-3 block">Automatic Setup (Recommended)</Label>
+                    <div className="space-y-3">
+                      <p className="text-xs text-green-700">
+                        Create the BigCommerce webhook automatically using your store API credentials.
+                      </p>
+                      <Button
+                        onClick={() => createWebhook.mutate()}
+                        disabled={createWebhook.isPending}
+                        className="bg-green-600 hover:bg-green-700 text-white"
+                        size="sm"
+                      >
+                        {createWebhook.isPending ? (
+                          <>
+                            <Loader2 className="h-4 w-4 animate-spin mr-2" />
+                            Creating Webhook...
+                          </>
+                        ) : (
+                          <>
+                            <Zap className="h-4 w-4 mr-2" />
+                            Auto-Create BigCommerce Webhook
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+
                   <div className="bg-white p-3 rounded border border-blue-200">
-                    <Label className="text-sm font-medium mb-2 block">Setup Instructions</Label>
+                    <Label className="text-sm font-medium mb-2 block">Manual Setup Instructions</Label>
                     <ol className="text-xs text-gray-600 space-y-1 list-decimal list-inside">
                       <li>Go to BigCommerce Admin → Settings → API → Webhooks</li>
                       <li>Click "Create Webhook"</li>
@@ -1182,6 +1220,9 @@ SuperPharmacyPlus Team`;
                       <li>Set Active to "Yes"</li>
                       <li>Click "Save" to enable automatic invoice generation</li>
                     </ol>
+                    <p className="text-xs text-gray-500 mt-2">
+                      Note: BigCommerce doesn't provide webhook creation in the admin panel. Use the API method above or contact support.
+                    </p>
                   </div>
 
                   <div className="bg-amber-50 border border-amber-200 p-3 rounded">

@@ -12237,17 +12237,11 @@ ${urls}`
   // Bulk delete invoices (MUST come before /:id route!)
   app.delete('/api/invoices/bulk', isAuthenticated, async (req, res) => {
     try {
-      console.log('🗑️ Bulk delete API called with body:', req.body);
-      console.log('🗑️ User authenticated:', req.user?.email);
-      
       const { invoiceIds } = req.body;
       
       if (!Array.isArray(invoiceIds) || invoiceIds.length === 0) {
-        console.log('🗑️ Invalid invoice IDs provided:', invoiceIds);
         return res.status(400).json({ error: 'invoiceIds must be a non-empty array' });
       }
-      
-      console.log(`🗑️ Attempting to delete ${invoiceIds.length} invoices:`, invoiceIds);
 
       const results = [];
       
@@ -12663,6 +12657,85 @@ ${urls}`
     }
   }
   
+  // Create BigCommerce webhook via API
+  app.post('/api/webhooks/bigcommerce/create', isAuthenticated, async (req, res) => {
+    try {
+      const { webhookUrl, webhookSecret } = req.body;
+      
+      if (!webhookUrl) {
+        return res.status(400).json({ message: 'webhookUrl is required' });
+      }
+
+      // Get BigCommerce API credentials from environment
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ 
+          message: 'BigCommerce API credentials not configured. Please set BIGCOMMERCE_STORE_HASH and BIGCOMMERCE_ACCESS_TOKEN environment variables.' 
+        });
+      }
+
+      console.log('🔗 Creating BigCommerce webhook...');
+      console.log('Store Hash:', storeHash.substring(0, 8) + '...');
+      console.log('Webhook URL:', webhookUrl);
+      console.log('Using webhook secret:', webhookSecret ? 'Yes' : 'No');
+
+      // Create webhook payload
+      const webhookData: any = {
+        scope: 'store/order/created',
+        destination: webhookUrl,
+        is_active: true,
+        events_history_enabled: true
+      };
+
+      // Add authorization header if webhook secret is provided
+      if (webhookSecret) {
+        webhookData.headers = {
+          'Authorization': `Bearer ${webhookSecret}`
+        };
+      }
+
+      // Call BigCommerce API to create webhook
+      const response = await fetch(`https://api.bigcommerce.com/stores/${storeHash}/v3/hooks`, {
+        method: 'POST',
+        headers: {
+          'X-Auth-Token': accessToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(webhookData)
+      });
+
+      const responseData = await response.json();
+
+      if (!response.ok) {
+        console.error('BigCommerce webhook creation failed:', responseData);
+        return res.status(response.status).json({ 
+          message: responseData.title || responseData.detail || 'Failed to create webhook in BigCommerce',
+          details: responseData
+        });
+      }
+
+      console.log('✅ BigCommerce webhook created successfully:', responseData.id);
+      
+      res.json({ 
+        success: true, 
+        webhookId: responseData.id,
+        scope: responseData.scope,
+        destination: responseData.destination,
+        isActive: responseData.is_active
+      });
+
+    } catch (error: any) {
+      console.error('Error creating BigCommerce webhook:', error);
+      res.status(500).json({ 
+        message: 'Failed to create BigCommerce webhook',
+        error: error.message 
+      });
+    }
+  });
+
   // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
     const startTime = Date.now();
