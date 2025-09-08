@@ -12234,26 +12234,7 @@ ${urls}`
     }
   });
 
-  // Delete single invoice
-  app.delete('/api/invoices/:id', isAuthenticated, async (req, res) => {
-    try {
-      const { id } = req.params;
-      const invoiceId = parseInt(id);
-      
-      if (isNaN(invoiceId)) {
-        return res.status(400).json({ error: 'Invalid invoice ID' });
-      }
-      
-      await storage.deleteInvoice(invoiceId);
-      
-      res.json({ success: true, message: 'Invoice deleted successfully' });
-    } catch (error: any) {
-      console.error('Error deleting invoice:', error);
-      res.status(500).json({ error: 'Failed to delete invoice', message: error.message });
-    }
-  });
-
-  // Bulk delete invoices
+  // Bulk delete invoices (MUST come before /:id route!)
   app.delete('/api/invoices/bulk', isAuthenticated, async (req, res) => {
     try {
       console.log('🗑️ Bulk delete API called with body:', req.body);
@@ -12299,6 +12280,25 @@ ${urls}`
     } catch (error) {
       console.error('Bulk delete error:', error);
       res.status(500).json({ error: 'Failed to delete invoices' });
+    }
+  });
+
+  // Delete single invoice (comes after bulk route)
+  app.delete('/api/invoices/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const invoiceId = parseInt(id);
+      
+      if (isNaN(invoiceId)) {
+        return res.status(400).json({ error: 'Invalid invoice ID' });
+      }
+      
+      await storage.deleteInvoice(invoiceId);
+      
+      res.json({ success: true, message: 'Invoice deleted successfully' });
+    } catch (error: any) {
+      console.error('Error deleting invoice:', error);
+      res.status(500).json({ error: 'Failed to delete invoice', message: error.message });
     }
   });
 
