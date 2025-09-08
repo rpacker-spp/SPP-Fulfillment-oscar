@@ -12465,6 +12465,29 @@ ${urls}`
       res.status(500).json({ message: "Failed to update setting" });
     }
   });
+
+  // Webhook activity logs endpoints
+  app.get('/api/webhooks/logs', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const logs = await storage.getWebhookLogs(limit);
+      res.json(logs);
+    } catch (error) {
+      console.error('Error fetching webhook logs:', error);
+      res.status(500).json({ message: "Failed to fetch webhook logs" });
+    }
+  });
+
+  app.get('/api/webhooks/logs/:orderId', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const logs = await storage.getWebhookLogsByOrderId(orderId);
+      res.json(logs);
+    } catch (error) {
+      console.error('Error fetching webhook logs for order:', error);
+      res.status(500).json({ message: "Failed to fetch webhook logs for order" });
+    }
+  });
   
   // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
