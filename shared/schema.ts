@@ -1222,3 +1222,32 @@ export const insertWebhookEventSchema = createInsertSchema(webhookEvents).omit({
   createdAt: true
 });
 export type InsertWebhookEvent = z.infer<typeof insertWebhookEventSchema>;
+
+// Pending Order Processing queue for delayed invoice generation
+export const pendingOrderProcessing = pgTable("pending_order_processing", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull().unique(),
+  status: text("status").notNull(), // 'pending', 'processing', 'completed', 'cancelled'
+  initialOrderStatus: text("initial_order_status"), // Status when first received
+  currentOrderStatus: text("current_order_status"), // Latest known status
+  paymentMethod: text("payment_method"),
+  checkAttempts: integer("check_attempts").default(0).notNull(), // How many times we've checked status
+  nextCheckAt: timestamp("next_check_at").notNull(), // When to check status next (2min, 10min)
+  lastCheckedAt: timestamp("last_checked_at"), // When we last checked the order status
+  invoiceGenerated: boolean("invoice_generated").default(false),
+  processedVia: text("processed_via"), // 'webhook_status_update', '2min_check', '10min_check', 'manual'
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => ({
+  orderIdIdx: index("pending_order_processing_order_id_idx").on(table.orderId),
+  statusIdx: index("pending_order_processing_status_idx").on(table.status),
+  nextCheckIdx: index("pending_order_processing_next_check_idx").on(table.nextCheckAt),
+}));
+
+export type PendingOrderProcessing = typeof pendingOrderProcessing.$inferSelect;
+export const insertPendingOrderProcessingSchema = createInsertSchema(pendingOrderProcessing).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertPendingOrderProcessing = z.infer<typeof insertPendingOrderProcessingSchema>;
