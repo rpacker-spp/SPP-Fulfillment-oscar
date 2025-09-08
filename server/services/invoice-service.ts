@@ -96,6 +96,38 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   
   const products = await productsResponse.json();
   
+  // DEBUG: Log raw BigCommerce data for tax analysis
+  if (orderId === '478977') {
+    console.log(`\n🔍 DEBUG - BigCommerce Order ${orderId} Analysis:`);
+    console.log(`Order total_tax: ${order.total_tax}`);
+    console.log(`Order total_inc_tax: ${order.total_inc_tax}`);
+    console.log(`Order subtotal_ex_tax: ${order.subtotal_ex_tax}`);
+    console.log(`Order subtotal_inc_tax: ${order.subtotal_inc_tax}`);
+    
+    console.log(`\n📦 Products in order ${orderId}:`);
+    products.forEach((product: any) => {
+      console.log(`  SKU: ${product.sku} | ${product.name}`);
+      console.log(`    price_ex_tax: ${product.price_ex_tax}`);
+      console.log(`    price_inc_tax: ${product.price_inc_tax}`); 
+      console.log(`    total_ex_tax: ${product.total_ex_tax}`);
+      console.log(`    total_inc_tax: ${product.total_inc_tax}`);
+      console.log(`    quantity: ${product.quantity}`);
+      
+      // Special focus on item 21965
+      if (product.sku === '21965') {
+        console.log(`  🎯 ITEM 21965 (Should be GST-free):`);
+        console.log(`    Raw BigCommerce tax data:`);
+        console.log(`    price_ex_tax: $${product.price_ex_tax}`);
+        console.log(`    price_inc_tax: $${product.price_inc_tax}`);
+        console.log(`    Calculated tax per unit: $${(parseFloat(product.price_inc_tax) - parseFloat(product.price_ex_tax)).toFixed(2)}`);
+        console.log(`    total_ex_tax: $${product.total_ex_tax}`);
+        console.log(`    total_inc_tax: $${product.total_inc_tax}`);
+        console.log(`    Calculated total tax: $${(parseFloat(product.total_inc_tax) - parseFloat(product.total_ex_tax)).toFixed(2)}`);
+      }
+      console.log('');
+    });
+  }
+  
   // Fetch shipping addresses
   const shippingResponse = await fetch(
     `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/shipping_addresses`,
