@@ -512,6 +512,7 @@ SuperPharmacyPlus Team`;
       const response = await fetch('/api/invoices/bulk/regenerate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
       });
       if (!response.ok) throw new Error('Failed to regenerate invoices');
       return response.json();
