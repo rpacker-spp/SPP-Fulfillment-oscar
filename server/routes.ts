@@ -2919,6 +2919,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post("/api/admin/geat2go/match-orders", isAuthenticated, async (req, res) => {
     try {
+      console.log("🔧 GEAT2GO MATCHING STARTED - Request received");
+      console.log("Request body keys:", Object.keys(req.body));
+      
       const currentUserEmail = req.user?.email;
       if (!currentUserEmail) {
         return res.status(401).json({ message: "Unauthorized" });
@@ -2928,6 +2931,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!currentUser || currentUser.role !== 'admin') {
         return res.status(403).json({ message: "Admin access required" });
       }
+      
+      console.log("🔧 User authenticated, proceeding with matching");
 
       const { statementId, dateRange, csvRows, fileName, filterStartDate, filterEndDate } = req.body;
       
