@@ -184,11 +184,11 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       };
     }
     
-    // Prepare invoice data
+    // Prepare invoice data - prioritize saved edits over original order data
     const invoiceData: InvoiceData = {
       orderId: order.id.toString(),
       orderDate: new Date(order.date_created),
-      billingDetails: {
+      billingDetails: existingInvoice?.billingDetails || {
         firstName: order.billing_address.first_name,
         lastName: order.billing_address.last_name,
         company: order.billing_address.company,
@@ -200,7 +200,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         country: order.billing_address.country || 'Australia',
         phone: order.billing_address.phone
       },
-      shippingDetails: order.shipping_addresses?.[0] ? {
+      shippingDetails: existingInvoice?.shippingDetails || (order.shipping_addresses?.[0] ? {
         firstName: order.shipping_addresses[0].first_name,
         lastName: order.shipping_addresses[0].last_name,
         company: order.shipping_addresses[0].company,
@@ -222,7 +222,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         zipCode: order.billing_address.zip,
         country: order.billing_address.country || 'Australia',
         phone: order.billing_address.phone
-      },
+      }),
       lineItems: order.products.map(product => ({
         sku: product.sku,
         name: product.name,
