@@ -108,6 +108,8 @@ interface B2BProduct {
   modifiers?: ProductModifier[];
   hasVariants?: boolean;
   hasModifiers?: boolean;
+  // Temporary field for storing modifier selections
+  _modifier_selections?: ModifierSelection[];
 }
 
 // Enhanced QuoteLineItem with B2B support
@@ -245,31 +247,31 @@ function InlineProductSearch({
   };
 
   const handleModifierSelection = (product: any, modifierSelections: any[]) => {
-    // Create a QuoteLineItem with modifier selections
-    const lineItemWithModifiers = {
+    // Create enhanced B2BProduct data with modifier selections
+    const productWithModifiers: B2BProduct = {
+      ...product,
+      productId: product.productId,
+      variantId: '',
       sku: product.sku,
-      name: product.productName,
-      quantity: 1,
+      productName: product.productName,
+      calculated_price: product.price,
       price: product.price,
-      b2bProductData: {
-        ...product,
-        productId: product.productId,
-        variantId: '',
-        sku: product.sku,
-        productName: product.productName,
-        calculated_price: product.price,
-        price: product.price,
-        inventory_level: 0,
-        purchasing_disabled: false,
-        minQuantity: 1,
-        maxQuantity: 999,
-        image_url: product.image_url || '',
-        option_values: []
-      },
-      option_selections: modifierSelections
+      inventory_level: 0,
+      purchasing_disabled: false,
+      minQuantity: 1,
+      maxQuantity: 999,
+      image_url: product.image_url || '',
+      option_values: [],
+      // Store modifier selections in the product data
+      _modifier_selections: modifierSelections
     };
     
-    onSelectProduct(lineItemWithModifiers.b2bProductData);
+    console.log(`🎨 Product with modifiers selected:`, {
+      sku: product.sku,
+      modifiers: modifierSelections
+    });
+    
+    onSelectProduct(productWithModifiers);
     setModifierModalOpen(false);
     setParentProductForModifiers(null);
   };

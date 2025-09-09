@@ -8884,13 +8884,27 @@ Should you have any further questions regarding your quote / order, please let u
           }));
         }
 
-        // 📋 VARIANT DEBUGGING: Log what we're sending to B2B API
+        // 🆕 NEW: Include modifier selections if this product has them
+        const modifierSelections = product.option_selections || product.b2bProductData?._modifier_selections;
+        if (modifierSelections && modifierSelections.length > 0) {
+          console.log(`🎨 Product ${product.sku} has modifiers - including option selections:`, modifierSelections);
+          productData.option_selections = modifierSelections.map((selection: any) => ({
+            option_id: parseInt(selection.option_id),
+            option_value: selection.option_value
+          }));
+          console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
+        }
+
+        // 📋 VARIANT + MODIFIER DEBUGGING: Log what we're sending to B2B API
         console.log(`📤 Final product data for B2B API (${product.sku}):`, {
           productId: productData.productId,
           variantId: productData.variantId,
           hasOptions: !!productData.options,
           optionCount: productData.options?.length || 0,
-          optionDetails: productData.options || 'none'
+          optionDetails: productData.options || 'none',
+          hasModifiers: !!productData.option_selections,
+          modifierCount: productData.option_selections?.length || 0,
+          modifierSelections: productData.option_selections || 'none'
         });
 
         return productData;
