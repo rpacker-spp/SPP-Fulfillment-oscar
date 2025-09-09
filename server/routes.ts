@@ -3258,8 +3258,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         // Get all uploads associated with this statement
         const uploads = await storage.getGeat2goUploadHistory();
         console.log(`Found ${uploads.length} total uploads in history`);
-        const statementUploads = uploads.filter(upload => upload.statementId === statementId);
-        console.log(`Found ${statementUploads.length} uploads for statement ${statementId}:`, statementUploads.map(u => ({ id: u.id, fileName: u.fileName })));
+        const statementUploads = uploads.filter((upload: any) => upload.statementId === statementId);
+        console.log(`Found ${statementUploads.length} uploads for statement ${statementId}:`, statementUploads.map((u: any) => ({ id: u.id, fileName: u.fileName })));
         
         // Get CSV rows for all uploads associated with this statement
         for (const upload of statementUploads) {
