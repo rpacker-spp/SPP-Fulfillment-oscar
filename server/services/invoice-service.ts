@@ -462,12 +462,17 @@ export async function sendInvoice(
       };
     }
 
+    // Validate PDF buffer before sending email
+    if (!invoiceResult.pdfBuffer) {
+      throw new Error('PDF generation failed - no PDF buffer available for email attachment');
+    }
+
     // Send email
     const emailResult = await sendInvoiceEmail({
       toEmail: recipientEmail,
       ccEmail,
       orderId,
-      pdfBuffer: invoiceResult.pdfBuffer!,
+      pdfBuffer: invoiceResult.pdfBuffer,
       fileName: `invoice-${orderId}.pdf`,
       orderData: orderData
     });

@@ -131,6 +131,11 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
   const { toEmail, ccEmail, orderId, pdfBuffer, fileName, orderData } = params;
   
   try {
+    // Validate required parameters
+    if (!pdfBuffer) {
+      throw new Error(`PDF buffer is required but was not provided for order ${orderId}`);
+    }
+    
     // Validate email addresses before sending
     if (!isValidEmail(toEmail)) {
       throw new Error(`Invalid recipient email address: ${toEmail}`);
@@ -193,7 +198,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
       `,
       attachments: [
         {
-          content: pdfBuffer.toString('base64'),
+          content: Buffer.isBuffer(pdfBuffer) ? pdfBuffer.toString('base64') : '',
           filename: fileName,
           type: 'application/pdf',
           disposition: 'attachment'
