@@ -420,13 +420,21 @@ class SyncService {
       let totalFailed = 0;
       const limit = 250;
       
-      // Get last sync time for delta sync
+      // Get last sync time for delta sync, or 3-month limit for full sync
       let modifiedSince: Date | null = null;
+      let createdSince: Date | null = null;
+      
       if (!forceFullSync) {
+        // Delta sync: only get orders modified since last sync
         const lastSync = await storage.getLatestSyncStatus('orders_delta');
         if (lastSync?.completedAt) {
           modifiedSince = lastSync.completedAt;
         }
+      } else {
+        // Full sync: limit to last 3 months to avoid massive datasets
+        createdSince = new Date();
+        createdSince.setMonth(createdSince.getMonth() - 3);
+        console.log(`[Order Sync] Full sync limited to orders created since: ${createdSince.toISOString()}`);
       }
 
       while (hasMore) {
@@ -440,6 +448,11 @@ class SyncService {
           if (modifiedSince) {
             // BigCommerce expects min_date_modified in RFC 2822 format
             params.append('min_date_modified', modifiedSince.toISOString().split('.')[0] + 'Z');
+          }
+          
+          if (createdSince) {
+            // For full syncs, limit to orders created in last 3 months
+            params.append('min_date_created', createdSince.toISOString().split('.')[0] + 'Z');
           }
 
           // Fetch orders from BigCommerce with detailed logging
