@@ -12760,6 +12760,14 @@ ${urls}`
         return res.status(404).json({ message: "Invoice not found" });
       }
       
+      console.log(`📋 Serving PDF for token ${token}:`, {
+        invoiceId: invoice.id,
+        orderId: invoice.orderId,
+        pdfPath: invoice.pdfPath,
+        billingStreet1: invoice.billingDetails?.street1,
+        billingFirstName: invoice.billingDetails?.firstName
+      });
+      
       const fs = await import('fs/promises');
       const path = await import('path');
       
