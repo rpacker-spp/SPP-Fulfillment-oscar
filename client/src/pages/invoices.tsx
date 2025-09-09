@@ -65,6 +65,7 @@ import {
   ChevronLeft,
   ChevronRight,
   X,
+  RotateCcw,
 } from "lucide-react";
 import {
   Select,
@@ -259,7 +260,7 @@ SuperPharmacyPlus Team`;
     queryKey: [`/api/invoices/${selectedInvoice?.id}/history`],
     enabled: showHistory && !!selectedInvoice,
     staleTime: 0, // Force fresh data every time
-    cacheTime: 0, // Don't cache the results
+    gcTime: 0, // Don't cache the results
     queryFn: async () => {
       const response = await fetch(`/api/invoices/${selectedInvoice?.id}/history`);
       if (!response.ok) throw new Error('Failed to fetch history');
@@ -661,7 +662,7 @@ SuperPharmacyPlus Team`;
     },
     onSuccess: (data) => {
       if (data.webhooks && data.webhooks.length > 0) {
-        const webhookDetails = data.webhooks.map(w => `${w.description} (ID: ${w.webhookId})`).join(' and ');
+        const webhookDetails = data.webhooks.map((w: any) => `${w.description} (ID: ${w.webhookId})`).join(' and ');
         toast({
           title: "Webhooks Created Successfully! 🎉",
           description: `${webhookDetails} are now active for B2B order processing`,
