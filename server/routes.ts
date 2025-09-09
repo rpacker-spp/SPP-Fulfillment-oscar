@@ -3246,22 +3246,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (csvRows && csvRows.length > 0) {
         for (const csvRow of csvRows) {
-          // Extract order ID from CSV row (usually in supplierReference or supplierNote)
+          // Extract order ID from CSV row - use Column D "Supplier Invoice #"
           let csvOrderId = null;
           
-          // Try to extract order number from supplierReference or supplierNote
-          if (csvRow.supplierReference) {
-            const orderMatch = csvRow.supplierReference.toString().match(/\d+/);
-            if (orderMatch) {
-              csvOrderId = orderMatch[0];
-            }
-          }
-          
-          if (!csvOrderId && csvRow.supplierNote) {
-            const orderMatch = csvRow.supplierNote.toString().match(/\d+/);
-            if (orderMatch) {
-              csvOrderId = orderMatch[0];
-            }
+          // Use supplierInvoiceNumber (Column D) as the primary matching field
+          if (csvRow.supplierInvoiceNumber) {
+            csvOrderId = csvRow.supplierInvoiceNumber.toString().trim();
           }
           
           // Check if this order ID exists in BigCommerce orders
