@@ -90,6 +90,16 @@ function getSPPLogo(): string {
 }
 
 function generateInvoiceHTML(data: InvoiceData): string {
+  // Debug: Log the billing details being used in PDF generation
+  console.log(`📋 PDF Generation - Billing details for order ${data.orderId}:`, {
+    firstName: data.billingDetails?.firstName,
+    lastName: data.billingDetails?.lastName,
+    company: data.billingDetails?.company,
+    street1: data.billingDetails?.street1,
+    city: data.billingDetails?.city,
+    state: data.billingDetails?.state
+  });
+  
   // Use centralized payment status logic
   const paymentResult = determinePaymentStatus(data.paymentMethod);
   
