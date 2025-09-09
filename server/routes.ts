@@ -12292,6 +12292,12 @@ ${urls}`
         const newInvoiceId = regeneratedResult.invoice.id;
         
         // Update the new invoice with the edited data from the old invoice
+        console.log(`🔍 REGENERATE: Applying saved edits to new invoice ${newInvoiceId}:`, {
+          savedBillingDetails: existingInvoice.billingDetails,
+          savedCustomerName: existingInvoice.customerName,
+          savedCustomerEmail: existingInvoice.customerEmail
+        });
+        
         const updatedInvoice = await storage.updateInvoice(newInvoiceId, {
           customerName: existingInvoice.customerName,
           customerEmail: existingInvoice.customerEmail,
@@ -12299,6 +12305,10 @@ ${urls}`
           companyName: existingInvoice.companyName,
           billingDetails: existingInvoice.billingDetails,
           shippingDetails: existingInvoice.shippingDetails
+        });
+        
+        console.log(`✅ REGENERATE: Updated invoice ${newInvoiceId} with saved edits. Final billing details:`, {
+          finalBillingDetails: updatedInvoice.billingDetails
         });
         
         console.log(`💾 Updated regenerated invoice ${newInvoiceId} with saved edits`);

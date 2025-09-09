@@ -185,6 +185,18 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     }
     
     // Prepare invoice data - prioritize saved edits over original order data
+    console.log(`🔍 REGENERATION DEBUG for order ${orderId}:`, {
+      hasExistingInvoice: !!existingInvoice,
+      existingBillingDetails: existingInvoice?.billingDetails,
+      orderBillingAddress: {
+        firstName: order.billing_address.first_name,
+        lastName: order.billing_address.last_name,
+        company: order.billing_address.company,
+        street1: order.billing_address.street_1,
+        city: order.billing_address.city
+      }
+    });
+    
     const invoiceData: InvoiceData = {
       orderId: order.id.toString(),
       orderDate: new Date(order.date_created),
