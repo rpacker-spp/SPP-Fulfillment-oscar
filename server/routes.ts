@@ -12347,9 +12347,9 @@ ${urls}`
           
           // Force regenerate by recreating the invoice (this will generate new PDF)
           // Use allowDraft=true to handle any order status issues
-          const regeneratedResult = await createInvoice(invoice.orderId, invoice.billingEmail, true);
+          const regeneratedResult = await createInvoice(invoice.orderId, undefined, true);
           
-          if (regeneratedResult.success && regeneratedResult.pdfBuffer) {
+          if (regeneratedResult.success) {
             // Now send the email with the new PDF
             const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system');
             
