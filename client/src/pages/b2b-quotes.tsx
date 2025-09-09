@@ -58,6 +58,30 @@ import { useTitle } from "@/hooks/useTitle";
 import { EmailConfirmationModal, type EmailConfig } from "@/components/email-confirmation-modal";
 import VariantSelectionModal from "@/components/variant-selection-modal";
 
+// Product modifier interface for customization options
+interface ProductModifier {
+  id: number;
+  name: string;
+  display_name: string;
+  type: 'text' | 'textarea' | 'dropdown' | 'radio' | 'checkbox' | 'number' | 'date' | 'file' | 'product_list';
+  required: boolean;
+  option_values: Array<{
+    id: number;
+    label: string;
+    value_data?: any;
+    adjusters?: {
+      price?: number;
+      weight?: number;
+    };
+  }>;
+}
+
+// Modifier selection interface for quote line items
+interface ModifierSelection {
+  option_id: number;
+  option_value: string | number;
+}
+
 // B2B Product interface for API responses
 interface B2BProduct {
   productId: string;
@@ -72,12 +96,17 @@ interface B2BProduct {
   minQuantity: number;
   maxQuantity: number;
   image_url: string;
+  // Existing: for variants (different SKUs)
   option_values: Array<{
     id: number;
     option_display_name: string;
     label: string;
     option_id: number;
   }>;
+  // NEW: for modifiers (customizations)
+  modifiers?: ProductModifier[];
+  hasVariants?: boolean;
+  hasModifiers?: boolean;
 }
 
 // Enhanced QuoteLineItem with B2B support
@@ -89,6 +118,8 @@ interface QuoteLineItem {
   priceOverride?: number;
   discountPercent?: number;
   b2bProductData?: B2BProduct;
+  // NEW: Support for modifier selections
+  option_selections?: ModifierSelection[];
 }
 
 // Inline Product Search Component
