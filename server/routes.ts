@@ -2939,17 +2939,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { statementId, dateRange, fileName, filterStartDate, filterEndDate } = req.body;
       console.log("🔧 Extracted parameters from request body");
       
+      // Get all transactions for this statement first
+      const transactions = await storage.getGeat2goTransactions(statementId);
+      console.log(`Found ${transactions.length} CSV transactions for statement ${statementId}`);
+      
       // Create a new upload record in the database
       const uploadRecord = await storage.createGeat2goUpload({
         fileName: fileName || 'geat2go_upload.csv',
         uploadedBy: currentUserEmail,
-        totalRows: csvRows ? csvRows.length : 0,
+        totalRows: transactions.length,
         status: 'processing'
       });
       
       // Save CSV rows to database if provided
-      if (csvRows && csvRows.length > 0) {
-        const csvRowsToSave = csvRows.map((row: any, index: number) => {
+      // Skip CSV row saving since we're using transaction data from database
+      if (false) {  // Disabled - using transaction data instead
+        const csvRowsToSave = [].map((row: any, index: number) => {
           // Parse the date properly - handle various date formats
           let supplierDate = null;
           if (row.supplierDate) {
@@ -2982,8 +2987,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.createGeat2goCsvRows(csvRowsToSave);
       }
       
-      // Get all transactions for this statement
-      const transactions = await storage.getGeat2goTransactions(statementId);
+      // Transactions already retrieved above
       
       // Calculate date range (default to last 3 months if not specified)
       const endDate = new Date();
