@@ -12176,8 +12176,28 @@ ${urls}`
       await storage.deleteInvoice(invoiceId);
       console.log(`🗑️ Deleted existing invoice ${invoiceId} for order ${existingInvoice.orderId}`);
       
-      // Now create fresh invoice with updated details (this will use local data if order doesn't exist in BigCommerce)
+      // Create fresh invoice (will fetch basic data from BigCommerce or local cache)
       const regeneratedResult = await createInvoice(existingInvoice.orderId, undefined, true);
+      
+      // If successful, update the new invoice with the saved edited data
+      if (regeneratedResult.success && regeneratedResult.invoice) {
+        const newInvoiceId = regeneratedResult.invoice.id;
+        
+        // Update the new invoice with the edited data from the old invoice
+        const updatedInvoice = await storage.updateInvoice(newInvoiceId, {
+          customerName: existingInvoice.customerName,
+          customerEmail: existingInvoice.customerEmail,
+          customerPhone: existingInvoice.customerPhone,
+          companyName: existingInvoice.companyName,
+          billingDetails: existingInvoice.billingDetails,
+          shippingDetails: existingInvoice.shippingDetails
+        });
+        
+        console.log(`💾 Updated regenerated invoice ${newInvoiceId} with saved edits`);
+        
+        // Replace the result with the updated invoice data
+        regeneratedResult.invoice = updatedInvoice;
+      }
       
       if (regeneratedResult.success) {
         console.log(`✅ Successfully regenerated invoice for order ${existingInvoice.orderId}`);

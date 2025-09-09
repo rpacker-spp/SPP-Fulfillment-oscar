@@ -640,6 +640,10 @@ SuperPharmacyPlus Team`;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      // Update selectedInvoice with the new regenerated invoice data
+      if (data.invoice) {
+        setSelectedInvoice(data.invoice);
+      }
       // Clear edit data since changes are now saved and regenerated
       setEditData({});
       toast({
