@@ -3254,6 +3254,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
             csvOrderId = csvRow.supplierInvoiceNumber.toString().trim();
           }
           
+          // DEBUG: Log the first few comparisons to see what's happening
+          if (csvRows.indexOf(csvRow) < 5) {
+            console.log(`DEBUG CSV Row ${csvRows.indexOf(csvRow)}:`, {
+              supplierInvoiceNumber: csvRow.supplierInvoiceNumber,
+              csvOrderId: csvOrderId,
+              hasInBigCommerce: csvOrderId ? bigcommerceOrderIds.has(csvOrderId) : false,
+              bigCommerceOrderIds_sample: Array.from(bigcommerceOrderIds).slice(0, 5)
+            });
+          }
+          
           // Check if this order ID exists in BigCommerce orders
           if (csvOrderId && !bigcommerceOrderIds.has(csvOrderId)) {
             csvOrdersNotInBigcommerce.push({
