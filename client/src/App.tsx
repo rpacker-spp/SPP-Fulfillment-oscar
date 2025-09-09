@@ -137,6 +137,9 @@ function Router() {
       <Route path="/admin/geat2go-reconciliation">
         <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
       </Route>
+      <Route path="/geat2go-reconciliation">
+        <ProtectedRoute><Geat2GoReconciliation /></ProtectedRoute>
+      </Route>
       <Route path="/admin/gsc-redirects">
         <ProtectedRoute><GscRedirects /></ProtectedRoute>
       </Route>
