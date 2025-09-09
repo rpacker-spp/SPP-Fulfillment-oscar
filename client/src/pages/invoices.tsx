@@ -662,6 +662,12 @@ SuperPharmacyPlus Team`;
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
       // Update selectedInvoice with the new regenerated invoice data
       if (data.invoice) {
+        console.log('🔄 Updating selectedInvoice with new invoice data:', {
+          oldId: selectedInvoice?.id,
+          newId: data.invoice.id,
+          oldPdfUrl: selectedInvoice?.pdfUrl,
+          newPdfUrl: data.invoice.pdfUrl
+        });
         setSelectedInvoice(data.invoice);
       }
       // Clear edit data since changes are now saved and regenerated
@@ -2048,7 +2054,12 @@ SuperPharmacyPlus Team`;
                   {selectedInvoice.pdfUrl && (
                     <Button 
                       variant="outline" 
-                      onClick={() => window.open(selectedInvoice.pdfUrl, '_blank')}
+                      onClick={() => {
+                        console.log('🔍 Opening PDF:', selectedInvoice.pdfUrl);
+                        // Add cache-busting parameter to ensure fresh PDF
+                        const pdfUrlWithCacheBust = `${selectedInvoice.pdfUrl}?t=${Date.now()}`;
+                        window.open(pdfUrlWithCacheBust, '_blank');
+                      }}
                     >
                       <ExternalLink className="h-4 w-4 mr-2" />
                       View PDF
