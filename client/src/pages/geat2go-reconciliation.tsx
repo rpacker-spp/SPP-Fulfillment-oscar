@@ -513,6 +513,7 @@ export default function Geat2GoReconciliation() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="lastMonth">Last Month</SelectItem>
+                    <SelectItem value="lastMonthShipped">Last Month (Shipped)</SelectItem>
                     <SelectItem value="last3Months">Last 3 Months</SelectItem>
                   </SelectContent>
                 </Select>
@@ -739,6 +740,7 @@ export default function Geat2GoReconciliation() {
                               </SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="lastMonth">Last Month</SelectItem>
+                                <SelectItem value="lastMonthShipped">Last Month (Shipped)</SelectItem>
                                 <SelectItem value="last3Months">Last 3 Months</SelectItem>
                               </SelectContent>
                             </Select>
