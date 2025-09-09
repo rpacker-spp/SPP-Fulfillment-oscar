@@ -2571,37 +2571,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`Syncing orders from ${startDate} to ${endDate}`);
       
-      // Fetch ALL Geat2Go orders in the date range
+      // Fetch ALL Geat2Go orders in the date range for both email addresses
       let allOrders = [];
-      let page = 1;
-      let hasMore = true;
-      const limit = 250;
+      const geat2goEmails = ['geat2go2@superpharmacyplus.com.au', 'geat2go3@superpharmacyplus.com.au'];
       
-      while (hasMore) {
-        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate}&max_date_created=${endDate}&limit=${limit}&page=${page}`;
+      // Fetch orders for each email address
+      for (const email of geat2goEmails) {
+        console.log(`Fetching orders for ${email}...`);
+        let page = 1;
+        let hasMore = true;
+        const limit = 250;
         
-        console.log(`Fetching page ${page} for date range sync...`);
-        
-        const response = await fetch(url, {
-          headers: {
-            'X-Auth-Token': ACCESS_TOKEN,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        });
-        
-        if (!response.ok) {
-          console.error(`BigCommerce API error: ${response.status}`);
-          throw new Error(`BigCommerce API error: ${response.status}`);
-        }
-        
-        const orders = await response.json();
-        
-        if (Array.isArray(orders) && orders.length > 0) {
-          console.log(`Page ${page}: Found ${orders.length} orders`);
+        while (hasMore) {
+          const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=${email}&min_date_created=${startDate}&max_date_created=${endDate}&limit=${limit}&page=${page}`;
           
-          // Process and save each order to local cache
-          for (const order of orders) {
+          console.log(`Fetching page ${page} for ${email} (date range sync)...`);
+          
+          const response = await fetch(url, {
+            headers: {
+              'X-Auth-Token': ACCESS_TOKEN,
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
+          });
+          
+          if (!response.ok) {
+            console.error(`BigCommerce API error: ${response.status}`);
+            throw new Error(`BigCommerce API error: ${response.status}`);
+          }
+          
+          const orders = await response.json();
+          
+          if (Array.isArray(orders) && orders.length > 0) {
+            console.log(`Page ${page} for ${email}: Found ${orders.length} orders`);
+            
+            // Process and save each order to local cache
+            for (const order of orders) {
             try {
               // Fetch order products
               const productsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/products`;
@@ -2687,11 +2692,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
             }
           }
           
-          allOrders = allOrders.concat(orders);
-          page++;
-          hasMore = orders.length === limit;
-        } else {
-          hasMore = false;
+            allOrders = allOrders.concat(orders);
+            page++;
+            hasMore = orders.length === limit;
+          } else {
+            hasMore = false;
+          }
         }
       }
       
@@ -2745,18 +2751,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(500).json({ error: "BigCommerce API credentials not configured" });
       }
       
-      // Fetch orders from BigCommerce for geat2go2@superpharmacyplus.com.au
+      // Fetch orders from BigCommerce for both Geat2Go email addresses
       let allOrders: any[] = [];
-      let page = 1;
-      const limit = 250;
-      let hasMore = true;
+      const geat2goEmails = ['geat2go2@superpharmacyplus.com.au', 'geat2go3@superpharmacyplus.com.au'];
       
-      while (hasMore) {
-        // Remove customer_id=0 as it may interfere with email search
-        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}&limit=${limit}&page=${page}`;
+      // Fetch orders for each email address
+      for (const email of geat2goEmails) {
+        console.log(`Fetching orders for ${email}...`);
+        let page = 1;
+        const limit = 250;
+        let hasMore = true;
         
-        console.log(`Fetching page ${page} for Geat2Go orders...`);
-        console.log(`URL: ${url}`);
+        while (hasMore) {
+          // Remove customer_id=0 as it may interfere with email search
+          const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=${email}&min_date_created=${startDate.toISOString()}&max_date_created=${endDate.toISOString()}&limit=${limit}&page=${page}`;
+          
+          console.log(`Fetching page ${page} for ${email}...`);
+          console.log(`URL: ${url}`);
         
         const response = await fetch(url, {
           headers: {
@@ -2790,14 +2801,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
           throw new Error('Invalid response from BigCommerce API');
         }
         
-        if (Array.isArray(orders) && orders.length > 0) {
-          console.log(`Page ${page}: Found ${orders.length} orders`);
-          allOrders = allOrders.concat(orders);
-          page++;
-          hasMore = orders.length === limit;
-        } else {
-          console.log('No more orders found');
-          hasMore = false;
+          if (Array.isArray(orders) && orders.length > 0) {
+            console.log(`Page ${page} for ${email}: Found ${orders.length} orders`);
+            allOrders = allOrders.concat(orders);
+            page++;
+            hasMore = orders.length === limit;
+          } else {
+            console.log(`No more orders found for ${email}`);
+            hasMore = false;
+          }
         }
       }
       
@@ -2862,7 +2874,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dateCreated: order.date_created ? new Date(order.date_created) : null,
         dateModified: order.date_modified ? new Date(order.date_modified) : null,
         dateShipped: order.shipmentDate ? new Date(order.shipmentDate) : null,
-        customerEmail: order.billing_address?.email || 'geat2go2@superpharmacyplus.com.au',
+        customerEmail: order.billing_address?.email || (order.billing_address?.email?.includes('geat2go3') ? 'geat2go3@superpharmacyplus.com.au' : 'geat2go2@superpharmacyplus.com.au'),
         customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
         totalIncTax: order.total_inc_tax?.toString() || '0',
         totalExTax: order.total_ex_tax?.toString() || '0',
@@ -2996,16 +3008,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
           const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH;
           
           if (ACCESS_TOKEN && STORE_HASH) {
-            // Fetch ALL Geat2Go orders in the date range
+            // Fetch ALL Geat2Go orders in the date range for both email addresses
             let fetchedOrders = [];
-            let page = 1;
-            let hasMore = true;
-            const limit = 250;
+            const geat2goEmails = ['geat2go2@superpharmacyplus.com.au', 'geat2go3@superpharmacyplus.com.au'];
             
-            while (hasMore) {
-              const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=geat2go2@superpharmacyplus.com.au&min_date_created=${matchStartDate.toISOString()}&max_date_created=${matchEndDate.toISOString()}&limit=${limit}&page=${page}`;
+            // Fetch orders for each email address
+            for (const email of geat2goEmails) {
+              console.log(`Auto-fetching orders for ${email}...`);
+              let page = 1;
+              let hasMore = true;
+              const limit = 250;
               
-              console.log(`Auto-fetching page ${page} for date range...`);
+              while (hasMore) {
+                const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?email=${email}&min_date_created=${matchStartDate.toISOString()}&max_date_created=${matchEndDate.toISOString()}&limit=${limit}&page=${page}`;
+                
+                console.log(`Auto-fetching page ${page} for ${email}...`);
               
               const response = await fetch(url, {
                 headers: {
@@ -3022,11 +3039,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
               
               const pageOrders = await response.json();
               
-              if (Array.isArray(pageOrders) && pageOrders.length > 0) {
-                console.log(`Page ${page}: Found ${pageOrders.length} orders`);
-                
-                // Save each order to cache
-                for (const order of pageOrders) {
+                if (Array.isArray(pageOrders) && pageOrders.length > 0) {
+                  console.log(`Page ${page} for ${email}: Found ${pageOrders.length} orders`);
+                  
+                  // Save each order to cache
+                  for (const order of pageOrders) {
                   try {
                     // Fetch order products
                     const productsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/products`;
@@ -3113,10 +3130,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
                   }
                 }
                 
-                page++;
-                hasMore = pageOrders.length === limit;
-              } else {
-                hasMore = false;
+                  page++;
+                  hasMore = pageOrders.length === limit;
+                } else {
+                  hasMore = false;
+                }
               }
             }
             

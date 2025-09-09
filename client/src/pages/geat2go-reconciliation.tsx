@@ -492,7 +492,7 @@ export default function Geat2GoReconciliation() {
       <div className="mb-8">
         <h1 className="text-3xl font-bold mb-2">Geat2Go Reconciliation</h1>
         <p className="text-gray-600">
-          Fetch orders from BigCommerce for geat2go2@superpharmacyplus.com.au and upload Geat2Go CSV files to identify orders missing from their statements.
+          Fetch orders from BigCommerce for geat2go2@superpharmacyplus.com.au and geat2go3@superpharmacyplus.com.au and upload Geat2Go CSV files to identify orders missing from their statements.
         </p>
       </div>
 
@@ -500,7 +500,7 @@ export default function Geat2GoReconciliation() {
       <Card className="mb-8">
         <CardHeader>
           <CardTitle>Fetch Geat2Go Orders</CardTitle>
-          <CardDescription>Retrieve all orders from BigCommerce for geat2go2@superpharmacyplus.com.au</CardDescription>
+          <CardDescription>Retrieve all orders from BigCommerce for geat2go2@superpharmacyplus.com.au and geat2go3@superpharmacyplus.com.au</CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
