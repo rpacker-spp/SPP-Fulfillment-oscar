@@ -506,6 +506,32 @@ SuperPharmacyPlus Team`;
     },
   });
 
+  // Bulk regenerate and resend all invoices
+  const bulkRegenerateInvoices = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/bulk/regenerate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) throw new Error('Failed to regenerate invoices');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: "Bulk Regenerate Complete",
+        description: `${data.summary.successful} invoices regenerated and sent, ${data.summary.failed} failed`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate invoices",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Update auto mode
   const updateAutoMode = useMutation({
     mutationFn: async (enabled: boolean) => {
@@ -910,6 +936,20 @@ SuperPharmacyPlus Team`;
                       >
                         <FileText className="h-4 w-4 mr-2" />
                         Generate Multiple
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => bulkRegenerateInvoices.mutate()}
+                        disabled={bulkRegenerateInvoices.isPending}
+                        className="text-orange-600 hover:text-orange-700"
+                      >
+                        {bulkRegenerateInvoices.isPending ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Zap className="h-4 w-4 mr-2" />
+                        )}
+                        Regenerate All Invoices
                       </Button>
                       {selectedInvoices.length > 0 && (
                         <>

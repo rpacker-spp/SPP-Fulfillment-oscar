@@ -12320,6 +12320,96 @@ ${urls}`
     }
   });
 
+  // Bulk regenerate and resend all existing invoices
+  app.post('/api/invoices/bulk/regenerate', isAuthenticated, async (req, res) => {
+    try {
+      console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
+      
+      // Get all existing invoices
+      const allInvoices = await storage.getInvoices(1000); // Get up to 1000 invoices
+      
+      if (allInvoices.length === 0) {
+        return res.json({ 
+          success: true, 
+          message: 'No invoices found to regenerate',
+          summary: { successful: 0, failed: 0, total: 0 }
+        });
+      }
+
+      console.log(`📋 Found ${allInvoices.length} invoices to regenerate and resend`);
+
+      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
+      const results = [];
+      
+      for (const invoice of allInvoices) {
+        try {
+          console.log(`🔄 Regenerating invoice for order ${invoice.orderId}...`);
+          
+          // Force regenerate by recreating the invoice (this will generate new PDF)
+          // Use allowDraft=true to handle any order status issues
+          const regeneratedResult = await createInvoice(invoice.orderId, invoice.billingEmail, true);
+          
+          if (regeneratedResult.success && regeneratedResult.pdfBuffer) {
+            // Now send the email with the new PDF
+            const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system');
+            
+            if (emailResult.success) {
+              console.log(`✅ Successfully regenerated and sent invoice for order ${invoice.orderId}`);
+              results.push({ 
+                orderId: invoice.orderId, 
+                invoiceId: invoice.id,
+                success: true 
+              });
+            } else {
+              console.log(`❌ Failed to send regenerated invoice for order ${invoice.orderId}: ${emailResult.message}`);
+              results.push({ 
+                orderId: invoice.orderId, 
+                invoiceId: invoice.id,
+                success: false, 
+                error: emailResult.message 
+              });
+            }
+          } else {
+            console.log(`❌ Failed to regenerate invoice for order ${invoice.orderId}: ${regeneratedResult.message}`);
+            results.push({ 
+              orderId: invoice.orderId, 
+              invoiceId: invoice.id,
+              success: false, 
+              error: regeneratedResult.message 
+            });
+          }
+        } catch (error: any) {
+          console.error(`❌ Error processing invoice for order ${invoice.orderId}:`, error);
+          results.push({ 
+            orderId: invoice.orderId, 
+            invoiceId: invoice.id,
+            success: false, 
+            error: error.message 
+          });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      
+      console.log(`🎯 Bulk regenerate complete: ${successful} successful, ${failed} failed out of ${allInvoices.length} total`);
+      
+      res.json({ 
+        success: true, 
+        message: `Regenerated and sent ${successful} invoices, ${failed} failed`,
+        results,
+        summary: { successful, failed, total: allInvoices.length }
+      });
+    } catch (error) {
+      console.error('❌ Bulk regenerate error:', error);
+      res.status(500).json({ 
+        success: false,
+        error: 'Failed to regenerate invoices',
+        message: error.message 
+      });
+    }
+  });
+
   // Bulk export invoices as ZIP
   app.post('/api/invoices/bulk/export', isAuthenticated, async (req, res) => {
     try {
