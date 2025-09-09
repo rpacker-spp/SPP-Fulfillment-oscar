@@ -12389,8 +12389,11 @@ ${urls}`
         try {
           console.log(`🔄 Regenerating invoice for order ${invoice.orderId}...`);
           
-          // Force regenerate by recreating the invoice (this will generate new PDF)
-          // Use allowDraft=true to handle any order status issues
+          // FORCE regenerate by deleting existing invoice first, then recreating
+          await storage.deleteInvoice(invoice.id);
+          console.log(`🗑️ Deleted existing invoice ${invoice.id} for order ${invoice.orderId}`);
+          
+          // Now create fresh invoice (this will generate new PDF with buffer)
           const regeneratedResult = await createInvoice(invoice.orderId, undefined, true);
           
           if (regeneratedResult.success) {
