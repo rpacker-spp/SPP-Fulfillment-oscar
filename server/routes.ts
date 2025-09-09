@@ -12131,6 +12131,33 @@ ${urls}`
     }
   });
 
+  // Cancel individual sync
+  app.post('/api/admin/sync/cancel/:syncId', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const { syncId } = req.params;
+      const syncIdNum = parseInt(syncId);
+      
+      if (isNaN(syncIdNum)) {
+        return res.status(400).json({ error: 'Invalid sync ID' });
+      }
+
+      // Update sync status to cancelled
+      await storage.db
+        .update(storage.syncStatus)
+        .set({ 
+          status: 'cancelled',
+          errorMessage: 'Manually cancelled by admin',
+          completedAt: new Date().toISOString()
+        })
+        .where(eq(storage.syncStatus.id, syncIdNum));
+
+      res.json({ message: `Sync ${syncId} cancelled successfully` });
+    } catch (error) {
+      console.error('Error cancelling sync:', error);
+      res.status(500).json({ error: 'Failed to cancel sync' });
+    }
+  });
+
   // Variant Sync API endpoints
   
   // Get variant sync status and statistics

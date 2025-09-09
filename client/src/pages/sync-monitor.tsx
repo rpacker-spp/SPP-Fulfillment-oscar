@@ -4,7 +4,7 @@ import { queryClient } from "@/lib/queryClient";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { RefreshCw, Package, ShoppingCart, AlertCircle, CheckCircle, Clock } from "lucide-react";
+import { RefreshCw, Package, ShoppingCart, AlertCircle, CheckCircle, Clock, X } from "lucide-react";
 import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 
@@ -43,6 +43,21 @@ export default function SyncMonitor() {
         body: JSON.stringify({ forceFullSync }),
       });
       if (!response.ok) throw new Error('Failed to start order sync');
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/admin/sync/status'] });
+    },
+  });
+
+  // Cancel sync mutation
+  const cancelSyncMutation = useMutation({
+    mutationFn: async (syncId: number) => {
+      const response = await fetch(`/api/admin/sync/cancel/${syncId}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!response.ok) throw new Error('Failed to cancel sync');
       return response.json();
     },
     onSuccess: () => {
@@ -226,11 +241,23 @@ export default function SyncMonitor() {
                       </div>
                     </div>
                   </div>
-                  <div className="text-sm">
-                    <div>Synced: {sync.recordsSynced}</div>
-                    {sync.recordsFailed > 0 && (
-                      <div className="text-red-500">Failed: {sync.recordsFailed}</div>
-                    )}
+                  <div className="flex items-center gap-3">
+                    <div className="text-sm">
+                      <div>Synced: {sync.recordsSynced}</div>
+                      {sync.recordsFailed > 0 && (
+                        <div className="text-red-500">Failed: {sync.recordsFailed}</div>
+                      )}
+                    </div>
+                    <Button
+                      onClick={() => cancelSyncMutation.mutate(sync.id)}
+                      disabled={cancelSyncMutation.isPending}
+                      variant="outline"
+                      size="sm"
+                      className="text-red-600 hover:text-red-700"
+                    >
+                      <X className="w-3 h-3 mr-1" />
+                      Cancel
+                    </Button>
                   </div>
                 </div>
               ))}
