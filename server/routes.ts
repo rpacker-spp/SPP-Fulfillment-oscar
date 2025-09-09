@@ -3249,15 +3249,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Get all uploads associated with this statement
         const uploads = await storage.getGeat2goUploadHistory();
+        console.log(`Found ${uploads.length} total uploads in history`);
         const statementUploads = uploads.filter(upload => upload.statementId === statementId);
+        console.log(`Found ${statementUploads.length} uploads for statement ${statementId}:`, statementUploads.map(u => ({ id: u.id, fileName: u.fileName })));
         
         // Get CSV rows for all uploads associated with this statement
         for (const upload of statementUploads) {
           const uploadCsvRows = await storage.getGeat2goCsvRows(upload.id);
+          console.log(`Upload ${upload.id} (${upload.fileName}) has ${uploadCsvRows.length} CSV rows`);
+          if (uploadCsvRows.length > 0) {
+            console.log(`First CSV row sample:`, {
+              id: uploadCsvRows[0].id,
+              supplierInvoiceNumber: uploadCsvRows[0].supplierInvoiceNumber,
+              supplierDate: uploadCsvRows[0].supplierDate
+            });
+          }
           csvRowsFromDb.push(...uploadCsvRows);
         }
         
-        console.log(`Retrieved ${csvRowsFromDb.length} CSV rows from database for statement ${statementId}`);
+        console.log(`Retrieved ${csvRowsFromDb.length} total CSV rows from database for statement ${statementId}`);
       } catch (error) {
         console.error('Error retrieving CSV rows from database:', error);
       }
