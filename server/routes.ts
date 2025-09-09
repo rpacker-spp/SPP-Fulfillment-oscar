@@ -2978,6 +2978,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       if (dateRange === 'lastMonth') {
         startDate.setMonth(startDate.getMonth() - 1);
+      } else if (dateRange === 'lastMonthShipped') {
+        // Previous calendar month - start from first day of previous month to last day of previous month
+        const today = new Date();
+        startDate.setFullYear(today.getFullYear(), today.getMonth() - 1, 1); // First day of previous month
+        endDate.setFullYear(today.getFullYear(), today.getMonth(), 0); // Last day of previous month
       } else if (dateRange === 'last3Months') {
         startDate.setMonth(startDate.getMonth() - 3);
       } else if (dateRange === 'custom' && req.body.startDate && req.body.endDate) {
