@@ -2921,6 +2921,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       console.log("🔧 GEAT2GO MATCHING STARTED - Request received");
       console.log("Request body keys:", Object.keys(req.body));
+      console.log("StatementId:", req.body.statementId);
+      console.log("DateRange:", req.body.dateRange);
       
       const currentUserEmail = req.user?.email;
       if (!currentUserEmail) {
@@ -2934,7 +2936,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log("🔧 User authenticated, proceeding with matching");
 
-      const { statementId, dateRange, csvRows, fileName, filterStartDate, filterEndDate } = req.body;
+      const { statementId, dateRange, fileName, filterStartDate, filterEndDate } = req.body;
+      console.log("🔧 Extracted parameters from request body");
       
       // Create a new upload record in the database
       const uploadRecord = await storage.createGeat2goUpload({
