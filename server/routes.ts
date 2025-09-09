@@ -10418,6 +10418,100 @@ Should you have any further questions regarding your quote / order, please let u
     }
   });
 
+  // Get product modifiers from BigCommerce Catalog API
+  app.get("/api/b2b/products/:productId/modifiers", isAuthenticated, async (req, res) => {
+    try {
+      const { productId } = req.params;
+      const { companyId } = req.query;
+      
+      console.log(`Fetching modifiers for product ${productId}${companyId ? ` for company ${companyId}` : ''}`);
+      
+      // Get BigCommerce credentials
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      
+      if (!storeHash || !accessToken || !clientId) {
+        console.error("Missing BigCommerce credentials for modifiers");
+        return res.status(500).json({ message: "BigCommerce configuration missing" });
+      }
+      
+      // Fetch modifiers from BigCommerce Catalog API v3
+      const response = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${productId}/modifiers`,
+        {
+          headers: {
+            'X-Auth-Client': clientId,
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+      
+      if (!response.ok) {
+        console.error(`Failed to fetch modifiers: ${response.status} ${response.statusText}`);
+        return res.status(404).json({ message: "Product modifiers not found" });
+      }
+      
+      const data = await response.json();
+      const modifiers = data.data || [];
+      
+      console.log(`Found ${modifiers.length} modifiers for product ${productId}`);
+      
+      // Process modifiers to include option values
+      const processedModifiers = await Promise.all(modifiers.map(async (modifier: any) => {
+        try {
+          // Fetch option values for this modifier
+          const optionValuesResponse = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${productId}/modifiers/${modifier.id}/values`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          let option_values = [];
+          if (optionValuesResponse.ok) {
+            const optionData = await optionValuesResponse.json();
+            option_values = optionData.data || [];
+          }
+          
+          return {
+            id: modifier.id,
+            name: modifier.name,
+            display_name: modifier.display_name,
+            type: modifier.type,
+            required: modifier.required,
+            option_values: option_values.map((option: any) => ({
+              id: option.id,
+              label: option.label,
+              value_data: option.value_data,
+              adjusters: option.adjusters
+            }))
+          };
+        } catch (error) {
+          console.error(`Error processing modifier ${modifier.id}:`, error);
+          return {
+            id: modifier.id,
+            name: modifier.name,
+            display_name: modifier.display_name,
+            type: modifier.type,
+            required: modifier.required,
+            option_values: []
+          };
+        }
+      }));
+      
+      res.json(processedModifiers);
+    } catch (error) {
+      console.error(`Error fetching modifiers for product ${req.params.productId}:`, error);
+      res.status(500).json({ message: "Failed to fetch product modifiers" });
+    }
+  });
+
   // Get all quote rules
   app.get("/api/b2b-quote-rules", isAuthenticated, async (req, res) => {
     try {
