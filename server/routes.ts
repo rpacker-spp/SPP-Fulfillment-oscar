@@ -12322,6 +12322,7 @@ ${urls}`
 
   // Bulk regenerate and resend all existing invoices
   app.post('/api/invoices/bulk/regenerate', isAuthenticated, async (req, res) => {
+    console.log('🚀 BULK REGENERATE ENDPOINT CALLED - FUNCTION EXECUTING');
     try {
       console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
       
