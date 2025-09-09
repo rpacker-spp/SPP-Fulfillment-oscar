@@ -3017,6 +3017,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         orders = await storage.getBigcommerceOrdersInDateRange(matchStartDate, matchEndDate);
         console.log(`Found ${orders.length} BigCommerce orders in local cache for date range`);
+        console.log(`🔧 CRITICAL: These orders are date-filtered to only include shipments between ${startDate} and ${endDate}`);
         
         // If cache is empty or has very few orders, automatically fetch from BigCommerce
         if (orders.length < 10) {  // Threshold to detect if cache needs updating
@@ -3249,8 +3250,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // REVERSE MATCHING: Find CSV transactions that are NOT in BigCommerce
+      // IMPORTANT: Only match against BigCommerce orders within the date filter
       const csvOrdersNotInBigcommerce = [];
       const bigcommerceOrderIds = new Set(ordersWithShipments.map(o => o.id.toString()));
+      
+      console.log(`🔧 Date-filtered BigCommerce orders: ${bigcommerceOrderIds.size} orders between ${startDate} and ${endDate}`);
+      console.log(`🔧 CSV orders will ONLY be considered 'matched' if they correspond to BigCommerce orders shipped within this date range`);
       
       // Use transaction data instead of uploads since transactions are properly linked to statements
       console.log(`🔧 Using transaction data for CSV matching instead of upload linkage`);
