@@ -3252,68 +3252,46 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const csvOrdersNotInBigcommerce = [];
       const bigcommerceOrderIds = new Set(ordersWithShipments.map(o => o.id.toString()));
       
-      // Retrieve CSV rows from database instead of using request body
-      let csvRowsFromDb: any[] = [];
-      try {
-        // Get all uploads associated with this statement
-        const uploads = await storage.getGeat2goUploadHistory();
-        console.log(`Found ${uploads.length} total uploads in history`);
-        const statementUploads = uploads.filter((upload: any) => upload.statementId === statementId);
-        console.log(`Found ${statementUploads.length} uploads for statement ${statementId}:`, statementUploads.map((u: any) => ({ id: u.id, fileName: u.fileName })));
-        
-        // Get CSV rows for all uploads associated with this statement
-        for (const upload of statementUploads) {
-          const uploadCsvRows = await storage.getGeat2goCsvRows(upload.id);
-          console.log(`Upload ${upload.id} (${upload.fileName}) has ${uploadCsvRows.length} CSV rows`);
-          if (uploadCsvRows.length > 0) {
-            console.log(`First CSV row sample:`, {
-              id: uploadCsvRows[0].id,
-              supplierInvoiceNumber: uploadCsvRows[0].supplierInvoiceNumber,
-              supplierDate: uploadCsvRows[0].supplierDate
-            });
-          }
-          csvRowsFromDb.push(...uploadCsvRows);
+      // Use transaction data instead of uploads since transactions are properly linked to statements
+      console.log(`🔧 Using transaction data for CSV matching instead of upload linkage`);
+      const csvOrdersFromTransactions = new Set();
+      
+      for (const transaction of transactions) {
+        if (transaction.orderId) {
+          csvOrdersFromTransactions.add(transaction.orderId.toString().trim());
         }
-        
-        console.log(`Retrieved ${csvRowsFromDb.length} total CSV rows from database for statement ${statementId}`);
-      } catch (error) {
-        console.error('Error retrieving CSV rows from database:', error);
       }
       
-      if (csvRowsFromDb && csvRowsFromDb.length > 0) {
-        for (const csvRow of csvRowsFromDb) {
-          // Extract order ID from CSV row - use Column D "Supplier Invoice #"
-          let csvOrderId = null;
+      console.log(`Found ${csvOrdersFromTransactions.size} unique order IDs in CSV transactions for statement ${statementId}`);
+      
+      // Compare CSV order IDs (from transactions) with BigCommerce order IDs
+      let debugCount = 0;
+      for (const csvOrderId of csvOrdersFromTransactions) {
+        
+        // DEBUG: Log the first few comparisons
+        if (debugCount < 5) {
+          console.log(`DEBUG CSV Order ${debugCount}:`, {
+            csvOrderId: csvOrderId,
+            hasInBigCommerce: bigcommerceOrderIds.has(csvOrderId),
+            bigCommerceOrderIds_sample: Array.from(bigcommerceOrderIds).slice(0, 5)
+          });
+          debugCount++;
+        }
+        
+        // Check if this CSV order ID exists in BigCommerce orders
+        if (!bigcommerceOrderIds.has(csvOrderId)) {
+          // Find the transaction data for this order ID
+          const relatedTransactions = transactions.filter(t => t.orderId === csvOrderId);
           
-          // Use supplierInvoiceNumber (Column D) as the primary matching field
-          if (csvRow.supplierInvoiceNumber) {
-            csvOrderId = csvRow.supplierInvoiceNumber.toString().trim();
-          }
-          
-          // DEBUG: Log the first few comparisons to see what's happening
-          if (csvRowsFromDb.indexOf(csvRow) < 5) {
-            console.log(`DEBUG CSV Row ${csvRowsFromDb.indexOf(csvRow)}:`, {
-              supplierInvoiceNumber: csvRow.supplierInvoiceNumber,
-              csvOrderId: csvOrderId,
-              hasInBigCommerce: csvOrderId ? bigcommerceOrderIds.has(csvOrderId) : false,
-              bigCommerceOrderIds_sample: Array.from(bigcommerceOrderIds).slice(0, 5)
-            });
-          }
-          
-          // Check if this order ID exists in BigCommerce orders
-          if (csvOrderId && !bigcommerceOrderIds.has(csvOrderId)) {
-            csvOrdersNotInBigcommerce.push({
-              csvOrderId,
-              supplierDate: csvRow.supplierDate,
-              supplierReference: csvRow.supplierReference,
-              supplierNote: csvRow.supplierNote,
-              debitAmount: csvRow.debitAmount,
-              creditAmount: csvRow.creditAmount,
-              netAmount: csvRow.netAmount,
-              paymentMethod: csvRow.paymentMethod,
-              rawData: csvRow
-            });
-          }
+          csvOrdersNotInBigcommerce.push({
+            csvOrderId,
+            transactionCount: relatedTransactions.length,
+            totalAmount: relatedTransactions.reduce((sum, t) => sum + parseFloat(t.amount || "0"), 0).toFixed(2),
+            transactionDate: relatedTransactions[0]?.transactionDate || null,
+            customerName: relatedTransactions[0]?.customerName || null,
+            description: relatedTransactions[0]?.description || null,
+            reference: relatedTransactions[0]?.reference || null
+          });
         }
       }
       
