@@ -3244,8 +3244,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const csvOrdersNotInBigcommerce = [];
       const bigcommerceOrderIds = new Set(ordersWithShipments.map(o => o.id.toString()));
       
-      if (csvRows && csvRows.length > 0) {
-        for (const csvRow of csvRows) {
+      // Retrieve CSV rows from database instead of using request body
+      let csvRowsFromDb: any[] = [];
+      try {
+        // Get all uploads associated with this statement
+        const uploads = await storage.getGeat2goUploadHistory();
+        const statementUploads = uploads.filter(upload => upload.statementId === statementId);
+        
+        // Get CSV rows for all uploads associated with this statement
+        for (const upload of statementUploads) {
+          const uploadCsvRows = await storage.getGeat2goCsvRows(upload.id);
+          csvRowsFromDb.push(...uploadCsvRows);
+        }
+        
+        console.log(`Retrieved ${csvRowsFromDb.length} CSV rows from database for statement ${statementId}`);
+      } catch (error) {
+        console.error('Error retrieving CSV rows from database:', error);
+      }
+      
+      if (csvRowsFromDb && csvRowsFromDb.length > 0) {
+        for (const csvRow of csvRowsFromDb) {
           // Extract order ID from CSV row - use Column D "Supplier Invoice #"
           let csvOrderId = null;
           
@@ -3255,8 +3273,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
           
           // DEBUG: Log the first few comparisons to see what's happening
-          if (csvRows.indexOf(csvRow) < 5) {
-            console.log(`DEBUG CSV Row ${csvRows.indexOf(csvRow)}:`, {
+          if (csvRowsFromDb.indexOf(csvRow) < 5) {
+            console.log(`DEBUG CSV Row ${csvRowsFromDb.indexOf(csvRow)}:`, {
               supplierInvoiceNumber: csvRow.supplierInvoiceNumber,
               csvOrderId: csvOrderId,
               hasInBigCommerce: csvOrderId ? bigcommerceOrderIds.has(csvOrderId) : false,

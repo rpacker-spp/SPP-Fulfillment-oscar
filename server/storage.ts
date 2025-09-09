@@ -168,6 +168,7 @@ export interface IStorage {
   createGeat2goUpload(upload: any): Promise<any>;
   updateGeat2goUpload(id: number, updates: any): Promise<any>;
   createGeat2goCsvRows(rows: any[]): Promise<any[]>;
+  getGeat2goCsvRows(uploadId: number): Promise<any[]>;
   createGeat2goUnmatchedOrders(orders: any[]): Promise<any[]>;
   getGeat2goHistoricalUnmatched(limit?: number): Promise<any[]>;
   getGeat2goUploadHistory(): Promise<any[]>;
@@ -1021,6 +1022,13 @@ export class DatabaseStorage implements IStorage {
   async createGeat2goCsvRows(rows: any[]): Promise<any[]> {
     if (rows.length === 0) return [];
     return await db.insert(geat2goCsvRows).values(rows).returning();
+  }
+
+  async getGeat2goCsvRows(uploadId: number): Promise<any[]> {
+    return await db
+      .select()
+      .from(geat2goCsvRows)
+      .where(eq(geat2goCsvRows.uploadId, uploadId));
   }
 
   async createGeat2goUnmatchedOrders(orders: any[]): Promise<any[]> {
