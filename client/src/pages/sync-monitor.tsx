@@ -55,9 +55,15 @@ export default function SyncMonitor() {
     mutationFn: async (syncId: number) => {
       const response = await fetch(`/api/admin/sync/cancel/${syncId}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 
+          'Content-Type': 'application/json',
+        },
+        credentials: 'include', // Include cookies for authentication
       });
-      if (!response.ok) throw new Error('Failed to cancel sync');
+      if (!response.ok) {
+        const error = await response.text();
+        throw new Error(`Failed to cancel sync: ${error}`);
+      }
       return response.json();
     },
     onSuccess: () => {
