@@ -781,7 +781,12 @@ SuperPharmacyPlus Team`;
         icon: Edit,
         onClick: () => {
           setSelectedInvoice(invoice);
-          setEditData(invoice.billingDetails || {});
+          setEditData({
+            customerName: invoice.customerName || '',
+            customerEmail: invoice.customerEmail || '',
+            billingDetails: invoice.billingDetails || {},
+            shippingDetails: invoice.shippingDetails || {}
+          });
           setEditDialogOpen(true);
         },
         className: ""
@@ -1911,16 +1916,28 @@ SuperPharmacyPlus Team`;
                       <Label htmlFor="first-name">First Name</Label>
                       <Input
                         id="first-name"
-                        value={editData.firstName || selectedInvoice.billingDetails?.firstName || ''}
-                        onChange={(e) => setEditData({...editData, firstName: e.target.value})}
+                        value={editData.billingDetails?.firstName || selectedInvoice.billingDetails?.firstName || ''}
+                        onChange={(e) => setEditData({
+                          ...editData,
+                          billingDetails: {
+                            ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                            firstName: e.target.value
+                          }
+                        })}
                       />
                     </div>
                     <div>
                       <Label htmlFor="last-name">Last Name</Label>
                       <Input
                         id="last-name"
-                        value={editData.lastName || selectedInvoice.billingDetails?.lastName || ''}
-                        onChange={(e) => setEditData({...editData, lastName: e.target.value})}
+                        value={editData.billingDetails?.lastName || selectedInvoice.billingDetails?.lastName || ''}
+                        onChange={(e) => setEditData({
+                          ...editData,
+                          billingDetails: {
+                            ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                            lastName: e.target.value
+                          }
+                        })}
                       />
                     </div>
                   </div>
@@ -1928,16 +1945,28 @@ SuperPharmacyPlus Team`;
                     <Label htmlFor="company">Company</Label>
                     <Input
                       id="company"
-                      value={editData.company || selectedInvoice.billingDetails?.company || ''}
-                      onChange={(e) => setEditData({...editData, company: e.target.value})}
+                      value={editData.billingDetails?.company || selectedInvoice.billingDetails?.company || ''}
+                      onChange={(e) => setEditData({
+                        ...editData,
+                        billingDetails: {
+                          ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                          company: e.target.value
+                        }
+                      })}
                     />
                   </div>
                   <div>
                     <Label htmlFor="street">Street Address</Label>
                     <Input
                       id="street"
-                      value={editData.street1 || selectedInvoice.billingDetails?.street1 || ''}
-                      onChange={(e) => setEditData({...editData, street1: e.target.value})}
+                      value={editData.billingDetails?.street1 || selectedInvoice.billingDetails?.street1 || ''}
+                      onChange={(e) => setEditData({
+                        ...editData,
+                        billingDetails: {
+                          ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                          street1: e.target.value
+                        }
+                      })}
                     />
                   </div>
                   <div className="grid grid-cols-3 gap-3">
@@ -1945,24 +1974,42 @@ SuperPharmacyPlus Team`;
                       <Label htmlFor="city">City</Label>
                       <Input
                         id="city"
-                        value={editData.city || selectedInvoice.billingDetails?.city || ''}
-                        onChange={(e) => setEditData({...editData, city: e.target.value})}
+                        value={editData.billingDetails?.city || selectedInvoice.billingDetails?.city || ''}
+                        onChange={(e) => setEditData({
+                          ...editData,
+                          billingDetails: {
+                            ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                            city: e.target.value
+                          }
+                        })}
                       />
                     </div>
                     <div>
                       <Label htmlFor="state">State</Label>
                       <Input
                         id="state"
-                        value={editData.state || selectedInvoice.billingDetails?.state || ''}
-                        onChange={(e) => setEditData({...editData, state: e.target.value})}
+                        value={editData.billingDetails?.state || selectedInvoice.billingDetails?.state || ''}
+                        onChange={(e) => setEditData({
+                          ...editData,
+                          billingDetails: {
+                            ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                            state: e.target.value
+                          }
+                        })}
                       />
                     </div>
                     <div>
                       <Label htmlFor="zipcode">Postcode</Label>
                       <Input
                         id="zipcode"
-                        value={editData.zipCode || selectedInvoice.billingDetails?.zipCode || ''}
-                        onChange={(e) => setEditData({...editData, zipCode: e.target.value})}
+                        value={editData.billingDetails?.zipCode || selectedInvoice.billingDetails?.zipCode || ''}
+                        onChange={(e) => setEditData({
+                          ...editData,
+                          billingDetails: {
+                            ...(editData.billingDetails || selectedInvoice.billingDetails || {}),
+                            zipCode: e.target.value
+                          }
+                        })}
                       />
                     </div>
                   </div>
