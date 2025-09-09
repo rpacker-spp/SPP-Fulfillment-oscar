@@ -1016,20 +1016,6 @@ SuperPharmacyPlus Team`;
                         <FileText className="h-4 w-4 mr-2" />
                         Generate Multiple
                       </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => bulkRegenerateInvoices.mutate()}
-                        disabled={bulkRegenerateInvoices.isPending}
-                        className="text-orange-600 hover:text-orange-700"
-                      >
-                        {bulkRegenerateInvoices.isPending ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Zap className="h-4 w-4 mr-2" />
-                        )}
-                        Regenerate All Invoices
-                      </Button>
                       {selectedInvoices.length > 0 && (
                         <>
                           <Button
