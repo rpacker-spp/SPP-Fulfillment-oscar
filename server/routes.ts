@@ -19,7 +19,8 @@ import {
   products,
   b2bQuotes,
   invoices,
-  invoiceHistory
+  invoiceHistory,
+  syncStatus
 } from "@shared/schema";
 import { sql, inArray, eq } from "drizzle-orm";
 import { setupAuth, isAuthenticated } from "./replitAuth";
@@ -12142,14 +12143,14 @@ ${urls}`
       }
 
       // Update sync status to cancelled
-      await storage.db
-        .update(storage.syncStatus)
+      await db
+        .update(syncStatus)
         .set({ 
           status: 'cancelled',
           errorMessage: 'Manually cancelled by admin',
           completedAt: new Date().toISOString()
         })
-        .where(eq(storage.syncStatus.id, syncIdNum));
+        .where(eq(syncStatus.id, syncIdNum));
 
       res.json({ message: `Sync ${syncId} cancelled successfully` });
     } catch (error) {
