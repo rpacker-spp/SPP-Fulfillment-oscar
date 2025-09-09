@@ -12323,6 +12323,9 @@ ${urls}`
   // Bulk regenerate and resend all existing invoices
   app.post('/api/invoices/bulk/regenerate', isAuthenticated, async (req, res) => {
     console.log('🚀 BULK REGENERATE ENDPOINT CALLED - FUNCTION EXECUTING');
+    console.log('📍 Authentication passed, entering function body');
+    console.log('👤 User:', req.user?.email || 'No user found');
+    
     try {
       console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
       
@@ -12406,12 +12409,15 @@ ${urls}`
       });
     } catch (error: any) {
       console.error('❌ Bulk regenerate error:', error);
+      console.error('❌ Error stack:', error?.stack);
       return res.status(500).json({ 
         success: false,
         error: 'Failed to regenerate invoices',
         message: error?.message || 'Unknown error'
       });
     }
+    
+    console.log('🏁 Function completed - this should not appear if there was an early return');
   });
 
   // Bulk export invoices as ZIP
