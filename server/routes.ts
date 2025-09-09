@@ -12325,13 +12325,14 @@ ${urls}`
     try {
       console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
       
-      // Get all existing invoices
+      // Get all existing invoices  
       console.log('📋 Fetching invoices from storage...');
-      const allInvoices = await storage.getInvoices(1000); // Get up to 1000 invoices
+      const allInvoices = await storage.getInvoices(1000);
       console.log(`📊 Retrieved ${allInvoices.length} invoices from storage`);
       
       if (allInvoices.length === 0) {
-        return res.json({ 
+        console.log('⚠️ No invoices found to regenerate');
+        return res.status(200).json({ 
           success: true, 
           message: 'No invoices found to regenerate',
           summary: { successful: 0, failed: 0, total: 0 }
@@ -12368,7 +12369,7 @@ ${urls}`
                 orderId: invoice.orderId, 
                 invoiceId: invoice.id,
                 success: false, 
-                error: emailResult.message 
+                error: emailResult.message || 'Unknown error'
               });
             }
           } else {
@@ -12377,7 +12378,7 @@ ${urls}`
               orderId: invoice.orderId, 
               invoiceId: invoice.id,
               success: false, 
-              error: regeneratedResult.message 
+              error: regeneratedResult.message || 'Unknown error'
             });
           }
         } catch (error: any) {
@@ -12386,7 +12387,7 @@ ${urls}`
             orderId: invoice.orderId, 
             invoiceId: invoice.id,
             success: false, 
-            error: error.message 
+            error: error?.message || 'Unknown error'
           });
         }
       }
@@ -12396,18 +12397,18 @@ ${urls}`
       
       console.log(`🎯 Bulk regenerate complete: ${successful} successful, ${failed} failed out of ${allInvoices.length} total`);
       
-      res.json({ 
+      return res.status(200).json({ 
         success: true, 
         message: `Regenerated and sent ${successful} invoices, ${failed} failed`,
         results,
         summary: { successful, failed, total: allInvoices.length }
       });
-    } catch (error) {
+    } catch (error: any) {
       console.error('❌ Bulk regenerate error:', error);
-      res.status(500).json({ 
+      return res.status(500).json({ 
         success: false,
         error: 'Failed to regenerate invoices',
-        message: error.message 
+        message: error?.message || 'Unknown error'
       });
     }
   });
