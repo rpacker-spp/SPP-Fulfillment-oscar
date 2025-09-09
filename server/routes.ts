@@ -12326,7 +12326,9 @@ ${urls}`
       console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
       
       // Get all existing invoices
+      console.log('📋 Fetching invoices from storage...');
       const allInvoices = await storage.getInvoices(1000); // Get up to 1000 invoices
+      console.log(`📊 Retrieved ${allInvoices.length} invoices from storage`);
       
       if (allInvoices.length === 0) {
         return res.json({ 
