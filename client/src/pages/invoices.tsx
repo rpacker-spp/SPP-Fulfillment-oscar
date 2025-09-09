@@ -312,13 +312,23 @@ SuperPharmacyPlus Team`;
       if (!response.ok) throw new Error('Failed to update invoice');
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      
+      // Update the selectedInvoice with the saved changes
+      if (selectedInvoice && data) {
+        setSelectedInvoice({ ...selectedInvoice, ...data });
+      }
+      
+      // Clear the edit data since changes are saved
+      setEditData({});
+      
       toast({
         title: "Success",
-        description: "Invoice updated successfully",
+        description: "Invoice changes saved successfully. You can now regenerate the PDF to apply changes.",
       });
-      setEditDialogOpen(false);
+      // ✅ FIXED: Don't close modal after save - let user regenerate or close manually
+      // setEditDialogOpen(false); // REMOVED
     },
     onError: (error: any) => {
       toast({
@@ -358,7 +368,7 @@ SuperPharmacyPlus Team`;
     },
   });
   
-  // Edit invoice
+  // Edit invoice (duplicate of updateInvoice - keeping for compatibility)
   const editInvoice = useMutation({
     mutationFn: async (data: { id: number; updates: any }) => {
       const response = await fetch(`/api/invoices/${data.id}`, {
@@ -369,13 +379,23 @@ SuperPharmacyPlus Team`;
       if (!response.ok) throw new Error('Failed to update invoice');
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      
+      // Update the selectedInvoice with the saved changes
+      if (selectedInvoice && data) {
+        setSelectedInvoice({ ...selectedInvoice, ...data });
+      }
+      
+      // Clear the edit data since changes are saved
+      setEditData({});
+      
       toast({
         title: "Success",
-        description: "Invoice updated successfully",
+        description: "Invoice changes saved successfully. You can now regenerate the PDF to apply changes.",
       });
-      setEditDialogOpen(false);
+      // ✅ FIXED: Don't close modal after save - let user regenerate or close manually
+      // setEditDialogOpen(false); // REMOVED
     },
     onError: (error: any) => {
       toast({
