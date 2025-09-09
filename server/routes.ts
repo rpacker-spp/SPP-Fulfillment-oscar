@@ -12143,6 +12143,77 @@ ${urls}`
       res.status(500).json({ message: "Failed to update invoice" });
     }
   });
+
+  // Regenerate individual invoice with updated details
+  app.post("/api/invoices/:id/regenerate", isAuthenticated, async (req, res) => {
+    try {
+      console.log(`🚀 REGENERATE INDIVIDUAL INVOICE - Starting for invoice ID: ${req.params.id}`);
+      console.log(`👤 User: ${req.user?.email}`);
+      
+      const invoiceId = parseInt(req.params.id);
+      if (!invoiceId) {
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Invalid invoice ID' 
+        });
+      }
+      
+      // Get the existing invoice from storage
+      const existingInvoice = await storage.getInvoiceById(invoiceId);
+      if (!existingInvoice) {
+        console.log(`❌ Invoice ${invoiceId} not found`);
+        return res.status(404).json({ 
+          success: false, 
+          message: `Invoice ${invoiceId} not found` 
+        });
+      }
+      
+      console.log(`📋 Found invoice for order ${existingInvoice.orderId}`);
+      
+      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
+      
+      // FORCE regenerate by deleting existing invoice first, then recreating
+      await storage.deleteInvoice(invoiceId);
+      console.log(`🗑️ Deleted existing invoice ${invoiceId} for order ${existingInvoice.orderId}`);
+      
+      // Now create fresh invoice with updated details (this will use local data if order doesn't exist in BigCommerce)
+      const regeneratedResult = await createInvoice(existingInvoice.orderId, undefined, true);
+      
+      if (regeneratedResult.success) {
+        console.log(`✅ Successfully regenerated invoice for order ${existingInvoice.orderId}`);
+        
+        // Record history for regeneration
+        const newInvoice = regeneratedResult.invoice;
+        if (newInvoice) {
+          await storage.createInvoiceHistory({
+            invoiceId: newInvoice.id,
+            action: 'regenerated',
+            performedBy: req.user?.email || 'system'
+          });
+        }
+        
+        return res.status(200).json({
+          success: true,
+          message: `Invoice regenerated successfully for order ${existingInvoice.orderId}`,
+          invoice: newInvoice
+        });
+      } else {
+        console.log(`❌ Failed to regenerate invoice for order ${existingInvoice.orderId}: ${regeneratedResult.message}`);
+        return res.status(400).json({
+          success: false,
+          message: regeneratedResult.message || 'Failed to regenerate invoice'
+        });
+      }
+    } catch (error: any) {
+      console.error('❌ Regenerate individual invoice error:', error);
+      console.error('❌ Error stack:', error?.stack);
+      return res.status(500).json({ 
+        success: false,
+        message: 'Failed to regenerate invoice',
+        error: error.message 
+      });
+    }
+  });
   
   // Resend invoice email
   app.post('/api/invoices/:id/resend', isAuthenticated, async (req, res) => {

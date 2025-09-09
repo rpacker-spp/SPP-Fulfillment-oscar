@@ -614,6 +614,34 @@ SuperPharmacyPlus Team`;
     },
   });
 
+  // Regenerate individual invoice with updated details
+  const regenerateInvoice = useMutation({
+    mutationFn: async (invoiceId: number) => {
+      const response = await fetch(`/api/invoices/${invoiceId}/regenerate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include'
+      });
+      if (!response.ok) throw new Error('Failed to regenerate invoice');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: data.success ? "Success" : "Error",
+        description: data.message || "Invoice regenerated successfully",
+        variant: data.success ? "default" : "destructive",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate invoice",
+        variant: "destructive",
+      });
+    },
+  });
+
   // Create BigCommerce webhook automatically
   const createWebhook = useMutation({
     mutationFn: async () => {
@@ -1942,6 +1970,19 @@ SuperPharmacyPlus Team`;
                   )}
                   <Button 
                     variant="outline"
+                    onClick={() => regenerateInvoice.mutate(selectedInvoice.id)}
+                    disabled={regenerateInvoice.isPending}
+                    className="text-orange-600 hover:text-orange-700"
+                  >
+                    {regenerateInvoice.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <RotateCcw className="h-4 w-4 mr-2" />
+                    )}
+                    Regenerate Invoice
+                  </Button>
+                  <Button 
+                    variant="outline"
                     onClick={() => {
                       setSendDialogOpen(true);
                       setToEmail(selectedInvoice.customerEmail || '');
@@ -2014,6 +2055,7 @@ SuperPharmacyPlus Team`;
                         'opened': { label: '👁️ Opened', color: 'bg-blue-100 text-blue-800', description: 'Email opened by recipient' },
                         'clicked': { label: '🖱️ Clicked', color: 'bg-indigo-100 text-indigo-800', description: 'Links clicked in email' },
                         'resent': { label: '🔄 Resent', color: 'bg-orange-100 text-orange-800', description: 'Email sent again' },
+                        'regenerated': { label: '🔧 Regenerated', color: 'bg-purple-100 text-purple-800', description: 'Invoice regenerated with updated details' },
                         'edited': { label: '✏️ Edited', color: 'bg-yellow-100 text-yellow-800', description: 'Invoice details modified' },
                         'failed': { label: '❌ Failed', color: 'bg-red-100 text-red-800', description: 'Email sending failed' },
                         'b2b_synced': { label: '🔗 B2B Synced', color: 'bg-cyan-100 text-cyan-800', description: 'Synchronized with B2B Edition' }
