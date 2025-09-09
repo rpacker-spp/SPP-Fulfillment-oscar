@@ -12252,6 +12252,160 @@ ${urls}`
     }
   });
 
+  // Bulk regenerate and resend all existing invoices - MUST come before individual regenerate route
+  app.post('/api/invoices/bulk/regenerate', isAuthenticated, async (req, res) => {
+    console.log('🚀 BULK REGENERATE ENDPOINT CALLED - FUNCTION EXECUTING');
+    console.log('📍 Authentication passed, entering function body');
+    console.log('👤 User:', req.user?.email || 'No user found');
+    console.log('📋 Request body:', JSON.stringify(req.body, null, 2));
+    console.log('📋 Request params:', JSON.stringify(req.params, null, 2));
+    console.log('📋 Request query:', JSON.stringify(req.query, null, 2));
+    
+    try {
+      console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
+      
+      // Get all existing invoices  
+      console.log('📋 Fetching invoices from storage...');
+      const allInvoices = await storage.getInvoices(1000);
+      console.log(`📊 Retrieved ${allInvoices.length} invoices from storage`);
+      
+      if (allInvoices.length === 0) {
+        console.log('⚠️ No invoices found to regenerate');
+        return res.status(200).json({ 
+          success: true, 
+          message: 'No invoices found to regenerate',
+          summary: { successful: 0, failed: 0, total: 0 }
+        });
+      }
+
+      // Filter to only failed invoices by checking their history
+      console.log('🔍 Filtering invoices to only include failed email deliveries...');
+      const failedInvoices = [];
+      
+      for (const invoice of allInvoices) {
+        try {
+          const history = await storage.getInvoiceHistory(invoice.id);
+          // Check if the most recent email action was a failure
+          const emailActions = history.filter(h => h.action === 'sent' || h.action === 'failed');
+          const lastEmailAction = emailActions.sort((a, b) => 
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+          )[0];
+          
+          // Include if no email was ever sent, or if the last email action was a failure
+          if (!lastEmailAction || lastEmailAction.action === 'failed') {
+            failedInvoices.push(invoice);
+          } else {
+            console.log(`✅ Skipping invoice ${invoice.orderId} - already sent successfully`);
+          }
+        } catch (error) {
+          // If we can't get history, include it to be safe
+          failedInvoices.push(invoice);
+        }
+      }
+      
+      console.log(`🎯 Found ${failedInvoices.length} failed invoices out of ${allInvoices.length} total`);
+      
+      if (failedInvoices.length === 0) {
+        console.log('🎉 No failed invoices found - all invoices were sent successfully!');
+        return res.status(200).json({ 
+          success: true, 
+          message: 'No failed invoices found to regenerate - all invoices were sent successfully!',
+          summary: { successful: 0, failed: 0, total: allInvoices.length, skipped: allInvoices.length }
+        });
+      }
+
+      console.log(`📋 Processing ${failedInvoices.length} failed invoices for regeneration and resend`);
+
+      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
+      const results = [];
+      let skippedCount = allInvoices.length - failedInvoices.length;
+      
+      for (const invoice of failedInvoices) {
+        try {
+          console.log(`🔄 Regenerating invoice for order ${invoice.orderId}...`);
+          
+          // FORCE regenerate by deleting existing invoice first, then recreating
+          await storage.deleteInvoice(invoice.id);
+          console.log(`🗑️ Deleted existing invoice ${invoice.id} for order ${invoice.orderId}`);
+          
+          // Now create fresh invoice (this will generate new PDF with buffer)
+          const regeneratedResult = await createInvoice(invoice.orderId, undefined, true);
+          
+          if (regeneratedResult.success) {
+            // Now send the email with the new PDF
+            const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system');
+            
+            if (emailResult.success) {
+              console.log(`✅ Successfully regenerated and sent invoice for order ${invoice.orderId}`);
+              results.push({ 
+                orderId: invoice.orderId, 
+                invoiceId: invoice.id,
+                success: true 
+              });
+            } else {
+              console.log(`❌ Failed to send regenerated invoice for order ${invoice.orderId}: ${emailResult.message}`);
+              results.push({ 
+                orderId: invoice.orderId, 
+                invoiceId: invoice.id,
+                success: false, 
+                error: emailResult.message || 'Unknown error'
+              });
+            }
+          } else {
+            console.log(`❌ Failed to regenerate invoice for order ${invoice.orderId}: ${regeneratedResult.message}`);
+            results.push({ 
+              orderId: invoice.orderId, 
+              invoiceId: invoice.id,
+              success: false, 
+              error: regeneratedResult.message || 'Unknown error'
+            });
+          }
+        } catch (error: any) {
+          console.error(`❌ Error processing invoice for order ${invoice.orderId}:`, error);
+          results.push({ 
+            orderId: invoice.orderId, 
+            invoiceId: invoice.id,
+            success: false, 
+            error: error?.message || 'Unknown error'
+          });
+        }
+      }
+      
+      const successful = results.filter(r => r.success).length;
+      const failed = results.filter(r => !r.success).length;
+      
+      console.log(`🎯 Bulk regenerate complete: ${successful} successful, ${failed} failed, ${skippedCount} skipped (already sent) out of ${allInvoices.length} total`);
+      
+      return res.status(200).json({ 
+        success: true, 
+        message: `Regenerated and sent ${successful} invoices, ${failed} failed, ${skippedCount} skipped (already sent successfully)`,
+        results,
+        summary: { successful, failed, skipped: skippedCount, total: allInvoices.length }
+      });
+    } catch (error: any) {
+      console.error('❌ Bulk regenerate error:', error);
+      console.error('❌ Error stack:', error?.stack);
+      console.error('❌ Error name:', error?.name);
+      console.error('❌ Error cause:', error?.cause);
+      
+      // Return 400 for validation errors, 500 for other errors
+      const statusCode = error?.status || (error?.message?.includes('validation') ? 400 : 500);
+      
+      return res.status(statusCode).json({ 
+        success: false,
+        error: 'Failed to regenerate invoices',
+        message: error?.message || 'Unknown error',
+        debug: {
+          name: error?.name,
+          cause: error?.cause,
+          stack: error?.stack?.split('\n')[0] // Just first line
+        }
+      });
+    }
+    
+    console.log('🏁 Function completed - this should not appear if there was an early return');
+  });
+
   // Regenerate individual invoice with updated details
   app.post("/api/invoices/:id/regenerate", isAuthenticated, async (req, res) => {
     try {
@@ -12534,145 +12688,6 @@ ${urls}`
     }
   });
 
-  // Bulk regenerate and resend all existing invoices
-  app.post('/api/invoices/bulk/regenerate', isAuthenticated, async (req, res) => {
-    console.log('🚀 BULK REGENERATE ENDPOINT CALLED - FUNCTION EXECUTING');
-    console.log('📍 Authentication passed, entering function body');
-    console.log('👤 User:', req.user?.email || 'No user found');
-    
-    try {
-      console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
-      
-      // Get all existing invoices  
-      console.log('📋 Fetching invoices from storage...');
-      const allInvoices = await storage.getInvoices(1000);
-      console.log(`📊 Retrieved ${allInvoices.length} invoices from storage`);
-      
-      if (allInvoices.length === 0) {
-        console.log('⚠️ No invoices found to regenerate');
-        return res.status(200).json({ 
-          success: true, 
-          message: 'No invoices found to regenerate',
-          summary: { successful: 0, failed: 0, total: 0 }
-        });
-      }
-
-      // Filter to only failed invoices by checking their history
-      console.log('🔍 Filtering invoices to only include failed email deliveries...');
-      const failedInvoices = [];
-      
-      for (const invoice of allInvoices) {
-        try {
-          const history = await storage.getInvoiceHistory(invoice.id);
-          // Check if the most recent email action was a failure
-          const emailActions = history.filter(h => h.action === 'sent' || h.action === 'failed');
-          const lastEmailAction = emailActions.sort((a, b) => 
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-          )[0];
-          
-          // Include if no email was ever sent, or if the last email action was a failure
-          if (!lastEmailAction || lastEmailAction.action === 'failed') {
-            failedInvoices.push(invoice);
-          } else {
-            console.log(`✅ Skipping invoice ${invoice.orderId} - already sent successfully`);
-          }
-        } catch (error) {
-          // If we can't get history, include it to be safe
-          failedInvoices.push(invoice);
-        }
-      }
-      
-      console.log(`🎯 Found ${failedInvoices.length} failed invoices out of ${allInvoices.length} total`);
-      
-      if (failedInvoices.length === 0) {
-        console.log('🎉 No failed invoices found - all invoices were sent successfully!');
-        return res.status(200).json({ 
-          success: true, 
-          message: 'No failed invoices found to regenerate - all invoices were sent successfully!',
-          summary: { successful: 0, failed: 0, total: allInvoices.length, skipped: allInvoices.length }
-        });
-      }
-
-      console.log(`📋 Processing ${failedInvoices.length} failed invoices for regeneration and resend`);
-
-      const { createInvoice, sendInvoice } = await import('./services/invoice-service');
-      const results = [];
-      let skippedCount = allInvoices.length - failedInvoices.length;
-      
-      for (const invoice of failedInvoices) {
-        try {
-          console.log(`🔄 Regenerating invoice for order ${invoice.orderId}...`);
-          
-          // FORCE regenerate by deleting existing invoice first, then recreating
-          await storage.deleteInvoice(invoice.id);
-          console.log(`🗑️ Deleted existing invoice ${invoice.id} for order ${invoice.orderId}`);
-          
-          // Now create fresh invoice (this will generate new PDF with buffer)
-          const regeneratedResult = await createInvoice(invoice.orderId, undefined, true);
-          
-          if (regeneratedResult.success) {
-            // Now send the email with the new PDF
-            const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system');
-            
-            if (emailResult.success) {
-              console.log(`✅ Successfully regenerated and sent invoice for order ${invoice.orderId}`);
-              results.push({ 
-                orderId: invoice.orderId, 
-                invoiceId: invoice.id,
-                success: true 
-              });
-            } else {
-              console.log(`❌ Failed to send regenerated invoice for order ${invoice.orderId}: ${emailResult.message}`);
-              results.push({ 
-                orderId: invoice.orderId, 
-                invoiceId: invoice.id,
-                success: false, 
-                error: emailResult.message || 'Unknown error'
-              });
-            }
-          } else {
-            console.log(`❌ Failed to regenerate invoice for order ${invoice.orderId}: ${regeneratedResult.message}`);
-            results.push({ 
-              orderId: invoice.orderId, 
-              invoiceId: invoice.id,
-              success: false, 
-              error: regeneratedResult.message || 'Unknown error'
-            });
-          }
-        } catch (error: any) {
-          console.error(`❌ Error processing invoice for order ${invoice.orderId}:`, error);
-          results.push({ 
-            orderId: invoice.orderId, 
-            invoiceId: invoice.id,
-            success: false, 
-            error: error?.message || 'Unknown error'
-          });
-        }
-      }
-      
-      const successful = results.filter(r => r.success).length;
-      const failed = results.filter(r => !r.success).length;
-      
-      console.log(`🎯 Bulk regenerate complete: ${successful} successful, ${failed} failed, ${skippedCount} skipped (already sent) out of ${allInvoices.length} total`);
-      
-      return res.status(200).json({ 
-        success: true, 
-        message: `Regenerated and sent ${successful} invoices, ${failed} failed, ${skippedCount} skipped (already sent successfully)`,
-        results,
-        summary: { successful, failed, skipped: skippedCount, total: allInvoices.length }
-      });
-    } catch (error: any) {
-      console.error('❌ Bulk regenerate error:', error);
-      console.error('❌ Error stack:', error?.stack);
-      return res.status(500).json({ 
-        success: false,
-        error: 'Failed to regenerate invoices',
-        message: error?.message || 'Unknown error'
-      });
-    }
-    
-    console.log('🏁 Function completed - this should not appear if there was an early return');
-  });
 
   // Bulk export invoices as ZIP
   app.post('/api/invoices/bulk/export', isAuthenticated, async (req, res) => {
