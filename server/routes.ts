@@ -8673,6 +8673,11 @@ Date Calculation Details:
         withAttach,                     // Include quote as attachment (PDF)
         emailTemplate: template,        // Changed from template
         emailLang: language,            // Changed from language
+        legalTerms: `Quote valid for 15 days.
+
+**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**
+*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.
+Should you have any further questions regarding your quote / order, please let us know.`,
         ...(ccEmail && { ccTo: [ccEmail.trim()] }) // Trim CC email and ensure array format
       };
 
