@@ -615,9 +615,21 @@ SuperPharmacyPlus Team`;
     },
   });
 
-  // Regenerate individual invoice with updated details
+  // Regenerate individual invoice with updated details (saves first, then regenerates)
   const regenerateInvoice = useMutation({
     mutationFn: async (invoiceId: number) => {
+      // First save any pending edits
+      if (Object.keys(editData).length > 0) {
+        const saveResponse = await fetch(`/api/invoices/${invoiceId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          credentials: 'include',
+          body: JSON.stringify(editData)
+        });
+        if (!saveResponse.ok) throw new Error('Failed to save changes before regenerating');
+      }
+      
+      // Then regenerate with updated data
       const response = await fetch(`/api/invoices/${invoiceId}/regenerate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -628,9 +640,11 @@ SuperPharmacyPlus Team`;
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      // Clear edit data since changes are now saved and regenerated
+      setEditData({});
       toast({
         title: data.success ? "Success" : "Error",
-        description: data.message || "Invoice regenerated successfully",
+        description: data.message || "Invoice saved and regenerated successfully",
         variant: data.success ? "default" : "destructive",
       });
     },
