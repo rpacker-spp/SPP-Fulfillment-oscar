@@ -12159,7 +12159,7 @@ ${urls}`
       }
       
       // Get the existing invoice from storage
-      const existingInvoice = await storage.getInvoiceById(invoiceId);
+      const existingInvoice = await storage.getInvoice(invoiceId);
       if (!existingInvoice) {
         console.log(`❌ Invoice ${invoiceId} not found`);
         return res.status(404).json({ 
