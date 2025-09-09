@@ -57,6 +57,7 @@ import { AddressAutocomplete } from "@/components/address-autocomplete";
 import { useTitle } from "@/hooks/useTitle";
 import { EmailConfirmationModal, type EmailConfig } from "@/components/email-confirmation-modal";
 import VariantSelectionModal from "@/components/variant-selection-modal";
+import ModifierSelectionModal from "@/components/modifier-selection-modal";
 
 // Product modifier interface for customization options
 interface ProductModifier {
@@ -140,6 +141,14 @@ function InlineProductSearch({
     productName: string;
     image_url?: string;
   } | null>(null);
+  const [modifierModalOpen, setModifierModalOpen] = useState(false);
+  const [parentProductForModifiers, setParentProductForModifiers] = useState<{
+    productId: string;
+    productName: string;
+    sku: string;
+    price: number;
+    image_url?: string;
+  } | null>(null);
 
   const searchProducts = debounce(async (search: string) => {
     if (!search.trim()) {
@@ -187,8 +196,12 @@ function InlineProductSearch({
   };
 
   const selectProduct = (product: B2BProduct) => {
-    // Check if this is a parent product that needs variant selection
-    if (isParentProduct(product)) {
+    // Detect product type and handle accordingly
+    const hasVariants = isParentProduct(product);
+    const hasModifiers = product.hasModifiers || (product.modifiers && product.modifiers.length > 0);
+
+    if (hasVariants) {
+      // Product has variants - use existing variant modal
       setParentProductForVariants({
         productId: product.productId,
         productName: product.productName,
@@ -198,8 +211,21 @@ function InlineProductSearch({
       setSearchTerm("");
       setProducts([]);
       setIsExpanded(false);
+    } else if (hasModifiers) {
+      // Product has modifiers - use new modifier modal
+      setParentProductForModifiers({
+        productId: product.productId,
+        productName: product.productName,
+        sku: product.sku,
+        price: product.calculated_price || product.price,
+        image_url: product.image_url
+      });
+      setModifierModalOpen(true);
+      setSearchTerm("");
+      setProducts([]);
+      setIsExpanded(false);
     } else {
-      // It's a specific variant, add directly to quote
+      // Simple product - add directly to quote
       onSelectProduct(product);
       setSearchTerm("");
       setProducts([]);
@@ -216,6 +242,41 @@ function InlineProductSearch({
   const handleVariantModalClose = () => {
     setVariantModalOpen(false);
     setParentProductForVariants(null);
+  };
+
+  const handleModifierSelection = (product: any, modifierSelections: any[]) => {
+    // Create a QuoteLineItem with modifier selections
+    const lineItemWithModifiers = {
+      sku: product.sku,
+      name: product.productName,
+      quantity: 1,
+      price: product.price,
+      b2bProductData: {
+        ...product,
+        productId: product.productId,
+        variantId: '',
+        sku: product.sku,
+        productName: product.productName,
+        calculated_price: product.price,
+        price: product.price,
+        inventory_level: 0,
+        purchasing_disabled: false,
+        minQuantity: 1,
+        maxQuantity: 999,
+        image_url: product.image_url || '',
+        option_values: []
+      },
+      option_selections: modifierSelections
+    };
+    
+    onSelectProduct(lineItemWithModifiers.b2bProductData);
+    setModifierModalOpen(false);
+    setParentProductForModifiers(null);
+  };
+
+  const handleModifierModalClose = () => {
+    setModifierModalOpen(false);
+    setParentProductForModifiers(null);
   };
 
   const formatVariantOptions = (options: any[]) => {
@@ -312,6 +373,21 @@ function InlineProductSearch({
                                   {formatVariantOptions(product.option_values)}
                                 </p>
                               )}
+                              {/* NEW: Modifier/Variant indicators */}
+                              <div className="flex gap-1 mt-1">
+                                {isParentProduct(product) && (
+                                  <Badge variant="outline" className="text-xs">
+                                    <Package className="w-3 h-3 mr-1" />
+                                    Variants
+                                  </Badge>
+                                )}
+                                {(product.hasModifiers || (product.modifiers && product.modifiers.length > 0)) && (
+                                  <Badge variant="outline" className="text-xs">
+                                    <Settings className="w-3 h-3 mr-1" />
+                                    Customizable
+                                  </Badge>
+                                )}
+                              </div>
                             </div>
                             <div className="text-right ml-3">
                               <p className="font-medium text-sm">
@@ -342,6 +418,17 @@ function InlineProductSearch({
           onClose={handleVariantModalClose}
           onSelectVariant={handleVariantSelection}
           parentProduct={parentProductForVariants}
+          companyId={companyId}
+        />
+      )}
+
+      {/* Modifier Selection Modal */}
+      {parentProductForModifiers && (
+        <ModifierSelectionModal
+          isOpen={modifierModalOpen}
+          onClose={handleModifierModalClose}
+          onSelectProduct={handleModifierSelection}
+          parentProduct={parentProductForModifiers}
           companyId={companyId}
         />
       )}
