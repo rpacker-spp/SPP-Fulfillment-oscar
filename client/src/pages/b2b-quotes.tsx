@@ -1428,7 +1428,9 @@ export default function B2BQuotes() {
           
           detailedMessage += "\nTIP: Use 'Custom Shipping' to bypass product verification and manually enter shipping costs.";
           
-          throw new Error(detailedMessage);
+          console.log("🔍 Built detailed error message:", detailedMessage);
+          setShippingRatesError(detailedMessage);
+          return;
         }
         
         // Handle legacy error for products not found in store
