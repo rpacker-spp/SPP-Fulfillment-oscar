@@ -6507,10 +6507,64 @@ Date Calculation Details:
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("B2B Quote creation failed:", response.status, errorText);
+        console.error("🚨 B2B Quote creation failed:", response.status, errorText);
+        
+        // Parse the error response for better debugging
+        let parsedError = null;
+        let detailedMessage = "Failed to create B2B quote for shipping calculation";
+        
+        try {
+          parsedError = JSON.parse(errorText);
+          console.error("🔍 Parsed B2B API Error:", JSON.stringify(parsedError, null, 2));
+          
+          // Extract specific error details
+          if (parsedError?.data?.non_field_errors) {
+            const errors = parsedError.data.non_field_errors;
+            if (errors.includes("Product not found in store")) {
+              detailedMessage = "One or more products in this quote are not available in BigCommerce B2B system";
+              
+              // Log detailed product information for debugging
+              console.error("🔍 PROBLEMATIC PRODUCTS ANALYSIS:");
+              console.error("📋 Products sent to B2B API:");
+              quoteData.productList.forEach((product: any, index: number) => {
+                console.error(`  ${index + 1}. SKU: ${product.sku} | Product ID: ${product.productId} | Variant ID: ${product.variantId} | Price: $${product.basePrice}`);
+              });
+              
+              console.error("💡 TROUBLESHOOTING STEPS:");
+              console.error("  1. Check if these products exist in BigCommerce admin");
+              console.error("  2. Verify products are enabled for B2B quotes");
+              console.error("  3. Ensure products are not archived or disabled");
+              console.error("  4. Confirm product IDs match BigCommerce exactly");
+            }
+          }
+        } catch (e) {
+          console.error("❌ Could not parse error response as JSON:", e);
+        }
+        
         return res.status(response.status).json({ 
-          message: "Failed to create B2B quote for shipping calculation",
-          error: errorText 
+          message: detailedMessage,
+          error: errorText,
+          details: {
+            httpStatus: response.status,
+            timestamp: new Date().toISOString(),
+            endpoint: "https://api-b2b.bigcommerce.com/api/v3/io/rfq",
+            productsAttempted: quoteData.productList.length,
+            productList: quoteData.productList.map((p: any) => ({
+              sku: p.sku,
+              productId: p.productId,
+              variantId: p.variantId,
+              name: lineItems.find((item: any) => item.sku === p.sku)?.name || "Unknown",
+              price: p.basePrice
+            })),
+            parsedError: parsedError,
+            troubleshooting: [
+              "Verify all products exist in BigCommerce admin",
+              "Check that products are enabled for B2B quotes",
+              "Ensure products are not archived or disabled",
+              "Confirm product IDs match BigCommerce exactly",
+              "Try removing one product at a time to identify the problematic one"
+            ]
+          }
         });
       }
 
