@@ -1407,7 +1407,31 @@ export default function B2BQuotes() {
         const error = await createQuoteResponse.json().catch(() => ({ message: 'Failed to create temporary quote' }));
         console.error("Quote creation failed:", error);
         
-        // Handle specific error for products not found in store
+        // Handle enhanced error details from backend
+        if (error.details && error.details.productList) {
+          console.log("🔍 Enhanced error details available:", error.details);
+          
+          // Build detailed error message with product information
+          let detailedMessage = error.message + "\n\n";
+          detailedMessage += "🚨 PROBLEMATIC PRODUCTS:\n";
+          
+          error.details.productList.forEach((product: any, index: number) => {
+            detailedMessage += `${index + 1}. SKU: ${product.sku} | ID: ${product.productId} | $${product.price}\n`;
+          });
+          
+          detailedMessage += "\n💡 TROUBLESHOOTING STEPS:\n";
+          if (error.details.troubleshooting) {
+            error.details.troubleshooting.forEach((step: string, index: number) => {
+              detailedMessage += `${index + 1}. ${step}\n`;
+            });
+          }
+          
+          detailedMessage += "\nTIP: Use 'Custom Shipping' to bypass product verification and manually enter shipping costs.";
+          
+          throw new Error(detailedMessage);
+        }
+        
+        // Handle legacy error for products not found in store
         if (error.error === "PRODUCTS_NOT_FOUND" && error.invalidProducts) {
           console.error("🚨 Products not found in BigCommerce:", error.invalidProducts);
           setInvalidProducts(error.invalidProducts);
@@ -1496,6 +1520,13 @@ export default function B2BQuotes() {
     } catch (error: any) {
       console.error("🚨 B2B SHIPPING RATES ERROR CAPTURED:", error);
       
+      // Check if this is an enhanced error with detailed product information
+      if (error.message && error.message.includes('PROBLEMATIC PRODUCTS:')) {
+        // Display the detailed error information as-is
+        setShippingRatesError(error.message);
+        return;
+      }
+      
       // Map different error types to user-friendly messages with actionable guidance
       let userMessage = "";
       
@@ -1514,7 +1545,8 @@ export default function B2BQuotes() {
         userMessage = error.message + "\n\n" +
           "Suggestion: Try using the address autocomplete feature to ensure the address format is correct.";
       } else if (error.message.includes('Product shipping error') || 
-                 error.message.includes('not available')) {
+                 error.message.includes('not available') ||
+                 error.message.includes('not available in BigCommerce B2B system')) {
         userMessage = error.message + "\n\n" +
           "Alternative: You can use the 'Custom Shipping' option to manually enter shipping costs.";
       } else if (error.message.includes('service unavailable') || 
