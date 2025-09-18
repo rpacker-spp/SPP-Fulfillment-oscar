@@ -237,9 +237,10 @@ export default function OrderFulfillment() {
         variant: "default"
       });
       
-      // Add delay before redirect to ensure cache invalidation completes
+      // Force page refresh to ensure fresh data, then redirect
       setTimeout(() => {
-        setLocation(sourceRoute);
+        // Force a full page refresh to bypass all caching issues
+        window.location.href = sourceRoute;
       }, 800);
     },
     onError: (error) => {
