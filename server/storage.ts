@@ -114,6 +114,10 @@ export interface IStorage {
   createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent>;
   getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]>;
   hasExistingInvoiceForOrder(orderId: string): Promise<boolean>;
+  
+  // Invoice backfill operations
+  getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit?: number, offset?: number): Promise<Order[]>;
+  countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number>;
 
   // Pending order processing operations
   createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing>;
@@ -1898,6 +1902,45 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
     
     return existingInvoice.length > 0;
+  }
+
+  // Invoice backfill operations
+  async getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit: number = 50, offset: number = 0): Promise<Order[]> {
+    console.log(`DATABASE: Finding orders without invoices between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    
+    const ordersWithoutInvoices = await db
+      .select()
+      .from(orders)
+      .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
+      .where(
+        and(
+          gte(orders.dateCreated, startDate),
+          lte(orders.dateCreated, endDate),
+          sql`${invoices.id} IS NULL` // No corresponding invoice
+        )
+      )
+      .orderBy(orders.dateCreated)
+      .limit(limit)
+      .offset(offset);
+
+    // Extract only the orders from the join result
+    return ordersWithoutInvoices.map(result => result.orders);
+  }
+
+  async countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number> {
+    const result = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(orders)
+      .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
+      .where(
+        and(
+          gte(orders.dateCreated, startDate),
+          lte(orders.dateCreated, endDate),
+          sql`${invoices.id} IS NULL` // No corresponding invoice
+        )
+      );
+
+    return result[0]?.count || 0;
   }
 
   // Pending order processing operations

@@ -13898,6 +13898,204 @@ ${urls}`
     }
   });
 
+  // Invoice backfill endpoint for missing invoices
+  app.post('/api/invoices/backfill', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict backfill to admin users
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required for invoice backfill' });
+      }
+
+      // CSRF protection - require specific header for admin operations
+      const adminToken = req.headers['x-admin-operation'];
+      if (!adminToken || adminToken !== 'invoice-backfill') {
+        return res.status(403).json({ 
+          error: 'CSRF protection: X-Admin-Operation header required', 
+          hint: 'Set X-Admin-Operation: invoice-backfill' 
+        });
+      }
+
+      const { 
+        startDate, 
+        endDate, 
+        batchSize = 50, 
+        allowDraft = true,
+        dryRun = false 
+      } = req.body;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: 'Start date and end date are required' });
+      }
+
+      const start = new Date(startDate);
+      const end = new Date(endDate);
+
+      if (isNaN(start.getTime()) || isNaN(end.getTime())) {
+        return res.status(400).json({ error: 'Invalid date format. Use ISO 8601 format (YYYY-MM-DD)' });
+      }
+
+      if (start >= end) {
+        return res.status(400).json({ error: 'Start date must be before end date' });
+      }
+
+      console.log(`🔄 Invoice backfill requested by ${user.email} for ${start.toISOString()} to ${end.toISOString()}`);
+
+      // Get total count first
+      const totalOrdersWithoutInvoices = await storage.countOrdersWithoutInvoices(start, end);
+      
+      if (totalOrdersWithoutInvoices === 0) {
+        return res.json({
+          success: true,
+          message: 'No orders found without invoices in the specified date range',
+          summary: {
+            totalOrders: 0,
+            processed: 0,
+            created: 0,
+            skipped: 0,
+            failed: 0,
+            errors: []
+          }
+        });
+      }
+
+      console.log(`📊 Found ${totalOrdersWithoutInvoices} orders without invoices`);
+
+      if (dryRun) {
+        // Just return the count for dry run
+        return res.json({
+          success: true,
+          dryRun: true,
+          message: `Dry run: Found ${totalOrdersWithoutInvoices} orders that would be processed`,
+          summary: {
+            totalOrders: totalOrdersWithoutInvoices,
+            processed: 0,
+            created: 0,
+            skipped: 0,
+            failed: 0,
+            errors: []
+          }
+        });
+      }
+
+      // Process in batches
+      const { sendInvoice } = await import('./services/invoice-service');
+      const summary = {
+        totalOrders: totalOrdersWithoutInvoices,
+        processed: 0,
+        created: 0,
+        skipped: 0,
+        failed: 0,
+        errors: [] as string[]
+      };
+
+      let offset = 0;
+      let processingComplete = false;
+
+      while (!processingComplete) {
+        const orderBatch = await storage.getOrdersWithoutInvoices(start, end, batchSize, offset);
+        
+        if (orderBatch.length === 0) {
+          processingComplete = true;
+          break;
+        }
+
+        console.log(`📦 Processing batch: orders ${offset + 1}-${offset + orderBatch.length}`);
+
+        // Process each order in the batch with retry logic
+        for (const order of orderBatch) {
+          let retryCount = 0;
+          const maxRetries = 3;
+          let success = false;
+
+          while (retryCount <= maxRetries && !success) {
+            try {
+              if (retryCount === 0) { // Only count on first attempt
+                summary.processed++;
+              }
+              
+              // Use the order's BigCommerce ID to create/send invoice
+              const result = await sendInvoice(order.bigcommerceOrderId, undefined, undefined, allowDraft);
+              
+              if (result.success) {
+                summary.created++;
+                console.log(`✅ Created invoice for order ${order.bigcommerceOrderId}`);
+                success = true;
+              } else {
+                // Check if this is a rate limit error that should be retried
+                if (retryCount < maxRetries && (result.message?.includes('429') || result.message?.toLowerCase().includes('rate limit'))) {
+                  retryCount++;
+                  const backoffDelay = Math.min(1000 * Math.pow(2, retryCount), 10000); // Exponential backoff, max 10s
+                  console.log(`⏳ Rate limited, retrying order ${order.bigcommerceOrderId} in ${backoffDelay}ms (attempt ${retryCount}/${maxRetries})`);
+                  await new Promise(resolve => setTimeout(resolve, backoffDelay));
+                  continue;
+                }
+                
+                summary.failed++;
+                const errorMsg = `Order ${order.bigcommerceOrderId}: ${result.message || 'Unknown error'}`;
+                summary.errors.push(errorMsg);
+                console.error(`❌ Failed to create invoice for order ${order.bigcommerceOrderId}: ${result.message}`);
+                success = true; // Stop retrying
+              }
+
+            } catch (error: any) {
+              // Check if this is a rate limit error that should be retried
+              if (retryCount < maxRetries && (error.message?.includes('429') || error.message?.toLowerCase().includes('rate limit'))) {
+                retryCount++;
+                const backoffDelay = Math.min(1000 * Math.pow(2, retryCount), 10000); // Exponential backoff, max 10s
+                console.log(`⏳ Rate limited, retrying order ${order.bigcommerceOrderId} in ${backoffDelay}ms (attempt ${retryCount}/${maxRetries})`);
+                await new Promise(resolve => setTimeout(resolve, backoffDelay));
+                continue;
+              }
+
+              summary.failed++;
+              const errorMsg = `Order ${order.bigcommerceOrderId}: ${error.message}`;
+              summary.errors.push(errorMsg);
+              console.error(`❌ Error processing order ${order.bigcommerceOrderId}:`, error);
+              success = true; // Stop retrying
+            }
+          }
+
+          // Add proper rate limiting delay to respect BigCommerce API limits (250ms minimum)
+          await new Promise(resolve => setTimeout(resolve, 250));
+        }
+
+        // Don't advance offset - let successful invoice creation reduce the result set
+        // This ensures we always get the next batch without gaps
+
+        // Add a longer delay between batches to respect rate limits  
+        if (orderBatch.length === batchSize) {
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        } else {
+          // If we got fewer than batch size, we've processed all remaining orders
+          processingComplete = true;
+        }
+      }
+
+      console.log(`🎯 Backfill completed: ${summary.created} created, ${summary.failed} failed, ${summary.skipped} skipped`);
+
+      res.json({
+        success: true,
+        message: `Backfill completed: ${summary.created} invoices created, ${summary.failed} failed`,
+        summary,
+        timestamp: new Date().toISOString()
+      });
+
+    } catch (error: any) {
+      console.error('Invoice backfill error:', error);
+      res.status(500).json({ 
+        error: 'Invoice backfill failed',
+        message: error.message,
+        timestamp: new Date().toISOString()
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
