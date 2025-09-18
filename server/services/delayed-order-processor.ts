@@ -77,11 +77,11 @@ class DelayedOrderProcessor {
 
       await storage.createPendingOrder({
         orderId,
-        initialStatus: currentStatus,
-        currentStatus,
+        status: 'pending',
+        initialOrderStatus: currentStatus,
+        currentOrderStatus: currentStatus,
         nextCheckAt: twoMinutesLater,
-        attemptsCount: 0,
-        status: 'pending'
+        checkAttempts: 0
       });
 
       console.log(`📝 Created pending order ${orderId} - first check scheduled for ${twoMinutesLater.toISOString()}`);
@@ -156,7 +156,7 @@ class DelayedOrderProcessor {
         return;
       }
 
-      console.log(`🔍 Checking order ${orderId} (attempt ${pendingOrder.attemptsCount + 1})`);
+      console.log(`🔍 Checking order ${orderId} (attempt ${(pendingOrder.checkAttempts || 0) + 1})`);
 
       // Fetch current order status from BigCommerce
       const currentStatus = await this.fetchOrderStatus(orderId);
@@ -169,8 +169,9 @@ class DelayedOrderProcessor {
 
       // Update current status
       await storage.updatePendingOrder(pendingOrder.id, {
-        currentStatus,
-        attemptsCount: pendingOrder.attemptsCount + 1
+        currentOrderStatus: currentStatus,
+        checkAttempts: (pendingOrder.checkAttempts || 0) + 1,
+        lastCheckedAt: new Date()
       });
 
       // Check if status has changed to a confirmed state
@@ -185,7 +186,8 @@ class DelayedOrderProcessor {
 
       // Still not confirmed - check if we should try again
       const maxAttempts = 2; // 2-minute check + 10-minute check
-      if (pendingOrder.attemptsCount + 1 >= maxAttempts) {
+      const currentAttempts = (pendingOrder.checkAttempts || 0) + 1;
+      if (currentAttempts >= maxAttempts) {
         console.log(`⏰ Order ${orderId} reached max attempts (${maxAttempts}) - final status: ${currentStatus}`);
         await this.markOrderCompleted(orderId, `max_attempts_reached_${currentStatus}`);
         return;
@@ -227,7 +229,8 @@ class DelayedOrderProcessor {
 
     } catch (error) {
       console.error(`❌ Error sending invoice for order ${orderId}:`, error);
-      await this.markOrderCompleted(orderId, `error_${error.message?.substring(0, 50) || 'unknown'}`);
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      await this.markOrderCompleted(orderId, `error_${errorMessage?.substring(0, 50) || 'unknown'}`);
     }
   }
 
@@ -278,7 +281,7 @@ class DelayedOrderProcessor {
       const retryTime = new Date(Date.now() + 2 * 60 * 1000);
       await storage.updatePendingOrder(pendingOrder.id, {
         nextCheckAt: retryTime,
-        attemptsCount: pendingOrder.attemptsCount + 1
+        checkAttempts: (pendingOrder.checkAttempts || 0) + 1
       });
       this.scheduleOrderCheck(pendingOrder.orderId, retryTime);
     }

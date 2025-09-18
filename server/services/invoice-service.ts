@@ -141,11 +141,39 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
     
     if (existingInvoice) {
-      // Always return existing invoice, regardless of manual email
-      // Manual email is only used for sending, not for deciding whether to create new invoice
+      // For existing invoices, we need to regenerate the PDF buffer for email sending
+      // First, fetch the order data to recreate the invoice data
+      const order = await fetchBigCommerceOrder(orderId);
+      
+      const invoiceData: InvoiceData = {
+        orderId: order.id.toString(),
+        orderDate: new Date(order.date_created),
+        billingDetails: existingInvoice.billingDetails,
+        shippingDetails: existingInvoice.shippingDetails,
+        lineItems: existingInvoice.lineItems,
+        totals: {
+          subtotalExTax: existingInvoice.totals.subtotalExTax,
+          subtotalIncTax: existingInvoice.totals.subtotalIncTax,
+          shippingExTax: existingInvoice.totals.shippingExTax,
+          shippingIncTax: existingInvoice.totals.shippingIncTax,
+          discountAmount: (existingInvoice.totals as any).discountAmount || 0,
+          taxTotal: existingInvoice.totals.taxTotal,
+          grandTotal: existingInvoice.totals.grandTotal
+        },
+        shippingMethod: order.shipping_method || order.shipping_description,
+        paymentMethod: existingInvoice.paymentMethod,
+        paymentStatus: existingInvoice.paymentStatus || undefined,
+        amountPaid: existingInvoice.amountPaid ? parseFloat(existingInvoice.amountPaid) : 0,
+        amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0
+      };
+      
+      // Generate PDF buffer for email attachment
+      const { pdfBuffer } = await generateInvoicePDF(invoiceData);
+      
       return {
         success: true,
         invoice: existingInvoice,
+        pdfBuffer,
         message: 'Invoice already exists'
       };
     }
@@ -186,8 +214,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     
     // Prepare invoice data - prioritize saved edits over original order data
     console.log(`🔍 REGENERATION DEBUG for order ${orderId}:`, {
-      hasExistingInvoice: !!existingInvoice,
-      existingBillingDetails: existingInvoice?.billingDetails,
+      hasExistingInvoice: false,
+      existingBillingDetails: undefined,
       orderBillingAddress: {
         firstName: order.billing_address.first_name,
         lastName: order.billing_address.last_name,
@@ -200,7 +228,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const invoiceData: InvoiceData = {
       orderId: order.id.toString(),
       orderDate: new Date(order.date_created),
-      billingDetails: existingInvoice?.billingDetails || {
+      billingDetails: {
         firstName: order.billing_address.first_name,
         lastName: order.billing_address.last_name,
         company: order.billing_address.company,
@@ -212,7 +240,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         country: order.billing_address.country || 'Australia',
         phone: order.billing_address.phone
       },
-      shippingDetails: existingInvoice?.shippingDetails || (order.shipping_addresses?.[0] ? {
+      shippingDetails: (order.shipping_addresses?.[0] ? {
         firstName: order.shipping_addresses[0].first_name,
         lastName: order.shipping_addresses[0].last_name,
         company: order.shipping_addresses[0].company,
@@ -288,26 +316,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const baseUrl = process.env.BASE_URL || '';
     const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
     
-    // Save or update invoice in database
-    let invoice;
-    if (existingInvoice) {
-      invoice = await storage.updateInvoice(existingInvoice.id, {
-        billingEmail: manualEmail || order.billing_address.email,
-        billingDetails: invoiceData.billingDetails,
-        shippingDetails: invoiceData.shippingDetails,
-        lineItems: invoiceData.lineItems,
-        totals: invoiceData.totals,
-        paymentMethod: invoiceData.paymentMethod,
-        paymentStatus: invoiceData.paymentStatus || 'pending',
-        amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
-        amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
-        pdfUrl,
-        pdfPath,
-        pdfToken: token,
-        externalPdfUrl: pdfUrl
-      });
-    } else {
-      invoice = await storage.createInvoice({
+    // Save invoice in database (no existing invoice at this point due to early return)
+    const invoice = await storage.createInvoice({
         orderId,
         billingEmail: manualEmail || order.billing_address.email,
         billingDetails: invoiceData.billingDetails,
@@ -323,7 +333,6 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         pdfToken: token,
         externalPdfUrl: pdfUrl
       });
-    }
     
     // Record history
     await storage.createInvoiceHistory({
