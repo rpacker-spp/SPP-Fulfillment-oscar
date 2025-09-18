@@ -238,7 +238,9 @@ export default function OrderFulfillment() {
       });
       
       // Force direct navigation with full page reload to ensure fresh data
+      console.log('Refund success! sourceRoute:', sourceRoute);
       setTimeout(() => {
+        console.log('About to redirect to:', sourceRoute);
         // Force a complete page navigation that bypasses React Router caching
         window.location.assign(sourceRoute);
       }, 300);
@@ -706,7 +708,7 @@ export default function OrderFulfillment() {
     refundItemMutation.mutate(sku);
   };
 
-  const handleItemManualOrderFlag = async (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear') => {
+  const handleItemManualOrderFlag = async (sku: string, flag: 'needs_ordering' | 'ordered' | 'clear' | 'dropship') => {
     // If no existing logs, we need to create one first
     if (existingLogs.length === 0) {
       if (!order) return;
@@ -719,9 +721,12 @@ export default function OrderFulfillment() {
         scanned: scannedItems[item.sku] || 0,
         manual: manualQuantities[item.sku] || 0,
         manualOrderFlag: item.sku === sku 
-          ? (flag === 'clear' ? null : flag === 'needs_ordering' ? 'needs-ordering' : 'ordered')
+          ? (flag === 'clear' ? null : 
+             flag === 'needs_ordering' ? 'needs-ordering' : 
+             flag === 'dropship' ? 'dropship' : 'ordered')
           : (itemManualOrderFlags[item.sku] === 'needs_ordering' ? 'needs-ordering' :
-             itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' : null)
+             itemManualOrderFlags[item.sku] === 'ordered' ? 'ordered' :
+             itemManualOrderFlags[item.sku] === 'dropship' ? 'dropship' : null)
       }));
 
       try {
@@ -749,8 +754,12 @@ export default function OrderFulfillment() {
         }
 
         toast({
-          title: flag === 'needs_ordering' ? "Flagged for Ordering" : flag === 'ordered' ? "Marked as Ordered" : "Flag Cleared",
-          description: `Item SKU ${sku} ${flag === 'needs_ordering' ? 'flagged as needs ordering' : flag === 'ordered' ? 'marked as ordered' : 'flag cleared'}`,
+          title: flag === 'needs_ordering' ? "Flagged for Ordering" : 
+                flag === 'ordered' ? "Marked as Ordered" : 
+                flag === 'dropship' ? "Marked as Dropship" : "Flag Cleared",
+          description: `Item SKU ${sku} ${flag === 'needs_ordering' ? 'flagged as needs ordering' : 
+                                         flag === 'ordered' ? 'marked as ordered' : 
+                                         flag === 'dropship' ? 'marked as dropship' : 'flag cleared'}`,
           variant: "default"
         });
 
@@ -772,7 +781,8 @@ export default function OrderFulfillment() {
     
     // Convert flag format for API ('needs_ordering' -> 'needs-ordering')
     const apiFlag = flag === 'needs_ordering' ? 'needs-ordering' : 
-                    flag === 'ordered' ? 'ordered' : null;
+                    flag === 'ordered' ? 'ordered' :
+                    flag === 'dropship' ? 'dropship' : null;
 
     try {
       // Update in database
@@ -805,9 +815,12 @@ export default function OrderFulfillment() {
         setItemManualOrderFlags(prev => ({ ...prev, [sku]: flag }));
         const message = flag === 'needs_ordering' 
           ? `Item SKU ${sku} flagged as needs ordering`
+          : flag === 'dropship'
+          ? `Item SKU ${sku} marked as dropship`
           : `Item SKU ${sku} marked as ordered`;
         toast({
-          title: flag === 'needs_ordering' ? "Flagged for Ordering" : "Marked as Ordered",
+          title: flag === 'needs_ordering' ? "Flagged for Ordering" : 
+                flag === 'dropship' ? "Marked as Dropship" : "Marked as Ordered",
           description: message,
           variant: "default"
         });
