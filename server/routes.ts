@@ -13191,6 +13191,39 @@ ${urls}`
     }
   }
   
+  // Re-register webhooks using webhook manager (improved reliability)
+  app.post('/api/webhooks/reregister', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict to admin users
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      console.log('🔄 Manual webhook re-registration requested by admin');
+      
+      const { webhookManager } = await import('./services/webhook-manager');
+      await webhookManager.reregisterWebhooks();
+      
+      res.json({ 
+        success: true, 
+        message: 'Webhooks re-registered successfully',
+        timestamp: new Date().toISOString()
+      });
+    } catch (error: any) {
+      console.error('Error re-registering webhooks:', error);
+      res.status(500).json({ 
+        message: 'Failed to re-register webhooks',
+        error: error.message 
+      });
+    }
+  });
+
   // Create BigCommerce webhooks via API (both order creation and status updates)
   app.post('/api/webhooks/bigcommerce/create', isAuthenticated, async (req, res) => {
     try {
@@ -13347,30 +13380,37 @@ ${urls}`
         hash: req.body.hash
       });
 
-      // Always respond with 200 first (BigCommerce requirement)
-      res.status(200).json({ message: "Webhook received" });
-
-      // Verify webhook signature for security
-      const authHeader = req.headers['authorization'] as string;
-      const webhookSecretSetting = await storage.getInvoiceSetting('webhook_secret');
-      const webhookSecret = webhookSecretSetting?.value;
+      // Verify webhook signature using HMAC-SHA256 BEFORE responding
+      const { webhookManager } = await import('./services/webhook-manager');
+      
+      // BigCommerce uses X-BC-Webhook-Signature header
+      const signature = (req.headers['x-bc-webhook-signature'] || req.headers['x-bc-signature']) as string;
+      const rawBody = (req as any).rawBody;
       
       let authStatus = 'none';
-      if (webhookSecret && authHeader) {
-        const expectedAuth = `Bearer ${webhookSecret}`;
-        if (authHeader !== expectedAuth) {
-          console.error('❌ Webhook authentication failed - invalid secret');
+      if (signature && rawBody) {
+        const isValid = webhookManager.verifyWebhookSignature(rawBody, signature);
+        if (!isValid) {
+          console.error('❌ Webhook authentication failed - invalid HMAC signature');
           authStatus = 'failed';
           webhookLog.authStatus = authStatus;
           webhookLog.processingTime = Date.now() - startTime;
           await storage.createWebhookLog(webhookLog);
-          return;
+          return res.status(401).json({ error: 'Invalid webhook signature' }); // Actually reject
         }
-        console.log('🔐 Webhook authentication verified');
+        console.log('🔐 Webhook HMAC signature verified');
         authStatus = 'verified';
-      } else if (webhookSecret) {
-        console.warn('⚠️ Webhook secret configured but no Authorization header received');
+      } else {
+        console.error('❌ Webhook rejected - missing signature or raw body required for security');
+        authStatus = 'missing_signature';
+        webhookLog.authStatus = authStatus;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return res.status(403).json({ error: 'Missing webhook signature' }); // Actually reject
       }
+
+      // Only respond with 200 if verification passed
+      res.status(200).json({ message: "Webhook received and verified" });
 
       webhookLog.authStatus = authStatus;
       

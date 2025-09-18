@@ -4,6 +4,15 @@ import { setupVite, serveStatic, log } from "./vite";
 import path from "path";
 
 const app = express();
+
+// Capture raw body for webhook signature verification
+app.use('/api/webhooks/order-created', express.json({ 
+  limit: '10mb',
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf;
+  }
+}));
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: false, limit: '10mb' }));
 
@@ -53,6 +62,15 @@ app.use((req, res, next) => {
     const manifestPath = path.resolve(process.cwd(), "public", "manifest.json");
     res.sendFile(manifestPath);
   });
+
+  // Initialize webhook manager ONCE at startup (before routes)
+  try {
+    const { webhookManager } = await import('./services/webhook-manager');
+    await webhookManager.initialize();
+    console.log('✅ Webhook manager initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize webhook manager:', error);
+  }
 
   const server = await registerRoutes(app);
 
