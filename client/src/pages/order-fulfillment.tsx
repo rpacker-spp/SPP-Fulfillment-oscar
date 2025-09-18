@@ -237,11 +237,11 @@ export default function OrderFulfillment() {
         variant: "default"
       });
       
-      // Force page refresh to ensure fresh data, then redirect
+      // Force direct navigation with full page reload to ensure fresh data
       setTimeout(() => {
-        // Force a full page refresh to bypass all caching issues
-        window.location.href = sourceRoute;
-      }, 800);
+        // Force a complete page navigation that bypasses React Router caching
+        window.location.assign(sourceRoute);
+      }, 300);
     },
     onError: (error) => {
       toast({
