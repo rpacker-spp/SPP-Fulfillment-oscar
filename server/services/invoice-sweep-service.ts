@@ -1,0 +1,353 @@
+import { storage } from '../storage';
+
+export interface SweepConfiguration {
+  enabled: boolean;
+  intervalMinutes: number;
+  maxOrdersPerSweep: number;
+  lookbackDays: number;
+  rateLimitMs: number;
+}
+
+export interface SweepResult {
+  sweepId: string;
+  timestamp: Date;
+  ordersChecked: number;
+  invoicesCreated: number;
+  errors: number;
+  processingTimeMs: number;
+  errorDetails: string[];
+}
+
+export class InvoiceSweepService {
+  private static instance: InvoiceSweepService;
+  private sweepTimer: NodeJS.Timeout | null = null;
+  private isRunning: boolean = false;
+  private lastSweepTime: Date | null = null;
+
+  static getInstance(): InvoiceSweepService {
+    if (!InvoiceSweepService.instance) {
+      InvoiceSweepService.instance = new InvoiceSweepService();
+    }
+    return InvoiceSweepService.instance;
+  }
+
+  /**
+   * Start the periodic sweep job
+   */
+  async start(): Promise<void> {
+    console.log('🧹 Starting Invoice Sweep Service...');
+
+    try {
+      const config = await this.getSweepConfiguration();
+      
+      if (!config.enabled) {
+        console.log('⏸️ Invoice sweep is disabled by configuration');
+        return;
+      }
+
+      // Stop any existing timer
+      this.stop();
+
+      // Validate configuration before scheduling
+      const intervalMs = config.intervalMinutes * 60 * 1000;
+      if (intervalMs < 60000) { // Minimum 1 minute
+        console.error('❌ Invalid sweep interval, aborting schedule');
+        return;
+      }
+
+      // Schedule the periodic sweep
+      this.sweepTimer = setInterval(() => {
+        this.performSweep().catch(error => {
+          console.error('❌ Error in periodic sweep:', error);
+        });
+      }, intervalMs);
+
+      console.log(`✅ Invoice sweep scheduled every ${config.intervalMinutes} minutes`);
+
+      // Run initial sweep after 2 minutes to allow system to stabilize
+      setTimeout(() => {
+        this.performSweep().catch(error => {
+          console.error('❌ Error in initial sweep:', error);
+        });
+      }, 2 * 60 * 1000);
+
+    } catch (error) {
+      console.error('❌ Failed to start invoice sweep service:', error);
+    }
+  }
+
+  /**
+   * Stop the periodic sweep job
+   */
+  stop(): void {
+    if (this.sweepTimer) {
+      clearInterval(this.sweepTimer);
+      this.sweepTimer = null;
+      console.log('⏹️ Invoice sweep service stopped');
+    }
+  }
+
+  /**
+   * Safely parse integer with bounds checking and fallback
+   */
+  private safeParseInt(value: string | undefined, defaultValue: number, min: number, max: number): number {
+    if (!value) return defaultValue;
+    
+    const parsed = parseInt(value, 10);
+    if (isNaN(parsed)) {
+      console.warn(`⚠️ Invalid configuration value "${value}", using default ${defaultValue}`);
+      return defaultValue;
+    }
+    
+    if (parsed < min || parsed > max) {
+      console.warn(`⚠️ Configuration value ${parsed} out of bounds [${min}, ${max}], using default ${defaultValue}`);
+      return defaultValue;
+    }
+    
+    return parsed;
+  }
+
+  /**
+   * Get sweep configuration from settings
+   */
+  private async getSweepConfiguration(): Promise<SweepConfiguration> {
+    const settings = await Promise.all([
+      storage.getInvoiceSetting('sweep_enabled'),
+      storage.getInvoiceSetting('sweep_interval_minutes'),
+      storage.getInvoiceSetting('sweep_max_orders'),
+      storage.getInvoiceSetting('sweep_lookback_days'),
+      storage.getInvoiceSetting('sweep_rate_limit_ms')
+    ]);
+
+    // Safely parse configuration with fallbacks for invalid values
+    const enabled = settings[0]?.value === 'true';
+    const intervalMinutes = this.safeParseInt(settings[1]?.value, 10, 1, 1440);
+    const maxOrdersPerSweep = this.safeParseInt(settings[2]?.value, 50, 1, 1000);
+    const lookbackDays = this.safeParseInt(settings[3]?.value, 7, 1, 90);
+    const rateLimitMs = this.safeParseInt(settings[4]?.value, 300, 0, 10000);
+
+    return {
+      enabled,
+      intervalMinutes,
+      maxOrdersPerSweep,
+      lookbackDays,
+      rateLimitMs
+    };
+  }
+
+  /**
+   * Perform a single sweep operation
+   */
+  async performSweep(): Promise<SweepResult> {
+    if (this.isRunning) {
+      console.log('⏳ Sweep already in progress, skipping this run');
+      throw new Error('Sweep already in progress');
+    }
+
+    const startTime = Date.now();
+    const sweepId = `sweep-${Date.now()}`;
+    
+    this.isRunning = true;
+    this.lastSweepTime = new Date();
+
+    console.log(`🧹 Starting invoice sweep: ${sweepId}`);
+
+    try {
+      const config = await this.getSweepConfiguration();
+
+      if (!config.enabled) {
+        console.log('⏸️ Sweep aborted - disabled by configuration');
+        return {
+          sweepId,
+          timestamp: new Date(),
+          ordersChecked: 0,
+          invoicesCreated: 0,
+          errors: 0,
+          processingTimeMs: Date.now() - startTime,
+          errorDetails: []
+        };
+      }
+
+      // Calculate date range for sweep
+      const endDate = new Date();
+      const startDate = new Date();
+      startDate.setDate(startDate.getDate() - config.lookbackDays);
+
+      console.log(`🔍 Checking orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
+
+      // Get orders without invoices
+      const ordersWithoutInvoices = await storage.getOrdersWithoutInvoices(
+        startDate,
+        endDate,
+        config.maxOrdersPerSweep
+      );
+
+      console.log(`📋 Found ${ordersWithoutInvoices.length} orders without invoices`);
+
+      if (ordersWithoutInvoices.length === 0) {
+        console.log('✅ No missing invoices found - sweep complete');
+        return {
+          sweepId,
+          timestamp: new Date(),
+          ordersChecked: 0,
+          invoicesCreated: 0,
+          errors: 0,
+          processingTimeMs: Date.now() - startTime,
+          errorDetails: []
+        };
+      }
+
+      // Process orders
+      const result = await this.processOrdersForInvoices(ordersWithoutInvoices, config, sweepId);
+
+      console.log(`🎯 Sweep ${sweepId} completed: ${result.invoicesCreated} invoices created, ${result.errors} errors`);
+
+      return result;
+
+    } catch (error) {
+      console.error(`❌ Sweep ${sweepId} failed:`, error);
+      
+      return {
+        sweepId,
+        timestamp: new Date(),
+        ordersChecked: 0,
+        invoicesCreated: 0,
+        errors: 1,
+        processingTimeMs: Date.now() - startTime,
+        errorDetails: [error instanceof Error ? error.message : 'Unknown error']
+      };
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
+  /**
+   * Process orders to create missing invoices
+   */
+  private async processOrdersForInvoices(
+    orders: any[],
+    config: SweepConfiguration,
+    sweepId: string
+  ): Promise<SweepResult> {
+    const result: SweepResult = {
+      sweepId,
+      timestamp: new Date(),
+      ordersChecked: orders.length,
+      invoicesCreated: 0,
+      errors: 0,
+      processingTimeMs: 0,
+      errorDetails: []
+    };
+
+    const startTime = Date.now();
+
+    try {
+      // Import invoice service
+      const { sendInvoice } = await import('./invoice-service');
+
+      for (const order of orders) {
+        try {
+          console.log(`📄 Processing order ${order.bigcommerceOrderId} for invoice creation`);
+
+          // Create invoice for order (draft mode)
+          const invoiceResult = await sendInvoice(
+            order.bigcommerceOrderId,
+            undefined, // toEmail
+            undefined, // ccEmail
+            true,      // allowDraft
+            'Sweep Service' // performedBy
+          );
+
+          if (invoiceResult.success) {
+            result.invoicesCreated++;
+            console.log(`✅ Created invoice for order ${order.bigcommerceOrderId}`);
+          } else {
+            result.errors++;
+            const errorMsg = `Order ${order.bigcommerceOrderId}: ${invoiceResult.message || 'Unknown error'}`;
+            result.errorDetails.push(errorMsg);
+            console.error(`❌ Failed to create invoice for order ${order.bigcommerceOrderId}: ${invoiceResult.message}`);
+          }
+
+          // Rate limiting
+          if (config.rateLimitMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, config.rateLimitMs));
+          }
+
+        } catch (error: any) {
+          result.errors++;
+          const errorMsg = `Order ${order.bigcommerceOrderId}: ${error.message}`;
+          result.errorDetails.push(errorMsg);
+          console.error(`❌ Error processing order ${order.bigcommerceOrderId}:`, error);
+        }
+      }
+
+    } catch (error: any) {
+      result.errors++;
+      result.errorDetails.push(`Service error: ${error.message}`);
+      console.error('❌ Error in sweep processing:', error);
+    }
+
+    result.processingTimeMs = Date.now() - startTime;
+    return result;
+  }
+
+  /**
+   * Get sweep status and statistics
+   */
+  getStatus(): {
+    isRunning: boolean;
+    lastSweepTime: Date | null;
+    isEnabled: boolean;
+    nextSweepIn?: number;
+  } {
+    return {
+      isRunning: this.isRunning,
+      lastSweepTime: this.lastSweepTime,
+      isEnabled: this.sweepTimer !== null
+    };
+  }
+
+  /**
+   * Trigger manual sweep (admin only)
+   */
+  async triggerManualSweep(): Promise<SweepResult> {
+    console.log('🔧 Manual sweep triggered by admin');
+    return await this.performSweep();
+  }
+
+  /**
+   * Update sweep configuration
+   */
+  async updateConfiguration(updates: Partial<SweepConfiguration>): Promise<void> {
+    console.log('⚙️ Updating sweep configuration:', updates);
+
+    const settingUpdates = [];
+    
+    if (updates.enabled !== undefined) {
+      settingUpdates.push(storage.setInvoiceSetting('sweep_enabled', updates.enabled.toString()));
+    }
+    if (updates.intervalMinutes !== undefined) {
+      settingUpdates.push(storage.setInvoiceSetting('sweep_interval_minutes', updates.intervalMinutes.toString()));
+    }
+    if (updates.maxOrdersPerSweep !== undefined) {
+      settingUpdates.push(storage.setInvoiceSetting('sweep_max_orders', updates.maxOrdersPerSweep.toString()));
+    }
+    if (updates.lookbackDays !== undefined) {
+      settingUpdates.push(storage.setInvoiceSetting('sweep_lookback_days', updates.lookbackDays.toString()));
+    }
+    if (updates.rateLimitMs !== undefined) {
+      settingUpdates.push(storage.setInvoiceSetting('sweep_rate_limit_ms', updates.rateLimitMs.toString()));
+    }
+
+    await Promise.all(settingUpdates);
+
+    // Restart service with new configuration if enabled
+    if (updates.enabled !== false) {
+      await this.start();
+    } else if (updates.enabled === false) {
+      this.stop();
+    }
+  }
+}
+
+export const invoiceSweepService = InvoiceSweepService.getInstance();

@@ -13191,6 +13191,132 @@ ${urls}`
     }
   }
   
+  // Invoice sweep management endpoints
+  app.get('/api/invoices/sweep/status', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+      const status = invoiceSweepService.getStatus();
+      
+      res.json(status);
+    } catch (error: any) {
+      console.error('Error getting sweep status:', error);
+      res.status(500).json({ error: 'Failed to get sweep status' });
+    }
+  });
+
+  app.post('/api/invoices/sweep/trigger', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      console.log('🔧 Manual sweep triggered by admin:', user.email);
+      
+      const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+      const result = await invoiceSweepService.triggerManualSweep();
+      
+      res.json({
+        success: true,
+        message: 'Manual sweep completed',
+        result
+      });
+    } catch (error: any) {
+      console.error('Error triggering manual sweep:', error);
+      res.status(500).json({ 
+        error: 'Failed to trigger manual sweep',
+        message: error.message 
+      });
+    }
+  });
+
+  app.post('/api/invoices/sweep/configure', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      // Strict validation for configuration values
+      const { enabled, intervalMinutes, maxOrdersPerSweep, lookbackDays, rateLimitMs } = req.body;
+      
+      console.log('⚙️ Sweep configuration update by admin:', user.email, req.body);
+
+      const updates: any = {};
+      
+      if (enabled !== undefined) {
+        updates.enabled = Boolean(enabled);
+      }
+      
+      if (intervalMinutes !== undefined) {
+        const parsed = Number(intervalMinutes);
+        if (isNaN(parsed) || parsed < 1 || parsed > 1440) { // 1 min to 24 hours
+          return res.status(400).json({ error: 'intervalMinutes must be a number between 1 and 1440' });
+        }
+        updates.intervalMinutes = Math.floor(parsed);
+      }
+      
+      if (maxOrdersPerSweep !== undefined) {
+        const parsed = Number(maxOrdersPerSweep);
+        if (isNaN(parsed) || parsed < 1 || parsed > 1000) { // 1 to 1000 orders
+          return res.status(400).json({ error: 'maxOrdersPerSweep must be a number between 1 and 1000' });
+        }
+        updates.maxOrdersPerSweep = Math.floor(parsed);
+      }
+      
+      if (lookbackDays !== undefined) {
+        const parsed = Number(lookbackDays);
+        if (isNaN(parsed) || parsed < 1 || parsed > 90) { // 1 to 90 days
+          return res.status(400).json({ error: 'lookbackDays must be a number between 1 and 90' });
+        }
+        updates.lookbackDays = Math.floor(parsed);
+      }
+      
+      if (rateLimitMs !== undefined) {
+        const parsed = Number(rateLimitMs);
+        if (isNaN(parsed) || parsed < 0 || parsed > 10000) { // 0 to 10 seconds
+          return res.status(400).json({ error: 'rateLimitMs must be a number between 0 and 10000' });
+        }
+        updates.rateLimitMs = Math.floor(parsed);
+      }
+
+      const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+      await invoiceSweepService.updateConfiguration(updates);
+      
+      res.json({
+        success: true,
+        message: 'Sweep configuration updated successfully',
+        updates
+      });
+    } catch (error: any) {
+      console.error('Error updating sweep configuration:', error);
+      res.status(500).json({ 
+        error: 'Failed to update sweep configuration',
+        message: error.message 
+      });
+    }
+  });
+
   // Re-register webhooks using webhook manager (improved reliability)
   app.post('/api/webhooks/reregister', isAuthenticated, async (req, res) => {
     try {

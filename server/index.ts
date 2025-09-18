@@ -78,6 +78,15 @@ app.use((req, res, next) => {
   const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
   delayedOrderProcessor.start();
 
+  // Start invoice sweep service (fallback mechanism)
+  try {
+    const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+    await invoiceSweepService.start();
+    console.log('✅ Invoice sweep service started');
+  } catch (error) {
+    console.error('❌ Failed to start invoice sweep service:', error);
+  }
+
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
