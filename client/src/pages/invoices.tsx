@@ -675,12 +675,12 @@ SuperPharmacyPlus Team`;
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
-          'X-Admin-Operation': 'backfill-sept-outage'
+          'X-Admin-Operation': 'invoice-backfill'
         },
         body: JSON.stringify({
           startDate: '2025-09-10',
-          endDate: '2025-09-16',
-          limit: 965,
+          endDate: '2025-09-18',
+          limit: 1000,
           dryRun: false
         }),
       });
@@ -691,7 +691,7 @@ SuperPharmacyPlus Team`;
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
       toast({
         title: "✅ Missing Invoices Processing Started",
-        description: `Processing ${data.totalOrders || 'all'} orders without invoices from September 10-16`,
+        description: `Processing ${data.totalOrders || 'all'} orders without invoices from September 10-18`,
       });
     },
     onError: (error: any) => {

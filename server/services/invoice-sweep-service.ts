@@ -119,8 +119,19 @@ export class InvoiceSweepService {
       storage.getInvoiceSetting('sweep_rate_limit_ms')
     ]);
 
-    // Safely parse configuration with fallbacks for invalid values
-    const enabled = settings[0]?.value === 'true';
+    // Safely parse configuration with fallbacks for invalid values - handle JSON-encoded values
+    const rawEnabled = settings[0]?.value;
+    let enabled = false;
+    if (rawEnabled) {
+      // Handle various formats: 'true', '"true"', '"""true"""', true, etc.
+      try {
+        const parsed = JSON.parse(rawEnabled);
+        enabled = parsed === true || parsed === 'true';
+      } catch {
+        // If JSON parsing fails, check string directly
+        enabled = rawEnabled === 'true' || rawEnabled === true;
+      }
+    }
     const intervalMinutes = this.safeParseInt(settings[1]?.value, 10, 1, 1440);
     const maxOrdersPerSweep = this.safeParseInt(settings[2]?.value, 50, 1, 1000);
     const lookbackDays = this.safeParseInt(settings[3]?.value, 7, 1, 90);
