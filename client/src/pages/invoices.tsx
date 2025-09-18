@@ -668,7 +668,7 @@ SuperPharmacyPlus Team`;
     },
   });
 
-  // Process missing invoices from September 10-16
+  // Process missing invoices from September 10th - Present
   const processMissingInvoices = useMutation({
     mutationFn: async () => {
       const response = await fetch('/api/invoices/backfill', {
@@ -1826,15 +1826,15 @@ SuperPharmacyPlus Team`;
                 <div className="space-y-3 p-4 border border-blue-200 rounded-lg bg-blue-50">
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    <h3 className="font-medium text-blue-800">September 10-16 Recovery</h3>
+                    <h3 className="font-medium text-blue-800">September 10th - Present Recovery</h3>
                   </div>
                   <p className="text-sm text-blue-700">
-                    Process the 965 orders from September 10-16 that missed automatic invoice generation 
-                    during the system outage.
+                    Process all orders from September 10th through today that missed automatic invoice generation 
+                    during the system outage and subsequent period.
                   </p>
                   <div className="space-y-2">
                     <ul className="text-xs text-blue-600 space-y-1">
-                      <li>• Processes orders from Sept 10-16, 2025</li>
+                      <li>• Processes orders from Sept 10th - Present, 2025</li>
                       <li>• Generates and sends missing invoices</li>
                       <li>• 250ms delay between invoices</li>
                       <li>• Updates invoice history and logs</li>
@@ -1851,7 +1851,7 @@ SuperPharmacyPlus Team`;
                     ) : (
                       <FileText className="h-4 w-4 mr-2" />
                     )}
-                    Process Missing Invoices (965 orders)
+                    Process Missing Invoices (All Recent Orders)
                   </Button>
                 </div>
               </div>
@@ -1860,7 +1860,7 @@ SuperPharmacyPlus Team`;
                 <p className="text-xs text-yellow-800">
                   <strong>⚠️ Important:</strong> These are one-time administrative operations. 
                   Once automatic invoice generation is enabled, it will continue running automatically. 
-                  The missing invoice recovery only needs to be run once for the September 10-16 period.
+                  The missing invoice recovery processes all orders from September 10th through today that need invoices.
                 </p>
               </div>
             </CardContent>
