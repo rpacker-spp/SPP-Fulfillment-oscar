@@ -231,7 +231,7 @@ export default function OrderFulfillment() {
       
       toast({
         title: "Order Refunded",
-        description: "The entire order has been marked as refunded.",
+        description: "The entire order has been marked as refunded and removed from the partial orders list.",
         variant: "default"
       });
       
