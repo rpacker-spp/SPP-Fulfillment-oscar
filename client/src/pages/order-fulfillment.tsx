@@ -235,8 +235,10 @@ export default function OrderFulfillment() {
         variant: "default"
       });
       
-      // Redirect back to the source route where the user came from
-      setLocation(sourceRoute);
+      // Add delay before redirect to ensure cache invalidation completes
+      setTimeout(() => {
+        setLocation(sourceRoute);
+      }, 500);
     },
     onError: (error) => {
       toast({
