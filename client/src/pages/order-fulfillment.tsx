@@ -223,11 +223,13 @@ export default function OrderFulfillment() {
       });
       setRefundedItems(allRefunded);
       
-      // Invalidate queries to refresh data
+      // Invalidate queries to refresh data - match exact query keys used by partial orders page  
       queryClient.invalidateQueries({ queryKey: [`/api/fulfillment-logs/order/${orderId}`] });
       queryClient.invalidateQueries({ queryKey: [`/api/orders/${orderId}`] });
       queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
       queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      // This is the critical one - matches the exact query key from partial orders page
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs?limit=5000"] });
       
       toast({
         title: "Order Refunded",
@@ -238,7 +240,7 @@ export default function OrderFulfillment() {
       // Add delay before redirect to ensure cache invalidation completes
       setTimeout(() => {
         setLocation(sourceRoute);
-      }, 500);
+      }, 800);
     },
     onError: (error) => {
       toast({
