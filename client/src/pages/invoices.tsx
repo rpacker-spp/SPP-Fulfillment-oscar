@@ -66,6 +66,7 @@ import {
   ChevronRight,
   X,
   RotateCcw,
+  RefreshCw,
 } from "lucide-react";
 import {
   Select,
@@ -630,6 +631,73 @@ SuperPharmacyPlus Team`;
       toast({
         title: "Error",
         description: error.message || "Failed to update webhook secret",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Enable automatic invoice generation (sweep service)
+  const enableSweepService = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/sweep/configure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          enabled: true,
+          intervalMinutes: 5,
+          maxOrdersPerSweep: 100,
+          lookbackDays: 7,
+          rateLimitMs: 250
+        }),
+      });
+      if (!response.ok) throw new Error('Failed to enable sweep service');
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({
+        title: "✅ Automatic Invoice Generation Enabled",
+        description: "The system will now check for missing invoices every 5 minutes and send them automatically",
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to Enable Service",
+        description: error.message || "Could not enable automatic invoice generation",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Process missing invoices from September 10-16
+  const processMissingInvoices = useMutation({
+    mutationFn: async () => {
+      const response = await fetch('/api/invoices/backfill', {
+        method: 'POST',
+        headers: { 
+          'Content-Type': 'application/json',
+          'X-Admin-Operation': 'backfill-sept-outage'
+        },
+        body: JSON.stringify({
+          startDate: '2025-09-10',
+          endDate: '2025-09-16',
+          limit: 965,
+          dryRun: false
+        }),
+      });
+      if (!response.ok) throw new Error('Failed to process missing invoices');
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: "✅ Missing Invoices Processing Started",
+        description: `Processing ${data.totalOrders || 'all'} orders without invoices from September 10-16`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Failed to Process Invoices",
+        description: error.message || "Could not start processing missing invoices",
         variant: "destructive",
       });
     },
@@ -1706,6 +1774,94 @@ SuperPharmacyPlus Team`;
                     </div>
                   </div>
                 </div>
+              </div>
+            </CardContent>
+          </Card>
+          
+          {/* Admin Operations Card */}
+          <Card className="border-orange-200 bg-orange-50">
+            <CardHeader>
+              <CardTitle className="text-orange-800">🔧 Admin Operations</CardTitle>
+              <CardDescription className="text-orange-700">
+                Administrative tools for invoice system maintenance and recovery
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                
+                {/* Enable Automatic Invoice Generation */}
+                <div className="space-y-3 p-4 border border-green-200 rounded-lg bg-green-50">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                    <h3 className="font-medium text-green-800">Automatic Invoice Generation</h3>
+                  </div>
+                  <p className="text-sm text-green-700">
+                    Enable the sweep service to automatically check for missing invoices every 5 minutes. 
+                    This provides fallback protection if webhooks fail.
+                  </p>
+                  <div className="space-y-2">
+                    <ul className="text-xs text-green-600 space-y-1">
+                      <li>• Checks every 5 minutes for orders without invoices</li>
+                      <li>• Looks back 7 days to catch any missed orders</li>
+                      <li>• Processes up to 100 orders per sweep</li>
+                      <li>• 250ms delay between invoices to respect rate limits</li>
+                    </ul>
+                  </div>
+                  <Button
+                    onClick={() => enableSweepService.mutate()}
+                    disabled={enableSweepService.isPending}
+                    className="w-full bg-green-600 hover:bg-green-700"
+                    data-testid="button-enable-sweep"
+                  >
+                    {enableSweepService.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <RefreshCw className="h-4 w-4 mr-2" />
+                    )}
+                    Enable Automatic Invoice Generation
+                  </Button>
+                </div>
+
+                {/* Process Missing Invoices */}
+                <div className="space-y-3 p-4 border border-blue-200 rounded-lg bg-blue-50">
+                  <div className="flex items-center gap-2">
+                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
+                    <h3 className="font-medium text-blue-800">September 10-16 Recovery</h3>
+                  </div>
+                  <p className="text-sm text-blue-700">
+                    Process the 965 orders from September 10-16 that missed automatic invoice generation 
+                    during the system outage.
+                  </p>
+                  <div className="space-y-2">
+                    <ul className="text-xs text-blue-600 space-y-1">
+                      <li>• Processes orders from Sept 10-16, 2025</li>
+                      <li>• Generates and sends missing invoices</li>
+                      <li>• 250ms delay between invoices</li>
+                      <li>• Updates invoice history and logs</li>
+                    </ul>
+                  </div>
+                  <Button
+                    onClick={() => processMissingInvoices.mutate()}
+                    disabled={processMissingInvoices.isPending}
+                    className="w-full bg-blue-600 hover:bg-blue-700"
+                    data-testid="button-process-missing"
+                  >
+                    {processMissingInvoices.isPending ? (
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                    ) : (
+                      <FileText className="h-4 w-4 mr-2" />
+                    )}
+                    Process Missing Invoices (965 orders)
+                  </Button>
+                </div>
+              </div>
+              
+              <div className="bg-yellow-50 border border-yellow-200 p-3 rounded">
+                <p className="text-xs text-yellow-800">
+                  <strong>⚠️ Important:</strong> These are one-time administrative operations. 
+                  Once automatic invoice generation is enabled, it will continue running automatically. 
+                  The missing invoice recovery only needs to be run once for the September 10-16 period.
+                </p>
               </div>
             </CardContent>
           </Card>
