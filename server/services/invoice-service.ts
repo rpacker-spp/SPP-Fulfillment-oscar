@@ -166,7 +166,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         paymentMethod: existingInvoice.paymentMethod,
         paymentStatus: existingInvoice.paymentStatus || undefined,
         amountPaid: existingInvoice.amountPaid ? parseFloat(existingInvoice.amountPaid) : 0,
-        amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0
+        amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0,
+        comments: order.customer_message?.trim() || undefined
       };
       
       // Generate PDF buffer for email attachment
