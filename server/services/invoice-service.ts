@@ -292,7 +292,18 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         return method === 'No Shipping Method' ? 'Shipping' : method;
       })(),
       paymentMethod: order.payment_method,
-      paymentStatus: order.payment_status
+      paymentStatus: order.payment_status,
+      comments: (() => {
+        // Combine customer message and staff notes into a single comments field
+        const parts = [];
+        if (order.customer_message?.trim()) {
+          parts.push(order.customer_message.trim());
+        }
+        if (order.staff_notes?.trim()) {
+          parts.push(order.staff_notes.trim());
+        }
+        return parts.length > 0 ? parts.join('\n\n') : undefined;
+      })()
     };
     
     // Determine payment status using centralized logic
