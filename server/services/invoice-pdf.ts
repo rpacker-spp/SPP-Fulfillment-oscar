@@ -450,6 +450,31 @@ function generateInvoiceHTML(data: InvoiceData): string {
       color: #4a90e2;
       text-decoration: none;
     }
+    
+    /* Comments Section */
+    .comments-section {
+      margin: 2em 0;
+      padding: 1.5em;
+      background: #f8f9fa;
+      border-left: 4px solid #4a90e2;
+      border-radius: 4px;
+    }
+    
+    .comments-section h3 {
+      text-transform: uppercase;
+      font-size: 0.9em;
+      font-weight: bold;
+      color: #333;
+      margin-bottom: 0.8em;
+    }
+    
+    .comments-content {
+      font-size: 11px;
+      line-height: 1.6;
+      color: #555;
+      white-space: pre-wrap;
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    }
   </style>
 </head>
 <body>
@@ -541,6 +566,13 @@ function generateInvoiceHTML(data: InvoiceData): string {
         }
       </div>
     </div>
+    
+    ${data.comments ? `
+    <div class="comments-section">
+      <h3>Order Comments</h3>
+      <div class="comments-content">${data.comments}</div>
+    </div>
+    ` : ''}
     
     <table class="items-table">
       <thead>
