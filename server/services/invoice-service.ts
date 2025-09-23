@@ -12,6 +12,8 @@ interface BigCommerceOrder {
   status?: string;
   shipping_method?: string;
   shipping_description?: string;
+  customer_message?: string;
+  staff_notes?: string;
   consignments?: Array<{
     shipping_description?: string;
   }>;
