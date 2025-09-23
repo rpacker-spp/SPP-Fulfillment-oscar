@@ -57,6 +57,7 @@ export interface InvoiceData {
   paymentStatus?: string;
   amountPaid?: number;
   amountOwing?: number;
+  comments?: string;
 }
 
 function formatCurrency(amount: number): string {
