@@ -64,6 +64,8 @@ app.use((req, res, next) => {
   });
 
   // Initialize webhook manager ONCE at startup (before routes)
+  // TEMPORARILY DISABLED due to database connectivity issues
+  /*
   try {
     const { webhookManager } = await import('./services/webhook-manager');
     await webhookManager.initialize();
@@ -71,14 +73,22 @@ app.use((req, res, next) => {
   } catch (error) {
     console.error('❌ Failed to initialize webhook manager:', error);
   }
+  */
+  console.log('⏸️ Webhook manager temporarily disabled due to database connectivity issues');
 
   const server = await registerRoutes(app);
 
   // Start delayed order processor
+  // TEMPORARILY DISABLED due to database connectivity issues
+  /*
   const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
   delayedOrderProcessor.start();
+  */
+  console.log('⏸️ Delayed order processor temporarily disabled due to database connectivity issues');
 
   // Start invoice sweep service (fallback mechanism)
+  // TEMPORARILY DISABLED due to database connectivity issues
+  /*
   try {
     const { invoiceSweepService } = await import('./services/invoice-sweep-service');
     await invoiceSweepService.start();
@@ -86,6 +96,8 @@ app.use((req, res, next) => {
   } catch (error) {
     console.error('❌ Failed to start invoice sweep service:', error);
   }
+  */
+  console.log('⏸️ Invoice sweep service temporarily disabled due to database connectivity issues');
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
