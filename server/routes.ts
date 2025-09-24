@@ -17,6 +17,7 @@ import {
   type User,
   type AuthorizedUser,
   products,
+  orders,
   b2bQuotes,
   invoices,
   invoiceHistory,
@@ -31,7 +32,7 @@ import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 import OpenAI from "openai";
-import { calculateGST } from "../shared/gst-calculator";
+import { calculateGstFromInclusive } from "../shared/gst-calculator";
 import { QuoteRulesEngine } from "./quote-rules-engine";
 
 // Initialize OpenAI client
