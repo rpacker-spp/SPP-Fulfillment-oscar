@@ -144,13 +144,6 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
 
 export async function createInvoice(orderId: string, manualEmail?: string, allowDraft = false) {
   try {
-    // Prevent invoice creation for SHOPIFY orders
-    if (orderId.startsWith('SHOPIFY-')) {
-      return {
-        success: false,
-        message: 'Invoice generation not supported for manual SHOPIFY orders'
-      };
-    }
     
     // Check if invoice already exists
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
