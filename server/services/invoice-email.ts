@@ -208,9 +208,9 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     
     console.log(`Attempting to send invoice email for Order #${orderId} to ${toEmail}`);
     
-    // Log API key info for debugging (first 10 chars only for security)
+    // Log API key info for debugging
     const apiKey = process.env.SENDGRID_API_KEY || '';
-    console.log(`Using SendGrid API Key: ${apiKey.substring(0, 10)}...`);
+    console.log(`Using SendGrid API Key: [REDACTED]`);
     
     console.log(`Email details:`, {
       to: toEmail,
@@ -316,7 +316,7 @@ Please check the system logs and retry sending the invoice manually.`,
 export async function validateSendGridKey(): Promise<any> {
   try {
     const apiKey = process.env.SENDGRID_API_KEY || '';
-    console.log(`Validating SendGrid API Key: ${apiKey.substring(0, 10)}...`);
+    console.log(`Validating SendGrid API Key: [REDACTED]`);
     
     // Test API key by making a simple API call
     const response = await fetch('https://api.sendgrid.com/v3/user/account', {

@@ -144,6 +144,13 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
 
 export async function createInvoice(orderId: string, manualEmail?: string, allowDraft = false) {
   try {
+    // Prevent invoice creation for SHOPIFY orders
+    if (orderId.startsWith('SHOPIFY-')) {
+      return {
+        success: false,
+        message: 'SHOPIFY orders are excluded from invoicing'
+      };
+    }
     
     // Check if invoice already exists
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
@@ -371,6 +378,14 @@ export async function sendInvoice(
   performedBy?: string
 ) {
   try {
+    // Prevent invoice sending for SHOPIFY orders
+    if (orderId.startsWith('SHOPIFY-')) {
+      return {
+        success: false,
+        message: 'SHOPIFY orders are excluded from invoicing'
+      };
+    }
+    
     // Get or create invoice
     const invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     

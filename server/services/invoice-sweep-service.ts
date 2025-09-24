@@ -258,6 +258,12 @@ export class InvoiceSweepService {
 
       for (const order of orders) {
         try {
+          // Skip SHOPIFY orders - they are excluded from invoicing
+          if (order.bigcommerceOrderId?.startsWith('SHOPIFY-')) {
+            console.log(`⏭️ Skipping SHOPIFY order ${order.bigcommerceOrderId} - invoicing excluded`);
+            continue;
+          }
+          
           console.log(`📄 Processing order ${order.bigcommerceOrderId} for invoice creation`);
 
           // Create invoice for order (draft mode)
