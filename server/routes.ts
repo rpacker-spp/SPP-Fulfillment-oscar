@@ -13596,10 +13596,15 @@ ${urls}`
         return;
       }
 
-      // Check if auto mode is enabled
+      // Check if auto mode is enabled - handle both string and boolean values for robustness
       const autoModeSetting = await storage.getInvoiceSetting('auto_mode');
-      const autoMode = autoModeSetting?.value === true;
+      const autoModeValue = autoModeSetting?.value;
+      // Handle boolean true, string "true", or JSON-encoded string '"true"'
+      const autoMode = autoModeValue === true || 
+                       autoModeValue === 'true' || 
+                       autoModeValue === '"true"';
       webhookLog.autoModeEnabled = autoMode;
+      console.log(`🔧 Auto mode check: value=${JSON.stringify(autoModeValue)}, enabled=${autoMode}`);
       
       if (!autoMode) {
         console.log('⏸️ Auto mode disabled, skipping invoice generation for order', orderId);
