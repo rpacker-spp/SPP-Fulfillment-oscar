@@ -259,16 +259,20 @@ export class InvoiceSweepService {
       for (const order of orders) {
         try {
           // Skip SHOPIFY orders - they are excluded from invoicing
-          if (order.bigcommerceOrderId?.startsWith('SHOPIFY-')) {
-            console.log(`⏭️ Skipping SHOPIFY order ${order.bigcommerceOrderId} - invoicing excluded`);
+          // Note: Database returns column as bigcommerce_order_id (with underscores)
+          const orderId = order.bigcommerce_order_id || order.bigcommerceOrderId;
+          if (orderId?.startsWith('SHOPIFY-')) {
+            console.log(`⏭️ Skipping SHOPIFY order ${orderId} - invoicing excluded`);
             continue;
           }
           
-          console.log(`📄 Processing order ${order.bigcommerceOrderId} for invoice creation`);
+          const orderIdForLog = order.bigcommerce_order_id || order.bigcommerceOrderId;
+          console.log(`📄 Processing order ${orderIdForLog} for invoice creation`);
 
           // Create invoice for order (draft mode)
+          const orderIdForInvoice = order.bigcommerce_order_id || order.bigcommerceOrderId;
           const invoiceResult = await sendInvoice(
-            order.bigcommerceOrderId,
+            orderIdForInvoice,
             undefined, // toEmail
             undefined, // ccEmail
             true,      // allowDraft
@@ -277,12 +281,14 @@ export class InvoiceSweepService {
 
           if (invoiceResult.success) {
             result.invoicesCreated++;
-            console.log(`✅ Created invoice for order ${order.bigcommerceOrderId}`);
+            const orderIdForSuccess = order.bigcommerce_order_id || order.bigcommerceOrderId;
+            console.log(`✅ Created invoice for order ${orderIdForSuccess}`);
           } else {
             result.errors++;
-            const errorMsg = `Order ${order.bigcommerceOrderId}: ${invoiceResult.message || 'Unknown error'}`;
+            const orderIdForError = order.bigcommerce_order_id || order.bigcommerceOrderId;
+            const errorMsg = `Order ${orderIdForError}: ${invoiceResult.message || 'Unknown error'}`;
             result.errorDetails.push(errorMsg);
-            console.error(`❌ Failed to create invoice for order ${order.bigcommerceOrderId}: ${invoiceResult.message}`);
+            console.error(`❌ Failed to create invoice for order ${orderIdForError}: ${invoiceResult.message}`);
           }
 
           // Rate limiting
@@ -292,9 +298,10 @@ export class InvoiceSweepService {
 
         } catch (error: any) {
           result.errors++;
-          const errorMsg = `Order ${order.bigcommerceOrderId}: ${error.message}`;
+          const orderIdForCatch = order.bigcommerce_order_id || order.bigcommerceOrderId;
+          const errorMsg = `Order ${orderIdForCatch}: ${error.message}`;
           result.errorDetails.push(errorMsg);
-          console.error(`❌ Error processing order ${order.bigcommerceOrderId}:`, error);
+          console.error(`❌ Error processing order ${orderIdForCatch}:`, error);
         }
       }
 
