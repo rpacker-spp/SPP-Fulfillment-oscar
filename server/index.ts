@@ -125,29 +125,16 @@ async function initializeBackgroundSync() {
   const { syncService } = await import('./services/syncService');
   const { variantSyncService } = await import('./services/variantSyncService');
   
-  // Initial sync on startup DISABLED to prevent constant updates during development
-  // Uncomment the block below if you need to run an initial sync
-  /*
+  // Initial order sync to catch up on missing orders
   setTimeout(async () => {
     try {
-      console.log('[Sync] Running initial product sync...');
-      await syncService.syncProducts(false);
-      console.log('[Sync] Initial product sync completed');
-    } catch (error) {
-      console.error('[Sync] Initial product sync failed:', error);
-    }
-    
-    // Initial order sync disabled to prevent rate limiting
-    // Uncomment below to re-enable initial order sync
-    try {
-      console.log('[Sync] Running initial order sync...');
+      console.log('[Sync] Running initial order sync to backfill missing orders...');
       await syncService.syncOrders(false);
       console.log('[Sync] Initial order sync completed');
     } catch (error) {
       console.error('[Sync] Initial order sync failed:', error);
     }
   }, 30000); // 30 seconds delay
-  */
   
   // Schedule periodic syncs (every 4 hours for products, every 120 minutes for orders)
   setInterval(async () => {
@@ -184,9 +171,7 @@ async function initializeBackgroundSync() {
     }
   }, 30 * 60 * 1000); // 30 minutes
   
-  // Schedule periodic order syncs (disabled to prevent rate limiting)
-  // Uncomment below to re-enable automatic order syncing
-  /*
+  // Schedule periodic order syncs
   setInterval(async () => {
     try {
       console.log('[Sync] Running scheduled order sync...');
@@ -196,7 +181,6 @@ async function initializeBackgroundSync() {
       console.error('[Sync] Scheduled order sync failed:', error);
     }
   }, 120 * 60 * 1000); // 120 minutes
-  */
   
   console.log('[Sync] Background sync scheduler initialized with variant sync every 30 minutes');
   
