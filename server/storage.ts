@@ -113,6 +113,9 @@ export interface IStorage {
   // Webhook event tracking operations
   createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent>;
   getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]>;
+  getWebhookEventByHash(webhookHash: string): Promise<WebhookEvent | undefined>;
+  updateWebhookEventStatus(webhookHash: string, orderStatus: string): Promise<void>;
+  updateWebhookEventInvoiceStatus(webhookHash: string, updates: { invoiceGenerated: boolean; invoiceId: number | null }): Promise<void>;
   hasExistingInvoiceForOrder(orderId: string): Promise<boolean>;
   
   // Invoice backfill operations
@@ -1892,6 +1895,32 @@ export class DatabaseStorage implements IStorage {
       .from(webhookEvents)
       .where(eq(webhookEvents.orderId, orderId))
       .orderBy(desc(webhookEvents.processedAt));
+  }
+
+  async getWebhookEventByHash(webhookHash: string): Promise<WebhookEvent | undefined> {
+    const results = await db
+      .select()
+      .from(webhookEvents)
+      .where(eq(webhookEvents.webhookHash, webhookHash))
+      .limit(1);
+    return results[0];
+  }
+
+  async updateWebhookEventStatus(webhookHash: string, orderStatus: string): Promise<void> {
+    await db
+      .update(webhookEvents)
+      .set({ orderStatus })
+      .where(eq(webhookEvents.webhookHash, webhookHash));
+  }
+
+  async updateWebhookEventInvoiceStatus(webhookHash: string, updates: { invoiceGenerated: boolean; invoiceId: number | null }): Promise<void> {
+    await db
+      .update(webhookEvents)
+      .set({
+        invoiceGenerated: updates.invoiceGenerated,
+        invoiceId: updates.invoiceId
+      })
+      .where(eq(webhookEvents.webhookHash, webhookHash));
   }
 
   async hasExistingInvoiceForOrder(orderId: string): Promise<boolean> {

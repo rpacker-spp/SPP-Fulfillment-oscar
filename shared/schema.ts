@@ -8,6 +8,7 @@ import {
   varchar,
   jsonb,
   index,
+  uniqueIndex,
   boolean,
   numeric,
   real,
@@ -1212,7 +1213,8 @@ export const webhookEvents = pgTable("webhook_events", {
 }, (table) => ({
   orderIdEventTypeIdx: index("webhook_events_order_event_idx").on(table.orderId, table.eventType),
   orderIdIdx: index("webhook_events_order_id_idx").on(table.orderId),
-  processedAtIdx: index("webhook_events_processed_at_idx").on(table.processedAt)
+  processedAtIdx: index("webhook_events_processed_at_idx").on(table.processedAt),
+  webhookHashIdx: uniqueIndex("webhook_events_webhook_hash_unique").on(table.webhookHash)
 }));
 
 export type WebhookEvent = typeof webhookEvents.$inferSelect;

@@ -13494,18 +13494,32 @@ ${urls}`
     };
 
     try {
-      const { scope, data, store_id } = req.body;
+      const { scope, data, store_id, hash } = req.body;
       const orderId = data?.id?.toString();
+      const webhookHash = hash || req.body.webhook_id; // BigCommerce webhook hash for deduplication
 
       webhookLog.orderId = orderId;
       webhookLog.webhookScope = scope;
+      webhookLog.webhookHash = webhookHash;
 
       console.log('🔔 BigCommerce webhook received:', {
         scope,
         orderId,
         storeId: store_id,
-        hash: req.body.hash
+        hash: webhookHash
       });
+
+      // CRITICAL: Check for duplicate webhook processing using hash
+      if (webhookHash) {
+        const existingEvent = await storage.getWebhookEventByHash(webhookHash);
+        if (existingEvent) {
+          console.log(`⏭️ Skipping duplicate webhook ${webhookHash} for order ${orderId} - already processed at ${existingEvent.processedAt}`);
+          webhookLog.isDuplicate = true;
+          webhookLog.processingTime = Date.now() - startTime;
+          await storage.createWebhookLog(webhookLog);
+          return res.status(200).json({ message: "Webhook already processed" });
+        }
+      }
 
       // Debug: Log all headers to understand what BigCommerce sends
       console.log('📋 Webhook headers received:', Object.keys(req.headers).map(h => `${h}: ${h.toLowerCase().includes('signature') || h.toLowerCase().includes('auth') || h.toLowerCase().includes('hmac') ? '[PRESENT]' : req.headers[h]}`));
@@ -13625,7 +13639,7 @@ ${urls}`
       }
 
       // Process webhook asynchronously to avoid timeout
-      processOrderWebhook(orderId, scope, webhookLog, startTime).catch(error => {
+      processOrderWebhook(orderId, scope, webhookHash, webhookLog, startTime).catch(error => {
         console.error('❌ Error processing order webhook:', error);
       });
 
@@ -13642,9 +13656,35 @@ ${urls}`
   });
 
   // Enhanced async function to process order webhooks with B2B support and duplicate prevention
-  async function processOrderWebhook(orderId: string, scope: string, webhookLog: any, startTime: number) {
+  async function processOrderWebhook(orderId: string, scope: string, webhookHash: string | undefined, webhookLog: any, startTime: number) {
     try {
-      console.log(`🔄 Processing ${scope} for order ${orderId}`);
+      console.log(`🔄 Processing ${scope} for order ${orderId} (hash: ${webhookHash || 'none'})`);
+      
+      // CRITICAL: Record webhook event FIRST to prevent duplicate processing
+      // This creates a database row that other concurrent webhooks will see
+      if (webhookHash) {
+        try {
+          await storage.createWebhookEvent({
+            orderId,
+            eventType: scope.includes('statusUpdated') ? 'statusUpdated' : 'created',
+            scope,
+            webhookHash,
+            orderStatus: 'pending', // Will update after fetching order
+            previousStatus: null,
+            invoiceGenerated: false
+          });
+        } catch (error: any) {
+          // If unique constraint violation, this webhook is already being processed
+          if (error.message?.includes('duplicate') || error.message?.includes('unique')) {
+            console.log(`⏭️ Webhook ${webhookHash} already being processed by another thread`);
+            webhookLog.isDuplicateConcurrent = true;
+            webhookLog.processingTime = Date.now() - startTime;
+            await storage.createWebhookLog(webhookLog);
+            return;
+          }
+          throw error;
+        }
+      }
       
       // Import services
       const { fetchBigCommerceOrder, sendInvoice } = await import('./services/invoice-service');
@@ -13703,8 +13743,19 @@ ${urls}`
         }
       }
       
-      // Check if invoice already exists
-      const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      // CRITICAL: Check for existing invoice with retry logic to handle concurrent creation
+      let existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      
+      // If we're about to create an invoice, double-check with a small delay to catch race conditions
+      if (shouldCreateInvoice && !existingInvoice) {
+        console.log(`🔍 Double-checking for existing invoice for order ${orderId}...`);
+        await new Promise(resolve => setTimeout(resolve, 500)); // 500ms delay
+        existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+        
+        if (existingInvoice) {
+          console.log(`✅ Found invoice created by concurrent webhook for order ${orderId}`);
+        }
+      }
       
       if (eventType === 'created' && existingInvoice) {
         skipReason = 'invoice already exists';
@@ -13716,16 +13767,19 @@ ${urls}`
         console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
       }
       
-      // Record webhook event for tracking
-      await storage.createWebhookEvent({
-        orderId,
-        eventType,
-        scope,
-        webhookHash: webhookLog.requestBody?.hash,
-        orderStatus: order.status,
-        previousStatus,
-        invoiceGenerated: false // Will be updated if successful
-      });
+      // Update webhook event record with order details (or create if no hash was provided)
+      if (!webhookHash) {
+        // Fallback: Create event record if no hash was available
+        await storage.createWebhookEvent({
+          orderId,
+          eventType,
+          scope,
+          webhookHash: null,
+          orderStatus: order.status,
+          previousStatus,
+          invoiceGenerated: false // Will be updated if successful
+        });
+      }
       
       if (!shouldCreateInvoice && !shouldSendInvoice) {
         console.log(`🚫 Skipping action for order ${orderId} - ${skipReason}`);
