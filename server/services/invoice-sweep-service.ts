@@ -275,16 +275,34 @@ export class InvoiceSweepService {
             continue;
           }
           
-          // Handle unpaid orders - only process if "awaiting payment"
+          // Handle order processing based on status:
+          // - "Awaiting Payment" = unpaid, needs invoice to prompt payment
+          // - "Awaiting Fulfillment" = paid, needs invoice for receipt/records  
+          // - "Completed" = paid, skip (already processed)
           const { isPaymentMethodPaid } = await import('../utils/payment-status');
           const paymentMethod = order.paymentMethod || order.payment_method;
-          if (!isPaymentMethodPaid(paymentMethod)) {
-            // For unpaid orders, only process if status is "awaiting payment"
+          
+          // Skip completed orders - they're already fully processed
+          if (orderStatus.toLowerCase().includes('completed')) {
+            console.log(`⏭️ Skipping COMPLETED order ${orderId} - already processed (status: ${orderStatus})`);
+            continue;
+          }
+          
+          // Process "Awaiting Fulfillment" orders - these are paid and need invoices
+          if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
+            console.log(`✅ Processing PAID order ${orderId} - awaiting fulfillment (status: ${orderStatus})`);
+          }
+          // Process unpaid orders only if "awaiting payment"
+          else if (!isPaymentMethodPaid(paymentMethod)) {
             if (!orderStatus.toLowerCase().includes('awaiting payment')) {
               console.log(`⏭️ Skipping UNPAID order ${orderId} - not awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
               continue;
             }
             console.log(`✅ Processing UNPAID order ${orderId} - awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
+          }
+          // Process other paid orders
+          else {
+            console.log(`✅ Processing PAID order ${orderId} - verified payment (status: ${orderStatus}, payment: ${paymentMethod})`);
           }
           
           const orderIdForLog = order.bigcommerce_order_id || order.bigcommerceOrderId;
