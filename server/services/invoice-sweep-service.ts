@@ -268,6 +268,21 @@ export class InvoiceSweepService {
             continue;
           }
           
+          // Skip incomplete or unpaid orders - they shouldn't get invoices yet
+          const orderStatus = order.orderStatus || order.order_status;
+          if (!orderStatus || orderStatus.toLowerCase().includes('incomplete') || orderStatus.toLowerCase().includes('pending')) {
+            console.log(`⏭️ Skipping INCOMPLETE order ${orderId} - order not complete (status: ${orderStatus})`);
+            continue;
+          }
+          
+          // Skip orders with unpaid payment methods
+          const { isPaymentMethodPaid } = await import('../utils/payment-status');
+          const paymentMethod = order.paymentMethod || order.payment_method;
+          if (!isPaymentMethodPaid(paymentMethod)) {
+            console.log(`⏭️ Skipping UNPAID order ${orderId} - payment method: ${paymentMethod}`);
+            continue;
+          }
+          
           const orderIdForLog = order.bigcommerce_order_id || order.bigcommerceOrderId;
           console.log(`📄 Processing order ${orderIdForLog} for invoice creation`);
 
