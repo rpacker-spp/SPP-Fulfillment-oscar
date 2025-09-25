@@ -30,6 +30,7 @@ import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
 import { z } from "zod";
 import passport from "passport";
 import { toZonedTime, fromZonedTime, format } from 'date-fns-tz';
+import { getAestUtcRange, debugTimezoneConversion } from './utils/timezone-helpers';
 import { ShippingConsignmentsService, B2BShippingService } from './shipping-consignments';
 import OpenAI from "openai";
 import { calculateGstFromInclusive } from "../shared/gst-calculator";
@@ -1003,6 +1004,134 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching BigCommerce product data:', error);
       res.status(500).json({ message: 'Failed to fetch product pricing' });
+    }
+  });
+
+  // Audit endpoint: Compare BigCommerce vs Local DB orders for specific AEST timeframes
+  app.post('/api/admin/audit/orders-timeframe', isAuthenticated, async (req, res) => {
+    try {
+      const { startTime, endTime, dateStr } = req.body;
+      
+      // Validate input
+      if (!startTime || !endTime) {
+        return res.status(400).json({ 
+          message: 'startTime and endTime are required (format: HH:mm or HH:mm:ss)' 
+        });
+      }
+
+      // Get AEST to UTC conversion using our timezone helpers
+      const timeRange = getAestUtcRange(startTime, endTime, dateStr);
+      
+      // Debug timezone conversion
+      debugTimezoneConversion(`Audit Request: ${startTime}-${endTime}`, timeRange);
+
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: 'BigCommerce credentials not configured' });
+      }
+
+      // 1. Fetch orders from BigCommerce using UTC boundaries  
+      const bcOrders = [];
+      let page = 1;
+      let hasMore = true;
+
+      console.log(`🔍 Fetching BigCommerce orders between ${timeRange.utcStartISO} and ${timeRange.utcEndISO}`);
+
+      while (hasMore) {
+        const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${encodeURIComponent(timeRange.utcStartISO)}&max_date_created=${encodeURIComponent(timeRange.utcEndISO)}&limit=250&page=${page}&sort=date_created:desc`;
+        
+        try {
+          const response = await fetch(url, {
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Accept': 'application/json'
+            }
+          });
+
+          if (response.ok) {
+            const orders = await response.json();
+            if (Array.isArray(orders) && orders.length > 0) {
+              // Filter out SHOPIFY orders
+              const bigCommerceOnlyOrders = orders.filter(order => !order.id.toString().startsWith('SHOPIFY-'));
+              bcOrders.push(...bigCommerceOnlyOrders);
+              page++;
+              // If we got fewer than 250, we're done
+              hasMore = orders.length === 250;
+            } else {
+              hasMore = false;
+            }
+          } else {
+            console.error(`BigCommerce API error: ${response.status}`);
+            hasMore = false;
+          }
+        } catch (error) {
+          console.error('Error fetching from BigCommerce:', error);
+          hasMore = false;
+        }
+      }
+
+      console.log(`📊 Found ${bcOrders.length} BigCommerce orders in timeframe`);
+
+      // 2. Fetch corresponding orders from local database using UTC boundaries
+      const localOrders = await storage.getOrdersByTimeRange(timeRange.utcStart, timeRange.utcEnd);
+      console.log(`📊 Found ${localOrders.length} local orders in timeframe`);
+
+      // 3. Compare and find missing orders
+      const bcOrderIds = new Set(bcOrders.map(order => order.id.toString()));
+      const localOrderIds = new Set(localOrders.map(order => order.bigcommerceOrderId));
+
+      const missingInLocal = bcOrders.filter(order => !localOrderIds.has(order.id.toString()));
+      const missingInBC = localOrders.filter(order => !bcOrderIds.has(order.bigcommerceOrderId));
+
+      // 4. Check invoice status for orders that exist locally
+      const ordersWithInvoiceStatus = await Promise.all(
+        localOrders.map(async (order) => {
+          const invoice = await storage.getInvoiceByOrderId(order.bigcommerceOrderId);
+          return {
+            orderId: order.bigcommerceOrderId,
+            customerName: order.customerName,
+            orderTotal: order.orderTotal,
+            hasInvoice: !!invoice,
+            invoiceId: invoice?.id || null
+          };
+        })
+      );
+
+      const missingInvoices = ordersWithInvoiceStatus.filter(order => !order.hasInvoice);
+
+      // 5. Return comprehensive audit results
+      const auditResults = {
+        timeframe: {
+          aestStart: timeRange.aestStart,
+          aestEnd: timeRange.aestEnd,
+          utcStart: timeRange.utcStartISO,
+          utcEnd: timeRange.utcEndISO
+        },
+        summary: {
+          bigCommerceOrderCount: bcOrders.length,
+          localOrderCount: localOrders.length,
+          missingInLocalCount: missingInLocal.length,
+          missingInBCCount: missingInBC.length,
+          missingInvoiceCount: missingInvoices.length
+        },
+        missingInLocal: missingInLocal.map(order => ({
+          orderId: order.id.toString(),
+          customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
+          orderTotal: order.total_inc_tax,
+          dateCreated: order.date_created,
+          status: order.status
+        })),
+        missingInvoices: missingInvoices,
+        ordersWithInvoices: ordersWithInvoiceStatus.filter(order => order.hasInvoice)
+      };
+
+      res.json(auditResults);
+
+    } catch (error) {
+      console.error('Error in audit endpoint:', error);
+      res.status(500).json({ message: 'Failed to perform audit', error: error.message });
     }
   });
 
