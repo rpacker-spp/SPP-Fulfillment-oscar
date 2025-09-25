@@ -13732,12 +13732,17 @@ ${urls}`
         }
       } else if (eventType === 'statusUpdated') {
         // For status update events: Send existing invoice if transitioning to confirmed state
-        const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
+        // EXCLUDE "Order Confirmed" to prevent duplicates when orders go from Awaiting Payment → Order Confirmed
+        const confirmedStatuses = ['Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
         
         if (confirmedStatuses.includes(order.status)) {
           console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
           shouldSendInvoice = true;
           // Don't create new invoice, just send existing one or create if missing
+        } else if (order.status === 'Order Confirmed') {
+          // Order Confirmed = payment received, ready to ship. Invoice should already exist.
+          console.log(`💰 Order ${orderId} confirmed (${previousStatus} → ${order.status}) - payment received, no new invoice needed`);
+          skipReason = 'order confirmed (post-payment state)';
         } else {
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
