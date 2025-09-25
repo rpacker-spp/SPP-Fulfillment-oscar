@@ -179,10 +179,12 @@ export class InvoiceSweepService {
         };
       }
 
-      // Calculate date range for sweep
+      // Calculate date range for sweep - use full days, not exact hours
       const endDate = new Date();
       const startDate = new Date();
       startDate.setDate(startDate.getDate() - config.lookbackDays);
+      // Set to beginning of day (midnight) to capture full day range
+      startDate.setHours(0, 0, 0, 0);
 
       console.log(`🔍 Checking orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
 
