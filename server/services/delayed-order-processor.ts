@@ -175,7 +175,7 @@ class DelayedOrderProcessor {
       });
 
       // Check if status has changed to a confirmed state
-      const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment'];
+      const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Shipped', 'Completed'];
       const isConfirmed = confirmedStatuses.includes(currentStatus);
 
       if (isConfirmed) {
