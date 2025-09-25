@@ -425,10 +425,16 @@ class SyncService {
       let createdSince: Date | null = null;
       
       if (!forceFullSync) {
-        // Delta sync: only get orders modified since last sync
+        // Delta sync: get both modified orders AND new orders created since last sync
         const lastSync = await storage.getLatestSyncStatus('orders_delta');
         if (lastSync?.completedAt) {
           modifiedSince = lastSync.completedAt;
+          // CRITICAL FIX: Also get newly created orders since last sync
+          createdSince = lastSync.completedAt;
+        } else {
+          // If no previous sync, get last 24 hours to catch recent orders
+          createdSince = new Date();
+          createdSince.setHours(createdSince.getHours() - 24);
         }
       } else {
         // Full sync: limit to last 3 months to avoid massive datasets
@@ -451,7 +457,7 @@ class SyncService {
           }
           
           if (createdSince) {
-            // For full syncs, limit to orders created in last 3 months
+            // Get orders created since this date (for both delta and full syncs)
             params.append('min_date_created', createdSince.toISOString().split('.')[0] + 'Z');
           }
 
