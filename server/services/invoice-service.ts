@@ -416,7 +416,7 @@ export async function sendInvoice(
     const recipientEmail = toEmail || invoice.billingEmail;
     
     // **EMAIL DEDUPLICATION LOGIC** - Prevent multiple emails for same invoice
-    const recentHistory = await storage.getInvoiceHistoryByInvoiceId(invoice.id);
+    const recentHistory = await storage.getInvoiceHistory(invoice.id);
     const recentEmailSends = recentHistory.filter(h => h.action === 'sent');
     
     // Check if email was sent recently (within last 5 minutes) to prevent duplicates
