@@ -125,17 +125,17 @@ export class InvoiceSweepService {
     if (rawEnabled) {
       // Handle various formats: 'true', '"true"', '"""true"""', true, etc.
       try {
-        const parsed = JSON.parse(rawEnabled);
+        const parsed = JSON.parse(String(rawEnabled));
         enabled = parsed === true || parsed === 'true';
       } catch {
         // If JSON parsing fails, check string directly
         enabled = rawEnabled === 'true' || rawEnabled === true;
       }
     }
-    const intervalMinutes = this.safeParseInt(settings[1]?.value, 10, 1, 1440);
-    const maxOrdersPerSweep = this.safeParseInt(settings[2]?.value, 50, 1, 1000);
-    const lookbackDays = this.safeParseInt(settings[3]?.value, 7, 1, 90);
-    const rateLimitMs = this.safeParseInt(settings[4]?.value, 300, 0, 10000);
+    const intervalMinutes = this.safeParseInt(String(settings[1]?.value || ''), 10, 1, 1440);
+    const maxOrdersPerSweep = this.safeParseInt(String(settings[2]?.value || ''), 50, 1, 1000);
+    const lookbackDays = this.safeParseInt(String(settings[3]?.value || ''), 7, 1, 90);
+    const rateLimitMs = this.safeParseInt(String(settings[4]?.value || ''), 300, 0, 10000);
 
     return {
       enabled,
