@@ -268,19 +268,23 @@ export class InvoiceSweepService {
             continue;
           }
           
-          // Skip incomplete or unpaid orders - they shouldn't get invoices yet
+          // Skip incomplete orders - they shouldn't get invoices yet
           const orderStatus = order.orderStatus || order.order_status;
           if (!orderStatus || orderStatus.toLowerCase().includes('incomplete') || orderStatus.toLowerCase().includes('pending')) {
             console.log(`⏭️ Skipping INCOMPLETE order ${orderId} - order not complete (status: ${orderStatus})`);
             continue;
           }
           
-          // Skip orders with unpaid payment methods
+          // Handle unpaid orders - only process if "awaiting payment"
           const { isPaymentMethodPaid } = await import('../utils/payment-status');
           const paymentMethod = order.paymentMethod || order.payment_method;
           if (!isPaymentMethodPaid(paymentMethod)) {
-            console.log(`⏭️ Skipping UNPAID order ${orderId} - payment method: ${paymentMethod}`);
-            continue;
+            // For unpaid orders, only process if status is "awaiting payment"
+            if (!orderStatus.toLowerCase().includes('awaiting payment')) {
+              console.log(`⏭️ Skipping UNPAID order ${orderId} - not awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
+              continue;
+            }
+            console.log(`✅ Processing UNPAID order ${orderId} - awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
           }
           
           const orderIdForLog = order.bigcommerce_order_id || order.bigcommerceOrderId;
