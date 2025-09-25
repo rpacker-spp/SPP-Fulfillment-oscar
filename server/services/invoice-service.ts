@@ -333,23 +333,42 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const baseUrl = process.env.BASE_URL || '';
     const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
     
-    // Save invoice in database (no existing invoice at this point due to early return)
-    const invoice = await storage.createInvoice({
-        orderId,
-        billingEmail: manualEmail || order.billing_address.email,
-        billingDetails: invoiceData.billingDetails,
-        shippingDetails: invoiceData.shippingDetails,
-        lineItems: invoiceData.lineItems,
-        totals: invoiceData.totals,
-        paymentMethod: invoiceData.paymentMethod,
-        paymentStatus: invoiceData.paymentStatus || 'pending',
-        amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
-        amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
-        pdfUrl,
-        pdfPath,
-        pdfToken: token,
-        externalPdfUrl: pdfUrl
-      });
+    // Save invoice in database with duplicate handling
+    let invoice;
+    try {
+      invoice = await storage.createInvoice({
+          orderId,
+          billingEmail: manualEmail || order.billing_address.email,
+          billingDetails: invoiceData.billingDetails,
+          shippingDetails: invoiceData.shippingDetails,
+          lineItems: invoiceData.lineItems,
+          totals: invoiceData.totals,
+          paymentMethod: invoiceData.paymentMethod,
+          paymentStatus: invoiceData.paymentStatus || 'pending',
+          amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
+          amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
+          pdfUrl,
+          pdfPath,
+          pdfToken: token,
+          externalPdfUrl: pdfUrl
+        });
+    } catch (error: any) {
+      // Handle duplicate key constraint violation gracefully
+      if (error.code === '23505' && error.constraint === 'invoices_order_id_unique') {
+        console.log(`⚠️ Invoice already exists for order ${orderId} - retrieving existing invoice`);
+        const existingInvoice = await storage.getInvoiceByOrderId(orderId);
+        if (existingInvoice) {
+          return {
+            success: true,
+            invoice: existingInvoice,
+            pdfUrl: existingInvoice.pdfUrl || pdfUrl,
+            pdfBuffer
+          };
+        }
+      }
+      // Re-throw other errors
+      throw error;
+    }
     
     // Record history
     await storage.createInvoiceHistory({
