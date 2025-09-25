@@ -14316,6 +14316,133 @@ ${urls}`
     }
   });
 
+  // Direct BigCommerce invoice backfill - fetches orders directly from API
+  app.post('/api/invoices/direct-bc-backfill', isAuthenticated, async (req, res) => {
+    try {
+      const user = req.user;
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      // Restrict to admin users
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+
+      const { 
+        startDate, 
+        endDate, 
+        limit = 100
+      } = req.body;
+
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: 'Start date and end date are required' });
+      }
+
+      console.log(`📦 Direct BigCommerce backfill requested by ${user.email}`);
+      console.log(`📅 Date range: ${startDate} to ${endDate}`);
+
+      // Fetch orders directly from BigCommerce API
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ error: 'BigCommerce credentials not configured' });
+      }
+
+      // Format dates for BigCommerce API (RFC 2822 format)
+      const startDateFormatted = new Date(startDate).toISOString();
+      const endDateFormatted = new Date(endDate).toISOString();
+
+      // Fetch orders from BigCommerce
+      const ordersUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?min_date_created=${startDateFormatted}&max_date_created=${endDateFormatted}&limit=${limit}&status_id=0,2,7,10,11,12`;
+      
+      console.log(`🔍 Fetching orders from BigCommerce: ${ordersUrl}`);
+      
+      const ordersResponse = await fetch(ordersUrl, {
+        headers: {
+          'X-Auth-Token': accessToken,
+          'Accept': 'application/json'
+        }
+      });
+
+      if (!ordersResponse.ok) {
+        throw new Error(`Failed to fetch orders from BigCommerce: ${ordersResponse.statusText}`);
+      }
+
+      const orders = await ordersResponse.json();
+      console.log(`📋 Found ${orders.length} orders in BigCommerce`);
+
+      // Check which orders already have invoices
+      const orderIds = orders.map((order: any) => order.id.toString());
+      const existingInvoices = await storage.getInvoicesByOrderIds(orderIds);
+      const existingOrderIds = new Set(existingInvoices.map(inv => inv.orderId));
+
+      // Filter to orders without invoices
+      const ordersWithoutInvoices = orders.filter((order: any) => 
+        !existingOrderIds.has(order.id.toString())
+      );
+
+      console.log(`📝 ${ordersWithoutInvoices.length} orders need invoices`);
+
+      // Process orders
+      const { sendInvoice } = await import('./services/invoice-service');
+      let created = 0;
+      let failed = 0;
+      const errors: string[] = [];
+
+      for (const order of ordersWithoutInvoices) {
+        try {
+          const result = await sendInvoice(
+            order.id.toString(),
+            undefined, // toEmail
+            undefined, // ccEmail
+            true,      // allowDraft
+            'Direct BC Backfill'
+          );
+
+          if (result.success) {
+            created++;
+            console.log(`✅ Created invoice for order ${order.id}`);
+          } else {
+            failed++;
+            errors.push(`Order ${order.id}: ${result.message}`);
+            console.error(`❌ Failed: ${result.message}`);
+          }
+
+          // Rate limiting
+          await new Promise(resolve => setTimeout(resolve, 250));
+        } catch (error: any) {
+          failed++;
+          errors.push(`Order ${order.id}: ${error.message}`);
+          console.error(`❌ Error processing order ${order.id}:`, error);
+        }
+      }
+
+      console.log(`🎯 Direct BC backfill completed: ${created} created, ${failed} failed`);
+
+      res.json({
+        success: true,
+        message: `Direct BigCommerce backfill completed`,
+        summary: {
+          totalOrders: orders.length,
+          ordersWithoutInvoices: ordersWithoutInvoices.length,
+          created,
+          failed,
+          errors: errors.slice(0, 10) // Limit errors in response
+        }
+      });
+
+    } catch (error: any) {
+      console.error('Direct BC backfill error:', error);
+      res.status(500).json({ 
+        error: 'Direct BigCommerce backfill failed',
+        message: error.message
+      });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
