@@ -156,35 +156,73 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
     
     if (existingInvoice) {
-      // For existing invoices, we need to regenerate the PDF buffer for email sending
-      // First, fetch the order data to recreate the invoice data
-      const order = await fetchBigCommerceOrder(orderId);
+      // For existing invoices, try to load PDF from App Storage first
+      console.log(`📄 Loading existing PDF for order ${orderId}, path: ${existingInvoice.pdfPath}`);
       
-      const invoiceData: InvoiceData = {
-        orderId: order.id.toString(),
-        orderDate: new Date(order.date_created),
-        billingDetails: existingInvoice.billingDetails,
-        shippingDetails: existingInvoice.shippingDetails,
-        lineItems: existingInvoice.lineItems,
-        totals: {
-          subtotalExTax: existingInvoice.totals.subtotalExTax,
-          subtotalIncTax: existingInvoice.totals.subtotalIncTax,
-          shippingExTax: existingInvoice.totals.shippingExTax,
-          shippingIncTax: existingInvoice.totals.shippingIncTax,
-          discountAmount: (existingInvoice.totals as any).discountAmount || 0,
-          taxTotal: existingInvoice.totals.taxTotal,
-          grandTotal: existingInvoice.totals.grandTotal
-        },
-        shippingMethod: order.shipping_method || order.shipping_description,
-        paymentMethod: existingInvoice.paymentMethod,
-        paymentStatus: existingInvoice.paymentStatus || undefined,
-        amountPaid: existingInvoice.amountPaid ? parseFloat(existingInvoice.amountPaid) : 0,
-        amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0,
-        comments: order.customer_message?.trim() || undefined
-      };
+      let pdfBuffer: Buffer | null = null;
       
-      // Generate PDF buffer for email attachment
-      const { pdfBuffer } = await generateInvoicePDF(invoiceData);
+      try {
+        // Check if PDF is stored in App Storage (paths starting with /objects/)
+        if (existingInvoice.pdfPath && existingInvoice.pdfPath.startsWith('/objects/')) {
+          console.log(`📦 Loading PDF from App Storage: ${existingInvoice.pdfPath}`);
+          const { ObjectStorageService } = await import('../objectStorage');
+          const objectStorageService = new ObjectStorageService();
+          
+          // Extract filename from the path /objects/invoices/filename.pdf
+          const fileName = existingInvoice.pdfPath.split('/').pop();
+          if (fileName) {
+            pdfBuffer = await objectStorageService.getInvoicePDFBuffer(fileName);
+            console.log(`✅ PDF loaded from App Storage, size: ${pdfBuffer.length} bytes`);
+          }
+        } else if (existingInvoice.pdfPath) {
+          // Try to load from local filesystem (for older invoices)
+          console.log(`📁 Loading PDF from local filesystem: ${existingInvoice.pdfPath}`);
+          const fs = await import('fs/promises');
+          const path = await import('path');
+          
+          const pdfPath = path.join(process.cwd(), existingInvoice.pdfPath);
+          pdfBuffer = await fs.readFile(pdfPath);
+          console.log(`✅ PDF loaded from filesystem, size: ${pdfBuffer.length} bytes`);
+        }
+      } catch (storageError) {
+        console.warn(`⚠️ Failed to load existing PDF for order ${orderId}:`, storageError);
+        // Will regenerate PDF below
+      }
+      
+      // If PDF couldn't be loaded from storage, regenerate it
+      if (!pdfBuffer) {
+        console.log(`🔄 Regenerating PDF for order ${orderId} (original not accessible)`);
+        
+        // Fetch the order data to recreate the invoice data
+        const order = await fetchBigCommerceOrder(orderId);
+        
+        const invoiceData: InvoiceData = {
+          orderId: order.id.toString(),
+          orderDate: new Date(order.date_created),
+          billingDetails: existingInvoice.billingDetails,
+          shippingDetails: existingInvoice.shippingDetails,
+          lineItems: existingInvoice.lineItems,
+          totals: {
+            subtotalExTax: existingInvoice.totals.subtotalExTax,
+            subtotalIncTax: existingInvoice.totals.subtotalIncTax,
+            shippingExTax: existingInvoice.totals.shippingExTax,
+            shippingIncTax: existingInvoice.totals.shippingIncTax,
+            discountAmount: (existingInvoice.totals as any).discountAmount || 0,
+            taxTotal: existingInvoice.totals.taxTotal,
+            grandTotal: existingInvoice.totals.grandTotal
+          },
+          shippingMethod: order.shipping_method || order.shipping_description,
+          paymentMethod: existingInvoice.paymentMethod,
+          paymentStatus: existingInvoice.paymentStatus || undefined,
+          amountPaid: existingInvoice.amountPaid ? parseFloat(existingInvoice.amountPaid) : 0,
+          amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0,
+          comments: order.customer_message?.trim() || undefined
+        };
+        
+        // Generate PDF buffer for email attachment
+        const { pdfBuffer: newPdfBuffer } = await generateInvoicePDF(invoiceData);
+        pdfBuffer = newPdfBuffer;
+      }
       
       return {
         success: true,
