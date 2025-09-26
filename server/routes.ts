@@ -13056,15 +13056,41 @@ ${urls}`
         billingFirstName: invoice.billingDetails?.firstName
       });
       
-      const fs = await import('fs/promises');
-      const path = await import('path');
+      let pdfBuffer: Buffer;
       
-      const pdfPath = path.join(process.cwd(), invoice.pdfPath);
-      const pdfBuffer = await fs.readFile(pdfPath);
-      
-      res.setHeader('Content-Type', 'application/pdf');
-      res.setHeader('Content-Disposition', `inline; filename="invoice-${invoice.orderId}.pdf"`);
-      res.send(pdfBuffer);
+      try {
+        // Check if PDF is stored in App Storage (paths starting with /objects/)
+        if (invoice.pdfPath.startsWith('/objects/')) {
+          console.log(`📦 Loading PDF from App Storage: ${invoice.pdfPath}`);
+          const { ObjectStorageService } = await import('./objectStorage');
+          const objectStorageService = new ObjectStorageService();
+          
+          // Extract filename from the path /objects/invoices/filename.pdf
+          const fileName = invoice.pdfPath.split('/').pop();
+          if (!fileName) {
+            throw new Error('Invalid App Storage path format');
+          }
+          
+          pdfBuffer = await objectStorageService.getInvoicePDFBuffer(fileName);
+          console.log(`✅ PDF loaded from App Storage, size: ${pdfBuffer.length} bytes`);
+        } else {
+          // Fallback to local filesystem for older invoices
+          console.log(`📁 Loading PDF from local filesystem: ${invoice.pdfPath}`);
+          const fs = await import('fs/promises');
+          const path = await import('path');
+          
+          const pdfPath = path.join(process.cwd(), invoice.pdfPath);
+          pdfBuffer = await fs.readFile(pdfPath);
+          console.log(`✅ PDF loaded from filesystem, size: ${pdfBuffer.length} bytes`);
+        }
+        
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `inline; filename="invoice-${invoice.orderId}.pdf"`);
+        res.send(pdfBuffer);
+      } catch (storageError) {
+        console.error(`❌ Failed to load PDF from storage:`, storageError);
+        return res.status(404).json({ message: "PDF file not found in storage" });
+      }
     } catch (error) {
       console.error('Error serving PDF:', error);
       res.status(500).json({ message: "Failed to serve PDF" });
