@@ -5,6 +5,7 @@ import * as fsSync from "fs";
 import * as path from "path";
 import { nanoid } from "nanoid";
 import { determinePaymentStatus } from "../utils/payment-status";
+import { ObjectStorageService } from "../objectStorage";
 // GST calculation import removed - now using BigCommerce's authoritative tax data
 
 export interface InvoiceData {
@@ -709,17 +710,31 @@ export async function saveInvoicePDF(
   pdfBuffer: Buffer,
   fileName: string,
 ): Promise<{ path: string; token: string }> {
-  const token = nanoid(32);
-  const invoicesDir = path.join(process.cwd(), "invoices");
+  console.log(`📄 Saving PDF to App Storage: ${fileName}`);
+  
+  try {
+    const objectStorageService = new ObjectStorageService();
+    const result = await objectStorageService.saveInvoicePDF(pdfBuffer, fileName);
+    
+    console.log(`✅ PDF saved to App Storage: ${result.path}`);
+    return result;
+  } catch (error) {
+    console.error(`❌ Failed to save PDF to App Storage:`, error);
+    
+    // Fallback to local storage for development/testing
+    console.log(`🔄 Falling back to local storage for ${fileName}`);
+    const token = nanoid(32);
+    const invoicesDir = path.join(process.cwd(), "invoices");
 
-  // Create invoices directory if it doesn't exist
-  await fs.mkdir(invoicesDir, { recursive: true });
+    // Create invoices directory if it doesn't exist
+    await fs.mkdir(invoicesDir, { recursive: true });
 
-  const filePath = path.join(invoicesDir, fileName);
-  await fs.writeFile(filePath, pdfBuffer);
+    const filePath = path.join(invoicesDir, fileName);
+    await fs.writeFile(filePath, pdfBuffer);
 
-  return {
-    path: `invoices/${fileName}`,
-    token,
-  };
+    return {
+      path: `invoices/${fileName}`,
+      token,
+    };
+  }
 }
