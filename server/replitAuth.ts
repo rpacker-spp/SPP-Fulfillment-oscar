@@ -48,6 +48,7 @@ export async function setupAuth(app: Express) {
         const normalizedEmail = email?.trim().toLowerCase();
         const user = await storage.getAuthorizedUserByEmail(normalizedEmail);
         if (!user) {
+          console.log(`🔍 Login attempt for ${normalizedEmail} - user not found`);
           return done(null, false, { message: 'Email not found' });
         }
 
