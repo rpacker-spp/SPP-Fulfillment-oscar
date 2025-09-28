@@ -273,13 +273,61 @@ SuperPharmacyPlus Team`;
   // Create invoice mutation
   const createInvoice = useMutation({
     mutationFn: async (data: any) => {
-      const response = await fetch('/api/invoices/create', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-      if (!response.ok) throw new Error('Failed to create invoice');
-      return response.json();
+      console.log('🎯 FRONTEND: Starting invoice creation for order:', data.orderId);
+      
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 120000); // 2 minute timeout for production
+      
+      try {
+        const response = await fetch('/api/invoices/create', {
+          method: 'POST',
+          headers: { 
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify(data),
+          signal: controller.signal,
+          credentials: 'include', // 🔧 CRITICAL: Include auth cookies for production
+        });
+        
+        clearTimeout(timeoutId);
+        console.log('🎯 FRONTEND: Response status:', response.status);
+        
+        // Handle specific error cases
+        if (response.status === 401) {
+          console.error('🚨 FRONTEND: Authentication failed - redirecting to login');
+          window.location.href = '/login';
+          throw new Error('Authentication required. Please log in again.');
+        }
+        
+        if (response.status === 403) {
+          console.error('🚨 FRONTEND: Access forbidden');
+          throw new Error('Access denied. You may not have permission to create invoices.');
+        }
+        
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error('🚨 FRONTEND: Invoice creation failed:', response.status, errorText);
+          
+          if (response.status >= 500) {
+            throw new Error('Server error occurred. Please try again in a few moments.');
+          }
+          
+          throw new Error(`Request failed (${response.status}). Please check the order ID and try again.`);
+        }
+        
+        const result = await response.json();
+        console.log('✅ FRONTEND: Invoice creation successful');
+        return result;
+      } catch (error: any) {
+        clearTimeout(timeoutId);
+        if (error.name === 'AbortError') {
+          console.error('🚨 FRONTEND: Invoice creation timed out after 2 minutes');
+          throw new Error('Invoice creation is taking longer than expected. The process may still complete in the background.');
+        }
+        console.error('🚨 FRONTEND: Invoice creation error:', error);
+        throw error;
+      }
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
