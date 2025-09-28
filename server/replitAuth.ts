@@ -148,7 +148,14 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
   
   // Authentication debugging - enable only if needed for troubleshooting
-  // console.log('AUTH DEBUG:', { isAuthenticated: isPassportAuth, hasUser: !!req.user });
+  console.log('AUTH DEBUG:', { 
+    path: req.path,
+    isAuthenticated: isPassportAuth, 
+    hasUser: !!req.user, 
+    hasSession: !!req.session,
+    hasSessionUser: hasSessionUser,
+    sessionUserId: req.session?.passport?.user 
+  });
   
   // If user is authenticated via passport, allow
   if (isPassportAuth && req.user) {
