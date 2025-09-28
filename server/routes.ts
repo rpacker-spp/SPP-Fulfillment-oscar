@@ -13367,7 +13367,12 @@ ${urls}`
       const { invoiceSweepService } = await import('./services/invoice-sweep-service');
       const status = invoiceSweepService.getStatus();
       
-      res.json(status);
+      // Transform response to match frontend expectations
+      res.json({
+        enabled: status.isEnabled,
+        isRunning: status.isRunning,
+        lastSweepTime: status.lastSweepTime?.toISOString()
+      });
     } catch (error: any) {
       console.error('Error getting sweep status:', error);
       res.status(500).json({ error: 'Failed to get sweep status' });
