@@ -136,16 +136,34 @@ export class WebhookManager {
       
       for (const config of requiredWebhooks) {
         // Check if webhook exists with exact scope and destination match
-        const exists = existingWebhooks.some(webhook => 
+        const correctWebhook = existingWebhooks.find(webhook => 
           webhook.scope === config.scope && 
           webhook.destination === config.destination &&
           webhook.is_active
         );
 
-        if (!exists) {
-          console.log(`📝 Creating missing webhook: ${config.description}`);
+        // Check if webhook exists with same scope but wrong destination
+        const wrongWebhook = existingWebhooks.find(webhook => 
+          webhook.scope === config.scope && 
+          webhook.destination !== config.destination &&
+          webhook.is_active
+        );
+
+        if (wrongWebhook) {
+          console.log(`🔄 Deleting webhook with wrong URL: ${config.description} (${wrongWebhook.destination})`);
+          try {
+            await this.deleteWebhook(wrongWebhook.id);
+            console.log(`✅ Deleted webhook: ${config.description}`);
+          } catch (error: any) {
+            console.error(`❌ Failed to delete webhook ${config.description}:`, error.message);
+          }
+        }
+
+        if (!correctWebhook) {
+          console.log(`📝 Creating webhook: ${config.description} → ${config.destination}`);
           try {
             await this.createWebhook(config);
+            console.log(`✅ Created webhook: ${config.description}`);
           } catch (error: any) {
             if (error.message?.includes('already exists')) {
               console.log(`✅ Webhook already exists: ${config.description}`);
@@ -154,7 +172,7 @@ export class WebhookManager {
             }
           }
         } else {
-          console.log(`✅ Webhook exists: ${config.description}`);
+          console.log(`✅ Webhook exists with correct URL: ${config.description}`);
         }
       }
     } catch (error) {
@@ -167,13 +185,9 @@ export class WebhookManager {
    * Get webhook URL for this instance
    */
   private getWebhookUrl(): string {
-    const domain = process.env.REPLIT_DEV_DOMAIN;
-    if (domain) {
-      return `https://${domain}/api/webhooks/order-created`;
-    }
-    
-    // Fallback for development
-    return 'https://your-domain.replit.app/api/webhooks/order-created';
+    // Always use production URL for webhook consistency
+    console.log('🔗 Forcing production webhook URL for consistency');
+    return 'https://oscarspp.replit.app/api/webhooks/order-created';
   }
 
   /**
@@ -284,6 +298,37 @@ export class WebhookManager {
     const result = await response.json();
     console.log(`✅ Created webhook: ${config.description} (ID: ${result.data?.id})`);
     return result.data;
+  }
+
+  /**
+   * Delete a webhook from BigCommerce
+   */
+  private async deleteWebhook(webhookId: string): Promise<void> {
+    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+    if (!storeHash || !accessToken) {
+      throw new Error('BigCommerce credentials not configured');
+    }
+
+    const response = await fetch(
+      `https://api.bigcommerce.com/stores/${storeHash}/v3/hooks/${webhookId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          'X-Auth-Client': process.env.BIGCOMMERCE_CLIENT_ID || '',
+          'X-Auth-Token': accessToken,
+          'Accept': 'application/json'
+        }
+      }
+    );
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(`Failed to delete webhook: ${errorData.title || response.statusText}`);
+    }
+
+    console.log(`✅ Deleted webhook ID: ${webhookId}`);
   }
 
   /**
