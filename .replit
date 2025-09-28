@@ -7,7 +7,7 @@ channel = "stable-24_05"
 packages = ["jq", "chromium", "glib", "gtk3", "nss", "alsa-lib", "mesa"]
 
 [deployment]
-deploymentTarget = "autoscale"
+deploymentTarget = "gce"
 build = ["npm", "run", "build"]
 run = ["npm", "run", "start"]
 
@@ -20,12 +20,12 @@ localPort = 33641
 externalPort = 3002
 
 [[ports]]
-localPort = 38455
-externalPort = 3000
+localPort = 37849
+externalPort = 3001
 
 [[ports]]
-localPort = 46161
-externalPort = 3001
+localPort = 38455
+externalPort = 3000
 
 [workflows]
 runButton = "Project"
