@@ -1295,6 +1295,49 @@ export default function B2BQuotes() {
   const [extractionWarnings, setExtractionWarnings] = useState<any>(null);
   const [showExtractionWarnings, setShowExtractionWarnings] = useState(false);
 
+  // Function to reset all form data and start a new quote
+  const handleNewQuote = () => {
+    // Reset all form state to initial values
+    setEmailText("");
+    setExtractedData({
+      billingAddress: { country: 'Australia' },
+      shippingAddress: { country: 'Australia' }
+    });
+    setSelectedShipping("");
+    setCustomShippingCost("");
+    setSelectedCustomMethod("");
+    setUseCustomShipping(false);
+    setIsManualMode(false);
+    setSameAsBilling(false);
+    setEmailModalOpen(false);
+    setSelectedQuoteForEmail(null);
+    setSelectedCompanyId("");
+    setSelectedBillingAddressId("");
+    setSelectedShippingAddressId("");
+    setCompanySearchTerm("");
+    setCompanyDropdownOpen(false);
+    setSelectedQuotes(new Set());
+    setShowBulkActions(false);
+    setSearchTerm("");
+    setCompanyFilter("all");
+    setEditingQuoteId(null);
+    setShippingRates([]);
+    setTempQuoteId(null);
+    setShippingRatesError(null);
+    setInvalidProducts([]);
+    setShowProductErrors(false);
+    setExtractionWarnings(null);
+    setShowExtractionWarnings(false);
+    
+    // Switch to the Extract/Create tab
+    setActiveTab("extract");
+    
+    toast({
+      title: "New Quote Started",
+      description: "All forms have been cleared. Ready to create a new quote.",
+    });
+  };
+
   // Function to fetch B2B shipping rates using proper B2B Edition API
   const fetchB2BShippingRates = async () => {
     console.log("=== Fetching B2B Shipping Rates (New Implementation) ===");
@@ -2499,13 +2542,22 @@ export default function B2BQuotes() {
               Extract quote requests from emails and create BigCommerce B2B quotes
             </p>
           </div>
-          <Button 
-            variant="outline" 
-            onClick={() => window.location.href = '/b2b-quote-rules'}
-          >
-            <Settings className="mr-2 h-4 w-4" />
-            Quote Processing Rules
-          </Button>
+          <div className="flex gap-2">
+            <Button 
+              onClick={handleNewQuote}
+              className="bg-blue-600 hover:bg-blue-700"
+            >
+              <Plus className="mr-2 h-4 w-4" />
+              New Quote
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={() => window.location.href = '/b2b-quote-rules'}
+            >
+              <Settings className="mr-2 h-4 w-4" />
+              Quote Processing Rules
+            </Button>
+          </div>
         </div>
 
         <Tabs value={activeTab} onValueChange={setActiveTab}>
