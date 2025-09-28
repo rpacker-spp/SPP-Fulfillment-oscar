@@ -110,6 +110,9 @@ function Router() {
       <Route path="/admin/users">
         <ProtectedRoute><AdminUsers /></ProtectedRoute>
       </Route>
+      <Route path="/admin-users">
+        <ProtectedRoute><AdminUsers /></ProtectedRoute>
+      </Route>
       <Route path="/api-test">
         <ProtectedRoute><ApiTest /></ProtectedRoute>
       </Route>
