@@ -44,7 +44,9 @@ export async function setupAuth(app: Express) {
     },
     async (email, password, done) => {
       try {
-        const user = await storage.getAuthorizedUserByEmail(email);
+        // Normalize email input
+        const normalizedEmail = email?.trim().toLowerCase();
+        const user = await storage.getAuthorizedUserByEmail(normalizedEmail);
         if (!user) {
           return done(null, false, { message: 'Email not found' });
         }
@@ -53,7 +55,7 @@ export async function setupAuth(app: Express) {
           return done(null, false, { message: 'Please set up your password first' });
         }
 
-        if (user.isActive !== 'true') {
+        if (!user.isActive) {
           return done(null, false, { message: 'Account is inactive' });
         }
 
@@ -79,7 +81,7 @@ export async function setupAuth(app: Express) {
       },
       async (accessToken, refreshToken, profile, done) => {
         try {
-          const email = profile.emails?.[0]?.value;
+          const email = profile.emails?.[0]?.value?.trim().toLowerCase();
           if (!email) {
             return done(null, false, { message: 'No email found in Google profile' });
           }
@@ -91,7 +93,7 @@ export async function setupAuth(app: Express) {
             return done(null, false, { message: 'Email not authorized' });
           }
 
-          if (user.isActive !== 'true') {
+          if (!user.isActive) {
             return done(null, false, { message: 'Account is inactive' });
           }
 

@@ -713,10 +713,12 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getAuthorizedUserByEmail(email: string): Promise<AuthorizedUser | undefined> {
+    // Normalize email to handle case sensitivity and whitespace
+    const normalizedEmail = email.trim().toLowerCase();
     const [user] = await db
       .select()
       .from(authorizedUsers)
-      .where(eq(authorizedUsers.email, email));
+      .where(sql`lower(${authorizedUsers.email}) = ${normalizedEmail}`);
     return user;
   }
 
