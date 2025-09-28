@@ -718,7 +718,7 @@ export class DatabaseStorage implements IStorage {
     const [user] = await db
       .select()
       .from(authorizedUsers)
-      .where(sql`lower(${authorizedUsers.email}) = ${normalizedEmail}`);
+      .where(ilike(authorizedUsers.email, normalizedEmail));
     return user;
   }
 
