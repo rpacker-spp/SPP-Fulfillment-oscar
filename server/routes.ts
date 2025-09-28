@@ -300,6 +300,50 @@ export async function registerRoutes(app: Express): Promise<Server> {
     res.redirect('/login');
   });
 
+  // Bootstrap setup endpoint - only works when no admin users exist
+  app.post('/api/setup/bootstrap-admin', async (req, res) => {
+    try {
+      // Check if any admin users already exist
+      const existingUsers = await storage.getAuthorizedUsers();
+      const adminUsers = existingUsers.filter(u => u.role === 'admin');
+      
+      if (adminUsers.length > 0) {
+        return res.status(400).json({ 
+          message: 'Admin user already exists. This endpoint can only be used for initial setup.' 
+        });
+      }
+
+      const { email, password, name } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ 
+          message: 'Email and password are required' 
+        });
+      }
+
+      // Create the admin user
+      const hashedPassword = await hashPassword(password);
+      const adminUser = await storage.addAuthorizedUser({
+        email: email.trim().toLowerCase(),
+        name: name || 'Admin',
+        role: 'admin',
+        hashedPassword,
+        isActive: 'true'
+      });
+
+      console.log(`🎯 Bootstrap admin user created: ${email}`);
+      
+      res.json({ 
+        message: 'Admin user created successfully',
+        email: adminUser.email,
+        name: adminUser.name
+      });
+    } catch (error) {
+      console.error('Error creating bootstrap admin:', error);
+      res.status(500).json({ message: 'Failed to create admin user' });
+    }
+  });
+
   // Profile management routes
   app.put('/api/profile', isAuthenticated, async (req: any, res) => {
     try {
