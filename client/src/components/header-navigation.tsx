@@ -25,8 +25,8 @@ export function HeaderNavigation() {
     retry: false,
   });
 
-  // Check if user has backup access (rpacker@gmail.com only)
-  const hasBackupAccess = user?.email === 'rpacker@gmail.com';
+  // Check if user has backup access (admin users)
+  const hasBackupAccess = user?.email === 'rpacker@gmail.com' || user?.email === 'superpharmacyplus@gmail.com';
 
   const mainNavItems = [
     { href: '/search', icon: Search, label: 'Orders' },
