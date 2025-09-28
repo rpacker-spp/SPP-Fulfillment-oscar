@@ -636,68 +636,52 @@ SuperPharmacyPlus Team`;
     },
   });
 
-  // Enable automatic invoice generation (sweep service)
-  const enableSweepService = useMutation({
-    mutationFn: async () => {
+  // Get sweep service status
+  const { data: sweepStatus, isLoading: sweepStatusLoading } = useQuery<{
+    enabled: boolean;
+    isRunning: boolean;
+    lastSweepTime?: string;
+    configuration?: {
+      intervalMinutes: number;
+      maxOrdersPerSweep: number;
+      lookbackDays: number;
+      rateLimitMs: number;
+    };
+  }>({
+    queryKey: ['/api/invoices/sweep/status'],
+    refetchInterval: 30000, // Refresh every 30 seconds
+  });
+
+  // Toggle sweep service (enable/disable)
+  const toggleSweepService = useMutation({
+    mutationFn: async (enabled: boolean) => {
       const response = await fetch('/api/invoices/sweep/configure', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          enabled: true,
+          enabled,
           intervalMinutes: 5,
           maxOrdersPerSweep: 100,
           lookbackDays: 7,
           rateLimitMs: 250
         }),
       });
-      if (!response.ok) throw new Error('Failed to enable sweep service');
+      if (!response.ok) throw new Error(`Failed to ${enabled ? 'enable' : 'disable'} sweep service`);
       return response.json();
     },
-    onSuccess: () => {
+    onSuccess: (_, enabled) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices/sweep/status'] });
       toast({
-        title: "✅ Automatic Invoice Generation Enabled",
-        description: "The system will now check for missing invoices every 5 minutes and send them automatically",
+        title: enabled ? "✅ Automatic Invoice Generation Enabled" : "🛑 Automatic Invoice Generation Disabled",
+        description: enabled 
+          ? "The system will now check for missing invoices every 5 minutes and send them automatically"
+          : "Automatic invoice generation has been stopped",
       });
     },
-    onError: (error: any) => {
+    onError: (error: any, enabled) => {
       toast({
-        title: "Failed to Enable Service",
-        description: error.message || "Could not enable automatic invoice generation",
-        variant: "destructive",
-      });
-    },
-  });
-
-  // Process missing invoices from September 10th - Present
-  const processMissingInvoices = useMutation({
-    mutationFn: async () => {
-      const response = await fetch('/api/invoices/backfill', {
-        method: 'POST',
-        headers: { 
-          'Content-Type': 'application/json',
-          'X-Admin-Operation': 'invoice-backfill'
-        },
-        body: JSON.stringify({
-          startDate: '2025-09-10',
-          endDate: '2025-09-18',
-          limit: 1000,
-          dryRun: false
-        }),
-      });
-      if (!response.ok) throw new Error('Failed to process missing invoices');
-      return response.json();
-    },
-    onSuccess: (data) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
-      toast({
-        title: "✅ Missing Invoices Processing Started",
-        description: `Processing ${data.totalOrders || 'all'} orders without invoices from September 10-18`,
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: "Failed to Process Invoices",
-        description: error.message || "Could not start processing missing invoices",
+        title: `Failed to ${enabled ? 'Enable' : 'Disable'} Service`,
+        description: error.message || `Could not ${enabled ? 'enable' : 'disable'} automatic invoice generation`,
         variant: "destructive",
       });
     },
@@ -1787,80 +1771,52 @@ SuperPharmacyPlus Team`;
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                
-                {/* Enable Automatic Invoice Generation */}
-                <div className="space-y-3 p-4 border border-green-200 rounded-lg bg-green-50">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-                    <h3 className="font-medium text-green-800">Automatic Invoice Generation</h3>
+              {/* Sweep Service Toggle */}
+              <div className="space-y-4 p-4 border border-blue-200 rounded-lg bg-blue-50">
+                <div className="flex items-center justify-between">
+                  <div className="space-y-1">
+                    <div className="flex items-center gap-2">
+                      <div className={`w-2 h-2 rounded-full ${sweepStatus?.enabled ? 'bg-green-500' : 'bg-gray-400'}`}></div>
+                      <h3 className="font-medium text-blue-800">Automatic Invoice Generation</h3>
+                      {sweepStatusLoading && <Loader2 className="h-4 w-4 animate-spin text-blue-600" />}
+                    </div>
+                    <p className="text-sm text-blue-700">
+                      {sweepStatus?.enabled 
+                        ? "System is actively checking for missing invoices every 5 minutes"
+                        : "Automatic invoice generation is currently disabled"
+                      }
+                    </p>
                   </div>
-                  <p className="text-sm text-green-700">
-                    Enable the sweep service to automatically check for missing invoices every 5 minutes. 
-                    This provides fallback protection if webhooks fail.
-                  </p>
+                  <Switch
+                    checked={sweepStatus?.enabled || false}
+                    onCheckedChange={(checked) => toggleSweepService.mutate(checked)}
+                    disabled={toggleSweepService.isPending || sweepStatusLoading}
+                    data-testid="toggle-sweep-service"
+                  />
+                </div>
+                
+                {sweepStatus?.enabled && (
                   <div className="space-y-2">
-                    <ul className="text-xs text-green-600 space-y-1">
+                    <p className="text-sm font-medium text-blue-800">Current Configuration:</p>
+                    <ul className="text-xs text-blue-600 space-y-1">
                       <li>• Checks every 5 minutes for orders without invoices</li>
-                      <li>• Looks back 7 days to catch any missed orders</li>
+                      <li>• Looks back 7 days to catch any missed orders (orders older than 7 days are blocked)</li>
                       <li>• Processes up to 100 orders per sweep</li>
                       <li>• 250ms delay between invoices to respect rate limits</li>
                     </ul>
-                  </div>
-                  <Button
-                    onClick={() => enableSweepService.mutate()}
-                    disabled={enableSweepService.isPending}
-                    className="w-full bg-green-600 hover:bg-green-700"
-                    data-testid="button-enable-sweep"
-                  >
-                    {enableSweepService.isPending ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <RefreshCw className="h-4 w-4 mr-2" />
+                    {sweepStatus?.lastSweepTime && (
+                      <p className="text-xs text-blue-600">
+                        Last sweep: {new Date(sweepStatus.lastSweepTime).toLocaleString()}
+                      </p>
                     )}
-                    Enable Automatic Invoice Generation
-                  </Button>
-                </div>
-
-                {/* Process Missing Invoices */}
-                <div className="space-y-3 p-4 border border-blue-200 rounded-lg bg-blue-50">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                    <h3 className="font-medium text-blue-800">September 10th - Present Recovery</h3>
                   </div>
-                  <p className="text-sm text-blue-700">
-                    Process all orders from September 10th through today that missed automatic invoice generation 
-                    during the system outage and subsequent period.
-                  </p>
-                  <div className="space-y-2">
-                    <ul className="text-xs text-blue-600 space-y-1">
-                      <li>• Processes orders from Sept 10th - Present, 2025</li>
-                      <li>• Generates and sends missing invoices</li>
-                      <li>• 250ms delay between invoices</li>
-                      <li>• Updates invoice history and logs</li>
-                    </ul>
-                  </div>
-                  <Button
-                    onClick={() => processMissingInvoices.mutate()}
-                    disabled={processMissingInvoices.isPending}
-                    className="w-full bg-blue-600 hover:bg-blue-700"
-                    data-testid="button-process-missing"
-                  >
-                    {processMissingInvoices.isPending ? (
-                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                    ) : (
-                      <FileText className="h-4 w-4 mr-2" />
-                    )}
-                    Process Missing Invoices (All Recent Orders)
-                  </Button>
-                </div>
+                )}
               </div>
               
               <div className="bg-yellow-50 border border-yellow-200 p-3 rounded">
                 <p className="text-xs text-yellow-800">
-                  <strong>⚠️ Important:</strong> These are one-time administrative operations. 
-                  Once automatic invoice generation is enabled, it will continue running automatically. 
-                  The missing invoice recovery processes all orders from September 10th through today that need invoices.
+                  <strong>⚠️ Safety Protection:</strong> The system now includes 7-day protection to prevent sending 
+                  invoices for orders older than 7 days. This prevents customer confusion from receiving outdated invoices.
                 </p>
               </div>
             </CardContent>
