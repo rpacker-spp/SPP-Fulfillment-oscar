@@ -443,6 +443,28 @@ export async function sendInvoice(
       };
     }
     
+    // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 7 days
+    try {
+      const order = await storage.getOrderByBigCommerceId(orderId);
+      if (order?.dateCreated) {
+        const orderDate = new Date(order.dateCreated);
+        const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
+        if (daysSinceOrder > 7) {
+          console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+          return {
+            success: false,
+            message: `Cannot send invoice for order older than 7 days (${daysSinceOrder} days old)`
+          };
+        }
+      }
+    } catch (ageCheckError) {
+      console.warn(`⚠️ Could not verify order age for ${orderId}, blocking as safety measure:`, ageCheckError);
+      return {
+        success: false,
+        message: 'Cannot verify order age - blocked as safety measure'
+      };
+    }
+    
     // Get or create invoice
     const invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     

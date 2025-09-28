@@ -268,6 +268,14 @@ export class InvoiceSweepService {
             continue;
           }
           
+          // CRITICAL SAFETY CHECK: Skip orders older than 7 days to prevent sending outdated invoices
+          const orderDate = new Date(order.dateCreated || order.date_created);
+          const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
+          if (daysSinceOrder > 7) {
+            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+            continue;
+          }
+          
           // Skip incomplete orders - they shouldn't get invoices yet
           const orderStatus = order.orderStatus || order.order_status;
           if (!orderStatus || orderStatus.toLowerCase().includes('incomplete') || orderStatus.toLowerCase().includes('pending')) {
