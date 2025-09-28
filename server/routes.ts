@@ -328,7 +328,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         name: name || 'Admin',
         role: 'admin',
         hashedPassword,
-        isActive: 'true'
+        isActive: 'true',
+        addedBy: 'bootstrap-setup'
       });
 
       console.log(`🎯 Bootstrap admin user created: ${email}`);
