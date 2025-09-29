@@ -149,14 +149,18 @@ export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
   const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
   
   // Authentication debugging - enable only if needed for troubleshooting
-  // console.log('AUTH DEBUG:', { 
-  //   path: req.path,
-  //   isAuthenticated: isPassportAuth, 
-  //   hasUser: !!req.user, 
-  //   hasSession: !!req.session,
-  //   hasSessionUser: hasSessionUser,
-  //   sessionUserId: req.session?.passport?.user 
-  // });
+  if (req.path.includes('/api/invoices/create')) {
+    console.log('AUTH DEBUG for invoice creation:', { 
+      path: req.path,
+      isAuthenticated: isPassportAuth, 
+      hasUser: !!req.user, 
+      hasSession: !!req.session,
+      hasSessionUser: hasSessionUser,
+      sessionUserId: req.session?.passport?.user,
+      cookies: req.headers.cookie,
+      sessionData: req.session ? 'exists' : 'missing'
+    });
+  }
   
   // If user is authenticated via passport, allow
   if (isPassportAuth && req.user) {
