@@ -171,10 +171,6 @@ function App() {
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
           <div className="min-h-screen bg-gray-50">
-            {/* TEMPORARY: Debug visibility banner */}
-            <div className="bg-red-500 text-white p-4 text-center font-bold text-2xl">
-              🔍 APP IS LOADING - If you see this, the app is working!
-            </div>
             <HeaderNavigation />
             <main className="container mx-auto px-4 py-6">
               <ErrorBoundary>

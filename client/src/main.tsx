@@ -2,11 +2,12 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
-// TEMPORARY: Force clear service worker and caches to fix ErrorMascot caching issue
+// PRODUCTION FIX: Force clear service worker and caches on every load
+// This clears the broken ErrorMascot cache that was deployed to production
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations().then(function(registrations) {
     for(let registration of registrations) {
-      console.log('🧹 Unregistering service worker to clear cache');
+      console.log('🧹 Clearing service worker cache');
       registration.unregister();
     }
   });
