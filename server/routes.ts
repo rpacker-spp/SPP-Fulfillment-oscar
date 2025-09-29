@@ -12771,16 +12771,10 @@ ${urls}`
         
         // Update the new invoice with the edited data from the old invoice
         console.log(`🔍 REGENERATE: Applying saved edits to new invoice ${newInvoiceId}:`, {
-          savedBillingDetails: existingInvoice.billingDetails,
-          savedCustomerName: existingInvoice.customerName,
-          savedCustomerEmail: existingInvoice.customerEmail
+          savedBillingDetails: existingInvoice.billingDetails
         });
         
         const updatedInvoice = await storage.updateInvoice(newInvoiceId, {
-          customerName: existingInvoice.customerName,
-          customerEmail: existingInvoice.customerEmail,
-          customerPhone: existingInvoice.customerPhone,
-          companyName: existingInvoice.companyName,
           billingDetails: existingInvoice.billingDetails,
           shippingDetails: existingInvoice.shippingDetails
         });
@@ -12928,7 +12922,12 @@ ${urls}`
           const result = sendEmail 
             ? await sendInvoice(orderId.toString(), undefined, undefined, req.user?.email)
             : await createInvoice(orderId.toString());
-          results.push({ orderId, success: true, invoiceId: result.invoice.id });
+          
+          if (result.success && result.invoice) {
+            results.push({ orderId, success: true, invoiceId: result.invoice.id });
+          } else {
+            results.push({ orderId, success: false, error: result.message || 'Invoice creation failed' });
+          }
         } catch (error: any) {
           console.error(`Failed to create invoice for order ${orderId}:`, error);
           results.push({ orderId, success: false, error: error.message });

@@ -121,6 +121,7 @@ export interface IStorage {
   // Invoice backfill operations
   getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit?: number, offset?: number): Promise<Order[]>;
   countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number>;
+  getOrdersByTimeRange(startDate: Date, endDate: Date): Promise<Order[]>;
 
   // Pending order processing operations
   createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing>;
@@ -1960,6 +1961,21 @@ export class DatabaseStorage implements IStorage {
       );
 
     return result[0]?.count || 0;
+  }
+
+  async getOrdersByTimeRange(startDate: Date, endDate: Date): Promise<Order[]> {
+    const ordersList = await db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          gte(orders.createdAt, startDate),
+          lte(orders.createdAt, endDate)
+        )
+      )
+      .orderBy(desc(orders.createdAt));
+
+    return ordersList;
   }
 
   // Pending order processing operations
