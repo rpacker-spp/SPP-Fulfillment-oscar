@@ -13991,6 +13991,12 @@ ${urls}`
         // For status updates, create invoice if it doesn't exist then send
         shouldCreateInvoice = true;
         console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
+      } else if (eventType === 'statusUpdated' && existingInvoice) {
+        // For status updates with existing invoice, skip to prevent duplicates
+        skipReason = 'status update but invoice already exists (preventing duplicate)';
+        shouldCreateInvoice = false;
+        shouldSendInvoice = false;
+        console.log(`⏭️ Skipping invoice resend for status update on ${orderId} - invoice already exists`);
       }
       
       // Update webhook event record with order details (or create if no hash was provided)
