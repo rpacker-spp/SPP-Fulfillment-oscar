@@ -286,14 +286,13 @@ export class InvoiceSweepService {
           // Handle order processing based on status:
           // - "Awaiting Payment" = unpaid, needs invoice to prompt payment
           // - "Awaiting Fulfillment" = paid, needs invoice for receipt/records  
-          // - "Completed" = paid, skip (already processed)
+          // - "Completed" = fully processed, NEEDS invoice for records and accounting
           const { isPaymentMethodPaid } = await import('../utils/payment-status');
           const paymentMethod = order.paymentMethod || order.payment_method;
           
-          // Skip completed orders - they're already fully processed
+          // 🔧 FIXED: Process completed orders - they need invoices for customer records
           if (orderStatus.toLowerCase().includes('completed')) {
-            console.log(`⏭️ Skipping COMPLETED order ${orderId} - already processed (status: ${orderStatus})`);
-            continue;
+            console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
           }
           
           // Process "Awaiting Fulfillment" orders - these are paid and need invoices
