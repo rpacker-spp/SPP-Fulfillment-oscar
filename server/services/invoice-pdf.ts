@@ -667,10 +667,21 @@ function generateInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(
   data: InvoiceData,
 ): Promise<{ pdfBuffer: Buffer; fileName: string }> {
+  // Dynamically find Chromium executable - works in both dev and production
+  const { execSync } = await import('child_process');
+  let chromiumPath: string | undefined;
+  
+  try {
+    // Try to find chromium in PATH
+    chromiumPath = execSync('which chromium').toString().trim();
+  } catch (error) {
+    // Fallback to common locations or let Puppeteer find it
+    console.warn('Could not find chromium in PATH, using Puppeteer default');
+  }
+  
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath:
-      "/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium",
+    executablePath: chromiumPath || undefined, // undefined lets Puppeteer use its bundled chromium
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
