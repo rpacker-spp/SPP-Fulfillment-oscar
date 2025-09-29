@@ -432,9 +432,23 @@ function InlineProductSearch({
                               <p className="text-xs text-muted-foreground">
                                 SKU: {product.sku}
                               </p>
-                              {formatVariantOptions(product.option_values) && (
-                                <p className="text-xs text-muted-foreground mt-1">
-                                  {formatVariantOptions(product.option_values)}
+                              {/* 🔧 ENHANCED: Better variant option display with validation */}
+                              {product.option_values && product.option_values.length > 0 && (
+                                <div className="mt-1">
+                                  <p className="text-xs text-blue-600 font-medium">
+                                    🎨 {formatVariantOptions(product.option_values)}
+                                  </p>
+                                  {!validateVariantOptions(product) && (
+                                    <p className="text-xs text-amber-600">
+                                      ⚠️ Variant may be missing option data
+                                    </p>
+                                  )}
+                                </div>
+                              )}
+                              {/* Show variant indicator even if options are missing */}
+                              {product.variantId && product.variantId !== "0" && (!product.option_values || product.option_values.length === 0) && (
+                                <p className="text-xs text-amber-600 mt-1">
+                                  ⚠️ Variant product (options may be undefined)
                                 </p>
                               )}
                               {/* NEW: Modifier/Variant indicators */}
