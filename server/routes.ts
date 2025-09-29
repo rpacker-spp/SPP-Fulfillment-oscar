@@ -14,7 +14,6 @@ import {
   type BigCommerceOrder, 
   type BigCommerceProduct, 
   type BigCommerceProductDetails,
-  type User,
   type AuthorizedUser,
   products,
   orders,
@@ -44,8 +43,9 @@ const openai = new OpenAI({
 // Use the AuthorizedUser type for authenticated requests
 declare global {
   namespace Express {
+    interface User extends AuthorizedUser {}
     interface Request {
-      user?: AuthorizedUser;
+      user?: User;
     }
   }
 }
@@ -538,13 +538,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         };
         
         // Ensure bigcommerceData structure exists for backward compatibility
-        if (!enhancedOrder.bigcommerceData) {
-          enhancedOrder.bigcommerceData = {
+        if (!(enhancedOrder as any).bigcommerceData) {
+          (enhancedOrder as any).bigcommerceData = {
             orderDetails: {
               id: parseInt(orderId),
               status: existingOrder.orderStatus || orderStatus,
               date_created: existingOrder.dateCreated || existingOrder.createdAt,
-              date_modified: existingOrder.dateModified || existingOrder.updatedAt,
+              date_modified: existingOrder.dateModified || existingOrder.dateCreated,
               subtotal_ex_tax: existingOrder.subtotalExTax,
               subtotal_inc_tax: existingOrder.subtotalIncTax,
               total_ex_tax: existingOrder.totalExTax,
@@ -740,8 +740,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             product_id: product.product_id.toString(),
             price_inc_tax: product.price_inc_tax,
             price_ex_tax: product.price_ex_tax,
-            total_inc_tax: product.total_inc_tax,
-            total_ex_tax: product.total_ex_tax,
+            total_inc_tax: (product as any).total_inc_tax,
+            total_ex_tax: (product as any).total_ex_tax,
             binPickingNumber: binPickingNumber
           };
         })),
@@ -756,16 +756,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         shippingCostExTax: (orderData as any).shipping_cost_ex_tax,
         shippingCostIncTax: (orderData as any).shipping_cost_inc_tax,
         // Billing address
-        billingFirstName: orderData.billing_address?.first_name || null,
-        billingLastName: orderData.billing_address?.last_name || null,
-        billingCompany: orderData.billing_address?.company || null,
-        billingStreet1: orderData.billing_address?.street_1 || null,
-        billingStreet2: orderData.billing_address?.street_2 || null,
-        billingCity: orderData.billing_address?.city || null,
-        billingState: orderData.billing_address?.state || null,
-        billingZip: orderData.billing_address?.zip || null,
-        billingCountry: orderData.billing_address?.country || null,
-        billingPhone: orderData.billing_address?.phone || null,
+        billingFirstName: (orderData.billing_address as any)?.first_name || null,
+        billingLastName: (orderData.billing_address as any)?.last_name || null,
+        billingCompany: (orderData.billing_address as any)?.company || null,
+        billingStreet1: (orderData.billing_address as any)?.street_1 || null,
+        billingStreet2: (orderData.billing_address as any)?.street_2 || null,
+        billingCity: (orderData.billing_address as any)?.city || null,
+        billingState: (orderData.billing_address as any)?.state || null,
+        billingZip: (orderData.billing_address as any)?.zip || null,
+        billingCountry: (orderData.billing_address as any)?.country || null,
+        billingPhone: (orderData.billing_address as any)?.phone || null,
         // Shipping address
         shippingFirstName: primaryShipping?.first_name || null,
         shippingLastName: primaryShipping?.last_name || null,
