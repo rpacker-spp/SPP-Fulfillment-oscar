@@ -13934,8 +13934,8 @@ ${urls}`
       let skipReason = '';
       
       if (eventType === 'created') {
-        // For created events: Always create invoice (even if Incomplete), but don't send yet
-        const excludedStatuses = ['Declined', 'Cancelled', 'Disputed'];
+        // For created events: Create invoice only for valid order statuses
+        const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
         if (order.status && excludedStatuses.includes(order.status)) {
           skipReason = `status: ${order.status}`;
         } else {
