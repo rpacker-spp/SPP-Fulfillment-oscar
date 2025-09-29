@@ -84,29 +84,31 @@ export function usePWA() {
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
-    // Register service worker
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('/sw.js')
-        .then(registration => {
-          console.log('SW registered:', registration);
-          
-          // Listen for updates
-          registration.addEventListener('updatefound', () => {
-            const newWorker = registration.installing;
-            if (newWorker) {
-              newWorker.addEventListener('statechange', () => {
-                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-                  // New version available
-                  console.log('New version available');
-                }
-              });
-            }
-          });
-        })
-        .catch(error => {
-          console.log('SW registration failed:', error);
-        });
-    }
+    // TEMPORARILY DISABLED: Service worker registration to fix caching issue
+    // Re-enable after confirming app works correctly
+    // if ('serviceWorker' in navigator) {
+    //   navigator.serviceWorker.register('/sw.js')
+    //     .then(registration => {
+    //       console.log('SW registered:', registration);
+    //       
+    //       // Listen for updates
+    //       registration.addEventListener('updatefound', () => {
+    //         const newWorker = registration.installing;
+    //         if (newWorker) {
+    //           newWorker.addEventListener('statechange', () => {
+    //             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+    //               // New version available
+    //               console.log('New version available');
+    //             }
+    //           });
+    //         }
+    //       });
+    //     })
+    //     .catch(error => {
+    //       console.log('SW registration failed:', error);
+    //     });
+    // }
+    console.log('✅ Service worker registration temporarily disabled for debugging');
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
