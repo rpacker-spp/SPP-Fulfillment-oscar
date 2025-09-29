@@ -13960,9 +13960,10 @@ ${urls}`
           shouldSendInvoice = true;
           // Don't create new invoice, just send existing one or create if missing
         } else if (order.status === 'Order Confirmed') {
-          // Order Confirmed = payment received, ready to ship. Invoice should already exist.
-          console.log(`💰 Order ${orderId} confirmed (${previousStatus} → ${order.status}) - payment received, no new invoice needed`);
-          skipReason = 'order confirmed (post-payment state)';
+          // Order Confirmed = payment received, ready to ship. Check if invoice exists.
+          console.log(`💰 Order ${orderId} confirmed (${previousStatus} → ${order.status}) - payment received, checking for existing invoice`);
+          // Don't skip - let the logic below handle invoice creation if missing
+          shouldSendInvoice = true;
         } else {
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
