@@ -9156,16 +9156,20 @@ Should you have any further questions regarding your quote / order, please let u
           })
         };
 
-        // 🎯 CRITICAL FIX: Include variant options if this product has them
-        if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
-          console.log(`🔧 Product ${product.sku} has variants - including option values:`, product.b2bProductData.option_values);
+        // 🎯 CRITICAL FIX: Include variant options with proper B2B API structure
+        // First, check if options are provided from frontend (new structure)
+        if (product.options && product.options.length > 0) {
+          console.log(`🔧 Product ${product.sku} has variant options from frontend:`, product.options);
+          productData.options = product.options;
+        }
+        // Fallback to b2bProductData for backward compatibility
+        else if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
+          console.log(`🔧 Product ${product.sku} has variants from b2bProductData - converting to B2B API format:`, product.b2bProductData.option_values);
           productData.options = product.b2bProductData.option_values.map((opt: any) => ({
-            type: 'swatch', // Default type, adjust if needed
             optionId: opt.option_id,
-            optionName: opt.option_display_name,
-            optionType: 'swatch',
-            optionLabel: opt.label,
-            optionValue: opt.id
+            optionValueId: opt.id,
+            optionDisplayName: opt.option_display_name,
+            optionLabel: opt.label
           }));
         }
 
@@ -9181,16 +9185,23 @@ Should you have any further questions regarding your quote / order, please let u
         }
 
         // 📋 VARIANT + MODIFIER DEBUGGING: Log what we're sending to B2B API
-        console.log(`📤 Final product data for B2B API (${product.sku}):`, {
+        const debugInfo = {
           productId: productData.productId,
           variantId: productData.variantId,
+          sku: productData.sku,
           hasOptions: !!productData.options,
           optionCount: productData.options?.length || 0,
           optionDetails: productData.options || 'none',
           hasModifiers: !!productData.option_selections,
           modifierCount: productData.option_selections?.length || 0,
           modifierSelections: productData.option_selections || 'none'
-        });
+        };
+        console.log(`📤 Final product data for B2B API (${product.sku}):`, debugInfo);
+        
+        // 🚨 VALIDATION: Ensure variant products have their options preserved
+        if (productData.variantId && productData.variantId !== 0 && (!productData.options || productData.options.length === 0)) {
+          console.warn(`⚠️  WARNING: Product ${product.sku} has variantId ${productData.variantId} but no option values! This may cause undefined variant selections.`);
+        }
 
         return productData;
       }));

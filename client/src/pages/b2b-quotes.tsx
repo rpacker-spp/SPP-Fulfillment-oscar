@@ -203,6 +203,13 @@ function InlineProductSearch({
   };
 
   const selectProduct = (product: B2BProduct) => {
+    console.log(`🔍 Selecting product ${product.sku}:`, {
+      hasVariantId: !!product.variantId && product.variantId !== "0",
+      variantId: product.variantId,
+      optionValuesCount: product.option_values?.length || 0,
+      optionValues: product.option_values
+    });
+    
     // Detect product type and handle accordingly
     const hasVariants = isParentProduct(product);
     const hasModifiers = product.hasModifiers || (product.modifiers && product.modifiers.length > 0);
@@ -232,8 +239,21 @@ function InlineProductSearch({
       setProducts([]);
       setIsExpanded(false);
     } else {
-      // Simple product - add directly to quote
-      onSelectProduct(product);
+      // 🔧 ENHANCED: Simple product or variant - preserve option values
+      const productWithOptions: B2BProduct = {
+        ...product,
+        // 🔧 CRITICAL: Ensure variant options are preserved
+        option_values: product.option_values || []
+      };
+      
+      // 🔧 VALIDATION: Log variant option preservation
+      if (product.variantId && product.variantId !== "0" && product.option_values && product.option_values.length > 0) {
+        console.log(`✅ Preserving ${product.option_values.length} variant options for ${product.sku}:`, product.option_values);
+      } else if (product.variantId && product.variantId !== "0" && (!product.option_values || product.option_values.length === 0)) {
+        console.warn(`⚠️  WARNING: Product ${product.sku} has variantId ${product.variantId} but no option values!`);
+      }
+      
+      onSelectProduct(productWithOptions);
       setSearchTerm("");
       setProducts([]);
       setIsExpanded(false);
@@ -241,7 +261,20 @@ function InlineProductSearch({
   };
 
   const handleVariantSelection = (selectedVariant: B2BProduct) => {
-    onSelectProduct(selectedVariant);
+    // 🔧 ENHANCED: Ensure variant options are preserved when selecting from modal
+    const variantWithOptions: B2BProduct = {
+      ...selectedVariant,
+      option_values: selectedVariant.option_values || []
+    };
+    
+    console.log(`✅ Variant selected from modal:`, {
+      sku: selectedVariant.sku,
+      variantId: selectedVariant.variantId,
+      optionCount: selectedVariant.option_values?.length || 0,
+      options: selectedVariant.option_values
+    });
+    
+    onSelectProduct(variantWithOptions);
     setVariantModalOpen(false);
     setParentProductForVariants(null);
   };
@@ -286,7 +319,31 @@ function InlineProductSearch({
     setParentProductForModifiers(null);
   };
 
-  const formatVariantOptions = (options: any[]) => {
+  // 🔧 ENHANCED: Helper function to format variant options for display
+  const formatVariantOptions = (optionValues: VariantOption[] | Array<{option_display_name: string; label: string}>) => {
+    if (!optionValues || optionValues.length === 0) return '';
+    return optionValues.map(opt => {
+      // Handle both old and new format
+      const displayName = opt.option_display_name || 'Option';
+      const label = opt.label || 'Unknown';
+      return `${displayName}: ${label}`;
+    }).join(', ');
+  };
+  
+  // 🔍 Helper function to validate variant option completeness
+  const validateVariantOptions = (product: B2BProduct): boolean => {
+    // If product has a specific variantId, it should have option values
+    if (product.variantId && product.variantId !== "0" && product.variantId !== "") {
+      if (!product.option_values || product.option_values.length === 0) {
+        console.warn(`⚠️  Product ${product.sku} has variantId but missing option values`);
+        return false;
+      }
+    }
+    return true;
+  };
+  
+  // 🔧 LEGACY: Original format function for backward compatibility
+  const formatVariantOptionsLegacy = (options: any[]) => {
     if (!options || options.length === 0) return '';
     return options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ');
   };
