@@ -1,12 +1,11 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ErrorMascot } from "@/components/error-mascot";
-import { useErrorMascot } from "@/hooks/useErrorMascot";
 import { Bug, Wifi, Shield, Clock, AlertTriangle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
 
 export default function ErrorDemo() {
-  const { errorState, handleNetworkError, handleAuthError, handleApiError, handleTimeoutError, showError, clearError } = useErrorMascot();
+  const { toast } = useToast();
 
   const errorDemos = [
     {
@@ -14,35 +13,35 @@ export default function ErrorDemo() {
       description: "Simulate a connection problem",
       icon: <Wifi className="h-4 w-4" />,
       color: "bg-red-50 border-red-200",
-      action: () => handleNetworkError("Failed to connect to server. Please check your internet connection.")
+      action: () => toast({ title: "Network Error", description: "Failed to connect to server. Please check your internet connection.", variant: "destructive" })
     },
     {
       title: "Authentication Error", 
       description: "Simulate login issues",
       icon: <Shield className="h-4 w-4" />,
       color: "bg-yellow-50 border-yellow-200",
-      action: () => handleAuthError("Your session has expired. Please log in again to continue.")
+      action: () => toast({ title: "Authentication Error", description: "Your session has expired. Please log in again to continue.", variant: "destructive" })
     },
     {
       title: "API Error",
       description: "Simulate server problems",
       icon: <Bug className="h-4 w-4" />,
       color: "bg-purple-50 border-purple-200", 
-      action: () => handleApiError("The BigCommerce API is temporarily unavailable. Please try again later.")
+      action: () => toast({ title: "API Error", description: "The BigCommerce API is temporarily unavailable. Please try again later.", variant: "destructive" })
     },
     {
       title: "Timeout Error",
       description: "Simulate slow responses",
       icon: <Clock className="h-4 w-4" />,
       color: "bg-orange-50 border-orange-200",
-      action: () => handleTimeoutError("Request took too long to complete. The server might be busy.")
+      action: () => toast({ title: "Timeout Error", description: "Request took too long to complete. The server might be busy.", variant: "destructive" })
     },
     {
       title: "Generic Error",
       description: "Simulate unexpected issues",
       icon: <AlertTriangle className="h-4 w-4" />,
       color: "bg-gray-50 border-gray-200",
-      action: () => showError("Something unexpected happened while processing your request.")
+      action: () => toast({ title: "Generic Error", description: "Something unexpected happened while processing your request.", variant: "destructive" })
     }
   ];
 
@@ -80,41 +79,19 @@ export default function ErrorDemo() {
               </CardContent>
             </Card>
           ))}
-
-          {errorState.error && (
-            <Button 
-              onClick={clearError}
-              variant="outline"
-              className="w-full"
-            >
-              Clear Error
-            </Button>
-          )}
         </div>
 
-        {/* Error mascot display */}
+        {/* Error notifications display */}
         <div className="space-y-4">
-          <h2 className="text-xl font-semibold text-gray-800">Error Mascot</h2>
-          {errorState.error ? (
-            <ErrorMascot
-              error={errorState.error}
-              errorType={errorState.errorType}
-              onRetry={() => {
-                console.log("Retry action triggered");
-                clearError();
-              }}
-              onDismiss={clearError}
-            />
-          ) : (
-            <Card className="bg-gray-50 border-gray-200">
-              <CardContent className="p-8 text-center">
-                <div className="text-6xl mb-4">🦸‍♂️</div>
-                <p className="text-gray-600">
-                  Click on an error type above to see our helpful mascots in action!
-                </p>
-              </CardContent>
-            </Card>
-          )}
+          <h2 className="text-xl font-semibold text-gray-800">Error Notifications</h2>
+          <Card className="bg-gray-50 border-gray-200">
+            <CardContent className="p-8 text-center">
+              <div className="text-6xl mb-4">🔔</div>
+              <p className="text-gray-600">
+                Click on an error type above to see toast notifications!
+              </p>
+            </CardContent>
+          </Card>
         </div>
       </div>
 
