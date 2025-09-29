@@ -14022,17 +14022,11 @@ ${urls}`
         webhookLog.shouldGenerateInvoice = true;
         result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true for any status
       } else if (shouldCreateInvoice && !shouldSendInvoice) {
-        console.log(`📝 Order ${orderId} in pending state (${order.status}) - adding to delayed processing queue`);
+        console.log(`📝 Creating invoice immediately for order ${orderId} in ${order.status} state via webhook`);
         
-        // Add to delayed processing queue instead of creating invoice immediately
-        const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
-        await delayedOrderProcessor.createPendingOrder(orderId, order.status);
-        
-        webhookLog.shouldGenerateInvoice = false; // Will be handled by delayed processor
-        result = { 
-          success: true, 
-          message: `Order ${orderId} added to delayed processing queue - will check status in 2 minutes` 
-        };
+        // Create invoice immediately instead of delaying
+        webhookLog.shouldGenerateInvoice = true;
+        result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true, create invoice immediately
       } else if (!shouldCreateInvoice && shouldSendInvoice) {
         console.log(`📧 Sending existing invoice for order ${orderId} - status: ${order.status}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = false; // Not generating, just sending
