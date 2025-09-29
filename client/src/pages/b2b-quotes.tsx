@@ -83,6 +83,14 @@ interface ModifierSelection {
   option_value: string | number;
 }
 
+// Variant Option interface matching BigCommerce B2B API structure
+interface VariantOption {
+  id: number;                    // option value ID
+  label: string;                 // display label (e.g., "Red", "Large")
+  option_id: number;             // option ID (e.g., color, size)
+  option_display_name: string;   // option name (e.g., "Color", "Size")
+}
+
 // B2B Product interface for API responses
 interface B2BProduct {
   productId: string;
@@ -97,13 +105,8 @@ interface B2BProduct {
   minQuantity: number;
   maxQuantity: number;
   image_url: string;
-  // Existing: for variants (different SKUs)
-  option_values: Array<{
-    id: number;
-    option_display_name: string;
-    label: string;
-    option_id: number;
-  }>;
+  // Enhanced: variant options with proper typing
+  option_values: VariantOption[];
   // NEW: for modifiers (customizations)
   modifiers?: ProductModifier[];
   hasVariants?: boolean;
@@ -123,6 +126,8 @@ interface QuoteLineItem {
   b2bProductData?: B2BProduct;
   // NEW: Support for modifier selections
   option_selections?: ModifierSelection[];
+  // Enhanced: Track variant option state
+  variant_options?: VariantOption[];
 }
 
 // Inline Product Search Component
@@ -1403,14 +1408,40 @@ export default function B2BQuotes() {
       const quoteData = {
         companyId: selectedCompanyId || null, // Can be null for temporary shipping quotes
         customerId: null,
-        lineItems: (extractedData.products || []).map(p => ({
-          productId: (p as any).b2bProductData?.productId || (p as any).productId || p.sku,
-          variantId: (p as any).b2bProductData?.variantId || (p as any).variantId || null,
-          sku: p.sku,
-          bigcommerce_id: (p as any).productId || (p as any).b2bProductData?.productId,
-          quantity: p.quantity || 1,
-          price: p.price
-        })),
+        lineItems: (extractedData.products || []).map(p => {
+          const lineItem: any = {
+            productId: (p as any).b2bProductData?.productId || (p as any).productId || p.sku,
+            variantId: (p as any).b2bProductData?.variantId || (p as any).variantId || null,
+            sku: p.sku,
+            bigcommerce_id: (p as any).productId || (p as any).b2bProductData?.productId,
+            quantity: p.quantity || 1,
+            price: p.price
+          };
+
+          // 🔧 CRITICAL FIX: Include variant option values for B2B API
+          const b2bData = (p as any).b2bProductData;
+          if (b2bData?.option_values && b2bData.option_values.length > 0) {
+            lineItem.options = b2bData.option_values.map((opt: VariantOption) => ({
+              optionId: opt.option_id,
+              optionValueId: opt.id,
+              optionDisplayName: opt.option_display_name,
+              optionLabel: opt.label
+            }));
+            console.log(`✅ Added ${lineItem.options.length} variant options for ${p.sku}:`, lineItem.options);
+          }
+
+          // Include modifier selections if present
+          const modifierSelections = (p as any).option_selections || b2bData?._modifier_selections;
+          if (modifierSelections && modifierSelections.length > 0) {
+            lineItem.option_selections = modifierSelections.map((selection: ModifierSelection) => ({
+              option_id: parseInt(selection.option_id.toString()),
+              option_value: selection.option_value
+            }));
+            console.log(`✅ Added ${lineItem.option_selections.length} modifier selections for ${p.sku}`);
+          }
+
+          return lineItem;
+        }),
         billingAddress: {
           firstName: 'Quote',
           lastName: 'Request',
