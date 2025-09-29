@@ -14,6 +14,7 @@ import {
   type BigCommerceOrder, 
   type BigCommerceProduct, 
   type BigCommerceProductDetails,
+  type User,
   type AuthorizedUser,
   products,
   orders,
