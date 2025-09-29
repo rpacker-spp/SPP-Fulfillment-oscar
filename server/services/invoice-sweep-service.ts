@@ -293,10 +293,10 @@ export class InvoiceSweepService {
           // 🔧 FIXED: Process completed orders - they need invoices for customer records
           if (orderStatus.toLowerCase().includes('completed')) {
             console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
+            // Skip payment method checks for completed orders - they always need invoices
           }
-          
           // Process "Awaiting Fulfillment" orders - these are paid and need invoices
-          if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
+          else if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
             console.log(`✅ Processing PAID order ${orderId} - awaiting fulfillment (status: ${orderStatus})`);
           }
           // Process unpaid orders only if "awaiting payment"
