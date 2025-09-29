@@ -1526,7 +1526,7 @@ export class DatabaseStorage implements IStorage {
       // Verify the update
       if (product.binPickingNumber) {
         // The returned object uses different field name - check both
-        const actualBin = updated.binPickingNumber || updated.bin_picking_number;
+        const actualBin = updated.binPickingNumber;
         if (!actualBin) {
           console.error(`[Storage] ERROR: Failed to update bin for ${product.sku}. Expected: ${product.binPickingNumber}, Got: ${actualBin}`);
           console.log(`[Storage] DEBUG: Updated object keys:`, Object.keys(updated));
