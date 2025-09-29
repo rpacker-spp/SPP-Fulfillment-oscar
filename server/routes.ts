@@ -12484,7 +12484,7 @@ ${urls}`
       const { createInvoice, sendInvoice } = await import('./services/invoice-service');
       
       if (sendEmail) {
-        const result = await sendInvoice(orderId, toEmail, ccEmail, req.user?.email);
+        const result = await sendInvoice(orderId, toEmail, ccEmail, false, req.user?.email, true);
         res.json(result);
       } else {
         const result = await createInvoice(orderId);
@@ -12657,7 +12657,7 @@ ${urls}`
           
           if (regeneratedResult.success) {
             // Now send the email with the new PDF
-            const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system');
+            const emailResult = await sendInvoice(invoice.orderId, invoice.billingEmail, undefined, true, 'system', false);
             
             if (emailResult.success) {
               console.log(`✅ Successfully regenerated and sent invoice for order ${invoice.orderId}`);
@@ -12837,7 +12837,7 @@ ${urls}`
       }
       
       const { sendInvoice } = await import('./services/invoice-service');
-      const result = await sendInvoice(invoice.orderId, toEmail, ccEmail, req.user?.email);
+      const result = await sendInvoice(invoice.orderId, toEmail, ccEmail, false, req.user?.email, true);
       
       res.json(result);
     } catch (error: any) {
@@ -12870,7 +12870,7 @@ ${urls}`
             continue;
           }
 
-          await sendInvoice(invoice.orderId, invoice.billingEmail, ccEmail, req.user?.email);
+          await sendInvoice(invoice.orderId, invoice.billingEmail, ccEmail, false, req.user?.email, true);
           results.push({ id, success: true });
         } catch (error: any) {
           console.error(`Failed to send invoice ${id}:`, error);
@@ -12920,7 +12920,7 @@ ${urls}`
 
           // Create the invoice (and send email if requested)
           const result = sendEmail 
-            ? await sendInvoice(orderId.toString(), undefined, undefined, req.user?.email)
+            ? await sendInvoice(orderId.toString(), undefined, undefined, false, req.user?.email, true)
             : await createInvoice(orderId.toString());
           
           if (result.success && result.invoice) {
@@ -14026,17 +14026,17 @@ ${urls}`
       if (shouldCreateInvoice && shouldSendInvoice) {
         console.log(`📧 Creating and sending invoice for order ${orderId} - status: ${order.status}, payment: ${order.payment_method}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = true;
-        result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true for any status
+        result = await sendInvoice(orderId, undefined, undefined, true, 'webhook', false); // allowDraft=true for any status
       } else if (shouldCreateInvoice && !shouldSendInvoice) {
         console.log(`📝 Creating invoice immediately for order ${orderId} in ${order.status} state via webhook`);
         
         // Create invoice immediately instead of delaying
         webhookLog.shouldGenerateInvoice = true;
-        result = await sendInvoice(orderId, undefined, undefined, true); // allowDraft=true, create invoice immediately
+        result = await sendInvoice(orderId, undefined, undefined, true, 'webhook', false); // allowDraft=true, create invoice immediately
       } else if (!shouldCreateInvoice && shouldSendInvoice) {
         console.log(`📧 Sending existing invoice for order ${orderId} - status: ${order.status}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = false; // Not generating, just sending
-        result = await sendInvoice(orderId);
+        result = await sendInvoice(orderId, undefined, undefined, false, 'webhook', false);
       }
       
       webhookLog.invoiceGenerated = result.success;
@@ -14520,7 +14520,7 @@ ${urls}`
               }
               
               // Use the order's BigCommerce ID to create/send invoice
-              const result = await sendInvoice(order.bigcommerceOrderId, undefined, undefined, allowDraft);
+              const result = await sendInvoice(order.bigcommerceOrderId, undefined, undefined, allowDraft, 'sweep', false);
               
               if (result.success) {
                 summary.created++;
@@ -14679,7 +14679,8 @@ ${urls}`
             undefined, // toEmail
             undefined, // ccEmail
             true,      // allowDraft
-            'Direct BC Backfill'
+            'Direct BC Backfill',
+            false      // manualOverride - automated operation
           );
 
           if (result.success) {
