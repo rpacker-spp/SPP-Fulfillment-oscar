@@ -351,4 +351,4 @@ self.addEventListener('notificationclick', event => {
 });
 
 // Log service worker lifecycle for debugging
-console.log(`[SW] Service Worker loaded - Version ${APP_VERSION} (Build ${BUILD_ID})`);
+console.log(`[SW] Service Worker loaded - Version ${APP_VERSION}`);

@@ -66,8 +66,12 @@ Preferred communication style: Simple, everyday language.
 - **Google Places API**: B2B address autocomplete fallback.
 ## Stability Improvements (September 30, 2025)
 
-### Service Worker System (v1.1.0)
-- Versioned caching with BUILD_ID-based cache keys
+### Service Worker System (v1.1.1 - Stable Cache Fix)
+- **CRITICAL FIX**: Eliminated volatile BUILD_ID (Date.now()) that caused hourly cache thrashing
+- Stable version-based caching using APP_VERSION only (caches persist across SW restarts)
+- Cache cleanup now preserves same-version caches (prevents fragmentation and quota exhaustion)
+- Reduced update check frequency from 1 minute to 15 minutes (prevents aggressive polling)
+- Conditional reload on controller change (only when user triggers update, not automatic)
 - Network-first for HTML, cache-first for hashed assets
 - Security: Removed `/api/auth/user` from caching (prevents PII exposure)
 - UpdatePrompt with proper waiting worker activation
