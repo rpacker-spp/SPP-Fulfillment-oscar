@@ -166,8 +166,13 @@ class VariantSyncService {
     
     this.currentSyncId = syncRecord.id;
 
+    // Timeout protection: 5 minutes max execution time
+    const TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
+    const startTime = Date.now();
+    let timedOut = false;
+
     try {
-      console.log(`[Variant Sync] Starting gradual variant sync (max ${maxPagesToProcess} pages)...`);
+      console.log(`[Variant Sync] Starting gradual variant sync (max ${maxPagesToProcess} pages, ${TIMEOUT_MS/1000}s timeout)...`);
       
       // Get total variant count and last synced page
       const variantInfo = await this.fetchFromBigCommerce('variants?limit=1');
@@ -187,8 +192,16 @@ class VariantSyncService {
       
       // Process variants page by page (limited batch)
       for (let page = this.lastSyncedPage + 1; page <= this.totalPages && pagesProcessed < maxPagesToProcess; page++) {
+        // Check timeout before processing each page
+        const elapsedTime = Date.now() - startTime;
+        if (elapsedTime > TIMEOUT_MS) {
+          console.log(`[Variant Sync] ⏰ TIMEOUT reached after ${Math.round(elapsedTime/1000)}s. Saving progress and stopping gracefully...`);
+          timedOut = true;
+          break;
+        }
+        
         try {
-          console.log(`[Variant Sync] Processing page ${page}/${this.totalPages}...`);
+          console.log(`[Variant Sync] Processing page ${page}/${this.totalPages} (${Math.round(elapsedTime/1000)}s elapsed)...`);
           const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}`);
           
           if (!response.data || response.data.length === 0) {
@@ -258,13 +271,21 @@ class VariantSyncService {
       
       // Determine if sync is complete
       const isComplete = this.lastSyncedPage >= this.totalPages;
-      const status = isComplete ? 'completed' : 'partial';
+      let status = isComplete ? 'completed' : 'partial';
+      let statusMessage = '';
+      
+      // Handle timeout case
+      if (timedOut) {
+        statusMessage = `Timeout after ${Math.round((Date.now() - startTime)/1000)}s - progress saved`;
+        console.log(`[Variant Sync] ⏰ ${statusMessage}`);
+      }
       
       // Update sync status
       await storage.updateSyncStatus(syncRecord.id, {
         status,
         completedAt: new Date(),
         recordsSynced: insertedCount,
+        errorMessage: timedOut ? statusMessage : undefined,
         syncDetails: {
           lastSyncedPage: this.lastSyncedPage,
           totalPages: this.totalPages,
@@ -272,11 +293,13 @@ class VariantSyncService {
           variantsFailed: failedCount,
           progressPercentage: Math.round((this.lastSyncedPage / this.totalPages) * 100),
           isComplete,
-          pagesProcessedThisRun: pagesProcessed
+          pagesProcessedThisRun: pagesProcessed,
+          timedOut
         }
       });
       
-      console.log(`[Variant Sync] Gradual sync ${status}. Pages processed: ${pagesProcessed}/${maxPagesToProcess}, Variants: ${insertedCount} inserted, ${failedCount} failed`);
+      const executionTime = Math.round((Date.now() - startTime)/1000);
+      console.log(`[Variant Sync] Gradual sync ${status} in ${executionTime}s. Pages processed: ${pagesProcessed}/${maxPagesToProcess}, Variants: ${insertedCount} inserted, ${failedCount} failed`);
       console.log(`[Variant Sync] Overall progress: ${this.lastSyncedPage}/${this.totalPages} pages (${Math.round((this.lastSyncedPage / this.totalPages) * 100)}%)`);
       
       const finalStatus = await storage.getSyncStatus('variants_gradual');
