@@ -1,6 +1,6 @@
 // Service Worker for Enhanced PWA Functionality
 // Stable version-based caching (no volatile BUILD_ID)
-const APP_VERSION = '1.1.3';
+const APP_VERSION = '1.1.4';
 const CACHE_NAME = `oscar-v${APP_VERSION}`;
 const STATIC_CACHE = `oscar-static-v${APP_VERSION}`;
 const DYNAMIC_CACHE = `oscar-dynamic-v${APP_VERSION}`;
