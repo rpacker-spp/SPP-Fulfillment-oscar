@@ -306,17 +306,38 @@ class VariantSyncService {
       return finalStatus!;
       
     } catch (error) {
-      // Mark sync as failed
-      await storage.updateSyncStatus(syncRecord.id, {
-        status: 'failed',
-        completedAt: new Date(),
-        errorMessage: error instanceof Error ? error.message : 'Unknown error'
-      });
+      console.error('[Variant Sync] ❌ Error during gradual sync:', error);
+      
+      // Always save progress even on error
+      const executionTime = Math.round((Date.now() - startTime)/1000);
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      
+      try {
+        await storage.updateSyncStatus(syncRecord.id, {
+          status: 'failed',
+          completedAt: new Date(),
+          errorMessage: `${errorMessage} (after ${executionTime}s)`,
+          syncDetails: {
+            lastSyncedPage: this.lastSyncedPage,
+            totalPages: this.totalPages,
+            progressPercentage: this.totalPages > 0 
+              ? Math.round((this.lastSyncedPage / this.totalPages) * 100) 
+              : 0,
+            executionTimeSeconds: executionTime,
+            errorOccurred: true
+          }
+        });
+        console.log(`[Variant Sync] Status updated to 'failed' with progress saved (page ${this.lastSyncedPage}/${this.totalPages})`);
+      } catch (updateError) {
+        console.error('[Variant Sync] ⚠️ Failed to update sync status:', updateError);
+      }
       
       throw error;
     } finally {
       this.isRunning = false;
       this.currentSyncId = null;
+      const totalTime = Math.round((Date.now() - startTime)/1000);
+      console.log(`[Variant Sync] Cleanup complete. Total execution time: ${totalTime}s`);
     }
   }
 
