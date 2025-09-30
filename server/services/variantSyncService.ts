@@ -256,7 +256,11 @@ class VariantSyncService {
           const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}`);
           
           if (!response.data || response.data.length === 0) {
-            console.log(`[Variant Sync] No data on page ${page}, continuing...`);
+            console.log(`[Variant Sync] No data on page ${page}, saving progress and continuing...`);
+            // Save progress even for empty pages to prevent regression
+            this.lastSyncedPage = page;
+            await this.saveSyncProgress(page, this.totalPages, insertedCount);
+            pagesProcessed++;
             continue;
           }
           
