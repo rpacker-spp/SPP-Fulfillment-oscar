@@ -34,7 +34,7 @@ class VariantSyncService {
 
   // Timeout-protected DB operation wrapper
   private async withDbTimeout<T>(operation: Promise<T>, timeoutMs: number = 5000, operationName: string = 'DB operation'): Promise<T | null> {
-    let timeoutId: NodeJS.Timeout;
+    let timeoutId: NodeJS.Timeout | undefined;
     
     const timeoutPromise = new Promise<never>((_, reject) => {
       timeoutId = setTimeout(() => reject(new Error(`${operationName} timeout after ${timeoutMs}ms`)), timeoutMs);
@@ -42,10 +42,10 @@ class VariantSyncService {
 
     try {
       const result = await Promise.race([operation, timeoutPromise]);
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
       return result;
     } catch (error) {
-      clearTimeout(timeoutId);
+      if (timeoutId) clearTimeout(timeoutId);
       if ((error as Error).message.includes('timeout')) {
         console.error(`[Variant Sync] ⏰ ${(error as Error).message}`);
         return null;
@@ -188,7 +188,7 @@ class VariantSyncService {
           totalPages: totalPages,
           variantsSynced: variantsSynced,
           progressPercentage: progressPercentage
-        }
+        } as Record<string, any>
       });
     }
   }
@@ -378,7 +378,7 @@ class VariantSyncService {
           isComplete,
           pagesProcessedThisRun: pagesProcessed,
           timedOut
-        }
+        } as Record<string, any>
       });
       
       const executionTime = Math.round((Date.now() - startTime)/1000);
@@ -408,7 +408,7 @@ class VariantSyncService {
               : 0,
             executionTimeSeconds: executionTime,
             errorOccurred: true
-          }
+          } as Record<string, any>
         });
         console.log(`[Variant Sync] Status updated to 'failed' with progress saved (page ${this.lastSyncedPage}/${this.totalPages})`);
       } catch (updateError) {
