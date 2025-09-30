@@ -14046,19 +14046,14 @@ ${urls}`
           }
         }
       } else if (eventType === 'statusUpdated') {
-        // For status update events: Send existing invoice if transitioning to confirmed state
-        // EXCLUDE "Order Confirmed" to prevent duplicates when orders go from Awaiting Payment → Order Confirmed
-        const confirmedStatuses = ['Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
+        // For status update events: Only send invoice on FIRST transition to confirmed state
+        // We'll check for existing invoice and history below in the main logic
+        const confirmedStatuses = ['Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch', 'Order Confirmed'];
         
         if (confirmedStatuses.includes(order.status)) {
           console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
           shouldSendInvoice = true;
-          // Don't create new invoice, just send existing one or create if missing
-        } else if (order.status === 'Order Confirmed') {
-          // Order Confirmed = payment received, ready to ship. Check if invoice exists.
-          console.log(`💰 Order ${orderId} confirmed (${previousStatus} → ${order.status}) - payment received, checking for existing invoice`);
-          // Don't skip - let the logic below handle invoice creation if missing
-          shouldSendInvoice = true;
+          // Will check if already sent below
         } else {
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
@@ -14086,12 +14081,21 @@ ${urls}`
         // For status updates, create invoice if it doesn't exist then send
         shouldCreateInvoice = true;
         console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
-      } else if (eventType === 'statusUpdated' && existingInvoice) {
-        // For status updates with existing invoice, skip to prevent duplicates
-        skipReason = 'status update but invoice already exists (preventing duplicate)';
-        shouldCreateInvoice = false;
-        shouldSendInvoice = false;
-        console.log(`⏭️ Skipping invoice resend for status update on ${orderId} - invoice already exists`);
+      } else if (eventType === 'statusUpdated' && existingInvoice && shouldSendInvoice) {
+        // For status updates with existing invoice, check if already sent
+        const invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
+        const alreadySent = invoiceHistory.some(h => h.action === 'sent');
+        
+        if (alreadySent) {
+          console.log(`✅ Invoice already sent for order ${orderId} - skipping status update resend`);
+          skipReason = 'invoice already sent previously (preventing duplicate)';
+          shouldCreateInvoice = false;
+          shouldSendInvoice = false;
+        } else {
+          console.log(`📧 Invoice exists but never sent for ${orderId} - will send now due to status update`);
+          // Keep shouldSendInvoice = true
+          shouldCreateInvoice = false; // Don't recreate
+        }
       }
       
       // Update webhook event record with order details (or create if no hash was provided)

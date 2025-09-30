@@ -515,23 +515,27 @@ export async function sendInvoice(
     const invoice = invoiceResult.invoice;
     const recipientEmail = toEmail || invoice.billingEmail;
     
-    // **EMAIL DEDUPLICATION LOGIC** - Prevent multiple emails for same invoice
+    // **ENHANCED EMAIL DEDUPLICATION LOGIC** - Prevent multiple emails for same invoice
     const recentHistory = await storage.getInvoiceHistory(invoice.id);
     const recentEmailSends = recentHistory.filter(h => h.action === 'sent');
     
-    // Check if email was sent recently (within last 5 minutes) to prevent duplicates
-    const fiveMinutesAgo = new Date(Date.now() - 5 * 60 * 1000);
-    const recentSends = recentEmailSends.filter(h => h.createdAt && h.createdAt > fiveMinutesAgo);
+    // Check if email was sent recently (within last 30 minutes for webhooks, 5 minutes otherwise) to prevent duplicates
+    const deduplicationWindow = performedBy === 'webhook' ? 30 * 60 * 1000 : 5 * 60 * 1000; // 30 min for webhooks, 5 min otherwise
+    const windowStart = new Date(Date.now() - deduplicationWindow);
+    const recentSends = recentEmailSends.filter(h => h.createdAt && h.createdAt > windowStart);
     
-    if (recentSends.length > 0 && !performedBy) {
-      // Skip automated duplicate emails, but allow manual sends
+    if (recentSends.length > 0 && !manualOverride) {
+      // Skip automated duplicate emails (webhooks, sweep service), but allow manual sends with override
       const lastSend = recentSends[recentSends.length - 1];
-      console.log(`🚫 Skipping duplicate email for order ${orderId} - last sent ${lastSend.createdAt} by ${lastSend.performedBy}`);
+      const minutesAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / 60000);
+      console.log(`🚫 Skipping duplicate email for order ${orderId} - last sent ${minutesAgo} minutes ago by ${lastSend.performedBy}`);
       return {
         success: true,
         invoice,
-        message: `Email already sent recently for order ${orderId}`,
-        skipReason: 'duplicate_prevention'
+        message: `Email already sent ${minutesAgo} minutes ago for order ${orderId}`,
+        skipReason: 'duplicate_prevention',
+        lastSentAt: lastSend.createdAt,
+        lastSentBy: lastSend.performedBy
       };
     }
     
