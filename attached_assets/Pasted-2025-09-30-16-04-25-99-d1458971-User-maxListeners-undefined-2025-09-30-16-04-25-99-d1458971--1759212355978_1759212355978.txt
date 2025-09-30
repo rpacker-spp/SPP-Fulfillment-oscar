@@ -1,0 +1,144 @@
+2025-09-30 16:04:25.99
+d1458971
+User
+_maxListeners: undefined,
+2025-09-30 16:04:25.99
+d1458971
+User
+_binaryType: 'arraybuffer',
+2025-09-30 16:04:25.99
+d1458971
+User
+_closeCode: 1006,
+2025-09-30 16:04:25.99
+d1458971
+User
+_closeFrameReceived: false,
+2025-09-30 16:04:25.99
+d1458971
+User
+_closeFrameSent: false,
+2025-09-30 16:04:25.99
+d1458971
+User
+_closeMessage: ,
+2025-09-30 16:04:25.99
+d1458971
+User
+_closeTimer: null,
+2025-09-30 16:04:25.99
+d1458971
+User
+_errorEmitted: true,
+2025-09-30 16:04:25.99
+d1458971
+User
+_extensions: {},
+2025-09-30 16:04:25.99
+d1458971
+User
+_paused: false,
+2025-09-30 16:04:25.99
+d1458971
+User
+_protocol: '',
+2025-09-30 16:04:25.99
+d1458971
+User
+_readyState: 3,
+2025-09-30 16:04:25.99
+d1458971
+User
+_receiver: null,
+2025-09-30 16:04:25.99
+d1458971
+User
+_sender: null,
+2025-09-30 16:04:25.99
+d1458971
+User
+_socket: null,
+2025-09-30 16:04:25.99
+d1458971
+User
+_bufferedAmount: 0,
+2025-09-30 16:04:25.99
+d1458971
+User
+_isServer: false,
+2025-09-30 16:04:25.99
+d1458971
+User
+_redirects: 0,
+2025-09-30 16:04:25.99
+d1458971
+User
+_autoPong: true,
+2025-09-30 16:04:25.99
+d1458971
+User
+_url: 'wss://ep-proud-cell-a7arb534-pooler.ap-southeast-2.aws.neon.tech/v2',
+2025-09-30 16:04:25.99
+d1458971
+User
+_req: null,
+2025-09-30 16:04:25.99
+d1458971
+User
+[Symbol(shapeMode)]: false,
+2025-09-30 16:04:25.99
+d1458971
+User
+[Symbol(kCapture)]: false
+2025-09-30 16:04:25.99
+d1458971
+User
+},
+2025-09-30 16:04:25.99
+d1458971
+User
+[Symbol(kType)]: 'error',
+2025-09-30 16:04:25.99
+d1458971
+User
+[Symbol(kError)]: AggregateError [ETIMEDOUT]:
+2025-09-30 16:04:25.99
+d1458971
+User
+at internalConnectMultiple (node:net:1122:18)
+2025-09-30 16:04:25.99
+d1458971
+User
+at internalConnectMultiple (node:net:1190:5)
+2025-09-30 16:04:25.99
+d1458971
+User
+at Timeout.internalConnectMultipleTimeout (node:net:1716:5)
+2025-09-30 16:04:25.99
+d1458971
+User
+at listOnTimeout (node:internal/timers:583:11)
+2025-09-30 16:04:25.99
+d1458971
+User
+at process.processTimers (node:internal/timers:519:7) {
+2025-09-30 16:04:25.99
+d1458971
+User
+code: 'ETIMEDOUT',
+2025-09-30 16:04:25.99
+d1458971
+User
+[errors]: [ [Error], [Error], [Error], [Error], [Error], [Error] ]
+2025-09-30 16:04:25.99
+d1458971
+User
+},
+2025-09-30 16:04:25.99
+d1458971
+User
+[Symbol(kMessage)]: ''
+2025-09-30 16:04:25.99
+d1458971
+User
+}
