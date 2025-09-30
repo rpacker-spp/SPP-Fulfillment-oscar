@@ -1,0 +1,68 @@
+2025-09-30 15:34:17.18
+7ab8203a
+User
+Error creating invoice: TimeoutError: Timed out after 30000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at runNextTicks (node:internal/process/task_queues:60:5)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at process.processTimers (node:internal/timers:516:9)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3076:19)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4931:37)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5016:27)
+2025-09-30 15:34:17.18
+7ab8203a
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18220:18)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+Error sending invoice: TimeoutError: Timed out after 30000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at runNextTicks (node:internal/process/task_queues:60:5)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at process.processTimers (node:internal/timers:516:9)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3076:19)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4931:37)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5016:27)
+2025-09-30 15:34:17.45
+7ab8203a
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18220:18)
+2025-09-30 15:34:17.59
+7ab8203a
+User
+❌ Failed to generate invoice for order 483859: Failed to send invoice
