@@ -162,8 +162,9 @@ class DelayedOrderProcessor {
       const currentStatus = await this.fetchOrderStatus(orderId);
       
       if (!currentStatus) {
-        console.error(`❌ Could not fetch status for order ${orderId}`);
-        await this.handleFailedCheck(pendingOrder);
+        // Order doesn't exist or can't be fetched - mark as completed with error
+        console.log(`⚠️ Order ${orderId} could not be fetched - marking as completed`);
+        await this.markOrderCompleted(orderId, 'order_not_found_or_invalid');
         return;
       }
 
@@ -246,6 +247,12 @@ class DelayedOrderProcessor {
         throw new Error('BigCommerce credentials not configured');
       }
 
+      // Validate order ID format
+      if (!orderId || orderId.trim() === '') {
+        console.error(`❌ Invalid order ID: empty or null`);
+        return null;
+      }
+
       const response = await fetch(
         `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
         {
@@ -257,14 +264,34 @@ class DelayedOrderProcessor {
       );
 
       if (!response.ok) {
-        throw new Error(`API request failed: ${response.statusText}`);
+        // Handle specific error cases
+        if (response.status === 404) {
+          console.log(`⚠️ Order ${orderId} not found in BigCommerce (404) - likely deleted or invalid`);
+          return null;
+        }
+        if (response.status === 400) {
+          console.log(`⚠️ Bad request for order ${orderId} (400) - invalid order ID format`);
+          return null;
+        }
+        if (response.status === 401 || response.status === 403) {
+          console.error(`❌ Authentication error for order ${orderId} (${response.status}) - check API credentials`);
+          throw new Error(`Authentication failed: ${response.statusText}`);
+        }
+        
+        // Log the full error response for debugging
+        const errorText = await response.text();
+        console.error(`❌ BigCommerce API error for order ${orderId}: ${response.status} ${response.statusText}`, errorText);
+        throw new Error(`BigCommerce API error: ${response.status}`);
       }
 
       const order = await response.json();
       return order.status || null;
 
     } catch (error) {
-      console.error(`❌ Error fetching order status for ${orderId}:`, error);
+      // Only log errors that are unexpected (not 400/404 which are handled above)
+      if (error instanceof Error && !error.message.includes('404') && !error.message.includes('400')) {
+        console.error(`❌ Error fetching order status for ${orderId}:`, error);
+      }
       return null;
     }
   }
