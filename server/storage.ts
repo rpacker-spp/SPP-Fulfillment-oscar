@@ -266,6 +266,7 @@ export interface IStorage {
   createSyncStatus(status: InsertSyncStatus): Promise<SyncStatus>;
   updateSyncStatus(id: number, updates: Partial<InsertSyncStatus>): Promise<SyncStatus>;
   getActiveSyncs(): Promise<SyncStatus[]>;
+  cancelStuckSyncs(): Promise<number>;
   
   // Invoice operations
   getInvoice(id: number): Promise<Invoice | undefined>;
@@ -1617,6 +1618,28 @@ export class DatabaseStorage implements IStorage {
       .from(syncStatus)
       .where(eq(syncStatus.status, 'running'))
       .orderBy(desc(syncStatus.startedAt));
+  }
+
+  async cancelStuckSyncs(): Promise<number> {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    
+    const result = await db
+      .update(syncStatus)
+      .set({
+        status: 'cancelled',
+        completedAt: new Date(),
+        errorMessage: 'Cancelled on startup - sync was stuck from previous session'
+      })
+      .where(
+        and(
+          eq(syncStatus.status, 'running'),
+          sql`${syncStatus.startedAt} < ${oneHourAgo}`
+        )
+      )
+      .returning();
+    
+    console.log(`[Storage] Cancelled ${result.length} stuck sync records older than 1 hour`);
+    return result.length;
   }
   
   // Invoice operations

@@ -177,6 +177,16 @@ app.use((req, res, next) => {
 async function initializeBackgroundSync() {
   const { syncService } = await import('./services/syncService');
   const { variantSyncService } = await import('./services/variantSyncService');
+  const { storage } = await import('./storage');
+  
+  // CRITICAL FIX: Clean up stuck sync records from previous crashes/restarts
+  try {
+    console.log('[Sync] Cleaning up stuck sync records from previous sessions...');
+    await storage.cancelStuckSyncs();
+    console.log('[Sync] Stuck sync cleanup completed');
+  } catch (error) {
+    console.error('[Sync] Failed to clean up stuck syncs:', error);
+  }
   
   // Initial order sync to catch up on missing orders
   setTimeout(async () => {
