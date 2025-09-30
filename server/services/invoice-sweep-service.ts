@@ -152,7 +152,15 @@ export class InvoiceSweepService {
   async performSweep(): Promise<SweepResult> {
     if (this.isRunning) {
       console.log('⏳ Sweep already in progress, skipping this run');
-      throw new Error('Sweep already in progress');
+      return {
+        sweepId: `sweep-skipped-${Date.now()}`,
+        timestamp: new Date(),
+        ordersChecked: 0,
+        invoicesCreated: 0,
+        errors: 0,
+        processingTimeMs: 0,
+        errorDetails: ['Sweep already in progress']
+      };
     }
 
     const startTime = Date.now();
