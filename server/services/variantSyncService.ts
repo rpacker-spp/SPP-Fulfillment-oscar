@@ -34,13 +34,18 @@ class VariantSyncService {
 
   // Timeout-protected DB operation wrapper
   private async withDbTimeout<T>(operation: Promise<T>, timeoutMs: number = 5000, operationName: string = 'DB operation'): Promise<T | null> {
+    let timeoutId: NodeJS.Timeout;
+    
     const timeoutPromise = new Promise<never>((_, reject) => {
-      setTimeout(() => reject(new Error(`${operationName} timeout after ${timeoutMs}ms`)), timeoutMs);
+      timeoutId = setTimeout(() => reject(new Error(`${operationName} timeout after ${timeoutMs}ms`)), timeoutMs);
     });
 
     try {
-      return await Promise.race([operation, timeoutPromise]);
+      const result = await Promise.race([operation, timeoutPromise]);
+      clearTimeout(timeoutId);
+      return result;
     } catch (error) {
+      clearTimeout(timeoutId);
       if ((error as Error).message.includes('timeout')) {
         console.error(`[Variant Sync] ⏰ ${(error as Error).message}`);
         return null;
