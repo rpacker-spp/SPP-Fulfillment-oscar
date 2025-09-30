@@ -319,7 +319,11 @@ class VariantSyncService {
         console.log(`[Variant Sync] ⏰ ${statusMessage}`);
       }
       
-      // Update sync status
+      // Update sync status with safe progress calculation
+      const finalProgressPercentage = this.totalPages > 0
+        ? Math.round((this.lastSyncedPage / this.totalPages) * 100)
+        : 0;
+        
       await storage.updateSyncStatus(syncRecord.id, {
         status,
         completedAt: new Date(),
@@ -330,7 +334,7 @@ class VariantSyncService {
           totalPages: this.totalPages,
           variantsSynced: insertedCount,
           variantsFailed: failedCount,
-          progressPercentage: Math.round((this.lastSyncedPage / this.totalPages) * 100),
+          progressPercentage: finalProgressPercentage,
           isComplete,
           pagesProcessedThisRun: pagesProcessed,
           timedOut
@@ -339,7 +343,7 @@ class VariantSyncService {
       
       const executionTime = Math.round((Date.now() - startTime)/1000);
       console.log(`[Variant Sync] Gradual sync ${status} in ${executionTime}s. Pages processed: ${pagesProcessed}/${maxPagesToProcess}, Variants: ${insertedCount} inserted, ${failedCount} failed`);
-      console.log(`[Variant Sync] Overall progress: ${this.lastSyncedPage}/${this.totalPages} pages (${Math.round((this.lastSyncedPage / this.totalPages) * 100)}%)`);
+      console.log(`[Variant Sync] Overall progress: ${this.lastSyncedPage}/${this.totalPages} pages (${finalProgressPercentage}%)`);
       
       const finalStatus = await storage.getSyncStatus('variants_gradual');
       return finalStatus!;
