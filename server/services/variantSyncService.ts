@@ -116,17 +116,17 @@ class VariantSyncService {
                sync_details->>'totalPages' as total_pages
         FROM sync_status 
         WHERE sync_type = 'variants_gradual' 
-          AND status IN ('running', 'completed')
+          AND status IN ('running', 'completed', 'partial')
         ORDER BY started_at DESC 
         LIMIT 1
       `);
       
       if (result.rows.length > 0) {
         const row = result.rows[0] as any;
-        return {
-          lastPage: parseInt(row.last_page || '0'),
-          totalPages: parseInt(row.total_pages || '0')
-        };
+        const lastPage = parseInt(row.last_page || '0');
+        const totalPages = parseInt(row.total_pages || '0');
+        console.log(`[Variant Sync] Resuming from previous sync: page ${lastPage}/${totalPages}`);
+        return { lastPage, totalPages };
       }
     } catch (error) {
       console.log('[Variant Sync] No previous sync progress found, starting from page 1');
