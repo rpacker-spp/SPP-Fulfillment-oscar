@@ -157,15 +157,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // PDF generation health check
   app.get('/api/health/pdf', async (req, res) => {
     try {
-      const { generateInvoicePDF } = await import('./services/invoice-pdf');
       const { execSync } = await import('child_process');
+      const chromium = await import('@sparticuz/chromium');
       
       // Check if Chromium is available
       let chromiumPath = null;
       try {
-        chromiumPath = execSync('which chromium').toString().trim();
+        // Try to get the serverless chromium path
+        chromiumPath = await chromium.executablePath();
       } catch {
-        // Chromium not found in PATH
+        // Fall back to system chromium
+        try {
+          chromiumPath = execSync('which chromium').toString().trim();
+        } catch {
+          // Chromium not found
+        }
       }
       
       res.json({
@@ -173,8 +179,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
         timestamp: new Date().toISOString(),
         checks: {
           chromium: chromiumPath ? 'ok' : 'not_found',
-          chromiumPath: chromiumPath || 'Using bundled Puppeteer chromium',
-          pdfService: 'ok'
+          chromiumPath: chromiumPath || 'Chromium not available',
+          pdfService: 'ok',
+          chromiumManager: 'enabled'
         }
       });
     } catch (error) {

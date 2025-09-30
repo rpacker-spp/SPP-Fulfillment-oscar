@@ -1,5 +1,4 @@
-import puppeteer from "puppeteer";
-import chromium from "@sparticuz/chromium";
+import { launchBrowser, retryOperation } from "./chromium-manager";
 import { Invoice } from "@shared/schema";
 import * as fs from "fs/promises";
 import * as fsSync from "fs";
@@ -668,48 +667,30 @@ function generateInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(
   data: InvoiceData,
 ): Promise<{ pdfBuffer: Buffer; fileName: string }> {
-  // Use serverless-optimized Chromium for Reserved VM compatibility
-  const executablePath = await chromium.executablePath();
-  console.log(`✅ Using serverless Chromium: ${executablePath}`);
-  
-  const browser = await puppeteer.launch({
-    headless: true, // Use headless mode
-    executablePath,
-    timeout: 60000, // 60 second timeout for production
-    dumpio: false, // Disable verbose output in production
-    args: [
-      ...chromium.args,
-      '--no-sandbox',
-      '--disable-setuid-sandbox',
-      '--disable-dev-shm-usage',
-      '--disable-gpu',
-      '--no-first-run',
-      '--no-zygote',
-      '--single-process', // Required for serverless
-      '--disable-web-security',
-      '--disable-features=VizDisplayCompositor',
-      '--disable-dev-tools',
-    ],
+  return retryOperation(async () => {
+    // Use the managed browser launcher to avoid ETXTBSY errors
+    const browser = await launchBrowser();
+    
+    try {
+      const page = await browser.newPage();
+      const html = generateInvoiceHTML(data);
+
+      await page.setContent(html, { waitUntil: "networkidle0" });
+
+      const pdfBuffer = await page.pdf({
+        format: "A4",
+        printBackground: true,
+        margin: { top: 0, right: 0, bottom: 0, left: 0 },
+      });
+
+      const fileName = `invoice-${data.orderId}-${Date.now()}.pdf`;
+      console.log(`✅ Generated PDF for invoice ${data.orderId}`);
+
+      return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
+    } finally {
+      await browser.close();
+    }
   });
-
-  try {
-    const page = await browser.newPage();
-    const html = generateInvoiceHTML(data);
-
-    await page.setContent(html, { waitUntil: "networkidle0" });
-
-    const pdfBuffer = await page.pdf({
-      format: "A4",
-      printBackground: true,
-      margin: { top: 0, right: 0, bottom: 0, left: 0 },
-    });
-
-    const fileName = `invoice-${data.orderId}-${Date.now()}.pdf`;
-
-    return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
-  } finally {
-    await browser.close();
-  }
 }
 
 export async function saveInvoicePDF(

@@ -1,0 +1,116 @@
+2025-09-30 16:49:13.18
+d252dc75
+User
+Error creating invoice: Error: spawn ETXTBSY
+2025-09-30 16:49:13.18
+d252dc75
+User
+at ChildProcess.spawn (node:internal/child_process:420:11)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at Object.spawn (node:child_process:762:9)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at new Process (file:///home/runner/workspace/node_modules/@puppeteer/browsers/lib/esm/launch.js:151:45)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at launch (file:///home/runner/workspace/node_modules/@puppeteer/browsers/lib/esm/launch.js:56:12)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:66:32)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3094:19)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4954:37)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5039:27)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18243:18) {
+2025-09-30 16:49:13.18
+d252dc75
+User
+errno: -26,
+2025-09-30 16:49:13.18
+d252dc75
+User
+code: 'ETXTBSY',
+2025-09-30 16:49:13.18
+d252dc75
+User
+syscall: 'spawn'
+2025-09-30 16:49:13.18
+d252dc75
+User
+}
+2025-09-30 16:49:13.18
+d252dc75
+User
+Error sending invoice: Error: spawn ETXTBSY
+2025-09-30 16:49:13.18
+d252dc75
+User
+at ChildProcess.spawn (node:internal/child_process:420:11)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at Object.spawn (node:child_process:762:9)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at new Process (file:///home/runner/workspace/node_modules/@puppeteer/browsers/lib/esm/launch.js:151:45)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at launch (file:///home/runner/workspace/node_modules/@puppeteer/browsers/lib/esm/launch.js:56:12)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:66:32)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3094:19)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4954:37)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5039:27)
+2025-09-30 16:49:13.18
+d252dc75
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18243:18) {
+2025-09-30 16:49:13.18
+d252dc75
+User
+errno: -26,
+2025-09-30 16:49:13.18
+d252dc75
+User
+code: 'ETXTBSY',
+2025-09-30 16:49:13.18
+d252dc75
+User
+syscall: 'spawn'
+2025-09-30 16:49:13.18
+d252dc75
+User
+}
+2025-09-30 16:49:13.18
+d252dc75
+User
+❌ Failed to generate invoice for order 483887: Failed to send invoice
