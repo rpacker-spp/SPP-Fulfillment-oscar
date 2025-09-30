@@ -1,67 +1,72 @@
 // Service Worker for Enhanced PWA Functionality
-// Simplified version to avoid browser conflicts
-const CACHE_VERSION = '1.0.0';
-const CACHE_NAME = `oscar-spp-v${CACHE_VERSION}`;
-const STATIC_CACHE = `oscar-static-v${CACHE_VERSION}`;
-const DYNAMIC_CACHE = `oscar-dynamic-v${CACHE_VERSION}`;
+// Version-based caching with automatic update detection
+const APP_VERSION = '1.1.0';
+const BUILD_ID = self.__BUILD_ID__ || Date.now();
+const CACHE_NAME = `oscar-v${APP_VERSION}-${BUILD_ID}`;
+const STATIC_CACHE = `oscar-static-v${APP_VERSION}-${BUILD_ID}`;
+const DYNAMIC_CACHE = `oscar-dynamic-v${APP_VERSION}-${BUILD_ID}`;
 
-// Resources to cache immediately
+console.log(`[SW] Version ${APP_VERSION} (Build ${BUILD_ID})`);
+
+// Resources to cache immediately (minimal for safety)
 const STATIC_ASSETS = [
-  '/',
-  '/manifest.json',
-  '/search',
-  '/lookup',
-  '/history',
-  '/dashboard'
+  '/manifest.json'
 ];
 
-// API endpoints that should be cached
+// API endpoints that should be cached (NEVER cache auth/user endpoints - PII risk!)
 const API_CACHE_PATTERNS = [
-  '/api/auth/user',
   '/api/orders',
   '/api/products'
 ];
 
-// Install event - simplified, no aggressive caching
+// Install event - create cache but don't aggressively prefetch
 self.addEventListener('install', event => {
-  console.log('[SW] Installing service worker');
+  console.log(`[SW] Installing version ${APP_VERSION} (Build ${BUILD_ID})`);
   event.waitUntil(
-    caches.open(STATIC_CACHE).then(cache => {
-      console.log('[SW] Cache ready');
-      // Don't cache everything immediately to avoid conflicts
-      return cache;
-    })
+    caches.open(STATIC_CACHE)
+      .then(cache => {
+        console.log('[SW] Caching minimal static assets');
+        return cache.addAll(STATIC_ASSETS);
+      })
+      .catch(err => {
+        console.error('[SW] Cache installation failed:', err);
+      })
   );
-  self.skipWaiting(); // Force activation
+  // Don't skipWaiting automatically - let user choose via update prompt
+  console.log('[SW] New version installed, waiting for activation');
 });
 
-// Activate event - clean up old caches
+// Activate event - clean up old caches and take control
 self.addEventListener('activate', event => {
-  console.log('[SW] Activating service worker');
+  console.log(`[SW] Activating version ${APP_VERSION} (Build ${BUILD_ID})`);
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          // Delete ALL caches that don't match current version
-          if (cacheName !== STATIC_CACHE && cacheName !== DYNAMIC_CACHE && cacheName !== CACHE_NAME) {
-            console.log('[SW] Deleting old cache:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => {
-      console.log('[SW] Service worker activated with version:', CACHE_VERSION);
-      // Notify all clients about the update
+    Promise.all([
+      // Clean up old caches
+      caches.keys().then(cacheNames => {
+        return Promise.all(
+          cacheNames.map(cacheName => {
+            // Delete ALL caches that don't match current build
+            if (!cacheName.includes(BUILD_ID.toString())) {
+              console.log('[SW] Deleting old cache:', cacheName);
+              return caches.delete(cacheName);
+            }
+          })
+        );
+      }),
+      // Take control of all clients immediately
+      self.clients.claim()
+    ]).then(() => {
+      console.log(`[SW] Activated and controlling clients (v${APP_VERSION})`);
+      // Notify all clients about successful activation
       return self.clients.matchAll().then(clients => {
         clients.forEach(client => {
           client.postMessage({
-            type: 'SERVICE_WORKER_UPDATED',
-            version: CACHE_VERSION
+            type: 'SW_ACTIVATED',
+            version: APP_VERSION,
+            buildId: BUILD_ID
           });
         });
       });
-    }).then(() => {
-      return self.clients.claim(); // Take control immediately
     })
   );
 });
@@ -69,10 +74,20 @@ self.addEventListener('activate', event => {
 // Listen for messages from clients
 self.addEventListener('message', event => {
   if (event.data && event.data.type === 'SKIP_WAITING') {
+    console.log('[SW] Received SKIP_WAITING, activating new version');
     self.skipWaiting();
   }
   
+  if (event.data && event.data.type === 'GET_VERSION') {
+    event.ports[0].postMessage({
+      type: 'VERSION_INFO',
+      version: APP_VERSION,
+      buildId: BUILD_ID
+    });
+  }
+  
   if (event.data && event.data.type === 'CLEAR_CACHE') {
+    console.log('[SW] Received CLEAR_CACHE request');
     event.waitUntil(
       caches.keys().then(cacheNames => {
         return Promise.all(
@@ -82,8 +97,10 @@ self.addEventListener('message', event => {
           })
         );
       }).then(() => {
-        // Notify client that cache is cleared
-        event.ports[0].postMessage({ type: 'CACHE_CLEARED' });
+        console.log('[SW] All caches cleared');
+        if (event.ports[0]) {
+          event.ports[0].postMessage({ type: 'CACHE_CLEARED' });
+        }
       })
     );
   }
@@ -109,6 +126,19 @@ self.addEventListener('fetch', event => {
     return;
   }
 
+  // Always use network-first for HTML to ensure fresh index.html
+  if (request.destination === 'document' || url.pathname === '/' || url.pathname.endsWith('.html')) {
+    event.respondWith(
+      fetch(request)
+        .then(response => {
+          // Don't cache HTML in production to ensure updates
+          return response;
+        })
+        .catch(() => caches.match(request))
+    );
+    return;
+  }
+  
   // In development, always use network-first for better update experience
   if (url.hostname === 'localhost' || url.hostname === '127.0.0.1') {
     event.respondWith(
@@ -215,7 +245,7 @@ async function handleNavigationRequest(request) {
   }
 }
 
-// Handle static asset requests
+// Handle static asset requests with cache-first for hashed assets
 async function handleStaticRequest(request) {
   const url = new URL(request.url);
   
@@ -225,19 +255,25 @@ async function handleStaticRequest(request) {
     return fetch(request);
   }
 
-  // Try cache first for static assets
-  const cachedResponse = await caches.match(request);
-  if (cachedResponse) {
-    return cachedResponse;
+  // For hashed assets (contain hash in filename), use cache-first
+  const isHashedAsset = /\.[a-f0-9]{8,}\./.test(url.pathname) || 
+                        url.pathname.includes('/assets/');
+  
+  if (isHashedAsset) {
+    // Try cache first for immutable hashed assets
+    const cachedResponse = await caches.match(request);
+    if (cachedResponse) {
+      return cachedResponse;
+    }
   }
 
   try {
-    // Fetch from network and cache
+    // Fetch from network
     const networkResponse = await fetch(request);
     
+    // Cache successful responses for same-origin assets
     if (networkResponse.ok && url.origin === self.location.origin) {
       const cache = await caches.open(STATIC_CACHE);
-      // Additional try-catch for cache.put to handle any remaining edge cases
       try {
         cache.put(request, networkResponse.clone());
       } catch (cacheError) {
@@ -247,6 +283,12 @@ async function handleStaticRequest(request) {
     
     return networkResponse;
   } catch (error) {
+    // Fallback to cache for network errors
+    const cachedResponse = await caches.match(request);
+    if (cachedResponse) {
+      console.log('[SW] Network failed, serving from cache:', request.url);
+      return cachedResponse;
+    }
     console.log('[SW] Failed to fetch static asset:', request.url);
     throw error;
   }
@@ -309,4 +351,7 @@ self.addEventListener('notificationclick', event => {
       clients.openWindow('/')
     );
   }
-});// Updated: Wed Aug  6 11:53:46 PM UTC 2025
+});
+
+// Log service worker lifecycle for debugging
+console.log(`[SW] Service Worker loaded - Version ${APP_VERSION} (Build ${BUILD_ID})`);

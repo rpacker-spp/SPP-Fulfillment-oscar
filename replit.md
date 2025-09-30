@@ -64,3 +64,24 @@ Preferred communication style: Simple, everyday language.
 - **Slack API**: Pick list notifications.
 - **Recharts**: Charting library for data visualization.
 - **Google Places API**: B2B address autocomplete fallback.
+## Stability Improvements (September 30, 2025)
+
+### Service Worker System (v1.1.0)
+- Versioned caching with BUILD_ID-based cache keys
+- Network-first for HTML, cache-first for hashed assets
+- Security: Removed `/api/auth/user` from caching (prevents PII exposure)
+- UpdatePrompt with proper waiting worker activation
+- Manual cache clear via `?clear-cache` parameter
+- Production cache headers configured
+
+### Error Handling
+- ErrorBoundary with auto-reset on route changes
+- Error count tracking for repeated failures
+- Enhanced UI with recovery options
+- Production-ready error logging
+
+### Observability
+- `/api/version` - Version tracking endpoint
+- `/api/health` - Database connectivity checks
+- `/api/health/pdf` - PDF generation capability checks
+- VersionIndicator component in UI

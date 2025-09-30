@@ -5,6 +5,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useLocation } from "wouter";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import Landing from "@/pages/landing";
 import Login from "@/pages/login";
@@ -44,9 +45,12 @@ import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
 import AppUpdatePrompt from "@/components/app-update-prompt";
 import { ServiceWorkerUpdater } from "@/components/ServiceWorkerUpdater";
+import { UpdatePrompt } from "@/components/UpdatePrompt";
+import { VersionIndicator } from "@/components/VersionIndicator";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { GlobalErrorHandler } from "@/components/global-error-handler";
 import { HeaderNavigation } from "@/components/header-navigation";
+import { usePWA } from "@/hooks/usePWA";
 
 function Router() {
   const { isAuthenticated, isLoading } = useAuth();
@@ -165,24 +169,33 @@ function Router() {
   );
 }
 
+function AppContent() {
+  const [location] = useLocation();
+  const { skipWaiting } = usePWA();
+  
+  return (
+    <div className="min-h-screen bg-gray-50">
+      <HeaderNavigation />
+      <main className="container mx-auto px-4 py-6">
+        <ErrorBoundary resetKeys={[location]}>
+          <Router />
+        </ErrorBoundary>
+      </main>
+      <PWAInstallPrompt />
+      <OfflineIndicator />
+      <UpdatePrompt onUpdate={skipWaiting} />
+      <VersionIndicator />
+      <GlobalErrorHandler />
+    </div>
+  );
+}
+
 function App() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
         <TooltipProvider>
-          <div className="min-h-screen bg-gray-50">
-            <HeaderNavigation />
-            <main className="container mx-auto px-4 py-6">
-              <ErrorBoundary>
-                <Router />
-              </ErrorBoundary>
-            </main>
-            <PWAInstallPrompt />
-            <OfflineIndicator />
-            <AppUpdatePrompt />
-            <ServiceWorkerUpdater />
-            <GlobalErrorHandler />
-          </div>
+          <AppContent />
           <Toaster />
         </TooltipProvider>
       </QueryClientProvider>

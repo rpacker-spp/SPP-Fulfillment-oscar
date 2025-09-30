@@ -2,30 +2,27 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 
-// PRODUCTION FIX: Force clear service worker and caches on every load
-// This clears the broken ErrorMascot cache that was deployed to production
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.getRegistrations().then(function(registrations) {
-    for(let registration of registrations) {
-      console.log('🧹 Clearing service worker cache');
-      registration.unregister();
-    }
-  });
-  
-  // Clear all caches
+// Service worker and caching handled by usePWA hook
+// Manual cache clear available via ?clear-cache query parameter if needed
+if (window.location.search.includes('clear-cache')) {
+  console.log('🧹 Manual cache clear requested');
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations().then(function(registrations) {
+      for(let registration of registrations) {
+        registration.unregister();
+      }
+    });
+  }
   if ('caches' in window) {
     caches.keys().then(function(names) {
       for (let name of names) {
-        console.log('🧹 Deleting cache:', name);
         caches.delete(name);
       }
     });
   }
-}
-
-// Clear browser cache and force reload to eliminate cached authentication issues
-if (window.location.search.includes('clear-cache')) {
-  window.location.replace(window.location.origin);
+  // Remove query parameter and reload
+  window.history.replaceState({}, '', window.location.pathname);
+  window.location.reload();
 }
 
 createRoot(document.getElementById("root")!).render(<App />);

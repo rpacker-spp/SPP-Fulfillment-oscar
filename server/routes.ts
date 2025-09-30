@@ -116,6 +116,76 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
+  // Version endpoint (public)
+  app.get('/api/version', (req, res) => {
+    const version = process.env.APP_VERSION || '1.1.0';
+    const buildId = process.env.BUILD_ID || Date.now().toString();
+    const nodeEnv = process.env.NODE_ENV || 'development';
+    
+    res.json({
+      version,
+      buildId,
+      environment: nodeEnv,
+      timestamp: new Date().toISOString()
+    });
+  });
+
+  // Health check endpoint (public)
+  app.get('/api/health', async (req, res) => {
+    try {
+      // Check database connection
+      const dbCheck = await db.select({ count: sql`1` }).from(orders).limit(1);
+      
+      res.json({
+        status: 'healthy',
+        timestamp: new Date().toISOString(),
+        version: process.env.APP_VERSION || '1.1.0',
+        checks: {
+          database: dbCheck ? 'ok' : 'error',
+          server: 'ok'
+        }
+      });
+    } catch (error) {
+      res.status(503).json({
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // PDF generation health check
+  app.get('/api/health/pdf', async (req, res) => {
+    try {
+      const { generateInvoicePDF } = await import('./services/invoice-pdf');
+      const { execSync } = await import('child_process');
+      
+      // Check if Chromium is available
+      let chromiumPath = null;
+      try {
+        chromiumPath = execSync('which chromium').toString().trim();
+      } catch {
+        // Chromium not found in PATH
+      }
+      
+      res.json({
+        status: 'healthy',
+        timestamp: new Date().toISOString(),
+        checks: {
+          chromium: chromiumPath ? 'ok' : 'not_found',
+          chromiumPath: chromiumPath || 'Using bundled Puppeteer chromium',
+          pdfService: 'ok'
+        }
+      });
+    } catch (error) {
+      res.status(503).json({
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {

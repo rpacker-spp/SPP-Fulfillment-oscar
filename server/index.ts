@@ -51,7 +51,7 @@ app.use((req, res, next) => {
   app.get('/sw.js', (req, res) => {
     res.setHeader('Content-Type', 'application/javascript');
     res.setHeader('Service-Worker-Allowed', '/');
-    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
     const swPath = path.resolve(process.cwd(), "public", "sw.js");
     res.sendFile(swPath);
   });
@@ -62,6 +62,30 @@ app.use((req, res, next) => {
     const manifestPath = path.resolve(process.cwd(), "public", "manifest.json");
     res.sendFile(manifestPath);
   });
+
+  // Add cache control headers for static assets in production
+  if (process.env.NODE_ENV === "production") {
+    app.use((req, res, next) => {
+      const url = req.url;
+      
+      // Immutable caching for hashed assets
+      if (/\.[a-f0-9]{8,}\.(js|css|woff2?|ttf|eot|svg|png|jpg|jpeg|gif|ico|webp)$/i.test(url)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+      // Cache assets in /assets/ folder as immutable
+      else if (url.includes('/assets/')) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      }
+      // No caching for HTML files
+      else if (url.endsWith('.html') || url === '/') {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.setHeader('Pragma', 'no-cache');
+        res.setHeader('Expires', '0');
+      }
+      
+      next();
+    });
+  }
 
   // Initialize webhook manager ONCE at startup (before routes)
   try {

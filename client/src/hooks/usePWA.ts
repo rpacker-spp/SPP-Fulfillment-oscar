@@ -26,6 +26,7 @@ export function usePWA() {
     canInstall: false,
     deferredPrompt: null
   });
+  const [registration, setRegistration] = useState<ServiceWorkerRegistration | null>(null);
 
   useEffect(() => {
     // Check if running as installed PWA
@@ -84,31 +85,53 @@ export function usePWA() {
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
 
-    // TEMPORARILY DISABLED: Service worker registration to fix caching issue
-    // Re-enable after confirming app works correctly
-    // if ('serviceWorker' in navigator) {
-    //   navigator.serviceWorker.register('/sw.js')
-    //     .then(registration => {
-    //       console.log('SW registered:', registration);
-    //       
-    //       // Listen for updates
-    //       registration.addEventListener('updatefound', () => {
-    //         const newWorker = registration.installing;
-    //         if (newWorker) {
-    //           newWorker.addEventListener('statechange', () => {
-    //             if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-    //               // New version available
-    //               console.log('New version available');
-    //             }
-    //           });
-    //         }
-    //       });
-    //     })
-    //     .catch(error => {
-    //       console.log('SW registration failed:', error);
-    //     });
-    // }
-    console.log('✅ Service worker registration temporarily disabled for debugging');
+    // Service worker registration with update detection
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js')
+        .then(reg => {
+          console.log('✅ Service worker registered:', reg.scope);
+          setRegistration(reg); // Store registration for update flow
+          
+          // Check for updates periodically
+          setInterval(() => {
+            reg.update();
+          }, 60000); // Check every minute
+          
+          // Listen for updates
+          reg.addEventListener('updatefound', () => {
+            const newWorker = reg.installing;
+            if (newWorker) {
+              console.log('🔄 New service worker installing...');
+              newWorker.addEventListener('statechange', () => {
+                if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+                  // New version available - notify user
+                  console.log('🎉 New version available!');
+                  setRegistration(reg); // Update registration reference
+                  window.dispatchEvent(new CustomEvent('sw-update-available', {
+                    detail: { registration: reg, newWorker }
+                  }));
+                }
+              });
+            }
+          });
+          
+          // Listen for controller change (activation)
+          navigator.serviceWorker.addEventListener('controllerchange', () => {
+            console.log('🔄 Service worker controller changed, reloading...');
+            window.location.reload();
+          });
+        })
+        .catch(error => {
+          console.error('❌ Service worker registration failed:', error);
+        });
+      
+      // Listen for messages from service worker
+      navigator.serviceWorker.addEventListener('message', (event) => {
+        if (event.data && event.data.type === 'SW_ACTIVATED') {
+          console.log(`✅ Service worker activated: v${event.data.version}`);
+        }
+      });
+    }
 
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
@@ -172,10 +195,49 @@ export function usePWA() {
     return null;
   };
 
+  const skipWaiting = () => {
+    // Post to waiting worker, not active controller
+    if (registration && registration.waiting) {
+      console.log('📨 Sending SKIP_WAITING to waiting service worker');
+      registration.waiting.postMessage({ type: 'SKIP_WAITING' });
+    } else {
+      console.warn('⚠️ No waiting service worker found');
+    }
+  };
+
+  const getVersion = async (): Promise<{ version: string; buildId: number } | null> => {
+    if ('serviceWorker' in navigator) {
+      const controller = navigator.serviceWorker.controller;
+      if (controller) {
+        return new Promise((resolve) => {
+          const messageChannel = new MessageChannel();
+          messageChannel.port1.onmessage = (event) => {
+            if (event.data.type === 'VERSION_INFO') {
+              resolve({
+                version: event.data.version,
+                buildId: event.data.buildId
+              });
+            }
+          };
+          controller.postMessage(
+            { type: 'GET_VERSION' },
+            [messageChannel.port2]
+          );
+          
+          // Timeout after 1 second
+          setTimeout(() => resolve(null), 1000);
+        });
+      }
+    }
+    return null;
+  };
+
   return {
     ...pwaState,
     installApp,
     requestPersistentStorage,
-    getStorageEstimate
+    getStorageEstimate,
+    skipWaiting,
+    getVersion
   };
 }
