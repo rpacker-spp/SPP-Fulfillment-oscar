@@ -38,6 +38,7 @@ import APManifestCorrection from "@/pages/ap-manifest-correction";
 import Geat2GoReconciliation from "@/pages/geat2go-reconciliation";
 import GscRedirects from "@/pages/gsc-redirects";
 import SyncMonitor from "@/pages/sync-monitor";
+import SyncLogs from "@/pages/sync-logs";
 import OrderStatus from "@/pages/order-status";
 import Invoices from "@/pages/invoices";
 import { BackupAdminPage } from "@/pages/backup-admin";
@@ -152,6 +153,9 @@ function Router() {
       </Route>
       <Route path="/admin/sync-monitor">
         <ProtectedRoute><SyncMonitor /></ProtectedRoute>
+      </Route>
+      <Route path="/sync-logs">
+        <ProtectedRoute><SyncLogs /></ProtectedRoute>
       </Route>
       <Route path="/admin/order-status">
         <ProtectedRoute><OrderStatus /></ProtectedRoute>

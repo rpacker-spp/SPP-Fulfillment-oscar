@@ -12214,6 +12214,24 @@ ${urls}`
     }
   });
 
+  // Get sync history
+  app.get('/api/admin/sync/history', isAuthenticated, requireAdmin, async (req, res) => {
+    try {
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
+      const history = await storage.getAllSyncStatus();
+      
+      // Sort by most recent first and limit results
+      const sortedHistory = history
+        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+        .slice(0, limit);
+      
+      res.json(sortedHistory);
+    } catch (error) {
+      console.error('Error fetching sync history:', error);
+      res.status(500).json({ message: "Failed to fetch sync history" });
+    }
+  });
+
   // Trigger product sync
   app.post('/api/admin/sync/products', isAuthenticated, requireAdmin, async (req, res) => {
     try {
