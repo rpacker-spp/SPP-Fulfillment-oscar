@@ -14,9 +14,12 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
+// Optimize connection string for Reserved VM - relax channel_binding for WebSocket compatibility
+const connectionString = process.env.DATABASE_URL.replace('channel_binding=require', 'channel_binding=prefer');
+
 // Configure pool for Reserved VM deployment with proper connection limits and timeouts
 export const pool = new Pool({ 
-  connectionString: process.env.DATABASE_URL,
+  connectionString,
   max: 10, // Maximum pool size for Reserved VM
   idleTimeoutMillis: 30000, // Close idle connections after 30s
   connectionTimeoutMillis: 20000, // Increased connection timeout for Reserved VM
