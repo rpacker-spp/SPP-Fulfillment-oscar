@@ -1,12 +1,11 @@
 // Service Worker for Enhanced PWA Functionality
-// Version-based caching with automatic update detection
-const APP_VERSION = '1.1.0';
-const BUILD_ID = self.__BUILD_ID__ || Date.now();
-const CACHE_NAME = `oscar-v${APP_VERSION}-${BUILD_ID}`;
-const STATIC_CACHE = `oscar-static-v${APP_VERSION}-${BUILD_ID}`;
-const DYNAMIC_CACHE = `oscar-dynamic-v${APP_VERSION}-${BUILD_ID}`;
+// Stable version-based caching (no volatile BUILD_ID)
+const APP_VERSION = '1.1.1';
+const CACHE_NAME = `oscar-v${APP_VERSION}`;
+const STATIC_CACHE = `oscar-static-v${APP_VERSION}`;
+const DYNAMIC_CACHE = `oscar-dynamic-v${APP_VERSION}`;
 
-console.log(`[SW] Version ${APP_VERSION} (Build ${BUILD_ID})`);
+console.log(`[SW] Version ${APP_VERSION} - Stable caching`);
 
 // Resources to cache immediately (minimal for safety)
 const STATIC_ASSETS = [
@@ -21,7 +20,7 @@ const API_CACHE_PATTERNS = [
 
 // Install event - create cache but don't aggressively prefetch
 self.addEventListener('install', event => {
-  console.log(`[SW] Installing version ${APP_VERSION} (Build ${BUILD_ID})`);
+  console.log(`[SW] Installing version ${APP_VERSION}`);
   event.waitUntil(
     caches.open(STATIC_CACHE)
       .then(cache => {
@@ -38,15 +37,15 @@ self.addEventListener('install', event => {
 
 // Activate event - clean up old caches and take control
 self.addEventListener('activate', event => {
-  console.log(`[SW] Activating version ${APP_VERSION} (Build ${BUILD_ID})`);
+  console.log(`[SW] Activating version ${APP_VERSION}`);
   event.waitUntil(
     Promise.all([
       // Clean up old caches
       caches.keys().then(cacheNames => {
         return Promise.all(
           cacheNames.map(cacheName => {
-            // Delete ALL caches that don't match current build
-            if (!cacheName.includes(BUILD_ID.toString())) {
+            // Delete caches from different versions only
+            if (cacheName.startsWith('oscar-') && !cacheName.includes(APP_VERSION)) {
               console.log('[SW] Deleting old cache:', cacheName);
               return caches.delete(cacheName);
             }
@@ -62,8 +61,7 @@ self.addEventListener('activate', event => {
         clients.forEach(client => {
           client.postMessage({
             type: 'SW_ACTIVATED',
-            version: APP_VERSION,
-            buildId: BUILD_ID
+            version: APP_VERSION
           });
         });
       });
@@ -81,8 +79,7 @@ self.addEventListener('message', event => {
   if (event.data && event.data.type === 'GET_VERSION') {
     event.ports[0].postMessage({
       type: 'VERSION_INFO',
-      version: APP_VERSION,
-      buildId: BUILD_ID
+      version: APP_VERSION
     });
   }
   

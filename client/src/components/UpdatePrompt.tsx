@@ -27,6 +27,8 @@ export function UpdatePrompt({ onUpdate }: UpdatePromptProps) {
 
   const handleUpdate = () => {
     setIsUpdating(true);
+    // Signal that this is a user-triggered update
+    window.dispatchEvent(new CustomEvent('sw-user-update'));
     onUpdate();
   };
 

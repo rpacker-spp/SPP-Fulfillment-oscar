@@ -92,10 +92,10 @@ export function usePWA() {
           console.log('✅ Service worker registered:', reg.scope);
           setRegistration(reg); // Store registration for update flow
           
-          // Check for updates periodically
+          // Check for updates periodically (reduced frequency to prevent cache thrashing)
           setInterval(() => {
             reg.update();
-          }, 60000); // Check every minute
+          }, 900000); // Check every 15 minutes
           
           // Listen for updates
           reg.addEventListener('updatefound', () => {
@@ -116,9 +116,19 @@ export function usePWA() {
           });
           
           // Listen for controller change (activation)
+          // Only reload if user explicitly triggered update via skipWaiting
+          let userTriggeredUpdate = false;
+          window.addEventListener('sw-user-update', () => {
+            userTriggeredUpdate = true;
+          });
+          
           navigator.serviceWorker.addEventListener('controllerchange', () => {
-            console.log('🔄 Service worker controller changed, reloading...');
-            window.location.reload();
+            if (userTriggeredUpdate) {
+              console.log('🔄 Service worker controller changed, reloading...');
+              window.location.reload();
+            } else {
+              console.log('🔄 Service worker controller changed (passive)');
+            }
           });
         })
         .catch(error => {
