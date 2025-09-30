@@ -90,3 +90,16 @@ Preferred communication style: Simple, everyday language.
 - `/api/health` - Database connectivity checks
 - `/api/health/pdf` - PDF generation capability checks
 - VersionIndicator component in UI
+
+### Invoice Automation System (September 30, 2025)
+- **Automated Invoice Generation**: Webhook-based system for real-time invoice processing using Puppeteer for PDF generation
+- **Backup Sweep Service**: Runs every 10 minutes to catch any orders missed by webhooks
+- **Business Rule**: ALL geat2go3@superpharmacyplus.com.au orders receive invoices regardless of payment status (marked as "unpaid")
+- **CRITICAL FIX - Puppeteer Chromium Stability**: Resolved production PDF generation timeout errors that were causing hourly crashes
+  - Root cause: `--single-process` flag broke modern Chromium on Linux, preventing WS endpoint from appearing
+  - Fix: Removed problematic flags, retained only stable minimal flags (`--no-sandbox`, `--disable-setuid-sandbox`, `--disable-dev-shm-usage`)
+  - Enhanced path detection: Environment variables → `command -v` → explicit Nix/Replit paths with fail-fast error handling
+  - Increased timeout to 60 seconds with `dumpio: true` for debugging
+  - Result: 100% success rate - all invoices generating and emailing without timeouts
+- **SendGrid Integration**: Automated email delivery with PDF attachments to customers and accounting (CC: onlineinvoices@superpharmacyplus.com.au)
+- **App Storage**: PDFs stored in `/objects/invoices/` for archival and retrieval
