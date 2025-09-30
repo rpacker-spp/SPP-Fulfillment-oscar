@@ -306,19 +306,26 @@ class VariantSyncService {
   // Get sync statistics
   async getSyncStats(): Promise<any> {
     try {
+      const progress = await this.getSyncProgress();
+      const targetVariants = progress.totalPages * 250; // Calculate from total pages
+      
       const result = await db.execute(sql`
         SELECT 
           COUNT(*) as total_products,
-          COUNT(CASE WHEN name LIKE 'Variant %' THEN 1 END) as synced_variants,
-          10855 as target_variants,
-          ROUND(COUNT(CASE WHEN name LIKE 'Variant %' THEN 1 END)::numeric / 10855 * 100, 1) as completion_percentage
+          COUNT(CASE WHEN name LIKE 'Variant %' THEN 1 END) as synced_variants
         FROM products
       `);
       
-      const progress = await this.getSyncProgress();
+      const syncedVariants = Number(result.rows[0]?.synced_variants || 0);
+      const completionPercentage = targetVariants > 0 
+        ? Math.round((syncedVariants / targetVariants) * 100 * 10) / 10
+        : 0;
       
       return {
-        ...result.rows[0],
+        total_products: result.rows[0]?.total_products,
+        synced_variants: syncedVariants,
+        target_variants: targetVariants,
+        completion_percentage: completionPercentage,
         lastSyncedPage: progress.lastPage,
         totalPages: progress.totalPages,
         pagesRemaining: Math.max(0, progress.totalPages - progress.lastPage)
