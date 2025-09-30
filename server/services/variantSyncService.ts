@@ -154,14 +154,18 @@ class VariantSyncService {
   }
 
   // Save sync progress to database
-  private async saveSyncProgress(lastPage: number, totalPages: number): Promise<void> {
+  private async saveSyncProgress(lastPage: number, totalPages: number, variantsSynced: number = 0): Promise<void> {
     if (this.currentSyncId) {
+      const progressPercentage = totalPages > 0 
+        ? Math.round((lastPage / totalPages) * 100) 
+        : 0;
+        
       await storage.updateSyncStatus(this.currentSyncId, {
         syncDetails: {
           lastSyncedPage: lastPage,
           totalPages: totalPages,
-          variantsSynced: lastPage * 250,
-          progressPercentage: Math.round((lastPage / totalPages) * 100)
+          variantsSynced: variantsSynced,
+          progressPercentage: progressPercentage
         }
       });
     }
@@ -271,7 +275,7 @@ class VariantSyncService {
           }
           
           // Save progress after each page
-          await this.saveSyncProgress(page, this.totalPages);
+          await this.saveSyncProgress(page, this.totalPages, insertedCount);
           this.lastSyncedPage = page;
           pagesProcessed++;
           
