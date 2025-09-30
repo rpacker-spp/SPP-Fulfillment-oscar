@@ -253,7 +253,8 @@ class VariantSyncService {
         
         try {
           console.log(`[Variant Sync] Processing page ${page}/${this.totalPages} (${Math.round(elapsedTime/1000)}s elapsed)...`);
-          const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}`);
+          // Include option_values in the variant request to get full variant details
+          const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}&include=option_values`);
           
           if (!response.data || response.data.length === 0) {
             console.log(`[Variant Sync] No data on page ${page}, saving progress and continuing...`);
@@ -292,12 +293,33 @@ class VariantSyncService {
                 }
               }
               
+              // Handle missing option_values gracefully
+              const hasOptionValues = variant.option_values && Array.isArray(variant.option_values) && variant.option_values.length > 0;
+              let variantName = `Variant ${variant.id}`;
+              let optionValues = [];
+              
+              if (hasOptionValues) {
+                // Use actual option values if available
+                variantName = `Variant ${variant.id} - ${variant.option_values.map((ov: any) => ov.label || ov.option_display_name || 'Unknown').join(', ')}`;
+                optionValues = variant.option_values;
+              } else {
+                // Fall back to SKU-based name if no option values
+                console.log(`[Variant Sync] ⚠️  Variant ${variant.sku || variant.id} has no option_values, using fallback name`);
+                variantName = `Variant ${variant.sku || variant.id}`;
+                // Create minimal option values structure to prevent errors
+                optionValues = [{
+                  option_id: 0,
+                  option_display_name: 'Default',
+                  label: variant.sku || `ID-${variant.id}`
+                }];
+              }
+              
               // Insert/update variant with timeout protection
               const dbOperation = db.execute(sql`
                 INSERT INTO products (
                   bigcommerce_id, sku, name, price, upc, bin_picking_number,
                   variant_options, inventory_level, gtin
-                ) VALUES (${variant.id}, ${variant.sku || `VAR-${variant.id}`}, ${`Variant ${variant.id} - ${variant.option_values?.map((ov: any) => ov.label).join(', ') || ''}`}, ${variant.price || 0}, ${variant.upc || null}, ${binNumber}, ${JSON.stringify(variant.option_values || [])}, ${variant.inventory_level || 0}, ${variant.gtin || null})
+                ) VALUES (${variant.id}, ${variant.sku || `VAR-${variant.id}`}, ${variantName}, ${variant.price || 0}, ${variant.upc || null}, ${binNumber}, ${JSON.stringify(optionValues)}, ${variant.inventory_level || 0}, ${variant.gtin || null})
                 ON CONFLICT (sku) DO UPDATE SET
                   name = EXCLUDED.name,
                   price = EXCLUDED.price,
