@@ -1,0 +1,188 @@
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.343250:ERROR:angle_platform_impl.cc(44)] Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.343628:ERROR:gl_display.cc(520)] EGL Driver message (Critical) eglInitialize: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.343895:ERROR:gl_display.cc(796)] eglInitialize SwANGLE failed with error EGL_NOT_INITIALIZED
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.347027:ERROR:gl_display.cc(830)] Initialization of all EGL display types failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.348449:ERROR:gl_ozone_egl.cc(26)] GLDisplayEGL::Initialize failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[744:744:0930/063532.377020:ERROR:viz_main_impl.cc(166)] Exiting GPU process due to errors during initialization
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[647:891:0930/063532.843797:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[647:891:0930/063532.843852:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[647:891:0930/063532.843908:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[647:891:0930/063532.843945:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[647:891:0930/063532.843978:ERROR:bus.cc(407)] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: No such file or directory
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.730927:ERROR:angle_platform_impl.cc(44)] DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.731363:ERROR:angle_platform_impl.cc(44)] Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.731520:ERROR:gl_display.cc(520)] EGL Driver message (Critical) eglInitialize: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.731581:ERROR:gl_display.cc(796)] eglInitialize SwANGLE failed with error EGL_NOT_INITIALIZED
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.731643:ERROR:gl_display.cc(830)] Initialization of all EGL display types failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.731700:ERROR:gl_ozone_egl.cc(26)] GLDisplayEGL::Initialize failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.924061:ERROR:angle_platform_impl.cc(44)] DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.926422:ERROR:angle_platform_impl.cc(44)] Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.926629:ERROR:gl_display.cc(520)] EGL Driver message (Critical) eglInitialize: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.926694:ERROR:gl_display.cc(796)] eglInitialize SwANGLE failed with error EGL_NOT_INITIALIZED
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.926751:ERROR:gl_display.cc(830)] Initialization of all EGL display types failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.926803:ERROR:gl_ozone_egl.cc(26)] GLDisplayEGL::Initialize failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[890:890:0930/063533.932885:ERROR:viz_main_impl.cc(166)] Exiting GPU process due to errors during initialization
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.237879:ERROR:angle_platform_impl.cc(44)] DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.238215:ERROR:angle_platform_impl.cc(44)] Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.238789:ERROR:gl_display.cc(520)] EGL Driver message (Critical) eglInitialize: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.239057:ERROR:gl_display.cc(796)] eglInitialize SwANGLE failed with error EGL_NOT_INITIALIZED
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.239681:ERROR:gl_display.cc(830)] Initialization of all EGL display types failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.239951:ERROR:gl_ozone_egl.cc(26)] GLDisplayEGL::Initialize failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.433467:ERROR:angle_platform_impl.cc(44)] DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: DisplayVkXcb.cpp:58 (initialize): xcb_connect() failed, error 1
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.433823:ERROR:angle_platform_impl.cc(44)] Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+ERR: Display.cpp:1086 (initialize): ANGLE Display::initialize error 12289: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.434048:ERROR:gl_display.cc(520)] EGL Driver message (Critical) eglInitialize: Not initialized.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.434238:ERROR:gl_display.cc(796)] eglInitialize SwANGLE failed with error EGL_NOT_INITIALIZED
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.434540:ERROR:gl_display.cc(830)] Initialization of all EGL display types failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.434721:ERROR:gl_ozone_egl.cc(26)] GLDisplayEGL::Initialize failed.
+2025-09-30 16:35:37.39
+54bf73b6
+User
+[935:935:0930/063534.440584:ERROR:viz_main_impl.cc(166)] Exiting GPU process due to errors during initialization

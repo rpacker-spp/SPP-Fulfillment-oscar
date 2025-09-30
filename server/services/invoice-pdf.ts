@@ -673,16 +673,22 @@ export async function generateInvoicePDF(
   console.log(`✅ Using serverless Chromium: ${executablePath}`);
   
   const browser = await puppeteer.launch({
-    headless: true,
+    headless: true, // Use headless mode
     executablePath,
     timeout: 60000, // 60 second timeout for production
-    dumpio: true, // Enable browser process stdio for debugging
+    dumpio: false, // Disable verbose output in production
     args: [
       ...chromium.args,
-      '--disable-gpu',
-      '--disable-dev-shm-usage',
-      '--disable-setuid-sandbox',
       '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-gpu',
+      '--no-first-run',
+      '--no-zygote',
+      '--single-process', // Required for serverless
+      '--disable-web-security',
+      '--disable-features=VizDisplayCompositor',
+      '--disable-dev-tools',
     ],
   });
 
