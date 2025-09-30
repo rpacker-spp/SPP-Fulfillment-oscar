@@ -83,6 +83,11 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
     throw new Error('BigCommerce API credentials not configured');
   }
   
+  // Validate order ID format
+  if (!orderId || orderId.trim() === '') {
+    throw new Error('Invalid order ID: empty or null');
+  }
+  
   // Fetch order details
   const orderResponse = await fetch(
     `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
@@ -95,6 +100,23 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   );
   
   if (!orderResponse.ok) {
+    // Handle specific error cases with detailed logging
+    if (orderResponse.status === 404) {
+      console.log(`⚠️ Order ${orderId} not found in BigCommerce (404) - likely deleted or invalid`);
+      throw new Error(`Order ${orderId} not found`);
+    }
+    if (orderResponse.status === 400) {
+      console.log(`⚠️ Bad request for order ${orderId} (400) - invalid order ID format`);
+      throw new Error(`Invalid order ID format: ${orderId}`);
+    }
+    if (orderResponse.status === 401 || orderResponse.status === 403) {
+      console.error(`❌ Authentication error for order ${orderId} (${orderResponse.status}) - check API credentials`);
+      throw new Error(`Authentication failed: ${orderResponse.statusText}`);
+    }
+    
+    // Log the full error response for debugging other statuses
+    const errorText = await orderResponse.text();
+    console.error(`❌ BigCommerce API error for order ${orderId}: ${orderResponse.status} ${orderResponse.statusText}`, errorText);
     throw new Error(`Failed to fetch order: ${orderResponse.statusText}`);
   }
   
@@ -112,6 +134,17 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   );
   
   if (!productsResponse.ok) {
+    // Handle specific error cases for products fetch
+    if (productsResponse.status === 404) {
+      console.log(`⚠️ Products for order ${orderId} not found (404)`);
+      throw new Error(`Products for order ${orderId} not found`);
+    }
+    if (productsResponse.status === 400) {
+      console.log(`⚠️ Bad request fetching products for order ${orderId} (400)`);
+      throw new Error(`Invalid request for order products: ${orderId}`);
+    }
+    const errorText = await productsResponse.text();
+    console.error(`❌ Failed to fetch order products for ${orderId}: ${productsResponse.status}`, errorText);
     throw new Error(`Failed to fetch order products: ${productsResponse.statusText}`);
   }
   
