@@ -9,12 +9,45 @@ import { format } from "date-fns";
 import { toZonedTime } from "date-fns-tz";
 import { Link } from "wouter";
 
+interface SyncStatusResponse {
+  products: {
+    status?: string;
+    completedAt?: string | null;
+    recordsSynced?: number;
+    recordsFailed?: number;
+  } | null;
+  orders: {
+    status?: string;
+    completedAt?: string | null;
+    recordsSynced?: number;
+    recordsFailed?: number;
+  } | null;
+  variants: {
+    status?: string;
+    completedAt?: string | null;
+    recordsSynced?: number;
+    recordsFailed?: number;
+    syncDetails?: {
+      progressPercentage?: number;
+      lastSyncedPage?: number;
+      totalPages?: number;
+    };
+  } | null;
+  activeSyncs: Array<{
+    id: number;
+    syncType: string;
+    startedAt: string;
+    recordsSynced: number;
+    recordsFailed: number;
+  }>;
+}
+
 export default function SyncMonitor() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const BRISBANE_TZ = 'Australia/Brisbane';
 
   // Fetch sync status
-  const { data: syncStatus, isLoading } = useQuery({
+  const { data: syncStatus, isLoading } = useQuery<SyncStatusResponse>({
     queryKey: ['/api/admin/sync/status'],
     refetchInterval: 5000, // Refresh every 5 seconds
   });
@@ -72,7 +105,7 @@ export default function SyncMonitor() {
     },
   });
 
-  const formatDate = (date: string | null) => {
+  const formatDate = (date: string | null | undefined) => {
     if (!date) return 'Never';
     const brisbaneTime = toZonedTime(new Date(date), BRISBANE_TZ);
     return format(brisbaneTime, 'dd/MM/yyyy HH:mm:ss');
