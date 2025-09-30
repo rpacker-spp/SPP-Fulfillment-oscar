@@ -210,31 +210,29 @@ async function initializeBackgroundSync() {
     }
   }, 4 * 60 * 60 * 1000); // 4 hours
   
-  // DISABLED: Variant sync causing production crashes - leaves zombie sync records
-  // Schedule gradual variant sync every 30 minutes (respect rate limits)
-  // setInterval(async () => {
-  //   try {
-  //     // Check if variant sync is already complete
-  //     const isComplete = await variantSyncService.isSyncComplete();
-  //     if (isComplete) {
-  //       console.log('[Variant Sync] All variants already synced, skipping scheduled sync');
-  //       return;
-  //     }
-  //     
-  //     console.log('[Variant Sync] Running scheduled gradual variant sync...');
-  //     await variantSyncService.syncVariantsGradual(3); // Process 3 pages per run (750 variants)
-  //     console.log('[Variant Sync] Scheduled variant sync completed');
-  //     
-  //     // Log progress
-  //     const stats = await variantSyncService.getSyncStats();
-  //     if (stats) {
-  //       console.log(`[Variant Sync] Progress: ${stats.completion_percentage}% complete (${stats.synced_variants}/${stats.target_variants} variants)`);
-  //     }
-  //   } catch (error) {
-  //     console.error('[Variant Sync] Scheduled variant sync failed:', error);
-  //   }
-  // }, 30 * 60 * 1000); // 30 minutes
-  console.log('[Variant Sync] DISABLED - Sync was causing production crashes with zombie processes');
+  // Schedule gradual variant sync every 60 minutes (conservative settings after bug fixes)
+  setInterval(async () => {
+    try {
+      // Check if variant sync is already complete
+      const isComplete = await variantSyncService.isSyncComplete();
+      if (isComplete) {
+        console.log('[Variant Sync] All variants already synced, skipping scheduled sync');
+        return;
+      }
+      
+      console.log('[Variant Sync] Running scheduled gradual variant sync...');
+      await variantSyncService.syncVariantsGradual(1); // Conservative: 1 page per run (250 variants)
+      console.log('[Variant Sync] Scheduled variant sync completed');
+      
+      // Log progress
+      const stats = await variantSyncService.getSyncStats();
+      if (stats) {
+        console.log(`[Variant Sync] Progress: ${stats.completion_percentage}% complete (${stats.synced_variants}/${stats.target_variants} variants)`);
+      }
+    } catch (error) {
+      console.error('[Variant Sync] Scheduled variant sync failed:', error);
+    }
+  }, 60 * 60 * 1000); // 60 minutes - conservative interval with 5-minute timeout protection
   
   // Schedule periodic order syncs
   setInterval(async () => {
@@ -247,7 +245,7 @@ async function initializeBackgroundSync() {
     }
   }, 120 * 60 * 1000); // 120 minutes
   
-  console.log('[Sync] Background sync scheduler initialized with variant sync every 30 minutes');
+  console.log('[Sync] Background sync scheduler initialized - Products: 4h, Orders: 2h, Variants: 1h (1 page/run, 5min timeout)');
   
   // Initialize quote rules
   try {
