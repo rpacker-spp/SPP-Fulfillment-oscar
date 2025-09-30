@@ -1,0 +1,152 @@
+2025-09-30 16:07:21.05
+d1458971
+User
+Error creating invoice: TimeoutError: Timed out after 60000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 16:07:21.05
+d1458971
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3100:19)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4950:37)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5035:27)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18239:18)
+2025-09-30 16:07:21.05
+d1458971
+User
+Error sending invoice: TimeoutError: Timed out after 60000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 16:07:21.05
+d1458971
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3100:19)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4950:37)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5035:27)
+2025-09-30 16:07:21.05
+d1458971
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18239:18)
+2025-09-30 16:07:21.05
+d1458971
+User
+❌ Failed to generate invoice for order 483875: Failed to send invoice
+2025-09-30 16:08:43.09
+d1458971
+User
+Error creating invoice: TimeoutError: Timed out after 60000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 16:08:43.09
+d1458971
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 16:08:43.09
+d1458971
+User
+at runNextTicks (node:internal/process/task_queues:60:5)
+2025-09-30 16:08:43.09
+d1458971
+User
+at listOnTimeout (node:internal/timers:545:9)
+2025-09-30 16:08:43.09
+d1458971
+User
+at process.processTimers (node:internal/timers:519:7)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3100:19)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4950:37)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5035:27)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18239:18)
+2025-09-30 16:08:43.09
+d1458971
+User
+Error sending invoice: TimeoutError: Timed out after 60000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 16:08:43.09
+d1458971
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 16:08:43.09
+d1458971
+User
+at runNextTicks (node:internal/process/task_queues:60:5)
+2025-09-30 16:08:43.09
+d1458971
+User
+at listOnTimeout (node:internal/timers:545:9)
+2025-09-30 16:08:43.09
+d1458971
+User
+at process.processTimers (node:internal/timers:519:7)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3100:19)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4950:37)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async sendInvoice (file:///home/runner/workspace/dist/index.js:5035:27)
+2025-09-30 16:08:43.09
+d1458971
+User
+at async processOrderWebhook (file:///home/runner/workspace/dist/index.js:18239:18)
+2025-09-30 16:08:43.09
+d1458971
+User
+❌ Failed to generate invoice for order 483875: Failed to send invoice
+2025-09-30 16:08:58.65
+d1458971
+User
+Error creating invoice: TimeoutError: Timed out after 60000 ms while waiting for the WS endpoint URL to appear in stdout!
+2025-09-30 16:08:58.65
+d1458971
+User
+at ChromeLauncher.launch (file:///home/runner/workspace/node_modules/puppeteer-core/lib/esm/puppeteer/node/BrowserLauncher.js:128:23)
+2025-09-30 16:08:58.65
+d1458971
+User
+at runNextTicks (node:internal/process/task_queues:60:5)
+2025-09-30 16:08:58.65
+d1458971
+User
+at process.processTimers (node:internal/timers:516:9)
+2025-09-30 16:08:58.65
+d1458971
+User
+at async generateInvoicePDF (file:///home/runner/workspace/dist/index.js:3100:19)
+2025-09-30 16:08:58.65
+d1458971
+User
+at async createInvoice (file:///home/runner/workspace/dist/index.js:4950:37)

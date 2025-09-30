@@ -1,4 +1,5 @@
 import puppeteer from "puppeteer";
+import chromium from "@sparticuz/chromium";
 import { Invoice } from "@shared/schema";
 import * as fs from "fs/promises";
 import * as fsSync from "fs";
@@ -667,57 +668,16 @@ function generateInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(
   data: InvoiceData,
 ): Promise<{ pdfBuffer: Buffer; fileName: string }> {
-  // Deterministic Chromium path resolution for production stability
-  const { execSync } = await import('child_process');
-  let chromiumPath: string | undefined;
-  
-  // 1. Check environment variables first (highest priority)
-  chromiumPath = process.env.PUPPETEER_EXECUTABLE_PATH || process.env.CHROMIUM_PATH;
-  
-  if (!chromiumPath) {
-    // 2. Try command -v chromium (more reliable than which)
-    try {
-      const result = execSync('command -v chromium', { encoding: 'utf8' }).trim();
-      if (result && result.length > 0) {
-        chromiumPath = result;
-      }
-    } catch {
-      // 3. Check explicit common paths in order
-      const explicitPaths = [
-        `${process.env.HOME}/.nix-profile/bin/chromium`,
-        '/run/current-system/sw/bin/chromium',
-        '/usr/bin/chromium',
-        '/usr/bin/chromium-browser'
-      ];
-      
-      for (const path of explicitPaths) {
-        try {
-          execSync(`test -x ${path}`, { encoding: 'utf8' });
-          chromiumPath = path;
-          break;
-        } catch {
-          continue;
-        }
-      }
-    }
-  }
-  
-  if (!chromiumPath) {
-    throw new Error('❌ Chromium executable not found. Set PUPPETEER_EXECUTABLE_PATH environment variable or ensure chromium is installed.');
-  }
-  
-  console.log(`✅ Using Chromium at: ${chromiumPath}`);
+  // Use serverless-optimized Chromium for Reserved VM compatibility
+  const executablePath = await chromium.executablePath();
+  console.log(`✅ Using serverless Chromium: ${executablePath}`);
   
   const browser = await puppeteer.launch({
-    headless: true,
-    executablePath: chromiumPath,
+    headless: chromium.headless,
+    executablePath,
     timeout: 60000, // 60 second timeout for production
     dumpio: true, // Enable browser process stdio for debugging
-    args: [
-      "--no-sandbox",
-      "--disable-setuid-sandbox",
-      "--disable-dev-shm-usage",
-    ],
+    args: chromium.args,
   });
 
   try {
