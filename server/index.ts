@@ -48,6 +48,28 @@ app.use((req, res, next) => {
 
 (async () => {
   // Serve PWA files with correct MIME types before other middleware
+  
+  // Recovery service worker - NEVER cache this
+  app.get('/sw-recovery.js', (req, res) => {
+    res.setHeader('Content-Type', 'application/javascript');
+    res.setHeader('Service-Worker-Allowed', '/');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    const swPath = path.resolve(process.cwd(), "public", "sw-recovery.js");
+    res.sendFile(swPath);
+  });
+
+  // Recovery page - NEVER cache this
+  app.get('/recovery.html', (req, res) => {
+    res.setHeader('Content-Type', 'text/html');
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    const recoveryPath = path.resolve(process.cwd(), "public", "recovery.html");
+    res.sendFile(recoveryPath);
+  });
+  
   app.get('/sw.js', (req, res) => {
     res.setHeader('Content-Type', 'application/javascript');
     res.setHeader('Service-Worker-Allowed', '/');

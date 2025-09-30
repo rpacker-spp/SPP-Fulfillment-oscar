@@ -73,6 +73,7 @@ Preferred communication style: Simple, everyday language.
 - UpdatePrompt with proper waiting worker activation
 - Manual cache clear via `?clear-cache` parameter
 - Production cache headers configured
+- **Emergency Recovery System**: `/recovery.html` page with self-destructing service worker (`sw-recovery.js`) for production cache failures. Recovery page automatically unregisters all service workers, purges all caches, and provides visual feedback. Never cached - always fresh via no-store headers.
 
 ### Error Handling
 - ErrorBoundary with auto-reset on route changes

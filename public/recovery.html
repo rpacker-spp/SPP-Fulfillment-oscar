@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OSCAR Recovery Mode</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      padding: 20px;
+    }
+    .container {
+      max-width: 600px;
+      background: rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+      border-radius: 20px;
+      padding: 40px;
+      text-align: center;
+    }
+    h1 {
+      font-size: 2.5em;
+      margin-bottom: 20px;
+      font-weight: 700;
+    }
+    .status {
+      font-size: 1.2em;
+      margin: 20px 0;
+      padding: 20px;
+      background: rgba(255, 255, 255, 0.15);
+      border-radius: 10px;
+    }
+    .spinner {
+      display: inline-block;
+      width: 40px;
+      height: 40px;
+      border: 4px solid rgba(255, 255, 255, 0.3);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 20px 0;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .success {
+      background: rgba(34, 197, 94, 0.3);
+    }
+    .error {
+      background: rgba(239, 68, 68, 0.3);
+    }
+    .btn {
+      background: white;
+      color: #667eea;
+      border: none;
+      padding: 15px 40px;
+      font-size: 1.1em;
+      font-weight: 600;
+      border-radius: 10px;
+      cursor: pointer;
+      margin-top: 20px;
+      transition: transform 0.2s;
+    }
+    .btn:hover {
+      transform: scale(1.05);
+    }
+    .log {
+      text-align: left;
+      background: rgba(0, 0, 0, 0.3);
+      padding: 15px;
+      border-radius: 10px;
+      margin-top: 20px;
+      font-family: 'Courier New', monospace;
+      font-size: 0.9em;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+    .log-entry {
+      margin: 5px 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🛟 OSCAR Recovery Mode</h1>
+    <div id="status" class="status">
+      <div class="spinner"></div>
+      <p>Initializing recovery...</p>
+    </div>
+    <div id="log" class="log" style="display: none;"></div>
+    <button id="returnBtn" class="btn" style="display: none;">Return to OSCAR</button>
+  </div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const logEl = document.getElementById('log');
+    const returnBtn = document.getElementById('returnBtn');
+    const logs = [];
+
+    function addLog(message) {
+      const timestamp = new Date().toLocaleTimeString();
+      logs.push(`[${timestamp}] ${message}`);
+      logEl.innerHTML = logs.map(log => `<div class="log-entry">${log}</div>`).join('');
+      logEl.style.display = 'block';
+      console.log(message);
+    }
+
+    function updateStatus(message, type = 'normal') {
+      statusEl.innerHTML = `<p>${message}</p>`;
+      statusEl.className = 'status';
+      if (type === 'success') statusEl.classList.add('success');
+      if (type === 'error') statusEl.classList.add('error');
+    }
+
+    async function runRecovery() {
+      try {
+        addLog('Starting emergency recovery procedure...');
+
+        // Step 1: Unregister all existing service workers
+        if ('serviceWorker' in navigator) {
+          addLog('Checking for existing service workers...');
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          
+          if (registrations.length > 0) {
+            addLog(`Found ${registrations.length} service worker(s) - unregistering...`);
+            for (const registration of registrations) {
+              await registration.unregister();
+              addLog(`✓ Unregistered service worker: ${registration.scope}`);
+            }
+          } else {
+            addLog('No existing service workers found');
+          }
+
+          // Step 2: Clear all caches
+          if ('caches' in window) {
+            addLog('Clearing all browser caches...');
+            const cacheNames = await caches.keys();
+            
+            if (cacheNames.length > 0) {
+              addLog(`Found ${cacheNames.length} cache(s) - deleting...`);
+              for (const cacheName of cacheNames) {
+                await caches.delete(cacheName);
+                addLog(`✓ Deleted cache: ${cacheName}`);
+              }
+            } else {
+              addLog('No caches found');
+            }
+          }
+
+          // Step 3: Register recovery service worker
+          addLog('Registering recovery service worker...');
+          updateStatus('⚡ Activating recovery service worker...', 'normal');
+          
+          const registration = await navigator.serviceWorker.register('/sw-recovery.js', {
+            scope: '/',
+            updateViaCache: 'none'
+          });
+          
+          addLog('✓ Recovery service worker registered');
+
+          // Wait for it to activate
+          if (registration.installing) {
+            addLog('Waiting for recovery worker to install...');
+            await new Promise(resolve => {
+              registration.installing.addEventListener('statechange', e => {
+                if (e.target.state === 'activated') {
+                  addLog('✓ Recovery worker activated');
+                  resolve();
+                }
+              });
+            });
+          }
+
+          // Listen for recovery complete message
+          navigator.serviceWorker.addEventListener('message', async event => {
+            if (event.data.type === 'RECOVERY_COMPLETE') {
+              addLog('✓ Recovery service worker completed purge');
+              addLog('Unregistering recovery worker...');
+              
+              const regs = await navigator.serviceWorker.getRegistrations();
+              for (const reg of regs) {
+                await reg.unregister();
+              }
+              
+              updateStatus('✅ Recovery Complete!', 'success');
+              addLog('✓ All service workers removed');
+              addLog('✓ All caches cleared');
+              addLog('Recovery procedure finished successfully');
+              
+              returnBtn.style.display = 'inline-block';
+              returnBtn.onclick = () => {
+                window.location.href = '/';
+              };
+            }
+          });
+
+          // Fallback in case message doesn't come
+          setTimeout(async () => {
+            const regs = await navigator.serviceWorker.getRegistrations();
+            if (regs.length > 0) {
+              for (const reg of regs) {
+                await reg.unregister();
+              }
+            }
+            updateStatus('✅ Recovery Complete!', 'success');
+            addLog('✓ Fallback cleanup completed');
+            returnBtn.style.display = 'inline-block';
+            returnBtn.onclick = () => {
+              window.location.href = '/';
+            };
+          }, 3000);
+
+        } else {
+          updateStatus('❌ Service Workers not supported', 'error');
+          addLog('ERROR: Browser does not support service workers');
+          returnBtn.style.display = 'inline-block';
+          returnBtn.textContent = 'Try Manual Refresh';
+          returnBtn.onclick = () => {
+            window.location.href = '/';
+          };
+        }
+
+      } catch (error) {
+        updateStatus('❌ Recovery Failed', 'error');
+        addLog(`ERROR: ${error.message}`);
+        console.error('Recovery error:', error);
+        
+        returnBtn.style.display = 'inline-block';
+        returnBtn.textContent = 'Try Manual Refresh';
+        returnBtn.onclick = () => {
+          window.location.href = '/';
+        };
+      }
+    }
+
+    // Start recovery on page load
+    runRecovery();
+  </script>
+</body>
+</html>
