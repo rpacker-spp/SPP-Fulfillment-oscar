@@ -197,14 +197,14 @@ export default function SyncMonitor() {
               <div className="flex gap-2 pt-4">
                 <Button 
                   onClick={() => productSyncMutation.mutate(false)}
-                  disabled={productSyncMutation.isPending || syncStatus?.activeSyncs?.some(s => s.syncType.includes('products'))}
+                  disabled={productSyncMutation.isPending || (Array.isArray(syncStatus?.activeSyncs) && syncStatus.activeSyncs.some(s => s.syncType.includes('products')))}
                   size="sm"
                 >
                   Delta Sync
                 </Button>
                 <Button 
                   onClick={() => productSyncMutation.mutate(true)}
-                  disabled={productSyncMutation.isPending || syncStatus?.activeSyncs?.some(s => s.syncType.includes('products'))}
+                  disabled={productSyncMutation.isPending || (Array.isArray(syncStatus?.activeSyncs) && syncStatus.activeSyncs.some(s => s.syncType.includes('products')))}
                   variant="outline"
                   size="sm"
                 >
@@ -251,14 +251,14 @@ export default function SyncMonitor() {
               <div className="flex gap-2 pt-4">
                 <Button 
                   onClick={() => orderSyncMutation.mutate(false)}
-                  disabled={orderSyncMutation.isPending || syncStatus?.activeSyncs?.some(s => s.syncType.includes('orders'))}
+                  disabled={orderSyncMutation.isPending || (Array.isArray(syncStatus?.activeSyncs) && syncStatus.activeSyncs.some(s => s.syncType.includes('orders')))}
                   size="sm"
                 >
                   Delta Sync
                 </Button>
                 <Button 
                   onClick={() => orderSyncMutation.mutate(true)}
-                  disabled={orderSyncMutation.isPending || syncStatus?.activeSyncs?.some(s => s.syncType.includes('orders'))}
+                  disabled={orderSyncMutation.isPending || (Array.isArray(syncStatus?.activeSyncs) && syncStatus.activeSyncs.some(s => s.syncType.includes('orders')))}
                   variant="outline"
                   size="sm"
                 >
@@ -325,7 +325,7 @@ export default function SyncMonitor() {
       </div>
 
       {/* Active Syncs */}
-      {syncStatus?.activeSyncs && syncStatus.activeSyncs.length > 0 && (
+      {Array.isArray(syncStatus?.activeSyncs) && syncStatus.activeSyncs.length > 0 && (
         <Card className="mt-6">
           <CardHeader>
             <CardTitle>Active Syncs</CardTitle>
