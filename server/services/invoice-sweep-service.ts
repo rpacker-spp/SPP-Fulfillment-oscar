@@ -295,17 +295,27 @@ export class InvoiceSweepService {
           // - "Awaiting Payment" = unpaid, needs invoice to prompt payment
           // - "Awaiting Fulfillment" = paid, needs invoice for receipt/records  
           // - "Completed" = fully processed, NEEDS invoice for records and accounting
-          const { isPaymentMethodPaid } = await import('../utils/payment-status');
+          // - Geat2Go (geat2go3@) = ALWAYS process as UNPAID regardless of payment method
+          const { isPaymentMethodPaid, isGeat2GoAccount } = await import('../utils/payment-status');
           const paymentMethod = order.paymentMethod || order.payment_method;
+          const customerEmail = order.customerEmail || order.customer_email;
           
+          // 🎯 CRITICAL: Geat2Go orders (geat2go3@) ALWAYS get invoices marked as UNPAID
+          if (isGeat2GoAccount(customerEmail)) {
+            console.log(`✅ Processing GEAT2GO order ${orderId} - always UNPAID (email: ${customerEmail})`);
+          }
           // 🔧 FIXED: Process completed orders - they need invoices for customer records
-          if (orderStatus.toLowerCase().includes('completed')) {
+          else if (orderStatus.toLowerCase().includes('completed')) {
             console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
             // Skip payment method checks for completed orders - they always need invoices
           }
           // Process "Awaiting Fulfillment" orders - these are paid and need invoices
           else if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
             console.log(`✅ Processing PAID order ${orderId} - awaiting fulfillment (status: ${orderStatus})`);
+          }
+          // Process "Awaiting Shipment" orders - these are paid and ready to ship
+          else if (orderStatus.toLowerCase().includes('awaiting shipment')) {
+            console.log(`✅ Processing PAID order ${orderId} - awaiting shipment (status: ${orderStatus})`);
           }
           // Process unpaid orders only if "awaiting payment"
           else if (!isPaymentMethodPaid(paymentMethod)) {

@@ -72,8 +72,25 @@ export function isPaymentMethodPaid(paymentMethod: string | null | undefined): b
 }
 
 /**
- * Get payment status string for database storage
+ * Check if email is a Geat2Go account that requires UNPAID invoices
  */
-export function getPaymentStatusString(paymentMethod: string | null | undefined): 'paid' | 'unpaid' {
+export function isGeat2GoAccount(email: string | null | undefined): boolean {
+  if (!email) return false;
+  return email.toLowerCase().trim() === 'geat2go3@superpharmacyplus.com.au';
+}
+
+/**
+ * Get payment status string for database storage
+ * Special handling: Geat2Go accounts are always marked as UNPAID
+ */
+export function getPaymentStatusString(
+  paymentMethod: string | null | undefined, 
+  billingEmail?: string | null
+): 'paid' | 'unpaid' {
+  // Geat2Go accounts are always UNPAID regardless of payment method
+  if (billingEmail && isGeat2GoAccount(billingEmail)) {
+    return 'unpaid';
+  }
+  
   return determinePaymentStatus(paymentMethod).paymentStatus;
 }

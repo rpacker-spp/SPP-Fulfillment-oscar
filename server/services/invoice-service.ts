@@ -349,7 +349,9 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     };
     
     // Determine payment status using centralized logic
-    const paymentStatus = getPaymentStatusString(invoiceData.paymentMethod);
+    // Geat2Go accounts (geat2go3@) are always marked as UNPAID
+    const billingEmail = manualEmail || order.billing_address.email;
+    const paymentStatus = getPaymentStatusString(invoiceData.paymentMethod, billingEmail);
     const isPaid = paymentStatus === 'paid';
     
     invoiceData.paymentStatus = paymentStatus;
