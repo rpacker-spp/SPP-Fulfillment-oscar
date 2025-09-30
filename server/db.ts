@@ -5,7 +5,6 @@ import * as schema from "@shared/schema";
 
 // Configure WebSocket with better error handling for Reserved VM
 neonConfig.webSocketConstructor = ws;
-neonConfig.fetchConnectionCache = true;
 neonConfig.pipelineConnect = false; // Disable pipelining for stability
 
 if (!process.env.DATABASE_URL) {
