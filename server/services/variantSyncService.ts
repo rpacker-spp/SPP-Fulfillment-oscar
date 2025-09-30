@@ -32,6 +32,23 @@ class VariantSyncService {
     };
   }
 
+  // Timeout-protected DB operation wrapper
+  private async withDbTimeout<T>(operation: Promise<T>, timeoutMs: number = 5000, operationName: string = 'DB operation'): Promise<T | null> {
+    const timeoutPromise = new Promise<never>((_, reject) => {
+      setTimeout(() => reject(new Error(`${operationName} timeout after ${timeoutMs}ms`)), timeoutMs);
+    });
+
+    try {
+      return await Promise.race([operation, timeoutPromise]);
+    } catch (error) {
+      if ((error as Error).message.includes('timeout')) {
+        console.error(`[Variant Sync] ⏰ ${(error as Error).message}`);
+        return null;
+      }
+      throw error;
+    }
+  }
+
   private async fetchFromBigCommerce(endpoint: string, retryCount = 0): Promise<any> {
     const maxRetries = 5;
     const baseDelay = 2000; // 2 seconds base delay
@@ -259,8 +276,8 @@ class VariantSyncService {
                 }
               }
               
-              // Insert/update variant
-              await db.execute(sql`
+              // Insert/update variant with timeout protection
+              const dbOperation = db.execute(sql`
                 INSERT INTO products (
                   bigcommerce_id, sku, name, price, upc, bin_picking_number,
                   variant_options, inventory_level, gtin
@@ -276,7 +293,14 @@ class VariantSyncService {
                   updated_at = CURRENT_TIMESTAMP
               `);
               
-              insertedCount++;
+              const result = await this.withDbTimeout(dbOperation, 5000, `Variant ${variant.sku} DB insert`);
+              
+              if (result !== null) {
+                insertedCount++;
+              } else {
+                console.log(`[Variant Sync] DB timeout for variant ${variant.sku} - skipping`);
+                failedCount++;
+              }
             } catch (error) {
               console.log(`[Variant Sync] Failed variant ${variant.sku}: ${(error as Error).message.substring(0, 50)}`);
               failedCount++;
