@@ -194,16 +194,23 @@ class VariantSyncService {
     }
 
     this.isRunning = true;
+    let syncRecord: SyncStatus | null = null;
     
-    // Create sync status record
-    const syncRecord = await storage.createSyncStatus({
-      syncType: 'variants_gradual',
-      status: 'running',
-      startedAt: new Date(),
-      createdBy: 'scheduler'
-    });
-    
-    this.currentSyncId = syncRecord.id;
+    try {
+      // Create sync status record with error handling
+      syncRecord = await storage.createSyncStatus({
+        syncType: 'variants_gradual',
+        status: 'running',
+        startedAt: new Date(),
+        createdBy: 'scheduler'
+      });
+      
+      this.currentSyncId = syncRecord.id;
+    } catch (error) {
+      console.error('[Variant Sync] Failed to create sync status record:', error);
+      this.isRunning = false;
+      throw error;
+    }
 
     // Timeout protection: 5 minutes max execution time
     const TIMEOUT_MS = 5 * 60 * 1000; // 5 minutes
