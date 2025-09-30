@@ -667,60 +667,56 @@ function generateInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(
   data: InvoiceData,
 ): Promise<{ pdfBuffer: Buffer; fileName: string }> {
-  // Dynamically find Chromium executable - works in both dev and production
+  // Deterministic Chromium path resolution for production stability
   const { execSync } = await import('child_process');
   let chromiumPath: string | undefined;
   
-  try {
-    // Try to find chromium in PATH
-    const result = execSync('which chromium', { encoding: 'utf8' }).trim();
-    if (result && result.length > 0) {
-      chromiumPath = result;
-      console.log(`✅ Found Chromium at: ${chromiumPath}`);
-    }
-  } catch (error) {
-    console.warn('⚠️ Could not find chromium in PATH, trying common locations...');
-    
-    // Try common Nix store locations
-    const commonPaths = [
-      '/nix/store/*/bin/chromium',
-      '/usr/bin/chromium',
-      '/usr/bin/chromium-browser'
-    ];
-    
-    for (const pathPattern of commonPaths) {
-      try {
-        const foundPath = execSync(`ls ${pathPattern} 2>/dev/null | head -1`, { encoding: 'utf8' }).trim();
-        if (foundPath && foundPath.length > 0) {
-          chromiumPath = foundPath;
-          console.log(`✅ Found Chromium at: ${chromiumPath}`);
+  // 1. Check environment variables first (highest priority)
+  chromiumPath = process.env.PUPPETEER_EXECUTABLE_PATH || process.env.CHROMIUM_PATH;
+  
+  if (!chromiumPath) {
+    // 2. Try command -v chromium (more reliable than which)
+    try {
+      const result = execSync('command -v chromium', { encoding: 'utf8' }).trim();
+      if (result && result.length > 0) {
+        chromiumPath = result;
+      }
+    } catch {
+      // 3. Check explicit common paths in order
+      const explicitPaths = [
+        `${process.env.HOME}/.nix-profile/bin/chromium`,
+        '/run/current-system/sw/bin/chromium',
+        '/usr/bin/chromium',
+        '/usr/bin/chromium-browser'
+      ];
+      
+      for (const path of explicitPaths) {
+        try {
+          execSync(`test -x ${path}`, { encoding: 'utf8' });
+          chromiumPath = path;
           break;
+        } catch {
+          continue;
         }
-      } catch {
-        continue;
       }
     }
-    
-    if (!chromiumPath) {
-      console.error('❌ Could not find Chromium executable. PDF generation may fail.');
-    }
   }
+  
+  if (!chromiumPath) {
+    throw new Error('❌ Chromium executable not found. Set PUPPETEER_EXECUTABLE_PATH environment variable or ensure chromium is installed.');
+  }
+  
+  console.log(`✅ Using Chromium at: ${chromiumPath}`);
   
   const browser = await puppeteer.launch({
     headless: true,
     executablePath: chromiumPath,
+    timeout: 60000, // 60 second timeout for production
+    dumpio: true, // Enable browser process stdio for debugging
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
       "--disable-dev-shm-usage",
-      "--disable-accelerated-2d-canvas",
-      "--no-first-run",
-      "--no-zygote",
-      "--single-process",
-      "--disable-gpu",
-      "--disable-background-timer-throttling",
-      "--disable-backgrounding-occluded-windows",
-      "--disable-renderer-backgrounding",
     ],
   });
 
