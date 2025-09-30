@@ -928,17 +928,20 @@ class SyncService {
   async getSyncStatus(): Promise<{
     products: SyncStatus | null;
     orders: SyncStatus | null;
+    variants: SyncStatus | null;
     activeSyncs: SyncStatus[];
   }> {
-    const [products, orders, activeSyncs] = await Promise.all([
+    const [products, orders, variants, activeSyncs] = await Promise.all([
       storage.getLatestSyncStatus('products_delta'),
       storage.getLatestSyncStatus('orders_delta'),
+      storage.getLatestSyncStatus('variants_gradual'),
       storage.getActiveSyncs()
     ]);
     
     return {
       products: products || null,
       orders: orders || null,
+      variants: variants || null,
       activeSyncs
     };
   }
