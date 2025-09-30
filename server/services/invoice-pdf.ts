@@ -673,15 +673,42 @@ export async function generateInvoicePDF(
   
   try {
     // Try to find chromium in PATH
-    chromiumPath = execSync('which chromium').toString().trim();
+    const result = execSync('which chromium', { encoding: 'utf8' }).trim();
+    if (result && result.length > 0) {
+      chromiumPath = result;
+      console.log(`✅ Found Chromium at: ${chromiumPath}`);
+    }
   } catch (error) {
-    // Fallback to common locations or let Puppeteer find it
-    console.warn('Could not find chromium in PATH, using Puppeteer default');
+    console.warn('⚠️ Could not find chromium in PATH, trying common locations...');
+    
+    // Try common Nix store locations
+    const commonPaths = [
+      '/nix/store/*/bin/chromium',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser'
+    ];
+    
+    for (const pathPattern of commonPaths) {
+      try {
+        const foundPath = execSync(`ls ${pathPattern} 2>/dev/null | head -1`, { encoding: 'utf8' }).trim();
+        if (foundPath && foundPath.length > 0) {
+          chromiumPath = foundPath;
+          console.log(`✅ Found Chromium at: ${chromiumPath}`);
+          break;
+        }
+      } catch {
+        continue;
+      }
+    }
+    
+    if (!chromiumPath) {
+      console.error('❌ Could not find Chromium executable. PDF generation may fail.');
+    }
   }
   
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath: chromiumPath || undefined, // undefined lets Puppeteer use its bundled chromium
+    executablePath: chromiumPath,
     args: [
       "--no-sandbox",
       "--disable-setuid-sandbox",
