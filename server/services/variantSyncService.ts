@@ -35,6 +35,11 @@ class VariantSyncService {
   private async fetchFromBigCommerce(endpoint: string, retryCount = 0): Promise<any> {
     const maxRetries = 5;
     const baseDelay = 2000; // 2 seconds base delay
+    const requestTimeout = 30000; // 30 second timeout per request
+    
+    // Create AbortController for timeout protection
+    const abortController = new AbortController();
+    const timeoutId = setTimeout(() => abortController.abort(), requestTimeout);
     
     try {
       const headers: Record<string, string> = {
@@ -45,8 +50,13 @@ class VariantSyncService {
       
       const response = await fetch(
         `https://api.bigcommerce.com/stores/${this.bigcommerceConfig.storeHash}/v3/catalog/${endpoint}`,
-        { headers }
+        { 
+          headers,
+          signal: abortController.signal
+        }
       );
+      
+      clearTimeout(timeoutId);
 
       // Extract rate limit information
       const rateLimitInfo: RateLimitInfo = {
@@ -98,6 +108,14 @@ class VariantSyncService {
         return { data: [], meta: { pagination: { total: 0, count: 0 } } };
       }
     } catch (error) {
+      clearTimeout(timeoutId);
+      
+      // Handle abort/timeout errors
+      if ((error as any).name === 'AbortError') {
+        console.error(`[Variant Sync] Request timeout after ${requestTimeout}ms: ${endpoint}`);
+        throw new Error(`BigCommerce API timeout after ${requestTimeout}ms`);
+      }
+      
       if (retryCount < maxRetries && (error as Error).message.includes('fetch')) {
         const delay = baseDelay * Math.pow(2, retryCount);
         console.log(`[Variant Sync] Network error. Retrying after ${delay}ms (attempt ${retryCount + 1}/${maxRetries})`);
