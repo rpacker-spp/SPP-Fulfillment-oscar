@@ -234,7 +234,18 @@ class VariantSyncService {
           console.log(`[Variant Sync] Got ${response.data.length} variants on page ${page}`);
           
           // Process each variant with improved error handling
+          let variantIndex = 0;
           for (const variant of response.data) {
+            // Check timeout every 25 variants to prevent intra-page hangs
+            if (variantIndex % 25 === 0) {
+              const elapsedTime = Date.now() - startTime;
+              if (elapsedTime > TIMEOUT_MS) {
+                console.log(`[Variant Sync] ⏰ TIMEOUT during variant processing after ${Math.round(elapsedTime/1000)}s. Saving progress...`);
+                timedOut = true;
+                break;
+              }
+            }
+            
             try {
               // Generate smart bin picking number
               let binNumber = variant.bin_picking_number;
@@ -272,6 +283,12 @@ class VariantSyncService {
             }
             
             processedCount++;
+            variantIndex++;
+          }
+          
+          // If timeout occurred during variant processing, break out of page loop
+          if (timedOut) {
+            break;
           }
           
           // Save progress after each page
