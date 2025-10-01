@@ -5,6 +5,8 @@ import { sendInvoiceEmail } from "./invoice-email";
 import { nanoid } from "nanoid";
 import * as path from "path";
 import * as fs from "fs/promises";
+import { db } from "../db";
+import { sql } from "drizzle-orm";
 
 interface BigCommerceOrder {
   id: number;
@@ -515,29 +517,43 @@ export async function sendInvoice(
     const invoice = invoiceResult.invoice;
     const recipientEmail = toEmail || invoice.billingEmail;
     
-    // **ENHANCED EMAIL DEDUPLICATION LOGIC** - Prevent multiple emails for same invoice
-    const recentHistory = await storage.getInvoiceHistory(invoice.id);
-    const recentEmailSends = recentHistory.filter(h => h.action === 'sent');
+    // **ATOMIC LOCK: Use database-level mutex to prevent concurrent sends**
+    // This prevents race conditions from multiple near-simultaneous webhooks
+    const deduplicationWindow = performedBy === 'webhook' ? 30 * 60 * 1000 : 5 * 60 * 1000;
+    const lockCutoff = new Date(Date.now() - deduplicationWindow);
     
-    // Check if email was sent recently (within last 30 minutes for webhooks, 5 minutes otherwise) to prevent duplicates
-    const deduplicationWindow = performedBy === 'webhook' ? 30 * 60 * 1000 : 5 * 60 * 1000; // 30 min for webhooks, 5 min otherwise
-    const windowStart = new Date(Date.now() - deduplicationWindow);
-    const recentSends = recentEmailSends.filter(h => h.createdAt && h.createdAt > windowStart);
+    // Atomic UPDATE: Only succeed if last_sent_at is NULL or older than dedup window
+    const lockResult = await db.execute(
+      sql`UPDATE invoices 
+          SET last_sent_at = CURRENT_TIMESTAMP, 
+              send_count = COALESCE(send_count, 0) + 1,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${invoice.id} 
+            AND (last_sent_at IS NULL OR last_sent_at < ${lockCutoff})
+          RETURNING id`
+    );
     
-    if (recentSends.length > 0 && !manualOverride) {
-      // Skip automated duplicate emails (webhooks, sweep service), but allow manual sends with override
-      const lastSend = recentSends[recentSends.length - 1];
-      const minutesAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / 60000);
-      console.log(`🚫 Skipping duplicate email for order ${orderId} - last sent ${minutesAgo} minutes ago by ${lastSend.performedBy}`);
+    // Check if we acquired the lock (row was updated)
+    if (!lockResult.rows || lockResult.rows.length === 0) {
+      // Another process already sent or is sending
+      console.log(`🛑 ATOMIC LOCK FAILED: Invoice ${invoice.id} for order ${orderId} was already sent recently by another webhook`);
+      
+      // Get last send info for logging
+      const currentInvoice = await storage.getInvoice(invoice.id);
+      const minutesAgo = currentInvoice?.lastSentAt 
+        ? Math.floor((Date.now() - currentInvoice.lastSentAt.getTime()) / 60000)
+        : 0;
+      
       return {
         success: true,
         invoice,
         message: `Email already sent ${minutesAgo} minutes ago for order ${orderId}`,
-        skipReason: 'duplicate_prevention',
-        lastSentAt: lastSend.createdAt,
-        lastSentBy: lastSend.performedBy
+        skipReason: 'atomic_lock_failed',
+        lastSentAt: currentInvoice?.lastSentAt
       };
     }
+    
+    console.log(`🔒 ATOMIC LOCK ACQUIRED: Sending invoice for order ${orderId} (invoice ${invoice.id})`);
     
     // Fetch order data for email template variables
     let orderData = null;
@@ -668,10 +684,7 @@ export async function sendInvoice(
       orderData: orderData
     });
     
-    // Update invoice
-    await storage.updateInvoice(invoice.id, {
-      lastSentAt: new Date()
-    });
+    // NOTE: Don't update lastSentAt here - already set by atomic UPDATE above
     
     // Record history
     await storage.createInvoiceHistory({

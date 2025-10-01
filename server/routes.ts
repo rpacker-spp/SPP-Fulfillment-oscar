@@ -14017,6 +14017,28 @@ ${urls}`
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
       
+      // CRITICAL EARLY CHECK: Has invoice already been sent for this order?
+      // This prevents race conditions from multiple near-simultaneous webhooks
+      const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      if (existingInvoice) {
+        const invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
+        const recentSends = invoiceHistory.filter(h => {
+          if (h.action !== 'sent' || !h.createdAt) return false;
+          const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
+          return h.createdAt > thirtyMinutesAgo;
+        });
+        
+        if (recentSends.length > 0) {
+          const lastSend = recentSends[recentSends.length - 1];
+          const minutesAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / 60000);
+          console.log(`🛑 EARLY SKIP: Invoice already sent ${minutesAgo}min ago for order ${orderId} - blocking duplicate webhook`);
+          webhookLog.shouldGenerateInvoice = false;
+          webhookLog.processingTime = Date.now() - startTime;
+          await storage.createWebhookLog(webhookLog);
+          return;
+        }
+      }
+      
       // Get previous status from existing events for status update detection
       const previousEvent = existingEvents.find(e => e.eventType === 'created') || existingEvents[0];
       const previousStatus = previousEvent?.orderStatus;
@@ -14059,43 +14081,35 @@ ${urls}`
         }
       }
       
-      // CRITICAL: Check for existing invoice with retry logic to handle concurrent creation
-      let existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      // Check for existing invoice with retry logic to handle concurrent creation
+      // (Note: We already checked for SENT invoices above - this is just for existence)
+      const invoiceExists = await storage.hasExistingInvoiceForOrder(orderId);
       
       // If we're about to create an invoice, double-check with a small delay to catch race conditions
-      if (shouldCreateInvoice && !existingInvoice) {
+      if (shouldCreateInvoice && !invoiceExists) {
         console.log(`🔍 Double-checking for existing invoice for order ${orderId}...`);
         await new Promise(resolve => setTimeout(resolve, 500)); // 500ms delay
-        existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+        const recheckInvoice = await storage.hasExistingInvoiceForOrder(orderId);
         
-        if (existingInvoice) {
+        if (recheckInvoice) {
           console.log(`✅ Found invoice created by concurrent webhook for order ${orderId}`);
+          skipReason = 'invoice created by concurrent webhook';
+          shouldCreateInvoice = false;
+          shouldSendInvoice = false;
         }
-      }
-      
-      if (eventType === 'created' && existingInvoice) {
+      } else if (eventType === 'created' && invoiceExists) {
         skipReason = 'invoice already exists';
         shouldCreateInvoice = false;
         shouldSendInvoice = false;
-      } else if (eventType === 'statusUpdated' && !existingInvoice) {
+      } else if (eventType === 'statusUpdated' && !invoiceExists) {
         // For status updates, create invoice if it doesn't exist then send
         shouldCreateInvoice = true;
         console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
-      } else if (eventType === 'statusUpdated' && existingInvoice && shouldSendInvoice) {
-        // For status updates with existing invoice, check if already sent
-        const invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
-        const alreadySent = invoiceHistory.some(h => h.action === 'sent');
-        
-        if (alreadySent) {
-          console.log(`✅ Invoice already sent for order ${orderId} - skipping status update resend`);
-          skipReason = 'invoice already sent previously (preventing duplicate)';
-          shouldCreateInvoice = false;
-          shouldSendInvoice = false;
-        } else {
-          console.log(`📧 Invoice exists but never sent for ${orderId} - will send now due to status update`);
-          // Keep shouldSendInvoice = true
-          shouldCreateInvoice = false; // Don't recreate
-        }
+      } else if (eventType === 'statusUpdated' && invoiceExists && shouldSendInvoice) {
+        // Invoice exists but we're in a status update - just send the existing one
+        console.log(`📧 Sending existing invoice for ${orderId} due to status update to ${order.status}`);
+        shouldCreateInvoice = false; // Don't recreate
+        // Keep shouldSendInvoice = true
       }
       
       // Update webhook event record with order details (or create if no hash was provided)
