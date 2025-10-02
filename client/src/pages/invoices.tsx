@@ -1104,97 +1104,97 @@ SuperPharmacyPlus Team`;
                   No invoices found. Create your first invoice to get started.
                 </div>
               ) : (
-                <div className="space-y-4">
-                  {/* Bulk Actions Toolbar */}
-                  <div className="flex justify-between items-center">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setBulkGenerateDialogOpen(true)}
-                      >
-                        <FileText className="h-4 w-4 mr-2" />
-                        Generate Multiple
-                      </Button>
-                      {selectedInvoices.length > 0 && (
-                        <>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={async () => {
-                              const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
-                              
-                              if (selectedInvoiceData.length === 1) {
-                                // Single PDF - open immediately
-                                window.open(selectedInvoiceData[0].pdfUrl, '_blank');
-                              } else {
-                                // Multiple PDFs - open with delays to avoid popup blocker
-                                toast({
-                                  title: "Opening PDFs",
-                                  description: `Opening ${selectedInvoiceData.length} PDF files. Please allow popups if prompted.`,
-                                });
+                <div className="space-y-6">
+                  {/* Search and Filters Section */}
+                  <div className="p-4 bg-gray-50 border rounded-lg space-y-4">
+                    {/* Bulk Actions Toolbar */}
+                    <div className="flex justify-between items-center">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setBulkGenerateDialogOpen(true)}
+                        >
+                          <FileText className="h-4 w-4 mr-2" />
+                          Generate Multiple
+                        </Button>
+                        {selectedInvoices.length > 0 && (
+                          <>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                const selectedInvoiceData = (invoices as any[]).filter(inv => selectedInvoices.includes(inv.id));
                                 
-                                for (let i = 0; i < selectedInvoiceData.length; i++) {
-                                  const invoice = selectedInvoiceData[i];
-                                  // Add delay between opens to avoid popup blocker
-                                  setTimeout(() => {
-                                    window.open(invoice.pdfUrl, '_blank');
-                                  }, i * 500); // 500ms delay between each PDF
+                                if (selectedInvoiceData.length === 1) {
+                                  // Single PDF - open immediately
+                                  window.open(selectedInvoiceData[0].pdfUrl, '_blank');
+                                } else {
+                                  // Multiple PDFs - open with delays to avoid popup blocker
+                                  toast({
+                                    title: "Opening PDFs",
+                                    description: `Opening ${selectedInvoiceData.length} PDF files. Please allow popups if prompted.`,
+                                  });
+                                  
+                                  for (let i = 0; i < selectedInvoiceData.length; i++) {
+                                    const invoice = selectedInvoiceData[i];
+                                    // Add delay between opens to avoid popup blocker
+                                    setTimeout(() => {
+                                      window.open(invoice.pdfUrl, '_blank');
+                                    }, i * 500); // 500ms delay between each PDF
+                                  }
                                 }
-                              }
-                            }}
-                            className="hidden md:flex"
-                          >
-                            <Eye className="h-4 w-4 mr-2" />
-                            View All PDFs
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={async () => {
-                              try {
-                                const response = await fetch('/api/invoices/bulk/export', {
-                                  method: 'POST',
-                                  headers: { 'Content-Type': 'application/json' },
-                                  body: JSON.stringify({ invoiceIds: selectedInvoices }),
-                                });
-                                
-                                if (!response.ok) throw new Error('Failed to export PDFs');
-                                
-                                const blob = await response.blob();
-                                const url = window.URL.createObjectURL(blob);
-                                const a = document.createElement('a');
-                                a.href = url;
-                                a.download = `invoices-${new Date().toISOString().split('T')[0]}.zip`;
-                                document.body.appendChild(a);
-                                a.click();
-                                window.URL.revokeObjectURL(url);
-                                document.body.removeChild(a);
-                                
-                                toast({
-                                  title: "Export Complete",
-                                  description: `${selectedInvoices.length} PDF files downloaded as ZIP`,
-                                });
-                              } catch (error: any) {
-                                toast({
-                                  title: "Export Failed",
-                                  description: error.message || "Failed to export PDFs",
-                                  variant: "destructive",
-                                });
-                              }
-                            }}
-                            className="hidden md:flex"
-                          >
-                            <Archive className="h-4 w-4 mr-2" />
-                            Export ZIP
-                          </Button>
-                        </>
-                      )}
+                              }}
+                              className="hidden md:flex"
+                            >
+                              <Eye className="h-4 w-4 mr-2" />
+                              View All PDFs
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={async () => {
+                                try {
+                                  const response = await fetch('/api/invoices/bulk/export', {
+                                    method: 'POST',
+                                    headers: { 'Content-Type': 'application/json' },
+                                    body: JSON.stringify({ invoiceIds: selectedInvoices }),
+                                  });
+                                  
+                                  if (!response.ok) throw new Error('Failed to export PDFs');
+                                  
+                                  const blob = await response.blob();
+                                  const url = window.URL.createObjectURL(blob);
+                                  const a = document.createElement('a');
+                                  a.href = url;
+                                  a.download = `invoices-${new Date().toISOString().split('T')[0]}.zip`;
+                                  document.body.appendChild(a);
+                                  a.click();
+                                  window.URL.revokeObjectURL(url);
+                                  document.body.removeChild(a);
+                                  
+                                  toast({
+                                    title: "Export Complete",
+                                    description: `${selectedInvoices.length} PDF files downloaded as ZIP`,
+                                  });
+                                } catch (error: any) {
+                                  toast({
+                                    title: "Export Failed",
+                                    description: error.message || "Failed to export PDFs",
+                                    variant: "destructive",
+                                  });
+                                }
+                              }}
+                              className="hidden md:flex"
+                            >
+                              <Archive className="h-4 w-4 mr-2" />
+                              Export ZIP
+                            </Button>
+                          </>
+                        )}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Search, Sort, and Pagination Controls */}
-                  <div className="space-y-4 mb-6">
                     {/* Search and Sort Controls */}
                     <div className="flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
                       <div className="flex flex-col sm:flex-row gap-3 w-full md:w-auto">
@@ -1207,7 +1207,7 @@ SuperPharmacyPlus Team`;
                               value={searchInput}
                               onChange={(e) => setSearchInput(e.target.value)}
                               onKeyPress={handleSearchKeyPress}
-                              className="pl-10 w-full sm:w-80"
+                              className="pl-10 w-full sm:w-80 bg-white"
                             />
                             {searchInput && (
                               <Button
@@ -1236,7 +1236,7 @@ SuperPharmacyPlus Team`;
                         {/* Sort Controls */}
                         <div className="flex gap-2">
                           <Select value={sortBy} onValueChange={(value) => setSortBy(value as any)}>
-                            <SelectTrigger className="w-40">
+                            <SelectTrigger className="w-40 bg-white">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1251,7 +1251,7 @@ SuperPharmacyPlus Team`;
                             variant="outline"
                             size="sm"
                             onClick={() => setSortOrder(sortOrder === 'desc' ? 'asc' : 'desc')}
-                            className="px-3"
+                            className="px-3 bg-white"
                           >
                             <ArrowUpDown className="h-4 w-4" />
                             {sortOrder === 'desc' ? 'Desc' : 'Asc'}
@@ -1270,7 +1270,7 @@ SuperPharmacyPlus Team`;
                             setPageSize(parseInt(value));
                             setCurrentPage(1);
                           }}>
-                            <SelectTrigger className="w-20">
+                            <SelectTrigger className="w-20 bg-white">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -1284,6 +1284,8 @@ SuperPharmacyPlus Team`;
                       </div>
                     </div>
                   </div>
+
+                  {/* Results Table */}
 
                   <div className="w-full">
                     <Table>
@@ -1333,7 +1335,7 @@ SuperPharmacyPlus Team`;
                             <div className="text-xs">#{invoice.orderId}</div>
                           </TableCell>
                           <TableCell className="hidden md:table-cell p-2">
-                            <div className="min-w-0 max-w-40">
+                            <div className="min-w-0 max-w-20">
                               <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
                               <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
                             </div>
