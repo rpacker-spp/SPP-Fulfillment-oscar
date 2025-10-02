@@ -1306,9 +1306,9 @@ SuperPharmacyPlus Team`;
                             </Button>
                           </TableHead>
                           <TableHead className="w-20 p-2">Order</TableHead>
-                          <TableHead className="hidden md:table-cell p-2">Customer</TableHead>
-                          <TableHead className="w-20 p-2">Total</TableHead>
-                          <TableHead className="hidden lg:table-cell w-16 p-2">Status</TableHead>
+                          <TableHead className="p-2">Customer</TableHead>
+                          <TableHead className="hidden md:table-cell w-20 p-2">Total</TableHead>
+                          <TableHead className="w-16 p-2">Status</TableHead>
                           <TableHead className="hidden xl:table-cell w-20 p-2">Created</TableHead>
                           <TableHead className="hidden 2xl:table-cell w-24 p-2">Last Sent</TableHead>
                           <TableHead className="w-16 p-2">Actions</TableHead>
@@ -1334,16 +1334,16 @@ SuperPharmacyPlus Team`;
                           <TableCell className="font-medium p-2">
                             <div className="text-xs">#{invoice.orderId}</div>
                           </TableCell>
-                          <TableCell className="hidden md:table-cell p-2">
+                          <TableCell className="p-2">
                             <div className="min-w-0 max-w-48">
                               <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
                               <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
                             </div>
                           </TableCell>
-                          <TableCell className="p-2">
+                          <TableCell className="hidden md:table-cell p-2">
                             <div className="text-sm font-medium">{formatCurrency(invoice.totals?.grandTotal || 0)}</div>
                           </TableCell>
-                          <TableCell className="hidden lg:table-cell p-2">{getStatusBadge(invoice)}</TableCell>
+                          <TableCell className="p-2">{getStatusBadge(invoice)}</TableCell>
                           <TableCell className="hidden xl:table-cell p-2">
                             <div className="text-xs">{format(new Date(invoice.createdAt), 'dd/MM')}</div>
                           </TableCell>
