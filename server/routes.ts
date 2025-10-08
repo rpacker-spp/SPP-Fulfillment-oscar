@@ -10429,8 +10429,8 @@ Should you have any further questions regarding your quote / order, please let u
       // Step 2: For each found product, get B2B pricing if B2B API is available
       const b2bProducts: any[] = [];
       
-      if (b2bApiToken) {
-        console.log(`Step 2: Getting B2B pricing for ${foundProducts.length} products`);
+      if (b2bAccessToken) {
+        console.log(`Step 2: Getting B2B pricing for ${foundProducts.length} products using Storefront API`);
         
         for (const product of foundProducts.slice(0, parseInt(limit as string))) {
           try {
@@ -10443,12 +10443,14 @@ Should you have any further questions regarding your quote / order, please let u
               b2bParams.append('companyId', companyId as string);
             }
 
+            // Use Storefront API with Bearer token to get proper option_values for variants
             const b2bResponse = await fetch(
-              `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${b2bParams}`,
+              `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?variantSkus=${product.sku}`,
               {
                 headers: {
-                  'authToken': b2bApiToken,
-                  'Accept': 'application/json'
+                  'Authorization': `Bearer ${b2bAccessToken}`,
+                  'Accept': 'application/json',
+                  'Content-Type': 'application/json'
                 }
               }
             );
@@ -10458,11 +10460,12 @@ Should you have any further questions regarding your quote / order, please let u
 
             if (b2bResponse.ok) {
               const b2bResult = await b2bResponse.json();
-              b2bData = b2bResult.data;
-              if (b2bData?.calculated_price) {
-                b2bPrice = b2bData.calculated_price;
+              // Storefront API returns array in data field, get first item
+              b2bData = b2bResult.data?.[0] || b2bResult.data;
+              if (b2bData?.calculated_price || b2bData?.calculatedPrice) {
+                b2bPrice = b2bData.calculated_price || b2bData.calculatedPrice;
               }
-              console.log(`Got B2B pricing for ${product.sku}: $${b2bPrice}`);
+              console.log(`Got B2B pricing for ${product.sku}: $${b2bPrice}`, b2bData?.option_values ? `with ${b2bData.option_values.length} option values` : '');
             } else {
               console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
             }
@@ -10504,23 +10507,26 @@ Should you have any further questions regarding your quote / order, please let u
                           variantB2bParams.append('companyId', companyId as string);
                         }
 
+                        // Use Storefront API with Bearer token to get proper option_values for variants
                         const variantB2bResponse = await fetch(
-                          `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${variantB2bParams}`,
+                          `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?variantSkus=${variant.sku}`,
                           {
                             headers: {
-                              'authToken': b2bApiToken,
-                              'Accept': 'application/json'
+                              'Authorization': `Bearer ${b2bAccessToken}`,
+                              'Accept': 'application/json',
+                              'Content-Type': 'application/json'
                             }
                           }
                         );
 
                         if (variantB2bResponse.ok) {
                           const variantB2bResult = await variantB2bResponse.json();
-                          variantB2bData = variantB2bResult.data;
-                          if (variantB2bData?.calculated_price) {
-                            variantB2bPrice = variantB2bData.calculated_price;
+                          // Storefront API returns array in data field, get first item
+                          variantB2bData = variantB2bResult.data?.[0] || variantB2bResult.data;
+                          if (variantB2bData?.calculated_price || variantB2bData?.calculatedPrice) {
+                            variantB2bPrice = variantB2bData.calculated_price || variantB2bData.calculatedPrice;
                           }
-                          console.log(`Got B2B pricing for variant ${variant.sku}: $${variantB2bPrice}`);
+                          console.log(`Got B2B pricing for variant ${variant.sku}: $${variantB2bPrice}`, variantB2bData?.option_values ? `with ${variantB2bData.option_values.length} option values` : '');
                         }
                       } catch (variantPricingError) {
                         console.error(`Error getting B2B pricing for variant ${variant.sku}:`, variantPricingError);
