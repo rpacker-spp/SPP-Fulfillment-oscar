@@ -461,6 +461,14 @@ function InlineProductSearch({
                               <p className="text-xs text-muted-foreground">
                                 SKU: {product.sku}
                               </p>
+                              {/* SOH (Stock on Hand) display */}
+                              {product.inventory_level !== undefined && (
+                                <p className="text-xs text-muted-foreground">
+                                  SOH: <span className={product.inventory_level > 0 ? "text-green-600 font-medium" : "text-red-600 font-medium"}>
+                                    {product.inventory_level}
+                                  </span>
+                                </p>
+                              )}
                               {/* 🔧 ENHANCED: Better variant option display with validation */}
                               {product.option_values && product.option_values.length > 0 && (
                                 <div className="mt-1">

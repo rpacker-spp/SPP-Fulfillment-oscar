@@ -10666,9 +10666,46 @@ Should you have any further questions regarding your quote / order, please let u
                     b2bProducts.push(transformedVariant);
                   }
                 } else {
-                  // Single variant or no variants - use main product
+                  // Single variant - fetch B2B data for the variant to get proper option_values
+                  let singleVariantB2bData = b2bData;
+                  let singleVariantPrice = b2bPrice;
+                  
+                  if (variants[0]?.sku && variants[0].sku !== product.sku) {
+                    try {
+                      const singleVariantB2bParams = new URLSearchParams({
+                        variantSkus: variants[0].sku
+                      });
+                      
+                      if (companyId && companyId !== "no-company") {
+                        singleVariantB2bParams.append('companyId', companyId as string);
+                      }
+
+                      const singleVariantB2bResponse = await fetch(
+                        `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${singleVariantB2bParams.toString()}`,
+                        {
+                          headers: {
+                            'Authorization': `Bearer ${b2bAccessToken}`,
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json'
+                          }
+                        }
+                      );
+
+                      if (singleVariantB2bResponse.ok) {
+                        const singleVariantB2bResult = await singleVariantB2bResponse.json();
+                        singleVariantB2bData = singleVariantB2bResult.data?.[0] || singleVariantB2bResult.data;
+                        if (singleVariantB2bData?.calculated_price || singleVariantB2bData?.calculatedPrice) {
+                          singleVariantPrice = singleVariantB2bData.calculated_price || singleVariantB2bData.calculatedPrice;
+                        }
+                        console.log(`Got B2B pricing for single variant ${variants[0].sku}: $${singleVariantPrice}`, singleVariantB2bData?.option_values ? `with ${singleVariantB2bData.option_values.length} option values` : '');
+                      }
+                    } catch (singleVariantPricingError) {
+                      console.error(`Error getting B2B pricing for single variant ${variants[0].sku}:`, singleVariantPricingError);
+                    }
+                  }
+                  
                   // Use B2B API data for option values which has proper option_display_name
-                  const singleVariantOptions = (b2bData?.option_values || variants[0]?.option_values)?.map((optionValue: any) => ({
+                  const singleVariantOptions = (singleVariantB2bData?.option_values || variants[0]?.option_values)?.map((optionValue: any) => ({
                     id: optionValue.option_id,
                     option_display_name: optionValue.option_display_name,
                     label: optionValue.label
@@ -10677,15 +10714,15 @@ Should you have any further questions regarding your quote / order, please let u
                   const transformedProduct = {
                     productId: product.id.toString(),
                     variantId: variants[0]?.id?.toString() || product.id.toString(),
-                    sku: product.sku,
+                    sku: variants[0]?.sku || product.sku,
                     productName: product.name,
-                    calculated_price: b2bPrice || 0,
-                    cost_price: product.cost_price || 0,
-                    inventory_level: product.inventory_level || 0,
-                    purchasing_disabled: false,
-                    minQuantity: b2bData?.minQuantity || 0,
-                    maxQuantity: b2bData?.maxQuantity || 0,
-                    image_url: product.images?.[0]?.url_standard || '',
+                    calculated_price: singleVariantPrice || 0,
+                    cost_price: variants[0]?.cost_price || product.cost_price || 0,
+                    inventory_level: variants[0]?.inventory_level || product.inventory_level || 0,
+                    purchasing_disabled: variants[0]?.purchasing_disabled || false,
+                    minQuantity: singleVariantB2bData?.minQuantity || 0,
+                    maxQuantity: singleVariantB2bData?.maxQuantity || 0,
+                    image_url: variants[0]?.image_url || product.images?.[0]?.url_standard || '',
                     option_values: singleVariantOptions
                   };
 
@@ -10870,18 +10907,21 @@ Should you have any further questions regarding your quote / order, please let u
         return aSkuLower.localeCompare(bSkuLower);
       });
 
-      console.log(`Final result: ${b2bProducts.length} B2B products with pricing (exact SKU matches prioritized)`);
+      // Filter out disabled/purchasing_disabled products
+      const activeProducts = b2bProducts.filter(product => !product.purchasing_disabled);
+      
+      console.log(`Final result: ${activeProducts.length} B2B products with pricing (${b2bProducts.length - activeProducts.length} disabled products filtered out)`);
       
       // Log first few results to verify exact match prioritization
-      if (b2bProducts.length > 0) {
+      if (activeProducts.length > 0) {
         console.log(`Top results for "${searchQuery}":`);
-        b2bProducts.slice(0, Math.min(5, b2bProducts.length)).forEach((product, index) => {
+        activeProducts.slice(0, Math.min(5, activeProducts.length)).forEach((product, index) => {
           const isExactMatch = product.sku.toLowerCase().trim() === searchQuery.toLowerCase().trim();
           console.log(`  ${index + 1}. SKU: ${product.sku} ${isExactMatch ? '(EXACT MATCH)' : ''} | ${product.productName}`);
         });
       }
       
-      res.json({ products: b2bProducts, matchType });
+      res.json({ products: activeProducts, matchType });
 
     } catch (error) {
       console.error("Error searching B2B products:", error);
