@@ -482,12 +482,6 @@ function InlineProductSearch({
                                   )}
                                 </div>
                               )}
-                              {/* Show variant indicator even if options are missing */}
-                              {product.variantId && product.variantId !== "0" && (!product.option_values || product.option_values.length === 0) && (
-                                <p className="text-xs text-amber-600 mt-1">
-                                  ⚠️ Variant product (options may be undefined)
-                                </p>
-                              )}
                               {/* NEW: Modifier/Variant indicators */}
                               <div className="flex gap-1 mt-1">
                                 {isParentProduct(product) && (
