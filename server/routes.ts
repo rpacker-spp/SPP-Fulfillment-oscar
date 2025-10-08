@@ -10434,9 +10434,9 @@ Should you have any further questions regarding your quote / order, please let u
         
         for (const product of foundProducts.slice(0, parseInt(limit as string))) {
           try {
-            // Get B2B pricing for this product using quick-product endpoint
+            // Get B2B pricing for this product using Storefront API quick-product endpoint
             const b2bParams = new URLSearchParams({
-              sku: product.sku
+              variantSkus: product.sku
             });
             
             if (companyId && companyId !== "no-company") {
@@ -10445,7 +10445,7 @@ Should you have any further questions regarding your quote / order, please let u
 
             // Use Storefront API with Bearer token to get proper option_values for variants
             const b2bResponse = await fetch(
-              `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?variantSkus=${product.sku}`,
+              `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${b2bParams.toString()}`,
               {
                 headers: {
                   'Authorization': `Bearer ${b2bAccessToken}`,
@@ -10500,7 +10500,7 @@ Should you have any further questions regarding your quote / order, please let u
                     if (variant.sku) {
                       try {
                         const variantB2bParams = new URLSearchParams({
-                          sku: variant.sku
+                          variantSkus: variant.sku
                         });
                         
                         if (companyId && companyId !== "no-company") {
@@ -10509,7 +10509,7 @@ Should you have any further questions regarding your quote / order, please let u
 
                         // Use Storefront API with Bearer token to get proper option_values for variants
                         const variantB2bResponse = await fetch(
-                          `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?variantSkus=${variant.sku}`,
+                          `https://api-b2b.bigcommerce.com/api/v2/catalogs/quick-product?${variantB2bParams.toString()}`,
                           {
                             headers: {
                               'Authorization': `Bearer ${b2bAccessToken}`,
