@@ -7310,12 +7310,12 @@ Date Calculation Details:
         console.error('- Quote ID used:', quoteId);
         console.error('- Failed endpoint:', endpoint);
         console.error('- Request method: GET');
-        console.error('- Auth token length:', b2bApiToken?.length);
+        console.error('- Auth token length:', b2bAccessToken?.length);
         console.error('- Store hash:', process.env.BIGCOMMERCE_STORE_HASH);
         
         // === SYSTEMATIC ENDPOINT TESTING ===
         console.log('🧪 SYSTEMATIC ENDPOINT TESTING INITIATED:');
-        const testResult = await testCalculatedShippingEndpoints(quoteId, b2bApiToken);
+        const testResult = await testCalculatedShippingEndpoints(quoteId, b2bAccessToken);
         
         if (testResult) {
           console.log('✅ FOUND WORKING ENDPOINT!');
@@ -7587,7 +7587,7 @@ Date Calculation Details:
         console.error('- Endpoint:', endpoint);
         console.error('- Status:', response.status, response.statusText);
         console.error('- Error Response:', errorText);
-        console.error('- Auth Token Present:', !!b2bApiToken);
+        console.error('- Auth Token Present:', !!b2bAccessToken);
         
         return res.status(response.status).json({
           error: 'B2B custom shipping methods API failed',
@@ -8470,7 +8470,7 @@ Date Calculation Details:
             `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
             {
               headers: {
-                'authToken': b2bApiToken,
+                'authToken': b2bAccessToken,
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               }
