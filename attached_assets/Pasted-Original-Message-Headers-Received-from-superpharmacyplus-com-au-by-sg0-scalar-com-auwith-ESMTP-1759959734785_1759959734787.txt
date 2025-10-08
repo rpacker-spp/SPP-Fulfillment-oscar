@@ -1,0 +1,83 @@
+Original Message
+Headers:
+Received: ["from superpharmacyplus.com.au by sg0.scalar.com.auwith ESMTPSA id fb0aa6ef05934ce2855e6405b38d0ced; Fri, 19 Sep 2025 10:33:44 +1000", "from sg0.scalar.com.au ([110.238.241.137]) by superpharmacyplus.com.au \twith ESMTPS id md5001001823514.msg; Fri, 19 Sep 2025 10:33:40 +1000", "from pool3-233.formresponse.com (pool3-233.formresponse.com) by sg0.scalar.com.au\twith ESMTPS id d9e419ee273c4572962b8bd9a5ca5bc5; Fri, 19 Sep 2025 10:33:37 +1000", "from go-workers-zr2x (seo-pool3.jotservers.com [152.160.212.112])\tby pool3-233.formresponse.com (Postfix) with ESMTPSA id C930E5407D93\tfor <ndis@superpharmacyplus.com.au>; Thu, 18 Sep 2025 20:33:15 -0400"]
+Date: Thu, 18 Sep 2025 20:33:15 -0400
+From: Lauren  Reid <noreply@jotform.com>
+Reply-To: laurenreidot@gmail.com
+To: ndis@superpharmacyplus.com.au
+Message-ID: <a7cWvdRyq5GZg1XUriH6YGLhgBnijkqUnymS7c7sbc@go-workers-zr2x>
+Subject: Request for - Greta Freudenstein (National Disability Insurance Scheme (NDIS))
+Mime-Version: 1.0
+Content-Type: multipart/mixed; boundary="b1=_a7cWvdRyq5GZg1XUriH6YGLhgBnijkqUnymS7c7sbc"
+Content-Transfer-Encoding: 7bit
+Authentication-Results: ["superpharmacyplus.com.au;\tiprev=pass reason=\"white listed\" policy.iprev=110.238.241.137 (MAIL returns@jotform.com)", "sg0.scalar.com.au;\tspf=pass smtp.helo=jotform.com;\tdkim=pass (good signature) header.d=jotform.com header.b=nAJpRRZml6;\tdmarc=pass header.from=jotform.com (p=reject sampling=40 pct=100);\tiprev=pass dns.ptr=pool3-233.formresponse.com (ip=152.160.212.179);\tiprev=pass smtp.helo=pool3-233.formresponse.com (ip=152.160.212.179);\tiprev=pass smtp.mail=returns@jotform.com (ip=152.160.212.179)"]
+X-Spam-Processed: superpharmacyplus.com.au, Fri, 19 Sep 2025 10:33:40 +1000	(not processed: message from trusted or authenticated source)
+X-MDRemoteIP: 110.238.241.137
+X-MDHelo: sg0.scalar.com.au
+X-MDArrival-Date: Fri, 19 Sep 2025 10:33:40 +1000
+X-Rcpt-To: ndis@superpharmacyplus.com.au
+X-MDRcpt-To: ndis@superpharmacyplus.com.au
+X-Envelope-From: returns@jotform.com
+Received-SPF: pass (sg0.scalar.com.au: domain of returns@jotform.com	designates 152.160.212.179 as permitted sender)	x-spf-client=SecurityGateway.10.5.2	receiver=sg0.scalar.com.au	client-ip=152.160.212.179	envelope-from=<returns@jotform.com>	helo=pool3-233.formresponse.com
+DKIM-Signature: v=1; a=rsa-sha256; c=relaxed/relaxed; d=jotform.com; s=mailv2;	t=1758241995;	h=from:reply-to:subject:date:message-id:to:mime-version:content-type:	 content-transfer-encoding; bh=b1+d5I5ymcxrcOK5AqJ6ZEP16ItHtNvs1AqUIj9/Dyg=;	b=nAJpRRZml6+0IB9lZIHvKgey2uHOnyy1+VxxwfCjz0Wq3uA2mSqjRYN4jhMB9sjKE07qxe	Fxb+IgBQ+KZy3ntAK11inz0pOFbSACyzng5aY1p5EkLbP/4nYvMNUAAnR9augdDwwPqw7A	aKS3E6nh0MqDi4BvgsvJtoNkQDhHAAivmCNjfh4D6P3lCPnpPvHHwMZ+ZPwoAArm5Rqk+6	YMHMzx5ai/QpCMomBlDV4zUQcEa9czKj0kH+bZqR/gPCjrrOVWzWzAq9G5MI84QRgB0Eby	PiAh83fBUWk8efnF3BXQiS+OdspFerB830fXbpcVZc9wsxKQmUU8x44buwxixA==
+ARC-Seal: i=1; s=mailv2; d=jotform.com; t=1758241995; a=rsa-sha256;	cv=none;	b=zNQ95kEV35lFd6ZIem2Ehw3Mqo3cbfD1Tuz41f5W4SWHmQDUgXtd3+ELrXusZM5TX4bPA1	iOrTVzQSw/aUWMyooDawIyWPIp6qsjMSaxi2LIJzTrIHiVagOfA8Ax3XD/k5hzIVKP3hM6	4PbOz36+FthHxzYrlsPTZlePkmi3S6naet8muiWIGCTAJ+gVvGbTgwjdfnyIFCGiZy6i1k	qUXGzSE+d+zBG0zNx1zFvigSdJ/qkKJ1pXWnynYvqOUpYUgcMaZaQ/ihWMsyRmu9W5vdph	d/2/nau0rzicSlyzdTJ1NU0eSXD4oU5NbEZvOWoCmB1v0gs9ToG/vM+gaITxZQ==
+ARC-Authentication-Results: i=1;	pool3-233.formresponse.com;	auth=pass smtp.auth=noreply@jotform.com smtp.mailfrom=returns@jotform.com
+ARC-Message-Signature: i=1; a=rsa-sha256; c=relaxed/relaxed; d=jotform.com;	s=mailv2; t=1758241995;	h=from:reply-to:subject:date:message-id:to:mime-version:content-type:	 content-transfer-encoding; bh=b1+d5I5ymcxrcOK5AqJ6ZEP16ItHtNvs1AqUIj9/Dyg=;	b=cwaktXESOPNWgjGGuawRJxZHiuWDbHozIeOwpNFtNx8H9VFvlnEO+yBUX43g8ZJbZK//jz	mo5u2wvgAs8g00Wta9Mt9BLAjXnftDTtMvsljPVJkuVt9G96CIKKVMEY3Ygvi+aO6VB0Jy	yStkR1pY1F4O76z6uX0j52A8OPmx6CkwZCX3MeSyYiQB++sIJnDMdpANwzRGoaUf94XDP9	OY59BNEcsHWxpz5v4YENnRzeyeVWI9w6iVw9S9JkiIhwnjWOthJQrU13kvCUumgUtOkBQq	vCrLrrJHQ3e7f+IKJ7GNVB4UN1GBOyIF47HpSVAVwS4tiZNBGLrH3Rl6GLjbHA==
+X-Priority: 3
+X-Mailer: Jotform Email Services
+X-Related-FormID: 93379218736873
+X-Related-UserName: superpharmacyplus
+X-Related-Last-Form-ID: 93379218736873
+X-Related-IP: 2001:8003:e4da:8200:b4a4:6a35:ca4d:fdcb
+Feedback-ID: 93379218736873:notification:jotform
+JotSMTP: true
+X-SGSPF-Result: pass (sg0.scalar.com.au)
+X-Spam-Score: 0.70; [Subject contains to email address:0.70]
+X-SGOrigin-Country: ["US,NA", "AU,OC"]
+X-MDRedirect: 1
+X-MDRedirect_From: ndis@superpharmacyplus.com.au
+X-Return-Path: <noreply@jotform.com>
+X-MDaemon-Deliver-To: <9le21k@inbox.groovehq.com>
+Plain Text:
+SPP Quote / Purchase Request
+
+
+Therapist DetailsLauren Reid Occupational Therapy  Org Rep NameLauren  Reid
+ Org Rep Emaillaurenreidot@gmail.comOrg Rep Phone Number0431163192
+ Client NameGreta  Freudenstein Client Phone0412 046 085Funding Type:National
+Disability Insurance Scheme (NDIS)NDIS Funding TypePlan ManagedInvoicing E-mail
+Addressinvoices@orangeplan.com.auNDIS Number576116317NDIS Client
+DOB08-06-1990Delivery required?Deliver to other address (please input details
+below)*Delivery AddressStreet Address: 64 Starkey StreetSuburb: Wellington
+PointState: QLDPostcode: 4160Client Email for Tracking
+Informationgretamay@hotmail.comCan our courier leave the package if the client
+is not home?Authority to LeaveType a question1 x Handy Bar - Car assistance tool
+
+SKU:217939
+UPC:897564000597
+HTML:
+<!DOCTYPE html PUBLIC "-//W3C//DTD HTML 4.0 Transitional//EN" "http://www.w3.org/TR/REC-html40/loose.dtd">
+<html><head><meta charset="utf-8"><meta charset="utf-8"><meta charset="utf-8"></head><body bgcolor="#f7f9fc" class="Created on Form Builder">
+<table border="0" width="100%" cellspacing="0" cellpadding="0" bgcolor="#f7f9fc"><tbody><tr><td height="30"></td>
+</tr><tr><td align="center">
+<table border="0" width="500" cellspacing="0" cellpadding="0"><tbody><tr><td align="Left"><img id="formCoverImg" style="margin: 0; border: 0; padding: 0; display: block; max-width: 100%;" src="https://www.jotform.com/uploads/superpharmacyplus/form_files/Logo-New-2012---colour.5c8f20dbe73750.46307658.jpg" border="0"></td>
+</tr></tbody></table></td>
+</tr><tr><td height="undefined"></td>
+</tr><tr><td align="center">
+<table border="0" width="500" cellspacing="0" cellpadding="0" bgcolor="#eeeeee"><tbody><tr><td bgcolor="#EEEEEE" width="4"></td>
+<td bgcolor="#EEEEEE" width="30" height="36"><img style="display: block;" src="https://cdn.jotfor.ms/assets/img/logo2021/jotform-logo@144x144.png" width="" height="24"></td>
+<td style="font-size: 16px; vertical-align: middle; color: #f9922b; padding-top: 2px; line-height: 20px;" align="left" bgcolor="#EEEEEE"><strong>SPP Quote / Purchase Request</strong></td>
+</tr></tbody></table><table border="0" width="500" cellspacing="0" cellpadding="0" bgcolor="#eeeeee"><tbody><tr><td bgcolor="#EEEEEE" width="4"></td>
+<td align="center" bgcolor="#FFFFFF">
+<table id="emailFieldsTable" class="mceNonEditable" border="0" width="100%" cellspacing="0" cellpadding="5"><tbody id="emailFieldsTableBody"><tr id="row_70" class="questionRow"><td id="question_70" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">Therapist Details</td><td id="value_70" class="valueColumn" style="padding: 5px !important;" bgcolor="white">Lauren Reid Occupational Therapy </td></tr><tr id="row_57" class="questionRow"><td id="question_57" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">&nbsp;Org Rep Name</td><td id="value_57" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">Lauren  Reid </td></tr><tr id="row_58" class="questionRow"><td id="question_58" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">&nbsp;Org Rep Email</td><td id="value_58" class="valueColumn" style="padding: 5px !important;" bgcolor="white">laurenreidot@gmail.com</td></tr><tr id="row_98" class="questionRow"><td id="question_98" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">Org Rep&nbsp;Phone Number</td><td id="value_98" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">0431163192 </td></tr><tr id="row_20" class="questionRow"><td id="question_20" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">&nbsp;Client&nbsp;Name</td><td id="value_20" class="valueColumn" style="padding: 5px !important;" bgcolor="white">Greta  Freudenstein</td></tr><tr id="row_97" class="questionRow"><td id="question_97" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">&nbsp;Client Phone</td><td id="value_97" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">0412 046 085</td></tr><tr id="row_71" class="questionRow"><td id="question_71" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">Funding Type:</td><td id="value_71" class="valueColumn" style="padding: 5px !important;" bgcolor="white">National Disability Insurance Scheme (NDIS)</td></tr><tr id="row_76" class="questionRow"><td id="question_76" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">NDIS Funding Type</td><td id="value_76" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">Plan Managed</td></tr><tr id="row_73" class="questionRow"><td id="question_73" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">Invoicing E-mail Address</td><td id="value_73" class="valueColumn" style="padding: 5px !important;" bgcolor="white">invoices@orangeplan.com.au</td></tr><tr id="row_74" class="questionRow"><td id="question_74" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">NDIS Number</td><td id="value_74" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">576116317</td></tr><tr id="row_75" class="questionRow"><td id="question_75" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">NDIS Client DOB</td><td id="value_75" class="valueColumn" style="padding: 5px !important;" bgcolor="white">08-06-1990</td></tr><tr id="row_50" class="questionRow"><td id="question_50" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">Delivery required?</td><td id="value_50" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">Deliver to other address (please input details below)*</td></tr><tr id="row_21" class="questionRow"><td id="question_21" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">Delivery Address</td><td id="value_21" class="valueColumn" style="padding: 5px !important;" bgcolor="white">Street Address: 64 Starkey Street<br>Suburb: Wellington Point<br>State: QLD<br>Postcode: 4160<br></td></tr><tr id="row_103" class="questionRow"><td id="question_103" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">Client Email for Tracking Information</td><td id="value_103" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">gretamay@hotmail.com</td></tr><tr id="row_102" class="questionRow"><td id="question_102" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="white" width="170">Can our courier leave the package if the client is not home?</td><td id="value_102" class="valueColumn" style="padding: 5px !important;" bgcolor="white">Authority to Leave</td></tr><tr id="row_95" class="questionRow"><td id="question_95" class="questionColumn" style="padding: 5px !important;" valign="top" bgcolor="#f3f3f3" width="170">Type a question</td><td id="value_95" class="valueColumn" style="padding: 5px !important;" bgcolor="#f3f3f3">1 x Handy Bar - Car assistance tool <br />
+SKU:217939<br />
+UPC:897564000597</td></tr></tbody></table></td>
+<td bgcolor="#EEEEEE" width="4"></td>
+</tr><tr><td style="font-size: 4px;" bgcolor="#EEEEEE" height="4"></td>
+<td style="font-size: 4px;" bgcolor="#EEEEEE"></td>
+<td style="font-size: 4px;" bgcolor="#EEEEEE"></td>
+</tr></tbody></table></td>
+</tr><tr><td height="20"></td>
+</tr><tr><td></td>
+</tr><tr><td height="30"></td>
+</tr></tbody></table></body></html>
