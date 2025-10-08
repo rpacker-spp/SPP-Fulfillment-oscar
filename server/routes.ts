@@ -10225,7 +10225,7 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'DELETE',
           headers: {
-            'authToken': b2bApiToken,
+            'authToken': b2bAccessToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
