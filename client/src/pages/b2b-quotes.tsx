@@ -3115,7 +3115,6 @@ export default function B2BQuotes() {
                         id="billing-company"
                         value={extractedData.billingAddress?.company || extractedData.companyName || (selectedCompanyId && selectedCompanyId !== "no-company" ? companies?.find(c => c.id === selectedCompanyId)?.name : "") || ""}
                         onChange={(e) => handleUpdateAddressField("billingAddress", "company", e.target.value)}
-                        placeholder="Company name"
                       />
                     </div>
                     <div className="md:col-span-2">
@@ -3285,7 +3284,6 @@ export default function B2BQuotes() {
                         id="shipping-first-name"
                         value={extractedData.shippingAddress?.firstName || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "firstName", e.target.value)}
-                        placeholder="John"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3295,7 +3293,6 @@ export default function B2BQuotes() {
                         id="shipping-last-name"
                         value={extractedData.shippingAddress?.lastName || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "lastName", e.target.value)}
-                        placeholder="Smith"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3305,7 +3302,6 @@ export default function B2BQuotes() {
                         id="shipping-company"
                         value={extractedData.shippingAddress?.company || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "company", e.target.value)}
-                        placeholder="Acme Corporation"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3355,7 +3351,6 @@ export default function B2BQuotes() {
                         id="shipping-street2"
                         value={extractedData.shippingAddress?.street2 || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "street2", e.target.value)}
-                        placeholder="Suite 100"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3365,7 +3360,6 @@ export default function B2BQuotes() {
                         id="shipping-city"
                         value={extractedData.shippingAddress?.city || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "city", e.target.value)}
-                        placeholder="Sydney"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3404,7 +3398,6 @@ export default function B2BQuotes() {
                         id="shipping-zip"
                         value={extractedData.shippingAddress?.zipCode || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "zipCode", e.target.value)}
-                        placeholder="2000"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3414,7 +3407,6 @@ export default function B2BQuotes() {
                         id="shipping-country"
                         value={extractedData.shippingAddress?.country || "Australia"}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "country", e.target.value)}
-                        placeholder="Australia"
                         disabled={sameAsBilling}
                       />
                     </div>
@@ -3425,7 +3417,6 @@ export default function B2BQuotes() {
                         type="tel"
                         value={extractedData.shippingAddress?.phone || ""}
                         onChange={(e) => handleUpdateAddressField("shippingAddress", "phone", e.target.value)}
-                        placeholder="+61 2 1234 5678"
                         disabled={sameAsBilling}
                       />
                     </div>
