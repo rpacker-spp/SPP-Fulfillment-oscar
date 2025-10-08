@@ -10257,10 +10257,43 @@ Should you have any further questions regarding your quote / order, please let u
       // Step 1: Priority-based search with improved order
       console.log(`Step 1: Priority search for: ${searchQuery}`);
 
-      // PRIORITY 1: Try SKU search first (exact match)
-      console.log('Priority 1: Searching by SKU...');
-      try {
-        const skuResponse = await fetch(
+      // 🔍 For multi-word searches, use keyword search early as it's better at matching
+      const isMultiWord = searchQuery.trim().includes(' ');
+      
+      if (isMultiWord) {
+        console.log('⚡ Multi-word query detected - using keyword search first');
+        try {
+          const keywordResponse = await fetch(
+            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (keywordResponse.ok) {
+            const data = await keywordResponse.json();
+            foundProducts = data.data || [];
+            console.log(`Keyword search found ${foundProducts.length} products`);
+            if (foundProducts.length > 0) {
+              matchType = 'keyword';
+              console.log(`✓ Found keyword matches for multi-word query, returning results`);
+            }
+          }
+        } catch (error) {
+          console.error('Keyword search error:', error);
+        }
+      }
+
+      // PRIORITY 1: Try SKU search first (exact match) - skip if we found keyword matches
+      if (foundProducts.length === 0) {
+        console.log('Priority 1: Searching by SKU...');
+        try {
+          const skuResponse = await fetch(
           `${apiPath}catalog/products?sku=${encodeURIComponent(searchQuery)}&include=variants,images`,
           {
             headers: {
@@ -10285,8 +10318,9 @@ Should you have any further questions regarding your quote / order, please let u
       } catch (error) {
         console.error('SKU search error:', error);
       }
+    }
 
-      // PRIORITY 2: Try GTIN/UPC/EAN search if no SKU results
+    // PRIORITY 2: Try GTIN/UPC/EAN search if no SKU results
       if (foundProducts.length === 0) {
         console.log('Priority 2: Searching by GTIN/UPC/EAN...');
         
