@@ -6753,6 +6753,7 @@ Date Calculation Details:
           method: 'POST',
           headers: {
             'X-Auth-Token': b2bAccessToken,
+            'X-Store-Hash': storeHash,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           },
@@ -7272,11 +7273,13 @@ Date Calculation Details:
       console.log('=== B2B Get Available Shipping Rates Request (Fallback) ===');
       console.log('Endpoint:', endpoint);
       console.log('Auth Token Present:', !!b2bAccessToken);
+      console.log('Store Hash Present:', !!storeHash);
       console.log('Cart mapping attempted:', cartMappingFound);
       console.log('Cart ID found:', cartId);
       
       const headers = {
-        'authToken': b2bAccessToken,
+        'X-Auth-Token': b2bAccessToken,
+        'X-Store-Hash': storeHash,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
@@ -7567,14 +7570,17 @@ Date Calculation Details:
         });
       }
       
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
       const endpoint = 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods';
       console.log('🚀 USING CORRECT B2B EDITION API:');
       console.log('- Endpoint:', endpoint);
       console.log('- Auth Token Present:', !!b2bAccessToken);
+      console.log('- Store Hash Present:', !!storeHash);
       
       const response = await fetch(endpoint, {
         headers: {
           'X-Auth-Token': b2bAccessToken, // V3 B2B Edition API uses X-Auth-Token with new access token
+          'X-Store-Hash': storeHash,      // Required for B2B Edition API
           'Accept': 'application/json'
         }
       });
