@@ -11363,33 +11363,42 @@ Should you have any further questions regarding your quote / order, please let u
       const extractedData = JSON.parse(completion.choices[0].message.content || '{}');
       console.log("Extracted data from email:", extractedData);
       
-      // Normalize Australian state names to their codes for frontend dropdown compatibility
+      // Normalize Australian state codes/names to full state names for frontend dropdown compatibility
       const normalizeAustralianState = (stateName: string): string => {
         if (!stateName) return stateName;
         
         const stateMapping: Record<string, string> = {
-          // Full names to abbreviations
-          "Queensland": "QLD",
-          "New South Wales": "NSW", 
-          "Victoria": "VIC",
-          "Western Australia": "WA",
-          "South Australia": "SA",
-          "Tasmania": "TAS",
-          "Northern Territory": "NT",
-          "Australian Capital Territory": "ACT",
-          // Alternative formats
-          "QLD": "QLD", // Already correct
-          "NSW": "NSW",
-          "VIC": "VIC", 
-          "WA": "WA",
-          "SA": "SA",
-          "TAS": "TAS",
-          "NT": "NT",
-          "ACT": "ACT",
-          // Common variations
-          "Qld": "QLD",
-          "Queensland.": "QLD",
-          "queensland": "QLD"
+          // Codes to full names
+          "QLD": "Queensland",
+          "NSW": "New South Wales", 
+          "VIC": "Victoria",
+          "WA": "Western Australia",
+          "SA": "South Australia",
+          "TAS": "Tasmania",
+          "NT": "Northern Territory",
+          "ACT": "Australian Capital Territory",
+          // Common variations and case insensitive
+          "Qld": "Queensland",
+          "Nsw": "New South Wales",
+          "Vic": "Victoria",
+          "Wa": "Western Australia",
+          "Sa": "South Australia",
+          "Tas": "Tasmania",
+          "Nt": "Northern Territory",
+          "Act": "Australian Capital Territory",
+          // Full names (keep as-is)
+          "Queensland": "Queensland",
+          "New South Wales": "New South Wales",
+          "Victoria": "Victoria",
+          "Western Australia": "Western Australia",
+          "South Australia": "South Australia",
+          "Tasmania": "Tasmania",
+          "Northern Territory": "Northern Territory",
+          "Australian Capital Territory": "Australian Capital Territory",
+          // With periods/punctuation
+          "Queensland.": "Queensland",
+          "queensland": "Queensland",
+          "qld": "Queensland"
         };
         
         return stateMapping[stateName] || stateName;
