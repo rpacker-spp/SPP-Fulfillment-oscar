@@ -6752,7 +6752,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           },
@@ -7084,7 +7084,7 @@ Date Calculation Details:
         console.log(`\n🔍 Testing endpoint: ${endpoint}`);
         const response = await fetch(endpoint, {
           headers: {
-            'authToken': authToken,
+            'X-Auth-Token': authToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -7274,7 +7274,7 @@ Date Calculation Details:
       console.log('Cart ID found:', cartId);
       
       const headers = {
-        'authToken': b2bApiToken,
+        'X-Auth-Token': b2bApiToken,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
@@ -7563,7 +7563,7 @@ Date Calculation Details:
       
       const response = await fetch(endpoint, {
         headers: {
-          'authToken': b2bApiToken, // B2B Edition uses 'authToken', not 'X-Auth-Token'
+          'X-Auth-Token': b2bApiToken, // V3 B2B Edition API now uses X-Auth-Token
           'Accept': 'application/json'
         }
       });
@@ -7675,7 +7675,7 @@ Date Calculation Details:
         {
           method: 'DELETE',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -7720,7 +7720,7 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -9034,13 +9034,8 @@ Date Calculation Details:
         quoteId: quoteIdString,         // Ensure string format for BigCommerce B2B API
         email: toAddress.trim(),        // Trim whitespace from email
         withAttach,                     // Include quote as attachment (PDF)
-        emailTemplate: template,        // Changed from template
-        emailLang: language,            // Changed from language
-        legalTerms: `Quote valid for 15 days.
-
-**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**
-*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.
-Should you have any further questions regarding your quote / order, please let us know.`,
+        emailTemplate: template,        // Template selection
+        emailLang: language,            // Language selection
         ...(ccEmail && { ccTo: [ccEmail.trim()] }) // Trim CC email and ensure array format
       };
 
@@ -9052,7 +9047,7 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -9491,7 +9486,13 @@ Should you have any further questions regarding your quote / order, please let u
           // Add phoneNumber to contactInfo if available
           ...(req.body.buyerPhone && { phoneNumber: req.body.buyerPhone })
         },
-        productList: productList
+        productList: productList,
+        // Legal terms and conditions for the quote
+        legalTerms: `Quote valid for 15 days.
+
+**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**
+*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.
+Should you have any further questions regarding your quote / order, please let us know.`
       };
 
       // Add optional fields if provided
@@ -10783,7 +10784,7 @@ Should you have any further questions regarding your quote / order, please let u
         `https://api-b2b.bigcommerce.com/api/v3/io/products/${productId}/variants${searchParams}`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json'
           }
         }
@@ -10969,7 +10970,7 @@ Should you have any further questions regarding your quote / order, please let u
         `https://api-b2b.bigcommerce.com/api/v3/io/companies`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -11013,7 +11014,7 @@ Should you have any further questions regarding your quote / order, please let u
         `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
