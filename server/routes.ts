@@ -11260,6 +11260,21 @@ Should you have any further questions regarding your quote / order, please let u
             role: "system",
             content: `You are a B2B quote extraction assistant. Extract structured information from email content about product orders and quotes.
             
+            **AUSTRALIAN ADDRESS EXTRACTION RULES:**
+            When extracting Australian addresses, be thorough and extract ALL address components:
+            - City/Suburb: Look for suburb/city names (e.g., "Brisbane", "Sunnybank", "Sydney", "Melbourne")
+            - State: Extract Australian state codes or full names:
+              * QLD or Queensland
+              * NSW or New South Wales
+              * VIC or Victoria
+              * WA or Western Australia
+              * SA or South Australia
+              * TAS or Tasmania
+              * NT or Northern Territory
+              * ACT or Australian Capital Territory
+            - Postal Code/Postcode/ZIP: Extract 4-digit Australian postcodes (e.g., "4109", "2000", "3000")
+            - Look for variations: "Post Code:", "Postcode:", "Postal Code:", "ZIP:", etc.
+            
             **SPECIAL HANDLING FOR SPP THERAPIST MEDICAL EQUIPMENT TRIAL FORMS:**
             For forms containing "SPP Therapist Medical Equipment Trial Form", use this specific field mapping:
             - Organization field → Company Name (e.g., "Anglicare")
@@ -11294,9 +11309,9 @@ Should you have any further questions regarding your quote / order, please let u
                 "company": "Company name",
                 "street": "Street address line 1",
                 "street2": "Street address line 2 (optional)",
-                "city": "City",
-                "state": "State/Province code (e.g., NSW, VIC, QLD)",
-                "zipCode": "Postal code",
+                "city": "City or Suburb - REQUIRED, extract carefully",
+                "state": "Australian state code (QLD, NSW, VIC, etc.) or full name - REQUIRED, extract carefully",
+                "zipCode": "4-digit Australian postcode - REQUIRED, extract carefully",
                 "country": "Country (default to Australia if not specified)",
                 "phone": "Phone number"
               },
@@ -11306,9 +11321,9 @@ Should you have any further questions regarding your quote / order, please let u
                 "company": "Company name",
                 "street": "Street address line 1",
                 "street2": "Street address line 2 (optional)",
-                "city": "City",
-                "state": "State/Province code",
-                "zipCode": "Postal code",
+                "city": "City or Suburb - REQUIRED, extract carefully from Suburb/City field",
+                "state": "Australian state code (QLD, NSW, VIC, etc.) or full name - REQUIRED, extract carefully from State field",
+                "zipCode": "4-digit Australian postcode - REQUIRED, extract carefully from Postcode/Post Code/Postal Code field",
                 "country": "Country (default to Australia if not specified)",
                 "phone": "For SPP forms: Client phone number if provided, otherwise contact phone"
               },
@@ -11326,6 +11341,7 @@ Should you have any further questions regarding your quote / order, please let u
             }
             
             Important guidelines:
+            - ALWAYS extract city/suburb, state, and postcode for BOTH billing and shipping addresses when present
             - For SPP Therapist Medical Equipment Trial Forms: Client Name is the end recipient, Name is the contact person
             - If shipping address is not specified, use the billing address
             - Default country to "Australia" if not mentioned
