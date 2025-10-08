@@ -7290,7 +7290,16 @@ Date Calculation Details:
       console.log('Response OK:', response.ok);
       
       const responseText = await response.text();
+      console.log('Raw Response Length:', responseText.length);
       console.log('Raw Response:', responseText);
+      
+      // Parse and log structured response
+      try {
+        const parsedResponse = JSON.parse(responseText);
+        console.log('Parsed Response:', JSON.stringify(parsedResponse, null, 2));
+      } catch (e) {
+        console.log('Could not parse response as JSON');
+      }
 
       if (!response.ok) {
         console.error('=== B2B CALCULATED SHIPPING METHODS ERROR ANALYSIS ===');

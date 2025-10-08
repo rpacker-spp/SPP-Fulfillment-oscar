@@ -323,8 +323,10 @@ export class B2BShippingService {
       // GET https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods
       const endpoint = 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods';
       
-      // Debug logging disabled for production - enable only if troubleshooting B2B shipping issues
-      // console.log('Fetching B2B custom shipping methods from:', endpoint);
+      console.log('=== B2B Custom Shipping Methods Request ===');
+      console.log('Fetching B2B custom shipping methods from:', endpoint);
+      console.log('Auth Token Present:', !!this.b2bApiToken);
+      console.log('Auth Token Length:', this.b2bApiToken?.length);
       
       const headers = {
         'authToken': this.b2bApiToken,
@@ -337,12 +339,18 @@ export class B2BShippingService {
         headers: headers
       });
       
+      console.log('Response Status:', response.status);
+      console.log('Response OK:', response.ok);
+      
       if (response.ok) {
         const responseText = await response.text();
+        console.log('Response Length:', responseText.length);
+        console.log('Raw Response:', responseText);
         
         let data;
         try {
           data = JSON.parse(responseText);
+          console.log('Parsed Response:', JSON.stringify(data, null, 2));
         } catch (e) {
           console.error('Failed to parse response as JSON:', e);
           return [];
@@ -350,10 +358,14 @@ export class B2BShippingService {
         
         // Extract custom shipping methods from response
         const methods = data.data?.list || data.data || data.list || data || [];
+        console.log('Extracted Methods Count:', Array.isArray(methods) ? methods.length : 'Not an array');
+        console.log('Extracted Methods:', JSON.stringify(methods, null, 2));
         
         return Array.isArray(methods) ? methods : [];
       } else {
+        const errorText = await response.text();
         console.error('B2B custom shipping methods fetch failed:', response.status);
+        console.error('Error Response:', errorText);
         return [];
       }
     } catch (error) {
