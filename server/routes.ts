@@ -10257,14 +10257,17 @@ Should you have any further questions regarding your quote / order, please let u
       // Step 1: Priority-based search with improved order
       console.log(`Step 1: Priority search for: ${searchQuery}`);
 
-      // 🔍 For multi-word searches, use keyword search early as it's better at matching
+      // 🔍 For multi-word searches, combine keyword AND wildcard name search for broader results
       const isMultiWord = searchQuery.trim().includes(' ');
+      const productMap = new Map(); // Use to deduplicate by product ID
       
       if (isMultiWord) {
-        console.log('⚡ Multi-word query detected - using keyword search first');
+        console.log('⚡ Multi-word query detected - using combined search strategy');
+        
+        // Try keyword search
         try {
           const keywordResponse = await fetch(
-            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
+            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=50`,
             {
               headers: {
                 'X-Auth-Client': clientId,
@@ -10277,15 +10280,42 @@ Should you have any further questions regarding your quote / order, please let u
           
           if (keywordResponse.ok) {
             const data = await keywordResponse.json();
-            foundProducts = data.data || [];
-            console.log(`Keyword search found ${foundProducts.length} products`);
-            if (foundProducts.length > 0) {
-              matchType = 'keyword';
-              console.log(`✓ Found keyword matches for multi-word query, returning results`);
-            }
+            const keywordResults = data.data || [];
+            console.log(`Keyword search found ${keywordResults.length} products`);
+            keywordResults.forEach((p: any) => productMap.set(p.id, p));
           }
         } catch (error) {
           console.error('Keyword search error:', error);
+        }
+        
+        // Also try wildcard name search to catch more products
+        try {
+          const wildcardResponse = await fetch(
+            `${apiPath}catalog/products?name:like=*${encodeURIComponent(searchQuery)}*&include=variants,images&limit=50`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (wildcardResponse.ok) {
+            const data = await wildcardResponse.json();
+            const wildcardResults = data.data || [];
+            console.log(`Wildcard name search found ${wildcardResults.length} products`);
+            wildcardResults.forEach((p: any) => productMap.set(p.id, p));
+          }
+        } catch (error) {
+          console.error('Wildcard name search error:', error);
+        }
+        
+        foundProducts = Array.from(productMap.values());
+        if (foundProducts.length > 0) {
+          matchType = 'keyword';
+          console.log(`✓ Combined search found ${foundProducts.length} unique products`);
         }
       }
 
