@@ -11474,7 +11474,7 @@ Should you have any further questions regarding your quote / order, please let u
           if (foundProduct) {
             // Extract image URL from images array
             const imageUrl = foundProduct.images && foundProduct.images.length > 0 
-              ? foundProduct.images[0].url_standard || foundProduct.images[0].url_thumbnail || '' 
+              ? foundProduct.images[0].standard_url || foundProduct.images[0].thumbnail_url || '' 
               : '';
             
             // Convert variantOptions to option_values format if available
