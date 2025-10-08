@@ -10252,6 +10252,7 @@ Should you have any further questions regarding your quote / order, please let u
       }
 
       let foundProducts: any[] = [];
+      let matchType = ''; // Track how products were found
 
       // Step 1: Priority-based search with improved order
       console.log(`Step 1: Priority search for: ${searchQuery}`);
@@ -10277,6 +10278,7 @@ Should you have any further questions regarding your quote / order, please let u
           console.log(`SKU search found ${foundProducts.length} products`);
           
           if (foundProducts.length > 0) {
+            matchType = 'sku';
             console.log(`✓ Found exact SKU matches, returning results`);
           }
         }
@@ -10337,6 +10339,7 @@ Should you have any further questions regarding your quote / order, please let u
         }
 
         if (foundProducts.length > 0) {
+          matchType = 'barcode';
           console.log(`✓ Found GTIN/UPC matches, returning results`);
         }
       }
@@ -10364,6 +10367,9 @@ Should you have any further questions regarding your quote / order, please let u
             const data = await startResponse.json();
             foundProducts = data.data || [];
             console.log(`Name-starts-with search found ${foundProducts.length} products`);
+            if (foundProducts.length > 0) {
+              matchType = 'name';
+            }
           }
         } catch (error) {
           console.error('Name starts-with search error:', error);
@@ -10389,15 +10395,82 @@ Should you have any further questions regarding your quote / order, please let u
               const data = await wildcardResponse.json();
               foundProducts = data.data || [];
               console.log(`Wildcard name search found ${foundProducts.length} products`);
+              if (foundProducts.length > 0) {
+                matchType = 'name';
+              }
             }
           } catch (error) {
             console.error('Wildcard name search error:', error);
           }
         }
         
-        // Fallback to generic keyword search if name searches fail
-        if (foundProducts.length === 0) {
-          console.log('Priority 3c: Fallback to keyword search...');
+        if (foundProducts.length > 0) {
+          console.log(`✓ Found name/keyword matches, returning results`);
+        }
+      }
+
+      // PRIORITY 4: Brand search if no name matches
+      if (foundProducts.length === 0) {
+        console.log('Priority 4: Searching by brand...');
+        
+        // First, search for brands by name (partial match)
+        try {
+          const brandSearchResponse = await fetch(
+            `${apiPath}catalog/brands?name:like=*${encodeURIComponent(searchQuery)}*`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+          
+          if (brandSearchResponse.ok) {
+            const brandsData = await brandSearchResponse.json();
+            const brands = brandsData.data || [];
+            console.log(`Found ${brands.length} matching brands`);
+            
+            // Search products for each matching brand
+            if (brands.length > 0) {
+              const brandId = brands[0].id; // Use first matching brand
+              console.log(`Searching products for brand: ${brands[0].name} (ID: ${brandId})`);
+              
+              const brandProductsResponse = await fetch(
+                `${apiPath}catalog/products?brand_id=${brandId}&include=variants,images&limit=${limit}`,
+                {
+                  headers: {
+                    'X-Auth-Client': clientId,
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  }
+                }
+              );
+              
+              if (brandProductsResponse.ok) {
+                const data = await brandProductsResponse.json();
+                foundProducts = data.data || [];
+                console.log(`Brand search found ${foundProducts.length} products`);
+                if (foundProducts.length > 0) {
+                  matchType = 'brand';
+                }
+              }
+            }
+          }
+        } catch (error) {
+          console.error('Brand search error:', error);
+        }
+        
+        if (foundProducts.length > 0) {
+          console.log(`✓ Found brand matches, returning results`);
+        }
+      }
+
+      // PRIORITY 5: Fallback to generic keyword search if all other searches fail
+      if (foundProducts.length === 0) {
+        console.log('Priority 5: Fallback to keyword search...');
           try {
             const keywordResponse = await fetch(
               `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=${limit}`,
@@ -10415,14 +10488,16 @@ Should you have any further questions regarding your quote / order, please let u
               const data = await keywordResponse.json();
               foundProducts = data.data || [];
               console.log(`Keyword search found ${foundProducts.length} products`);
+              if (foundProducts.length > 0) {
+                matchType = 'keyword';
+              }
             }
           } catch (error) {
             console.error('Keyword search error:', error);
           }
-        }
         
         if (foundProducts.length > 0) {
-          console.log(`✓ Found name/keyword matches, returning results`);
+          console.log(`✓ Found keyword matches, returning results`);
         }
       }
 
@@ -10754,7 +10829,7 @@ Should you have any further questions regarding your quote / order, please let u
         });
       }
       
-      res.json({ products: b2bProducts });
+      res.json({ products: b2bProducts, matchType });
 
     } catch (error) {
       console.error("Error searching B2B products:", error);

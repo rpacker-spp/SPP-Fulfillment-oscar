@@ -141,6 +141,7 @@ function InlineProductSearch({
   const [searchTerm, setSearchTerm] = useState("");
   const [searching, setSearching] = useState(false);
   const [products, setProducts] = useState<B2BProduct[]>([]);
+  const [matchType, setMatchType] = useState<string>("");
   const [isExpanded, setIsExpanded] = useState(false);
   const [variantModalOpen, setVariantModalOpen] = useState(false);
   const [parentProductForVariants, setParentProductForVariants] = useState<{
@@ -157,32 +158,36 @@ function InlineProductSearch({
     image_url?: string;
   } | null>(null);
 
-  const searchProducts = debounce(async (search: string) => {
-    if (!search.trim()) {
+  const performSearch = async () => {
+    if (!searchTerm.trim()) {
       setProducts([]);
+      setMatchType("");
       return;
     }
 
     setSearching(true);
+    setIsExpanded(true);
     try {
-      const params = new URLSearchParams({ query: search });
+      const params = new URLSearchParams({ query: searchTerm.trim() });
       if (companyId) params.append("companyId", companyId);
       
       const response = await fetch(`/api/b2b/products/search?${params}`);
       if (response.ok) {
         const data = await response.json();
         setProducts(data.products || []);
+        setMatchType(data.matchType || "");
       }
     } catch (error) {
       console.error("Error searching products:", error);
     } finally {
       setSearching(false);
     }
-  }, 300);
+  };
 
-  const handleSearch = (value: string) => {
-    setSearchTerm(value);
-    searchProducts(value);
+  const handleKeyPress = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter') {
+      performSearch();
+    }
   };
 
   // Helper function to detect if a product is a parent product that needs variant selection
@@ -363,31 +368,43 @@ function InlineProductSearch({
   };
 
   return (
-    <div className="space-y-4">
-      <div className="relative">
-        <div className="flex items-center space-x-2">
+    <div className="space-y-4 w-full">
+      <div className="relative w-full">
+        <div className="flex items-center gap-2 w-full">
           <div className="relative flex-1">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by SKU, barcode, or product name..."
-                value={searchTerm}
-                onChange={(e) => handleSearch(e.target.value)}
-                onFocus={handleFocus}
-                onBlur={handleBlur}
-                className="pl-10"
-              />
-            </div>
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+            <Input
+              placeholder="Search by SKU, barcode, product name, or brand..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              onKeyPress={handleKeyPress}
+              onFocus={handleFocus}
+              onBlur={handleBlur}
+              className="pl-10 pr-4 h-11 text-base"
+              data-testid="input-product-search"
+            />
           </div>
+          <Button 
+            size="lg" 
+            onClick={performSearch}
+            disabled={!searchTerm.trim() || searching}
+            className="h-11 px-6"
+            data-testid="button-search"
+          >
+            {searching ? <Loader2 className="h-5 w-5 animate-spin" /> : "Search"}
+          </Button>
           {searchTerm && (
             <Button 
-              size="sm" 
+              size="lg" 
               variant="outline"
               onClick={() => {
                 setSearchTerm("");
                 setProducts([]);
+                setMatchType("");
                 setIsExpanded(false);
               }}
+              className="h-11"
+              data-testid="button-clear-search"
             >
               Clear
             </Button>
@@ -410,7 +427,19 @@ function InlineProductSearch({
             )}
             
             {!searching && products.length > 0 && (
-              <div className="space-y-1 max-h-[300px] overflow-y-auto p-2">
+              <div className="space-y-1 max-h-[400px] overflow-y-auto p-2">
+                {matchType && (
+                  <div className="px-3 py-2 bg-blue-50 dark:bg-blue-950 border-b">
+                    <div className="flex items-center gap-2 text-xs">
+                      {matchType === 'sku' && <span className="font-medium text-blue-700 dark:text-blue-300">🏷️ Matched by SKU</span>}
+                      {matchType === 'barcode' && <span className="font-medium text-blue-700 dark:text-blue-300">📊 Matched by Barcode</span>}
+                      {matchType === 'name' && <span className="font-medium text-blue-700 dark:text-blue-300">📝 Matched by Product Name</span>}
+                      {matchType === 'brand' && <span className="font-medium text-blue-700 dark:text-blue-300">🏢 Matched by Brand</span>}
+                      {matchType === 'keyword' && <span className="font-medium text-blue-700 dark:text-blue-300">🔍 Matched by Keyword</span>}
+                      <span className="text-muted-foreground">• {products.length} result{products.length !== 1 ? 's' : ''}</span>
+                    </div>
+                  </div>
+                )}
                 {products.map((product) => (
                   <div key={`${product.productId}-${product.variantId}`}>
                     <div
@@ -3467,24 +3496,22 @@ export default function B2BQuotes() {
 
                 {/* Products */}
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between">
-                    <h3 className="text-lg font-medium">Products</h3>
-                    <InlineProductSearch 
-                      companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
-                      onSelectProduct={(product) => {
-                        setExtractedData(prev => ({
-                          ...prev,
-                          products: [...(prev.products || []), {
-                            sku: product.sku,
-                            name: product.productName,
-                            quantity: 1,
-                            price: product.calculated_price,
-                            b2bProductData: product
-                          }]
-                        }));
-                      }}
-                    />
-                  </div>
+                  <h3 className="text-lg font-medium mb-3">Products</h3>
+                  <InlineProductSearch 
+                    companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
+                    onSelectProduct={(product) => {
+                      setExtractedData(prev => ({
+                        ...prev,
+                        products: [...(prev.products || []), {
+                          sku: product.sku,
+                          name: product.productName,
+                          quantity: 1,
+                          price: product.calculated_price,
+                          b2bProductData: product
+                        }]
+                      }));
+                    }}
+                  />
                   
                   {extractedData.products && extractedData.products.length > 0 ? (
                     <div className="space-y-3">
