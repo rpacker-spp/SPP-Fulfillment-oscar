@@ -8296,27 +8296,20 @@ Date Calculation Details:
   app.get("/api/b2b-companies/:companyId/default-addresses", isAuthenticated, async (req, res) => {
     try {
       const { companyId } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
-      if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      if (!b2bAccessToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       console.log(`Fetching default addresses for company ID: ${companyId}`);
       
-      // Get store hash
-      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      
-      if (!storeHash) {
-        return res.status(500).json({ message: "BigCommerce store hash missing" });
-      }
-      
-      // Use v2 endpoint format with /io/ path as per documentation
+      // Use V3 endpoint to fetch all addresses for the company
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v2/io/companies/${companyId}/addresses?limit=100`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/addresses?companyId=${companyId}&limit=100`,
         {
           headers: { 
-            'authToken': b2bApiToken, 
+            'X-Auth-Token': b2bAccessToken, 
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           }
@@ -8349,22 +8342,22 @@ Date Calculation Details:
     try {
       const { companyId } = req.params;
       const { type } = req.query; // billing, shipping, or all
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
-      if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      if (!b2bAccessToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
       
-      // Use the working v3 addresses endpoint
+      // Use V3 addresses endpoint
       let url = `https://api-b2b.bigcommerce.com/api/v3/io/addresses?companyId=${companyId}&limit=100`;
       
       console.log(`Making B2B addresses request:`, {
         url,
         method: 'GET',
         headers: { 
-          'authToken': b2bApiToken ? 'SET (hidden)' : 'NOT SET', 
+          'X-Auth-Token': b2bAccessToken ? 'SET (hidden)' : 'NOT SET', 
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         }
@@ -8373,7 +8366,7 @@ Date Calculation Details:
       const response = await fetch(url, {
         method: 'GET',
         headers: { 
-          'authToken': b2bApiToken, 
+          'X-Auth-Token': b2bAccessToken, 
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         }
