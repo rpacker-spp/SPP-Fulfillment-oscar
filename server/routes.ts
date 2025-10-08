@@ -10257,60 +10257,34 @@ Should you have any further questions regarding your quote / order, please let u
       // Step 1: Priority-based search with improved order
       console.log(`Step 1: Priority search for: ${searchQuery}`);
 
-      // 🔍 For multi-word searches, search each word individually for maximum coverage
+      // 🔍 For multi-word searches, use keyword search immediately (most effective for multi-term queries)
       const isMultiWord = searchQuery.trim().includes(' ');
-      const productMap = new Map(); // Use to deduplicate by product ID
       
       if (isMultiWord) {
-        console.log('⚡ Multi-word query detected - searching each word individually');
-        const words = searchQuery.trim().split(/\s+/); // Split by whitespace
-        
-        // Search for each word separately
-        for (const word of words) {
-          if (word.length < 2) continue; // Skip very short words
-          
-          console.log(`Searching for word: "${word}"`);
-          
-          // Try wildcard name search for this word
-          try {
-            const wildcardResponse = await fetch(
-              `${apiPath}catalog/products?name:like=*${encodeURIComponent(word)}*&include=variants,images&limit=50`,
-              {
-                headers: {
-                  'X-Auth-Client': clientId,
-                  'X-Auth-Token': accessToken,
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-                }
+        console.log('⚡ Multi-word query detected - using keyword search');
+        try {
+          const keywordResponse = await fetch(
+            `${apiPath}catalog/products?keyword=${encodeURIComponent(searchQuery)}&include=variants,images&limit=250`,
+            {
+              headers: {
+                'X-Auth-Client': clientId,
+                'X-Auth-Token': accessToken,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
               }
-            );
-            
-            if (wildcardResponse.ok) {
-              const data = await wildcardResponse.json();
-              const results = data.data || [];
-              console.log(`  - Wildcard search for "${word}" found ${results.length} products`);
-              results.forEach((p: any) => productMap.set(p.id, p));
             }
-          } catch (error) {
-            console.error(`Wildcard search error for "${word}":`, error);
+          );
+          
+          if (keywordResponse.ok) {
+            const data = await keywordResponse.json();
+            foundProducts = data.data || [];
+            console.log(`Keyword search found ${foundProducts.length} products`);
+            if (foundProducts.length > 0) {
+              matchType = 'keyword';
+            }
           }
-        }
-        
-        // Filter to only products that contain ALL search words in their name
-        const allProducts = Array.from(productMap.values());
-        foundProducts = allProducts.filter((product: any) => {
-          const productName = product.name.toLowerCase();
-          return words.every(word => productName.includes(word.toLowerCase()));
-        });
-        
-        if (foundProducts.length > 0) {
-          matchType = 'keyword';
-          console.log(`✓ Multi-word search found ${foundProducts.length} products matching all terms (from ${allProducts.length} total)`);
-        } else if (allProducts.length > 0) {
-          // If no products match all words, return products matching any word
-          foundProducts = allProducts;
-          matchType = 'keyword';
-          console.log(`✓ Multi-word search found ${allProducts.length} products matching any term`);
+        } catch (error) {
+          console.error('Keyword search error:', error);
         }
       }
 
