@@ -7265,16 +7265,18 @@ Date Calculation Details:
 
       // === STEP 3: FALLBACK TO B2B QUOTE ENDPOINTS ===
       console.log("=== Falling back to B2B Quote Endpoints ===");
-      const endpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/calculated-shipping-methods`;
+      // Correct endpoint per BigCommerce B2B Edition API documentation:
+      // https://developer.bigcommerce.com/b2b-edition/apis/rest-management/quote/quotes#get-available-shipping-rates-for-a-quote
+      const endpoint = `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping-rates`;
       
-      console.log('=== B2B Calculated Shipping Methods Request (Fallback) ===');
+      console.log('=== B2B Get Available Shipping Rates Request (Fallback) ===');
       console.log('Endpoint:', endpoint);
-      console.log('Auth Token Present:', !!b2bApiToken);
+      console.log('Auth Token Present:', !!b2bAccessToken);
       console.log('Cart mapping attempted:', cartMappingFound);
       console.log('Cart ID found:', cartId);
       
       const headers = {
-        'X-Auth-Token': b2bAccessToken,
+        'authToken': b2bAccessToken,
         'Accept': 'application/json',
         'Content-Type': 'application/json'
       };
