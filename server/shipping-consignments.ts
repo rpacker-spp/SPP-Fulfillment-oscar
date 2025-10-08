@@ -308,7 +308,8 @@ export class B2BShippingService {
   private b2bApiToken: string;
 
   constructor() {
-    this.b2bApiToken = process.env.BC_B2B_API_TOKEN || '';
+    // Use consistent environment variable with other B2B endpoints
+    this.b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_API_TOKEN || '';
   }
 
   async getCustomShippingMethods(): Promise<any[]> {
