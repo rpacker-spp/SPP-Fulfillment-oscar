@@ -5,6 +5,7 @@ OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actiona
 
 ### Recent Updates (Oct 8, 2025)
 - **B2B Catalog Authentication Migration**: Migrated B2B product catalog endpoints from V2 Management API (authToken) to B2B Storefront API (Bearer token). This ensures proper `option_values` retrieval for product variants, fixing the "Quick add" variant undefined options issue.
+- **Unified B2B V3 Token Implementation**: Corrected token usage across shipping and B2B endpoints. The B2B V3 access token (`BIGCOMMERCE_V3_B2B_ACCESS_TOKEN`) is unified and works for both Store API and B2B API endpoints. Fixed variable naming inconsistencies (`b2bApiToken` → `b2bAccessToken`).
 
 ### Previous Updates (Sept 30, 2025)
 - **BigCommerce API Error Handling**: Resolved 400 errors when fetching orders by implementing robust error handling for invalid order IDs (404/400 status codes)
@@ -62,8 +63,10 @@ Preferred communication style: Simple, everyday language.
 ## External Dependencies
 - **BigCommerce API**: 
   - REST API v2 (orders, products, shipments)
-  - B2B Management API v3 (companies, quotes, addresses, RFQ emails) - uses `X-Auth-Token` with `BIGCOMMERCE_V3_B2B_ACCESS_TOKEN`
-  - B2B Storefront API v2 (catalog products with option_values) - uses `Authorization: Bearer` with `BIGCOMMERCE_V3_B2B_ACCESS_TOKEN`
+  - **B2B V3 Access Token** (`BIGCOMMERCE_V3_B2B_ACCESS_TOKEN`): Unified token that works for both Store API endpoints and B2B API endpoints
+    - B2B Management API v3 (companies, quotes, addresses, RFQ emails) - uses `X-Auth-Token` header
+    - B2B Storefront API v2 (catalog products with option_values) - uses `Authorization: Bearer` header
+    - Store API v3 (checkouts, consignments, carts) - uses `X-Auth-Token` header
 - **PostgreSQL**: Primary database.
 - **Neon Database**: Cloud PostgreSQL provider.
 - **Radix UI**: UI primitives.
