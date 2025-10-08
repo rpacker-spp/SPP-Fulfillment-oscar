@@ -11449,22 +11449,36 @@ Should you have any further questions regarding your quote / order, please let u
           }
           
           if (foundProduct) {
+            // Extract image URL from images array
+            const imageUrl = foundProduct.images && foundProduct.images.length > 0 
+              ? foundProduct.images[0].url_standard || foundProduct.images[0].url_thumbnail || '' 
+              : '';
+            
+            // Convert variantOptions to option_values format if available
+            const optionValues = foundProduct.variantOptions?.map((opt: any) => ({
+              option_display_name: opt.option_name,
+              label: opt.option_value
+            })) || [];
+            
             enrichedProducts.push({
               productId: foundProduct.bigcommerceId,
-              variantId: foundProduct.variantId,
+              variantId: 0, // Not available in basic product search
               sku: foundProduct.sku,
               name: foundProduct.name,
               quantity: product.quantity || 1,
-              price: foundProduct.calculatedPrice || foundProduct.price || 0,
+              price: parseFloat(foundProduct.price?.toString() || '0'),
               originalSearchTerm: product.searchTerm || product.name,
               // Add B2B product data structure for shipping calculation compatibility
               b2bProductData: {
                 productId: foundProduct.bigcommerceId,
-                variantId: foundProduct.variantId,
+                variantId: 0,
                 sku: foundProduct.sku,
+                productName: foundProduct.name,
                 name: foundProduct.name,
-                calculated_price: foundProduct.calculatedPrice || foundProduct.price || 0,
-                image_url: foundProduct.imageUrl
+                calculated_price: parseFloat(foundProduct.price?.toString() || '0'),
+                image_url: imageUrl,
+                inventory_level: foundProduct.inventoryLevel || 0,
+                option_values: optionValues
               }
             });
           } else {
