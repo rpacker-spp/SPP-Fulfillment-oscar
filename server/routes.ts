@@ -11412,6 +11412,20 @@ Should you have any further questions regarding your quote / order, please let u
         }
       }
       
+      // If billing address is missing or incomplete, use shipping address as billing address
+      const isBillingAddressIncomplete = !extractedData.billingAddress || 
+        !extractedData.billingAddress.street || 
+        !extractedData.billingAddress.city || 
+        !extractedData.billingAddress.state || 
+        !extractedData.billingAddress.zipCode;
+      
+      if (isBillingAddressIncomplete && extractedData.shippingAddress) {
+        console.log(`📋 Billing address missing or incomplete - using shipping address as billing address`);
+        extractedData.billingAddress = {
+          ...extractedData.shippingAddress
+        };
+      }
+      
       // Now search for products based on extracted information and track missing ones
       if (extractedData.products && extractedData.products.length > 0) {
         console.log("Searching for products based on extracted data...");
