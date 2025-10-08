@@ -8297,9 +8297,14 @@ Date Calculation Details:
     try {
       const { companyId } = req.params;
       const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bAccessToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
+      }
+
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce configuration missing. Please set BIGCOMMERCE_STORE_HASH." });
       }
 
       console.log(`Fetching default addresses for company ID: ${companyId}`);
@@ -8309,7 +8314,8 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/addresses?companyId=${companyId}&limit=100`,
         {
           headers: { 
-            'X-Auth-Token': b2bAccessToken, 
+            'X-Auth-Token': b2bAccessToken,
+            'X-Store-Hash': storeHash,
             'Content-Type': 'application/json',
             'Accept': 'application/json'
           }
@@ -8343,9 +8349,14 @@ Date Calculation Details:
       const { companyId } = req.params;
       const { type } = req.query; // billing, shipping, or all
       const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bAccessToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
+      }
+
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce configuration missing. Please set BIGCOMMERCE_STORE_HASH." });
       }
 
       console.log(`Fetching addresses for company ID: ${companyId}, type: ${type || 'all'}`);
@@ -8357,7 +8368,8 @@ Date Calculation Details:
         url,
         method: 'GET',
         headers: { 
-          'X-Auth-Token': b2bAccessToken ? 'SET (hidden)' : 'NOT SET', 
+          'X-Auth-Token': b2bAccessToken ? 'SET (hidden)' : 'NOT SET',
+          'X-Store-Hash': storeHash ? 'SET (hidden)' : 'NOT SET',
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         }
@@ -8366,7 +8378,8 @@ Date Calculation Details:
       const response = await fetch(url, {
         method: 'GET',
         headers: { 
-          'X-Auth-Token': b2bAccessToken, 
+          'X-Auth-Token': b2bAccessToken,
+          'X-Store-Hash': storeHash,
           'Content-Type': 'application/json',
           'Accept': 'application/json'
         }
