@@ -10641,8 +10641,8 @@ Should you have any further questions regarding your quote / order, please let u
                       }
                     }
 
-                    // Format variant option values
-                    const variantOptions = variant.option_values?.map((optionValue: any) => ({
+                    // Format variant option values - PRIORITIZE B2B API data which has proper option_display_name
+                    const variantOptions = (variantB2bData?.option_values || variant.option_values)?.map((optionValue: any) => ({
                       id: optionValue.option_id,
                       option_display_name: optionValue.option_display_name,
                       label: optionValue.label
@@ -10667,6 +10667,13 @@ Should you have any further questions regarding your quote / order, please let u
                   }
                 } else {
                   // Single variant or no variants - use main product
+                  // Use B2B API data for option values which has proper option_display_name
+                  const singleVariantOptions = (b2bData?.option_values || variants[0]?.option_values)?.map((optionValue: any) => ({
+                    id: optionValue.option_id,
+                    option_display_name: optionValue.option_display_name,
+                    label: optionValue.label
+                  })) || [];
+                  
                   const transformedProduct = {
                     productId: product.id.toString(),
                     variantId: variants[0]?.id?.toString() || product.id.toString(),
@@ -10679,13 +10686,19 @@ Should you have any further questions regarding your quote / order, please let u
                     minQuantity: b2bData?.minQuantity || 0,
                     maxQuantity: b2bData?.maxQuantity || 0,
                     image_url: product.images?.[0]?.url_standard || '',
-                    option_values: []
+                    option_values: singleVariantOptions
                   };
 
                   b2bProducts.push(transformedProduct);
                 }
               } else {
-                // No variants data available - use main product
+                // No variants data available - use main product with B2B option values
+                const fallbackOptions = b2bData?.option_values?.map((optionValue: any) => ({
+                  id: optionValue.option_id,
+                  option_display_name: optionValue.option_display_name,
+                  label: optionValue.label
+                })) || [];
+                
                 const transformedProduct = {
                   productId: product.id.toString(),
                   variantId: product.id.toString(),
@@ -10698,7 +10711,7 @@ Should you have any further questions regarding your quote / order, please let u
                   minQuantity: b2bData?.minQuantity || 0,
                   maxQuantity: b2bData?.maxQuantity || 0,
                   image_url: product.images?.[0]?.url_standard || '',
-                  option_values: []
+                  option_values: fallbackOptions
                 };
 
                 b2bProducts.push(transformedProduct);
@@ -10706,7 +10719,13 @@ Should you have any further questions regarding your quote / order, please let u
             } catch (variantError) {
               console.error(`Error fetching variants for ${product.sku}:`, variantError);
               
-              // Fallback to main product
+              // Fallback to main product with B2B option values
+              const errorFallbackOptions = b2bData?.option_values?.map((optionValue: any) => ({
+                id: optionValue.option_id,
+                option_display_name: optionValue.option_display_name,
+                label: optionValue.label
+              })) || [];
+              
               const fallbackProduct = {
                 productId: product.id.toString(),
                 variantId: product.id.toString(),
@@ -10719,7 +10738,7 @@ Should you have any further questions regarding your quote / order, please let u
                 minQuantity: 0,
                 maxQuantity: 0,
                 image_url: product.images?.[0]?.url_standard || '',
-                option_values: []
+                option_values: errorFallbackOptions
               };
               
               b2bProducts.push(fallbackProduct);
