@@ -11615,18 +11615,23 @@ Should you have any further questions regarding your quote / order, please let u
             
             // First try to use variant options from the database
             let variantOptions = foundProduct.variantOptions || [];
-            let variantId = 0;
+            let variantId = foundProduct.bigcommerceVariantId || 0;
             
-            // If no variant options in database, fetch from BigCommerce using SKU
-            if ((!variantOptions || variantOptions.length === 0) && foundProduct.sku) {
-              console.log(`🔍 No variant options in DB for SKU ${foundProduct.sku}, fetching from BigCommerce...`);
+            // If no variant options OR no variant ID in database, fetch from BigCommerce using SKU
+            if (((!variantOptions || variantOptions.length === 0) || variantId === 0) && foundProduct.sku) {
+              console.log(`🔍 Variant info incomplete for SKU ${foundProduct.sku} (options: ${variantOptions.length}, variantId: ${variantId}), fetching from BigCommerce...`);
               const { variantId: fetchedVariantId, optionValues: fetchedOptions } = await fetchVariantOptionsBySku(foundProduct.sku);
               
-              variantId = fetchedVariantId;
-              variantOptions = fetchedOptions;
+              // Use fetched variant ID if we don't have one
+              if (variantId === 0 && fetchedVariantId > 0) {
+                variantId = fetchedVariantId;
+                console.log(`✅ Using fetched variant ID ${variantId} for SKU ${foundProduct.sku}`);
+              }
               
-              if (variantId > 0) {
-                console.log(`✅ Using variant ID ${variantId} for SKU ${foundProduct.sku}`);
+              // Use fetched options if we don't have them
+              if ((!variantOptions || variantOptions.length === 0) && fetchedOptions.length > 0) {
+                variantOptions = fetchedOptions;
+                console.log(`✅ Using fetched variant options for SKU ${foundProduct.sku}`);
               }
             }
             
