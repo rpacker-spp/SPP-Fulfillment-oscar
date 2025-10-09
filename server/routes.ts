@@ -9138,6 +9138,7 @@ Date Calculation Details:
 
       // Prepare email configuration according to BigCommerce B2B API specification
       const requestBody = {
+        quoteId: id,        // Quote ID to send email for
         template,           // Template selection (e.g., "Database with checkout button")
         withAttach,         // Include quote as attachment (PDF)
         language,           // Language selection
@@ -9145,11 +9146,11 @@ Date Calculation Details:
       };
 
       console.log("Sending BigCommerce B2B email request:", requestBody);
-      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/emails`);
+      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`);
       console.log("Using headers: X-Auth-Token and X-Store-Hash:", storeHash);
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/emails`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`,
         {
           method: 'POST',
           headers: {
