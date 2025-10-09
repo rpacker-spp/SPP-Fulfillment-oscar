@@ -118,7 +118,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Version endpoint (public)
   app.get('/api/version', (req, res) => {
-    const version = process.env.APP_VERSION || '1.1.7';
+    const version = process.env.APP_VERSION || '1.1.8';
     const buildId = process.env.BUILD_ID || Date.now().toString();
     const nodeEnv = process.env.NODE_ENV || 'development';
     
@@ -139,7 +139,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         status: 'healthy',
         timestamp: new Date().toISOString(),
-        version: process.env.APP_VERSION || '1.1.7',
+        version: process.env.APP_VERSION || '1.1.8',
         checks: {
           database: dbCheck ? 'ok' : 'error',
           server: 'ok'
@@ -6709,6 +6709,9 @@ Date Calculation Details:
       if (customerId) {
         (quoteData as any).customerId = parseInt(customerId);
       }
+      
+      // Add title field for better display in BigCommerce (using a default for shipping quotes)
+      (quoteData as any).title = "Shipping Calculation Quote";
 
       // Add billing address if provided
       if (billingAddress?.street && billingAddress?.city) {
@@ -9577,6 +9580,8 @@ Should you have any further questions regarding your quote / order, please let u
 
       if (req.body.referenceNumber) {
         (quoteData as any).referenceNumber = req.body.referenceNumber;
+        // Add title field with reference number for better display in BigCommerce
+        (quoteData as any).title = req.body.referenceNumber;
       }
 
       if (req.body.poNumber) {
@@ -9875,6 +9880,11 @@ Should you have any further questions regarding your quote / order, please let u
         contactInfo: contactInfo,
         updatedAt: new Date().toISOString()
       };
+      
+      // Add title field with reference number for better display in BigCommerce
+      if (req.body.referenceNumber) {
+        updateData.title = req.body.referenceNumber;
+      }
 
       // Update quote in BigCommerce B2B
       const updateResponse = await fetch(
