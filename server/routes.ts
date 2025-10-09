@@ -9145,11 +9145,11 @@ Date Calculation Details:
       };
 
       console.log("Sending BigCommerce B2B email request:", requestBody);
-      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`);
+      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/emails`);
       console.log("Using headers: X-Auth-Token and X-Store-Hash:", storeHash);
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${id}/emails`,
         {
           method: 'POST',
           headers: {
