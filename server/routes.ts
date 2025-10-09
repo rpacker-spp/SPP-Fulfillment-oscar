@@ -9094,10 +9094,10 @@ Date Calculation Details:
         if (variant && variant.option_values && variant.option_values.length > 0) {
           console.log(`✅ Found ${variant.option_values.length} option values for variant SKU ${sku}`);
           return variant.option_values.map((opt: any) => ({
-            optionId: opt.option_id,
-            optionValueId: opt.id,
-            optionDisplayName: opt.option_display_name || opt.label,
-            optionLabel: opt.label
+            id: opt.id,
+            label: opt.label,
+            option_id: opt.option_id,
+            option_display_name: opt.option_display_name
           }));
         }
       }
@@ -11621,12 +11621,8 @@ Should you have any further questions regarding your quote / order, please let u
             }
             
             // Convert variantOptions to option_values format if available
-            const optionValues = variantOptions?.map((opt: any) => ({
-              option_display_name: opt.optionDisplayName || opt.option_name,
-              label: opt.optionLabel || opt.option_value,
-              option_id: opt.optionId,
-              id: opt.optionValueId
-            })) || [];
+            // Options are already in the correct format from fetchVariantOptionsBySku
+            const optionValues = variantOptions || [];
             
             enrichedProducts.push({
               productId: foundProduct.bigcommerceId,
