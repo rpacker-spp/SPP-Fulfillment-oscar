@@ -4362,8 +4362,8 @@ export default function B2BQuotes() {
                                           <div className="font-medium text-sm">
                                             {product.quantity}x {product.sku || 'No SKU'} {product.productName ? `(${product.productName})` : ''}
                                             {product.options && product.options.length > 0 && (
-                                              <span className="text-muted-foreground">
-                                                {product.options.map(opt => `${opt.option_display_name}: ${opt.label}`).join(', ')}
+                                              <span className="text-muted-foreground ml-1">
+                                                ({product.options.map(opt => `${opt.option_display_name || opt.optionName || 'Option'}: ${opt.label || opt.optionLabel || 'Unknown'}`).join(', ')})
                                               </span>
                                             )}
                                           </div>
