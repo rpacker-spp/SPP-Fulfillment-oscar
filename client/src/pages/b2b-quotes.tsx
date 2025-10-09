@@ -1942,9 +1942,9 @@ export default function B2BQuotes() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ccEmail: emailConfig.ccAddress,
-          template: emailConfig.template,
+          emailTemplate: emailConfig.template,
           withAttach: emailConfig.attachPdf,
-          language: emailConfig.language
+          emailLang: emailConfig.language
         }),
       });
       if (!response.ok) {
