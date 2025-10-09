@@ -169,17 +169,17 @@ export function calculateQuoteTaxSummary(
 /**
  * Format GST calculations for BigCommerce B2B API
  * 
- * IMPORTANT: For Australian GST-inclusive pricing:
- * - Prices sent to B2B are already GST-inclusive
- * - taxTotal MUST be 0 to prevent BigCommerce from adding tax on top
- * - BigCommerce B2B will display prices as-is (GST-inclusive)
+ * CRITICAL: BigCommerce B2B expects EX-GST prices + taxTotal
+ * - BigCommerce will ADD taxTotal to subtotal to get the final amount
+ * - Send EX-GST prices so tax is calculated correctly
+ * - The email template and admin interface both add taxTotal to subtotal
  * 
  * BigCommerce B2B API fields:
- * - subtotal: Product total inc-GST (must match product list for validation)
- * - grandTotal: Product total inc-GST after discount (for validation)
- * - totalAmount: Complete total including shipping inc-GST
- * - taxTotal: Set to 0 for GST-inclusive pricing (tax already in prices)
- * - shippingTotal: Shipping inc-GST
+ * - subtotal: Product total EX-GST (base prices without tax)
+ * - grandTotal: Product total EX-GST after discount
+ * - totalAmount: Complete total EX-GST + shipping EX-GST + tax
+ * - taxTotal: Total GST amount (BigCommerce adds this to subtotal for display)
+ * - shippingTotal: Shipping EX-GST
  */
 export function formatForBigCommerceB2bApi(
   taxSummary: QuoteTaxSummary,
@@ -191,22 +191,19 @@ export function formatForBigCommerceB2bApi(
   taxTotal: number;
   shippingTotal: number;
 } {
+  // ✅ CRITICAL FIX: Send EX-GST prices so BigCommerce can add tax correctly
   // Round all values to 2 decimal places to avoid precision errors
-  const subtotal = parseFloat(taxSummary.productSubtotalIncGst.toFixed(2));
-  const grandTotal = parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2));
-  const totalAmount = parseFloat((taxSummary.totalIncGst - discount).toFixed(2));
-  const shippingTotal = parseFloat(taxSummary.shippingIncGst.toFixed(2));
-  
-  // ✅ CRITICAL FIX: Set taxTotal to 0 for GST-inclusive pricing
-  // Since Australian prices are GST-inclusive, BigCommerce should NOT add tax on top
-  // The GST component is already embedded in subtotal and totalAmount
-  const taxTotal = 0;
+  const subtotal = parseFloat(taxSummary.productSubtotalExGst.toFixed(2));
+  const grandTotal = parseFloat((taxSummary.productSubtotalExGst - discount).toFixed(2));
+  const totalAmount = parseFloat((taxSummary.totalExGst - discount + taxSummary.totalGstAmount).toFixed(2));
+  const shippingTotal = parseFloat(taxSummary.shippingExGst.toFixed(2));
+  const taxTotal = parseFloat(taxSummary.totalGstAmount.toFixed(2));
   
   return {
-    subtotal, // Products inc-GST (matches product list)
-    grandTotal, // Products inc-GST after discount
-    totalAmount, // Complete total inc-GST after discount
-    taxTotal, // 0 = tax already included in prices (prevents double-taxation)
-    shippingTotal // Shipping inc-GST
+    subtotal, // Products EX-GST (BigCommerce will add tax)
+    grandTotal, // Products EX-GST after discount
+    totalAmount, // Complete total INC-GST (ex-GST + tax)
+    taxTotal, // GST amount (added by BigCommerce to subtotal)
+    shippingTotal // Shipping EX-GST (BigCommerce will add shipping tax from taxTotal)
   };
 }

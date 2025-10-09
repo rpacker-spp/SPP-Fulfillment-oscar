@@ -9289,20 +9289,35 @@ Date Calculation Details:
         // For BigCommerce B2B API, we need to send GST-exclusive prices
         // The API will add tax on top based on our taxTotal field
         const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
-        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
+        const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
+        const frontendPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
         
-        // BigCommerce expects ex-GST prices regardless of tax code
-        // We'll track which items have GST for tax calculation
-        const basePrice = frontendPrice; // Keep original price
-        const offeredPrice = basePrice;
+        // ✅ CRITICAL FIX: Calculate EX-GST prices to send to BigCommerce
+        // BigCommerce will add taxTotal on top, so we must send ex-GST prices
+        const isGstExempt = taxClassId === 1;
+        let basePriceExGst: number;
+        let offeredPriceExGst: number;
+        
+        if (isGstExempt) {
+          // GST-exempt products: price is already ex-GST
+          basePriceExGst = frontendPriceIncGst;
+          offeredPriceExGst = frontendPriceIncGst;
+        } else {
+          // Standard products: extract GST from inclusive price
+          // Formula: ex-GST = inc-GST / 1.10
+          basePriceExGst = parseFloat((frontendPriceIncGst / 1.10).toFixed(2));
+          offeredPriceExGst = basePriceExGst;
+        }
         
         console.log(`✅ Product ${index + 1} prices:`, {
           sku: product.sku,
           taxCode: taxCode,
-          frontendPrice: frontendPrice,
-          basePrice: basePrice,
-          offeredPrice: offeredPrice,
-          priceLogic: 'Using frontend price as-is (GST-inclusive)'
+          taxClassId: taxClassId,
+          frontendPriceIncGst: frontendPriceIncGst,
+          basePriceExGst: basePriceExGst,
+          offeredPriceExGst: offeredPriceExGst,
+          isGstExempt: isGstExempt,
+          priceLogic: isGstExempt ? 'GST-exempt (no tax)' : 'Calculated ex-GST for BigCommerce'
         });
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
@@ -9365,10 +9380,10 @@ Date Calculation Details:
           sku: product.sku,
           productId: parseInt(bigcommerceId) || 0,
           variantId: parseInt(variantId) || 0,
-          // BigCommerce B2B API requires these fields
-          basePrice: basePrice,
+          // BigCommerce B2B API requires EX-GST prices
+          basePrice: basePriceExGst,
           discount: 0,
-          offeredPrice: offeredPrice,
+          offeredPrice: offeredPriceExGst,
           quantity: parseInt(product.quantity || 1),
           // Add missing product details for complete information
           productName: product.name || product.productName || `Product ${product.sku}`,
@@ -9456,18 +9471,19 @@ Date Calculation Details:
         formatForBigCommerceB2bApi 
       } = await import("../shared/gst-calculator");
       
-      // Calculate GST for each product (prices are GST-inclusive)
-      const productsWithGst = productList.map((item: any) => {
-        const unitPriceIncGst = parseFloat(item.offeredPrice) || 0;
-        const quantity = parseInt(item.quantity) || 1;
+      // Calculate GST for each product using ORIGINAL INC-GST prices
+      // Note: productList now has EX-GST prices for BigCommerce, but we need INC-GST for tax calculation
+      const productsWithGst = products.map((product: any) => {
+        const unitPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
+        const quantity = parseInt(product.quantity) || 1;
         
         // Default to taxable (tax_class_id = 0) unless specified otherwise
-        const taxClassId = item.taxClassId || 0;
+        const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
         const isGstExempt = taxClassId === 1; // tax_class_id = 1 is typically GST-free
         
         return calculateProductGst(
-          item.sku,
-          item.productName || item.name,
+          product.sku,
+          product.name || product.productName || `Product ${product.sku}`,
           quantity,
           unitPriceIncGst,
           taxClassId,
