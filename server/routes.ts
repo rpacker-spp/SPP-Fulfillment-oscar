@@ -6536,13 +6536,13 @@ Date Calculation Details:
   });
 
 
-  // Create temporary B2B quote for shipping calculation
-  // Implementation Step 1: Create B2B Quote endpoint using B2B Edition API
+  // Create or update B2B quote for shipping calculation
+  // Implementation Step 1: Create/Update B2B Quote endpoint using B2B Edition API
   app.post("/api/b2b/quotes/create-for-shipping", isAuthenticated, async (req, res) => {
     try {
-      console.log("=== Creating Temporary B2B Quote for Shipping Calculation ===");
+      console.log("=== Creating/Updating B2B Quote for Shipping Calculation ===");
       
-      const { companyId, customerId, lineItems, billingAddress, shippingAddress } = req.body;
+      const { companyId, customerId, lineItems, billingAddress, shippingAddress, existingQuoteId } = req.body;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
       const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
@@ -6674,12 +6674,10 @@ Date Calculation Details:
           if (item.b2bProductData?.option_values && item.b2bProductData.option_values.length > 0) {
             console.log(`🔧 [Shipping] Product ${item.sku} has variants - including option values:`, item.b2bProductData.option_values);
             productData.options = item.b2bProductData.option_values.map((opt: any) => ({
-              type: 'swatch', // Default type, adjust if needed
               optionId: opt.option_id,
-              optionName: opt.option_display_name,
-              optionType: 'swatch',
-              optionLabel: opt.label,
-              optionValue: opt.id
+              optionValueId: opt.id,  // ✅ Fixed: Using correct field name
+              optionDisplayName: opt.option_display_name,
+              optionLabel: opt.label
             }));
           }
           
@@ -6747,32 +6745,54 @@ Date Calculation Details:
 
       console.log("Sending quote data to B2B API:", JSON.stringify(quoteData, null, 2));
 
-      // Skip product validation - proceed directly to B2B quote creation
-      console.log("📋 Creating B2B quote with products:", quoteData.productList.map(p => `${p.sku} (ID: ${p.productId})`));
-
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
-        {
-          method: 'POST',
-          headers: {
-            'X-Auth-Token': b2bAccessToken,
-            'X-Store-Hash': storeHash,
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify(quoteData)
-        }
-      );
-
-      console.log("B2B Quote creation response status:", response.status);
+      // Check if we should update an existing quote or create a new one
+      let response;
+      if (existingQuoteId) {
+        // UPDATE existing quote with shipping calculation
+        console.log(`📋 UPDATING existing B2B quote ${existingQuoteId} with products:`, quoteData.productList.map(p => `${p.sku} (ID: ${p.productId})`));
+        
+        response = await fetch(
+          `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${existingQuoteId}`,
+          {
+            method: 'PUT',
+            headers: {
+              'X-Auth-Token': b2bAccessToken,
+              'X-Store-Hash': storeHash,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(quoteData)
+          }
+        );
+        console.log(`B2B Quote UPDATE response status for quote ${existingQuoteId}:`, response.status);
+      } else {
+        // CREATE new quote
+        console.log("📋 Creating NEW B2B quote with products:", quoteData.productList.map(p => `${p.sku} (ID: ${p.productId})`));
+        
+        response = await fetch(
+          `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
+          {
+            method: 'POST',
+            headers: {
+              'X-Auth-Token': b2bAccessToken,
+              'X-Store-Hash': storeHash,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            },
+            body: JSON.stringify(quoteData)
+          }
+        );
+        console.log("B2B Quote creation response status:", response.status);
+      }
 
       if (!response.ok) {
         const errorText = await response.text();
-        console.error("🚨 B2B Quote creation failed:", response.status, errorText);
+        const operationType = existingQuoteId ? "update" : "creation";
+        console.error(`🚨 B2B Quote ${operationType} failed:`, response.status, errorText);
         
         // Parse the error response for better debugging
         let parsedError = null;
-        let detailedMessage = "Failed to create B2B quote for shipping calculation";
+        let detailedMessage = `Failed to ${existingQuoteId ? 'update' : 'create'} B2B quote for shipping calculation`;
         
         try {
           parsedError = JSON.parse(errorText);
@@ -6830,13 +6850,14 @@ Date Calculation Details:
       }
 
       const result = await response.json();
-      console.log("B2B Quote creation response:", JSON.stringify(result, null, 2));
+      const operationType = existingQuoteId ? "update" : "creation";
+      console.log(`B2B Quote ${operationType} response:`, JSON.stringify(result, null, 2));
       
-      // Extract quote ID from B2B API response structure
-      const quoteId = result.data?.quoteId || result.quoteId || result.id || result.data?.id;
+      // Extract quote ID from B2B API response structure (use existing ID for updates)
+      const quoteId = existingQuoteId || result.data?.quoteId || result.quoteId || result.id || result.data?.id;
       const quoteNumber = result.data?.quoteNumber || result.quoteNumber || result.quote_number || result.data?.quote_number;
       
-      console.log("B2B Quote created successfully - ID:", quoteId, "Number:", quoteNumber);
+      console.log(`B2B Quote ${existingQuoteId ? 'updated' : 'created'} successfully - ID:`, quoteId, "Number:", quoteNumber);
       
       // === STEP 2: CREATE BIGCOMMERCE CART FOR SHIPPING CALCULATIONS ===
       console.log("=== Creating BigCommerce Cart for Quote:", quoteId, "===");
@@ -9029,6 +9050,72 @@ Date Calculation Details:
     }
   });
 
+  // Helper function to fetch variant options by SKU
+  async function fetchVariantOptionsBySku(sku: string): Promise<any[]> {
+    try {
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      
+      if (!clientId || !accessToken || !storeHash) {
+        console.log(`⚠️ Cannot fetch variant options for SKU ${sku}: Missing API credentials`);
+        return [];
+      }
+
+      // Step 1: Find the product by SKU
+      const productResponse = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${sku}&include=variants,options`,
+        {
+          headers: {
+            'X-Auth-Client': clientId,
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (!productResponse.ok) {
+        console.log(`⚠️ Could not find product for SKU ${sku}`);
+        return [];
+      }
+
+      const productData = await productResponse.json();
+      if (!productData.data || productData.data.length === 0) {
+        console.log(`ℹ️ No product found for SKU ${sku} - might be a simple product without options`);
+        return [];
+      }
+
+      const product = productData.data[0];
+      
+      // Step 2: Check if this SKU is a variant
+      if (product.variants && product.variants.length > 0) {
+        const variant = product.variants.find((v: any) => v.sku === sku);
+        
+        if (variant && variant.option_values && variant.option_values.length > 0) {
+          console.log(`✅ Found ${variant.option_values.length} option values for variant SKU ${sku}`);
+          return variant.option_values.map((opt: any) => ({
+            optionId: opt.option_id,
+            optionValueId: opt.id,
+            optionDisplayName: opt.option_display_name || opt.label,
+            optionLabel: opt.label
+          }));
+        }
+      }
+
+      // Step 3: Check if main product SKU matches (simple product)
+      if (product.sku === sku) {
+        console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
+        return [];
+      }
+
+      console.log(`ℹ️ No variant options found for SKU ${sku}`);
+      return [];
+    } catch (error) {
+      console.error(`Error fetching variant options for SKU ${sku}:`, error);
+      return [];
+    }
+  }
+
   // Send quote email in BigCommerce B2B
   app.post("/api/b2b-quotes/:id/send", isAuthenticated, async (req, res) => {
     try {
@@ -9255,6 +9342,17 @@ Date Calculation Details:
             optionDisplayName: opt.option_display_name,
             optionLabel: opt.label
           }));
+        }
+        // If no options but has variant ID, try to fetch them by SKU
+        else if (productData.variantId && productData.variantId !== 0) {
+          console.log(`🔍 Product ${product.sku} has variantId ${productData.variantId} but no options - fetching by SKU...`);
+          const variantOptions = await fetchVariantOptionsBySku(product.sku);
+          if (variantOptions.length > 0) {
+            productData.options = variantOptions;
+            console.log(`✅ Fetched ${variantOptions.length} options for variant SKU ${product.sku}`);
+          } else {
+            console.log(`ℹ️ No options found for SKU ${product.sku} - might be a simple product`);
+          }
         }
 
         // 🆕 NEW: Include modifier selections if this product has them

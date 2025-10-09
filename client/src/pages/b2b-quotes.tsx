@@ -1317,6 +1317,39 @@ export default function B2BQuotes() {
   // These will be defined after the quotes query
 
 
+  // Helper function to fetch variant options by SKU
+  const fetchVariantOptionsBySku = async (sku: string): Promise<any[]> => {
+    try {
+      console.log(`🔍 Fetching variant options for SKU: ${sku}`);
+      const response = await fetch(`/api/products/search?searchTerm=${encodeURIComponent(sku)}&limit=1`);
+      
+      if (!response.ok) {
+        console.log(`⚠️ Could not find product for SKU ${sku}`);
+        return [];
+      }
+
+      const products = await response.json();
+      if (products && products.length > 0) {
+        const product = products[0];
+        
+        // Check if this is the exact SKU match and has variant options
+        if (product.sku === sku && product.option_values && product.option_values.length > 0) {
+          console.log(`✅ Found ${product.option_values.length} variant options for SKU ${sku}`);
+          return product.option_values;
+        } else if (product.sku === sku) {
+          console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
+          return [];
+        }
+      }
+
+      console.log(`ℹ️ No variant options found for SKU ${sku}`);
+      return [];
+    } catch (error) {
+      console.error(`Error fetching variant options for SKU ${sku}:`, error);
+      return [];
+    }
+  };
+
   // Extract data from email using OpenAI
   const extractMutation = useMutation({
     mutationFn: async (emailText: string) => {
@@ -1328,8 +1361,36 @@ export default function B2BQuotes() {
       if (!response.ok) throw new Error("Failed to extract data");
       return response.json();
     },
-    onSuccess: (data) => {
+    onSuccess: async (data) => {
       if (data.extractedData) {
+        // Fetch variant options for any extracted products with SKUs but no options
+        if (data.extractedData.products && data.extractedData.products.length > 0) {
+          const enhancedProducts = await Promise.all(
+            data.extractedData.products.map(async (product: any) => {
+              // If product has SKU but no b2bProductData with options, try to fetch them
+              if (product.sku && (!product.b2bProductData?.option_values || product.b2bProductData.option_values.length === 0)) {
+                console.log(`🔍 Product ${product.sku} extracted without options - fetching variant options...`);
+                const variantOptions = await fetchVariantOptionsBySku(product.sku);
+                
+                if (variantOptions.length > 0) {
+                  console.log(`✅ Found ${variantOptions.length} options for SKU ${product.sku}`);
+                  return {
+                    ...product,
+                    b2bProductData: {
+                      ...product.b2bProductData,
+                      option_values: variantOptions
+                    }
+                  };
+                }
+              }
+              return product;
+            })
+          );
+          
+          // Update extracted data with enhanced products
+          data.extractedData.products = enhancedProducts;
+        }
+        
         setExtractedData(data.extractedData);
         
         // Check for extraction warnings (missing products)
@@ -1510,6 +1571,7 @@ export default function B2BQuotes() {
       const quoteData = {
         companyId: selectedCompanyId || null, // Can be null for temporary shipping quotes
         customerId: null,
+        existingQuoteId: editingQuoteId || null, // Pass existing quote ID to update instead of creating new one
         lineItems: (extractedData.products || []).map(p => {
           const lineItem: any = {
             productId: (p as any).b2bProductData?.productId || (p as any).productId || p.sku,
