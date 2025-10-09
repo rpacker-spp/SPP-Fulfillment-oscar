@@ -11611,10 +11611,21 @@ Should you have any further questions regarding your quote / order, please let u
               ? foundProduct.images[0].standard_url || foundProduct.images[0].thumbnail_url || '' 
               : '';
             
+            // First try to use variant options from the database
+            let variantOptions = foundProduct.variantOptions || [];
+            
+            // If no variant options in database, fetch from BigCommerce using SKU
+            if ((!variantOptions || variantOptions.length === 0) && foundProduct.sku) {
+              console.log(`🔍 No variant options in DB for SKU ${foundProduct.sku}, fetching from BigCommerce...`);
+              variantOptions = await fetchVariantOptionsBySku(foundProduct.sku);
+            }
+            
             // Convert variantOptions to option_values format if available
-            const optionValues = foundProduct.variantOptions?.map((opt: any) => ({
-              option_display_name: opt.option_name,
-              label: opt.option_value
+            const optionValues = variantOptions?.map((opt: any) => ({
+              option_display_name: opt.optionDisplayName || opt.option_name,
+              label: opt.optionLabel || opt.option_value,
+              option_id: opt.optionId,
+              id: opt.optionValueId
             })) || [];
             
             enrichedProducts.push({
