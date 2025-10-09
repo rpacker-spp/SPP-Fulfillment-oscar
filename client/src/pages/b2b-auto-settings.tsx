@@ -277,7 +277,7 @@ export default function B2BAutoSettings() {
                   </div>
                   <div className="flex flex-wrap gap-2 mt-2">
                     {settings.excludedMethods?.map((method) => (
-                      <Badge key={method} variant="secondary" className="cursor-pointer" onClick={() => removeExcludedMethod(method)}>
+                      <Badge key={method} variant="secondary" className="cursor-pointer bg-[#7d464661]" onClick={() => removeExcludedMethod(method)}>
                         {method} ×
                       </Badge>
                     ))}
