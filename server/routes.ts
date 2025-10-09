@@ -118,7 +118,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Version endpoint (public)
   app.get('/api/version', (req, res) => {
-    const version = process.env.APP_VERSION || '1.1.6';
+    const version = process.env.APP_VERSION || '1.1.7';
     const buildId = process.env.BUILD_ID || Date.now().toString();
     const nodeEnv = process.env.NODE_ENV || 'development';
     
@@ -139,7 +139,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         status: 'healthy',
         timestamp: new Date().toISOString(),
-        version: process.env.APP_VERSION || '1.1.6',
+        version: process.env.APP_VERSION || '1.1.7',
         checks: {
           database: dbCheck ? 'ok' : 'error',
           server: 'ok'
