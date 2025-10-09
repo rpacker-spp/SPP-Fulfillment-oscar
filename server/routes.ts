@@ -9051,7 +9051,7 @@ Date Calculation Details:
   });
 
   // Helper function to fetch variant options by SKU
-  async function fetchVariantOptionsBySku(sku: string): Promise<any[]> {
+  async function fetchVariantOptionsBySku(sku: string): Promise<{ variantId: number; optionValues: any[] }> {
     try {
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -9059,7 +9059,7 @@ Date Calculation Details:
       
       if (!clientId || !accessToken || !storeHash) {
         console.log(`⚠️ Cannot fetch variant options for SKU ${sku}: Missing API credentials`);
-        return [];
+        return { variantId: 0, optionValues: [] };
       }
 
       // Step 1: Find the product by SKU
@@ -9076,13 +9076,13 @@ Date Calculation Details:
 
       if (!productResponse.ok) {
         console.log(`⚠️ Could not find product for SKU ${sku}`);
-        return [];
+        return { variantId: 0, optionValues: [] };
       }
 
       const productData = await productResponse.json();
       if (!productData.data || productData.data.length === 0) {
         console.log(`ℹ️ No product found for SKU ${sku} - might be a simple product without options`);
-        return [];
+        return { variantId: 0, optionValues: [] };
       }
 
       const product = productData.data[0];
@@ -9100,23 +9100,21 @@ Date Calculation Details:
             option_display_name: opt.option_display_name
           }));
           
-          // Also return variant ID as a property on the array for use in shipping calculations
-          (optionValues as any).variantId = variant.id;
-          return optionValues;
+          return { variantId: variant.id, optionValues };
         }
       }
 
       // Step 3: Check if main product SKU matches (simple product)
       if (product.sku === sku) {
         console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
-        return [];
+        return { variantId: 0, optionValues: [] };
       }
 
       console.log(`ℹ️ No variant options found for SKU ${sku}`);
-      return [];
+      return { variantId: 0, optionValues: [] };
     } catch (error) {
       console.error(`Error fetching variant options for SKU ${sku}:`, error);
-      return [];
+      return { variantId: 0, optionValues: [] };
     }
   }
 
@@ -9374,7 +9372,7 @@ Date Calculation Details:
         // If no options but has variant ID, try to fetch them by SKU
         else if (productData.variantId && productData.variantId !== 0) {
           console.log(`🔍 Product ${product.sku} has variantId ${productData.variantId} but no options - fetching by SKU...`);
-          const variantOptions = await fetchVariantOptionsBySku(product.sku);
+          const { variantId: fetchedVariantId, optionValues: variantOptions } = await fetchVariantOptionsBySku(product.sku);
           if (variantOptions.length > 0) {
             productData.options = variantOptions;
             console.log(`✅ Fetched ${variantOptions.length} options for variant SKU ${product.sku}`);
@@ -11622,11 +11620,12 @@ Should you have any further questions regarding your quote / order, please let u
             // If no variant options in database, fetch from BigCommerce using SKU
             if ((!variantOptions || variantOptions.length === 0) && foundProduct.sku) {
               console.log(`🔍 No variant options in DB for SKU ${foundProduct.sku}, fetching from BigCommerce...`);
-              variantOptions = await fetchVariantOptionsBySku(foundProduct.sku);
+              const { variantId: fetchedVariantId, optionValues: fetchedOptions } = await fetchVariantOptionsBySku(foundProduct.sku);
               
-              // Extract variant ID if it was attached to the options array
-              if (variantOptions && (variantOptions as any).variantId) {
-                variantId = (variantOptions as any).variantId;
+              variantId = fetchedVariantId;
+              variantOptions = fetchedOptions;
+              
+              if (variantId > 0) {
                 console.log(`✅ Using variant ID ${variantId} for SKU ${foundProduct.sku}`);
               }
             }
