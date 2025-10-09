@@ -602,6 +602,37 @@ export const b2bQuoteRules = pgTable("b2b_quote_rules", {
   createdBy: integer("created_by").references(() => authorizedUsers.id),
 });
 
+// B2B Automation Settings
+export const b2bAutomationSettings = pgTable("b2b_automation_settings", {
+  id: serial("id").primaryKey(),
+  enabled: boolean("enabled").notNull().default(false),
+  shippingRuleType: text("shipping_rule_type").notNull().default("cheapest"), // 'cheapest' | 'preferred_carrier' | 'fastest'
+  preferredCarriers: text("preferred_carriers").array(), // Array of preferred carrier names
+  excludedMethods: text("excluded_methods").array().default(sql`ARRAY['click_and_collect']::text[]`), // Methods to exclude
+  maxShippingCost: numeric("max_shipping_cost"), // Optional maximum shipping cost limit
+  autoEmailEnabled: boolean("auto_email_enabled").notNull().default(true),
+  notificationEmail: text("notification_email").default("quotes@superpharmacyplus.com.au"), // Email for failures
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  updatedBy: integer("updated_by").references(() => authorizedUsers.id),
+});
+
+// B2B Automation Log - Track automated quote processing
+export const b2bAutomationLog = pgTable("b2b_automation_log", {
+  id: serial("id").primaryKey(),
+  quoteId: text("quote_id").notNull(),
+  bcQuoteId: text("bc_quote_id"), // BigCommerce quote ID
+  status: text("status").notNull(), // 'success' | 'failed' | 'skipped' | 'manual_required'
+  triggerSource: text("trigger_source"), // 'webhook' | 'manual'
+  shippingMethodSelected: text("shipping_method_selected"),
+  shippingCost: numeric("shipping_cost"),
+  errorMessage: text("error_message"),
+  errorDetails: json("error_details"),
+  notificationSent: boolean("notification_sent").default(false),
+  processedAt: timestamp("processed_at").defaultNow().notNull(),
+  processingTimeMs: integer("processing_time_ms"),
+});
+
 // BigCommerce Shipments Storage (for persistent reuse)
 export const bigcommerceShipments = pgTable("bigcommerce_shipments", {
   id: serial("id").primaryKey(),
@@ -1191,6 +1222,22 @@ export const webhookLogs = pgTable("webhook_logs", {
 }));
 
 export type WebhookLog = typeof webhookLogs.$inferSelect;
+
+// B2B Automation Types
+export const insertB2bAutomationSettingsSchema = createInsertSchema(b2bAutomationSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type B2bAutomationSettings = typeof b2bAutomationSettings.$inferSelect;
+export type InsertB2bAutomationSettings = z.infer<typeof insertB2bAutomationSettingsSchema>;
+
+export const insertB2bAutomationLogSchema = createInsertSchema(b2bAutomationLog).omit({
+  id: true,
+  processedAt: true
+});
+export type B2bAutomationLog = typeof b2bAutomationLog.$inferSelect;
+export type InsertB2bAutomationLog = z.infer<typeof insertB2bAutomationLogSchema>;
 export const insertWebhookLogSchema = createInsertSchema(webhookLogs).omit({
   id: true,
   createdAt: true

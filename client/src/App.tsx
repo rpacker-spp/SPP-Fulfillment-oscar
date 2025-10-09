@@ -41,6 +41,7 @@ import SyncMonitor from "@/pages/sync-monitor";
 import SyncLogs from "@/pages/sync-logs";
 import OrderStatus from "@/pages/order-status";
 import Invoices from "@/pages/invoices";
+import B2BAutoSettings from "@/pages/b2b-auto-settings";
 import { BackupAdminPage } from "@/pages/backup-admin";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
@@ -159,6 +160,9 @@ function Router() {
       </Route>
       <Route path="/admin/order-status">
         <ProtectedRoute><OrderStatus /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/b2b-auto-settings">
+        <ProtectedRoute><B2BAutoSettings /></ProtectedRoute>
       </Route>
       <Route path="/invoices">
         <ProtectedRoute><Invoices /></ProtectedRoute>

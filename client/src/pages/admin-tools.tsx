@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -56,6 +56,13 @@ export default function AdminTools() {
       icon: FileText,
       href: "/admin/order-status",
       color: "text-orange-600"
+    },
+    {
+      title: "B2B Auto Settings",
+      description: "Configure automated B2B quote processing for storefront-created quotes with smart shipping selection",
+      icon: Settings,
+      href: "/admin/b2b-auto-settings",
+      color: "text-cyan-600"
     }
   ];
 

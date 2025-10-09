@@ -84,6 +84,12 @@ import {
   pendingOrderProcessing,
   type PendingOrderProcessing,
   type InsertPendingOrderProcessing,
+  b2bAutomationSettings,
+  type B2bAutomationSettings,
+  type InsertB2bAutomationSettings,
+  b2bAutomationLog,
+  type B2bAutomationLog,
+  type InsertB2bAutomationLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -239,6 +245,15 @@ export interface IStorage {
   createB2bQuoteRule(rule: InsertB2bQuoteRule): Promise<B2bQuoteRule>;
   updateB2bQuoteRule(id: number, updates: Partial<InsertB2bQuoteRule>): Promise<B2bQuoteRule>;
   deleteB2bQuoteRule(id: number): Promise<void>;
+  
+  // B2B Automation Settings operations
+  getB2bAutomationSettings(): Promise<B2bAutomationSettings | undefined>;
+  updateB2bAutomationSettings(settings: Partial<InsertB2bAutomationSettings>, userId?: number): Promise<B2bAutomationSettings>;
+  
+  // B2B Automation Log operations
+  createB2bAutomationLog(log: InsertB2bAutomationLog): Promise<B2bAutomationLog>;
+  getB2bAutomationLogs(limit?: number): Promise<B2bAutomationLog[]>;
+  getB2bAutomationLogsByQuoteId(quoteId: string): Promise<B2bAutomationLog[]>;
 
   // GSC Redirect operations
   createGscRedirects(redirects: InsertGscRedirect[]): Promise<void>;
@@ -1273,6 +1288,65 @@ export class DatabaseStorage implements IStorage {
 
   async deleteB2bQuoteRule(id: number): Promise<void> {
     await db.delete(b2bQuoteRules).where(eq(b2bQuoteRules.id, id));
+  }
+  
+  // B2B Automation Settings operations
+  async getB2bAutomationSettings(): Promise<B2bAutomationSettings | undefined> {
+    const [settings] = await db.select().from(b2bAutomationSettings).limit(1);
+    return settings;
+  }
+  
+  async updateB2bAutomationSettings(
+    settings: Partial<InsertB2bAutomationSettings>, 
+    userId?: number
+  ): Promise<B2bAutomationSettings> {
+    const existingSettings = await this.getB2bAutomationSettings();
+    
+    if (existingSettings) {
+      // Update existing settings
+      const [updated] = await db
+        .update(b2bAutomationSettings)
+        .set({
+          ...settings,
+          updatedAt: new Date(),
+          updatedBy: userId || null
+        })
+        .where(eq(b2bAutomationSettings.id, existingSettings.id))
+        .returning();
+      return updated;
+    } else {
+      // Create new settings
+      const [created] = await db
+        .insert(b2bAutomationSettings)
+        .values({
+          ...settings,
+          updatedBy: userId || null
+        })
+        .returning();
+      return created;
+    }
+  }
+  
+  // B2B Automation Log operations
+  async createB2bAutomationLog(log: InsertB2bAutomationLog): Promise<B2bAutomationLog> {
+    const [newLog] = await db.insert(b2bAutomationLog).values(log).returning();
+    return newLog;
+  }
+  
+  async getB2bAutomationLogs(limit: number = 100): Promise<B2bAutomationLog[]> {
+    return await db
+      .select()
+      .from(b2bAutomationLog)
+      .orderBy(desc(b2bAutomationLog.processedAt))
+      .limit(limit);
+  }
+  
+  async getB2bAutomationLogsByQuoteId(quoteId: string): Promise<B2bAutomationLog[]> {
+    return await db
+      .select()
+      .from(b2bAutomationLog)
+      .where(eq(b2bAutomationLog.quoteId, quoteId))
+      .orderBy(desc(b2bAutomationLog.processedAt));
   }
 
   // GSC Redirect operations

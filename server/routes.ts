@@ -14046,6 +14046,98 @@ ${urls}`
     }
   });
 
+  // B2B Automation Settings API endpoints
+  app.get('/api/admin/b2b-auto-settings', isAuthenticated, async (req, res) => {
+    try {
+      const settings = await storage.getB2bAutomationSettings();
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          enabled: false,
+          shippingRuleType: 'cheapest',
+          excludedMethods: ['click_and_collect'],
+          autoEmailEnabled: true,
+          notificationEmail: 'quotes@superpharmacyplus.com.au',
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      console.error('Error fetching B2B automation settings:', error);
+      res.status(500).json({ message: "Failed to fetch B2B automation settings" });
+    }
+  });
+
+  app.put('/api/admin/b2b-auto-settings', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      
+      const settings = await storage.updateB2bAutomationSettings(
+        req.body,
+        authorizedUser?.id
+      );
+      res.json(settings);
+    } catch (error) {
+      console.error('Error updating B2B automation settings:', error);
+      res.status(500).json({ message: "Failed to update B2B automation settings" });
+    }
+  });
+
+  // B2B Automation Logs endpoint
+  app.get('/api/admin/b2b-auto-logs', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const logs = await storage.getB2bAutomationLogs(limit);
+      res.json(logs);
+    } catch (error) {
+      console.error('Error fetching B2B automation logs:', error);
+      res.status(500).json({ message: "Failed to fetch B2B automation logs" });
+    }
+  });
+
+  // B2B Quote Created Webhook Handler
+  app.post('/api/webhooks/b2b/quote-created', async (req, res) => {
+    try {
+      console.log('🔔 B2B Quote Created webhook received');
+      
+      // Immediately respond to acknowledge receipt
+      res.status(200).send('OK');
+      
+      // Import the service
+      const { B2BAutomationService } = await import('./services/b2b-auto-service');
+      const automationService = new B2BAutomationService();
+      
+      // Extract quote data from webhook payload
+      const quoteData = req.body;
+      const quotePayload = {
+        id: quoteData.id || quoteData.quote_id,
+        bcQuoteId: quoteData.id || quoteData.quote_id,
+        customerEmail: quoteData.customer?.email || quoteData.buyer_email,
+        customerName: quoteData.customer?.name || quoteData.buyer_name,
+        totalAmount: quoteData.total || quoteData.grand_total,
+        createdBy: quoteData.created_by,
+        createdByAdmin: quoteData.created_by_admin || false,
+        status: quoteData.status,
+      };
+      
+      // Process the quote asynchronously
+      automationService.processQuoteCreated(quotePayload)
+        .then(() => {
+          console.log('✅ B2B quote automation completed');
+        })
+        .catch((error) => {
+          console.error('❌ B2B quote automation failed:', error);
+        });
+      
+    } catch (error) {
+      console.error('Error handling B2B quote webhook:', error);
+      // Still return 200 to prevent webhook retries
+      if (!res.headersSent) {
+        res.status(200).send('OK');
+      }
+    }
+  });
+
   // Enhanced webhook endpoint for BigCommerce v3 order events
   app.post('/api/webhooks/order-created', async (req, res) => {
     const startTime = Date.now();
