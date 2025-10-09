@@ -4,6 +4,11 @@
 OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application. Its primary purpose is to streamline order verification and fulfillment operations by integrating with the BigCommerce API. Key capabilities include order search, barcode scanning for product verification, fulfillment tracking, and robust data storage for orders and logs. The project aims to enhance efficiency and accuracy in warehouse management, providing a complete workflow from order search to completion confirmation with superhero-themed branding.
 
 ### Recent Updates (Oct 9, 2025)
+- **B2B Quote Tax & Variant Fixes** (v1.1.10):
+  - **GST Double-Taxation Fix**: Fixed BigCommerce B2B displaying incorrect totals by setting `taxTotal: 0` for GST-inclusive pricing. Previously, B2B was adding tax on top of already GST-inclusive prices, causing incorrect grand totals.
+  - **Variant Product ID Fix**: Corrected product ID extraction for variant SKUs to use parent product ID instead of variant ID, fixing "Product not found" errors in shipping calculations.
+  - **Variant Options Format Fix**: Updated option field names to match BigCommerce B2B API (`optionName`, `optionValue`) instead of incorrect names (`optionDisplayName`, `optionValueId`), ensuring proper variant selection display.
+  - **Frontend Options Display**: Enhanced quote list to display variant options correctly for both BigCommerce-sourced and extraction-sourced quotes.
 - **B2B Quote Variant Options & Shipping Fix**: 
   - Fixed option mapping structure in shipping calculation (changed `optionValue` to `optionValueId`)
   - Added SKU-to-options lookup function that automatically fetches variant options when SKU is identified

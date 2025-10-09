@@ -169,11 +169,17 @@ export function calculateQuoteTaxSummary(
 /**
  * Format GST calculations for BigCommerce B2B API
  * 
- * BigCommerce B2B API expects:
+ * IMPORTANT: For Australian GST-inclusive pricing:
+ * - Prices sent to B2B are already GST-inclusive
+ * - taxTotal MUST be 0 to prevent BigCommerce from adding tax on top
+ * - BigCommerce B2B will display prices as-is (GST-inclusive)
+ * 
+ * BigCommerce B2B API fields:
  * - subtotal: Product total inc-GST (must match product list for validation)
  * - grandTotal: Product total inc-GST after discount (for validation)
  * - totalAmount: Complete total including shipping inc-GST
- * - taxTotal: Total GST amount for all items and shipping
+ * - taxTotal: Set to 0 for GST-inclusive pricing (tax already in prices)
+ * - shippingTotal: Shipping inc-GST
  */
 export function formatForBigCommerceB2bApi(
   taxSummary: QuoteTaxSummary,
@@ -189,14 +195,18 @@ export function formatForBigCommerceB2bApi(
   const subtotal = parseFloat(taxSummary.productSubtotalIncGst.toFixed(2));
   const grandTotal = parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2));
   const totalAmount = parseFloat((taxSummary.totalIncGst - discount).toFixed(2));
-  const taxTotal = parseFloat(taxSummary.totalGstAmount.toFixed(2));
   const shippingTotal = parseFloat(taxSummary.shippingIncGst.toFixed(2));
+  
+  // ✅ CRITICAL FIX: Set taxTotal to 0 for GST-inclusive pricing
+  // Since Australian prices are GST-inclusive, BigCommerce should NOT add tax on top
+  // The GST component is already embedded in subtotal and totalAmount
+  const taxTotal = 0;
   
   return {
     subtotal, // Products inc-GST (matches product list)
     grandTotal, // Products inc-GST after discount
     totalAmount, // Complete total inc-GST after discount
-    taxTotal, // Total GST amount
+    taxTotal, // 0 = tax already included in prices (prevents double-taxation)
     shippingTotal // Shipping inc-GST
   };
 }
