@@ -9121,7 +9121,7 @@ Date Calculation Details:
     try {
       const { id } = req.params;
       const { ccEmail, template = "Database with checkout button", withAttach = true, language = "en" } = req.body;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
       
       console.log("=== B2B Quote Email Send ===");
@@ -9129,7 +9129,7 @@ Date Calculation Details:
       console.log("Email configuration:", { ccEmail, template, withAttach, language });
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       if (!storeHash) {
@@ -9145,14 +9145,16 @@ Date Calculation Details:
       };
 
       console.log("Sending BigCommerce B2B email request:", requestBody);
-      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send?store_hash=${storeHash}`);
+      console.log("API URL:", `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`);
+      console.log("Using headers: X-Auth-Token and X-Store-Hash:", storeHash);
 
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send?store_hash=${storeHash}`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}/send`,
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': storeHash,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
