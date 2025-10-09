@@ -9062,7 +9062,7 @@ Date Calculation Details:
         return { variantId: 0, optionValues: [] };
       }
 
-      // Step 1: Find the product by SKU
+      // Step 1: Try to find the product by product SKU
       const productResponse = await fetch(
         `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${sku}&include=variants,options`,
         {
@@ -9074,43 +9074,69 @@ Date Calculation Details:
         }
       );
 
-      if (!productResponse.ok) {
-        console.log(`⚠️ Could not find product for SKU ${sku}`);
-        return { variantId: 0, optionValues: [] };
-      }
-
-      const productData = await productResponse.json();
-      if (!productData.data || productData.data.length === 0) {
-        console.log(`ℹ️ No product found for SKU ${sku} - might be a simple product without options`);
-        return { variantId: 0, optionValues: [] };
-      }
-
-      const product = productData.data[0];
-      
-      // Step 2: Check if this SKU is a variant
-      if (product.variants && product.variants.length > 0) {
-        const variant = product.variants.find((v: any) => v.sku === sku);
-        
-        if (variant && variant.option_values && variant.option_values.length > 0) {
-          console.log(`✅ Found variant ID ${variant.id} with ${variant.option_values.length} option values for SKU ${sku}`);
-          const optionValues = variant.option_values.map((opt: any) => ({
-            id: opt.id,
-            label: opt.label,
-            option_id: opt.option_id,
-            option_display_name: opt.option_display_name
-          }));
+      if (productResponse.ok) {
+        const productData = await productResponse.json();
+        if (productData.data && productData.data.length > 0) {
+          const product = productData.data[0];
           
-          return { variantId: variant.id, optionValues };
+          // Check if this SKU is a variant
+          if (product.variants && product.variants.length > 0) {
+            const variant = product.variants.find((v: any) => v.sku === sku);
+            
+            if (variant && variant.option_values && variant.option_values.length > 0) {
+              console.log(`✅ Found variant ID ${variant.id} with ${variant.option_values.length} option values for SKU ${sku}`);
+              const optionValues = variant.option_values.map((opt: any) => ({
+                id: opt.id,
+                label: opt.label,
+                option_id: opt.option_id,
+                option_display_name: opt.option_display_name
+              }));
+              
+              return { variantId: variant.id, optionValues };
+            }
+          }
+
+          // Check if main product SKU matches (simple product)
+          if (product.sku === sku) {
+            console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
+            return { variantId: 0, optionValues: [] };
+          }
         }
       }
 
-      // Step 3: Check if main product SKU matches (simple product)
-      if (product.sku === sku) {
-        console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
-        return { variantId: 0, optionValues: [] };
+      // Step 2: Try to find the variant by variant SKU using catalog/variants endpoint
+      console.log(`🔍 Product SKU search failed for ${sku}, trying variant SKU search...`);
+      const variantResponse = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/variants?sku=${sku}`,
+        {
+          headers: {
+            'X-Auth-Client': clientId,
+            'X-Auth-Token': accessToken,
+            'Accept': 'application/json'
+          }
+        }
+      );
+
+      if (variantResponse.ok) {
+        const variantData = await variantResponse.json();
+        if (variantData.data && variantData.data.length > 0) {
+          const variant = variantData.data[0];
+          console.log(`✅ Found variant by SKU ${sku}: variant ID ${variant.id}, product ID ${variant.product_id}`);
+          
+          if (variant.option_values && variant.option_values.length > 0) {
+            const optionValues = variant.option_values.map((opt: any) => ({
+              id: opt.id,
+              label: opt.label,
+              option_id: opt.option_id,
+              option_display_name: opt.option_display_name
+            }));
+            
+            return { variantId: variant.id, optionValues };
+          }
+        }
       }
 
-      console.log(`ℹ️ No variant options found for SKU ${sku}`);
+      console.log(`ℹ️ No variant information found for SKU ${sku}`);
       return { variantId: 0, optionValues: [] };
     } catch (error) {
       console.error(`Error fetching variant options for SKU ${sku}:`, error);
