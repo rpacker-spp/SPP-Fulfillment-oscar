@@ -9092,13 +9092,17 @@ Date Calculation Details:
         const variant = product.variants.find((v: any) => v.sku === sku);
         
         if (variant && variant.option_values && variant.option_values.length > 0) {
-          console.log(`✅ Found ${variant.option_values.length} option values for variant SKU ${sku}`);
-          return variant.option_values.map((opt: any) => ({
+          console.log(`✅ Found variant ID ${variant.id} with ${variant.option_values.length} option values for SKU ${sku}`);
+          const optionValues = variant.option_values.map((opt: any) => ({
             id: opt.id,
             label: opt.label,
             option_id: opt.option_id,
             option_display_name: opt.option_display_name
           }));
+          
+          // Also return variant ID as a property on the array for use in shipping calculations
+          (optionValues as any).variantId = variant.id;
+          return optionValues;
         }
       }
 
@@ -11613,11 +11617,18 @@ Should you have any further questions regarding your quote / order, please let u
             
             // First try to use variant options from the database
             let variantOptions = foundProduct.variantOptions || [];
+            let variantId = 0;
             
             // If no variant options in database, fetch from BigCommerce using SKU
             if ((!variantOptions || variantOptions.length === 0) && foundProduct.sku) {
               console.log(`🔍 No variant options in DB for SKU ${foundProduct.sku}, fetching from BigCommerce...`);
               variantOptions = await fetchVariantOptionsBySku(foundProduct.sku);
+              
+              // Extract variant ID if it was attached to the options array
+              if (variantOptions && (variantOptions as any).variantId) {
+                variantId = (variantOptions as any).variantId;
+                console.log(`✅ Using variant ID ${variantId} for SKU ${foundProduct.sku}`);
+              }
             }
             
             // Convert variantOptions to option_values format if available
@@ -11626,7 +11637,7 @@ Should you have any further questions regarding your quote / order, please let u
             
             enrichedProducts.push({
               productId: foundProduct.bigcommerceId,
-              variantId: 0, // Not available in basic product search
+              variantId: variantId,
               sku: foundProduct.sku,
               name: foundProduct.name,
               quantity: product.quantity || 1,
@@ -11635,7 +11646,7 @@ Should you have any further questions regarding your quote / order, please let u
               // Add B2B product data structure for shipping calculation compatibility
               b2bProductData: {
                 productId: foundProduct.bigcommerceId,
-                variantId: 0,
+                variantId: variantId,
                 sku: foundProduct.sku,
                 productName: foundProduct.name,
                 name: foundProduct.name,
