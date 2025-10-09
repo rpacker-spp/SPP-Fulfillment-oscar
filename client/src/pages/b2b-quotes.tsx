@@ -1874,11 +1874,11 @@ export default function B2BQuotes() {
   const sendEmailMutation = useMutation({
     mutationFn: async ({ quoteId, emailConfig }: { quoteId: string; emailConfig: EmailConfig }) => {
       console.log("Sending quote email with config:", { quoteId, emailConfig });
+      // Note: toAddress is not sent to API - BigCommerce automatically uses the quote's contact email
       const response = await fetch(`/api/b2b-quotes/${quoteId}/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          toAddress: emailConfig.toAddress,
           ccEmail: emailConfig.ccAddress,
           template: emailConfig.template,
           withAttach: emailConfig.attachPdf,
