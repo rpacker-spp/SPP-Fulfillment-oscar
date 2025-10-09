@@ -6675,9 +6675,9 @@ Date Calculation Details:
             console.log(`🔧 [Shipping] Product ${item.sku} has variants - including option values:`, item.b2bProductData.option_values);
             productData.options = item.b2bProductData.option_values.map((opt: any) => ({
               optionId: opt.option_id,
-              optionValueId: opt.id,  // ✅ Fixed: Using correct field name
-              optionDisplayName: opt.option_display_name,
-              optionLabel: opt.label
+              optionName: opt.option_display_name,  // ✅ Fixed: Using optionName for B2B API
+              optionLabel: opt.label,
+              optionValue: opt.id  // ✅ Fixed: Using optionValue for B2B API
             }));
           }
           
@@ -9393,9 +9393,9 @@ Date Calculation Details:
           console.log(`🔧 Product ${product.sku} has variants from b2bProductData - converting to B2B API format:`, product.b2bProductData.option_values);
           productData.options = product.b2bProductData.option_values.map((opt: any) => ({
             optionId: opt.option_id,
-            optionValueId: opt.id,
-            optionDisplayName: opt.option_display_name,
-            optionLabel: opt.label
+            optionName: opt.option_display_name,  // ✅ Fixed: Using optionName instead of optionDisplayName
+            optionLabel: opt.label,
+            optionValue: opt.id  // ✅ Fixed: Using optionValue instead of optionValueId
           }));
         }
         // If no options but has variant ID, try to fetch them by SKU
@@ -9403,7 +9403,13 @@ Date Calculation Details:
           console.log(`🔍 Product ${product.sku} has variantId ${productData.variantId} but no options - fetching by SKU...`);
           const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: variantOptions } = await fetchVariantOptionsBySku(product.sku);
           if (variantOptions.length > 0) {
-            productData.options = variantOptions;
+            // ✅ Map to correct B2B API format
+            productData.options = variantOptions.map((opt: any) => ({
+              optionId: opt.option_id,
+              optionName: opt.option_display_name,
+              optionLabel: opt.label,
+              optionValue: opt.id
+            }));
             console.log(`✅ Fetched ${variantOptions.length} options for variant SKU ${product.sku}`);
           } else {
             console.log(`ℹ️ No options found for SKU ${product.sku} - might be a simple product`);
