@@ -61,9 +61,7 @@ export default function B2BAutoSettings() {
   // Fetch automation logs
   const { data: automationLogs, isLoading: loadingLogs } = useQuery<AutomationLog[]>({
     queryKey: ['/api/admin/b2b-auto-logs'],
-    queryOptions: {
-      refetchInterval: 30000, // Refresh every 30 seconds
-    }
+    refetchInterval: 30000, // Refresh every 30 seconds
   });
 
   // Update settings mutation
@@ -89,7 +87,7 @@ export default function B2BAutoSettings() {
   // Update local state when settings are fetched
   useEffect(() => {
     if (fetchedSettings) {
-      setSettings(fetchedSettings);
+      setSettings(fetchedSettings as B2bAutomationSettings);
     }
   }, [fetchedSettings]);
 

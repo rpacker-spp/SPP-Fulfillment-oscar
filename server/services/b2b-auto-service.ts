@@ -2,7 +2,7 @@
 // Handles automated quote processing for storefront-created quotes
 import { B2bAutomationSettings, InsertB2bAutomationLog } from "@shared/schema";
 import { DatabaseStorage } from "../storage";
-import { sendEmail } from "../services/email-service";
+import { sendEmail } from "./email-service";
 
 interface ShippingRate {
   id: string;
@@ -48,6 +48,14 @@ export class B2BAutomationService {
     };
 
     try {
+      // Step 0: Validate required fields
+      if (!quotePayload.bcQuoteId) {
+        logEntry.status = 'failed';
+        logEntry.errorMessage = 'Missing BigCommerce quote ID';
+        await this.storage.createB2bAutomationLog(logEntry as InsertB2bAutomationLog);
+        throw new Error('Cannot process quote: missing BigCommerce quote ID');
+      }
+
       // Step 1: Check if automation is enabled
       const settings = await this.storage.getB2bAutomationSettings();
       

@@ -14278,7 +14278,7 @@ ${urls}`
   // B2B Quote Created Webhook Handler
   app.post('/api/webhooks/b2b/quote-created', async (req, res) => {
     try {
-      console.log('🔔 B2B Quote Created webhook received');
+      console.log('🔔 B2B Quote Created webhook received:', JSON.stringify(req.body, null, 2));
       
       // Immediately respond to acknowledge receipt
       res.status(200).send('OK');
@@ -14289,16 +14289,27 @@ ${urls}`
       
       // Extract quote data from webhook payload
       const quoteData = req.body;
+      
+      // BigCommerce B2B webhook sends the quote ID directly
+      const quoteId = quoteData.id || quoteData.quote_id || quoteData.data?.id;
+      
+      if (!quoteId) {
+        console.error('❌ No quote ID found in webhook payload');
+        return;
+      }
+      
       const quotePayload = {
-        id: quoteData.id || quoteData.quote_id,
-        bcQuoteId: quoteData.id || quoteData.quote_id,
-        customerEmail: quoteData.customer?.email || quoteData.buyer_email,
-        customerName: quoteData.customer?.name || quoteData.buyer_name,
-        totalAmount: quoteData.total || quoteData.grand_total,
-        createdBy: quoteData.created_by,
-        createdByAdmin: quoteData.created_by_admin || false,
-        status: quoteData.status,
+        id: quoteId,
+        bcQuoteId: quoteId, // This is the BigCommerce B2B quote ID
+        customerEmail: quoteData.customer?.email || quoteData.buyer_email || quoteData.data?.customer?.email,
+        customerName: quoteData.customer?.name || quoteData.buyer_name || quoteData.data?.customer?.name,
+        totalAmount: quoteData.total || quoteData.grand_total || quoteData.data?.grand_total,
+        createdBy: quoteData.created_by || quoteData.data?.created_by,
+        createdByAdmin: quoteData.created_by_admin || quoteData.data?.created_by_admin || false,
+        status: quoteData.status || quoteData.data?.status,
       };
+      
+      console.log('📋 Processing quote automation with payload:', quotePayload);
       
       // Process the quote asynchronously
       automationService.processQuoteCreated(quotePayload)
