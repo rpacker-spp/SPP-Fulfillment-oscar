@@ -9286,38 +9286,18 @@ Date Calculation Details:
           b2bProductData: product.b2bProductData
         });
         
-        // For BigCommerce B2B API, we need to send GST-exclusive prices
-        // The API will add tax on top based on our taxTotal field
-        const taxCode = product.b2bProductData?.tax_code || product.taxCode || '';
-        const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
-        const frontendPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
-        
-        // ✅ CRITICAL FIX: Calculate EX-GST prices to send to BigCommerce
-        // BigCommerce will add taxTotal on top, so we must send ex-GST prices
-        const isGstExempt = taxClassId === 1;
-        let basePriceExGst: number;
-        let offeredPriceExGst: number;
-        
-        if (isGstExempt) {
-          // GST-exempt products: price is already ex-GST
-          basePriceExGst = frontendPriceIncGst;
-          offeredPriceExGst = frontendPriceIncGst;
-        } else {
-          // Standard products: extract GST from inclusive price
-          // Formula: ex-GST = inc-GST / 1.10
-          basePriceExGst = parseFloat((frontendPriceIncGst / 1.10).toFixed(2));
-          offeredPriceExGst = basePriceExGst;
-        }
+        // For BigCommerce B2B API with GST-inclusive pricing
+        // Send prices as-is (GST-inclusive) without taxTotal field
+        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
+        const basePrice = frontendPrice;
+        const offeredPrice = basePrice;
         
         console.log(`✅ Product ${index + 1} prices:`, {
           sku: product.sku,
-          taxCode: taxCode,
-          taxClassId: taxClassId,
-          frontendPriceIncGst: frontendPriceIncGst,
-          basePriceExGst: basePriceExGst,
-          offeredPriceExGst: offeredPriceExGst,
-          isGstExempt: isGstExempt,
-          priceLogic: isGstExempt ? 'GST-exempt (no tax)' : 'Calculated ex-GST for BigCommerce'
+          frontendPrice: frontendPrice,
+          basePrice: basePrice,
+          offeredPrice: offeredPrice,
+          priceLogic: 'GST-inclusive (no taxTotal field sent to B2B)'
         });
         
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
@@ -9380,10 +9360,10 @@ Date Calculation Details:
           sku: product.sku,
           productId: parseInt(bigcommerceId) || 0,
           variantId: parseInt(variantId) || 0,
-          // BigCommerce B2B API requires EX-GST prices
-          basePrice: basePriceExGst,
+          // BigCommerce B2B API - send GST-inclusive prices
+          basePrice: basePrice,
           discount: 0,
-          offeredPrice: offeredPriceExGst,
+          offeredPrice: offeredPrice,
           quantity: parseInt(product.quantity || 1),
           // Add missing product details for complete information
           productName: product.name || product.productName || `Product ${product.sku}`,
@@ -9500,8 +9480,11 @@ Date Calculation Details:
       const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
       
       // Format for BigCommerce B2B API with correct tax calculations
-      const { subtotal, grandTotal, totalAmount, taxTotal, shippingTotal } = 
+      const { subtotal, grandTotal, totalAmount, shippingTotal } = 
         formatForBigCommerceB2bApi(taxSummary, discount);
+      
+      // Calculate tax for logging only (not sent to B2B API)
+      const taxTotal = taxSummary.totalGstAmount;
       
       console.log("🧮 GST Calculation Results:");
       console.log(`  Product Subtotal (ex-GST): $${taxSummary.productSubtotalExGst}`);
@@ -9628,14 +9611,14 @@ Date Calculation Details:
       console.log("Original buyer name:", initialQuoteData.buyerName);
       console.log("Processed buyer name:", processedQuoteData.buyerName);
 
-      // Create quote data with proper calculation including shipping and tax
+      // Create quote data with proper calculation including shipping (GST-inclusive, no taxTotal)
       const quoteData = {
-        grandTotal: grandTotal, // Products only ex-GST (matches product list for BigCommerce validation)
+        grandTotal: grandTotal, // Products inc-GST (matches product list)
         totalAmount: totalAmount, // Complete total inc-GST including shipping (what customer sees)
         discount: discount,
-        subtotal: subtotal, // Products ex-GST for tax calculation
-        shippingTotal: shippingTotal, // Shipping inc-GST 
-        taxTotal: taxTotal, // Calculated GST amount for products + shipping
+        subtotal: subtotal, // Products inc-GST
+        shippingTotal: shippingTotal, // Shipping inc-GST
+        // taxTotal intentionally omitted - prevents BigCommerce from adding tax on top of GST-inclusive prices
         userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
         expiredAt: req.body.expiredAt || (() => {
           const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

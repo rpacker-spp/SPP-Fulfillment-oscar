@@ -169,17 +169,17 @@ export function calculateQuoteTaxSummary(
 /**
  * Format GST calculations for BigCommerce B2B API
  * 
- * CRITICAL: BigCommerce B2B expects EX-GST prices + taxTotal
- * - BigCommerce will ADD taxTotal to subtotal to get the final amount
- * - Send EX-GST prices so tax is calculated correctly
- * - The email template and admin interface both add taxTotal to subtotal
+ * CRITICAL: For Australian GST-inclusive pricing:
+ * - Send GST-inclusive prices (customers see final prices)
+ * - DO NOT send taxTotal field (causes BigCommerce to add tax on top)
+ * - BigCommerce B2B will display prices as-is
  * 
  * BigCommerce B2B API fields:
- * - subtotal: Product total EX-GST (base prices without tax)
- * - grandTotal: Product total EX-GST after discount
- * - totalAmount: Complete total EX-GST + shipping EX-GST + tax
- * - taxTotal: Total GST amount (BigCommerce adds this to subtotal for display)
- * - shippingTotal: Shipping EX-GST
+ * - subtotal: Product total INC-GST (final price customers see)
+ * - grandTotal: Product total INC-GST after discount
+ * - totalAmount: Complete total INC-GST including shipping
+ * - shippingTotal: Shipping INC-GST
+ * - NO taxTotal field (omitted for GST-inclusive pricing)
  */
 export function formatForBigCommerceB2bApi(
   taxSummary: QuoteTaxSummary,
@@ -188,22 +188,24 @@ export function formatForBigCommerceB2bApi(
   subtotal: number;
   grandTotal: number;
   totalAmount: number;
-  taxTotal: number;
   shippingTotal: number;
+  taxTotal?: number; // Optional, only for GST breakdown in our system
 } {
-  // ✅ CRITICAL FIX: Send EX-GST prices so BigCommerce can add tax correctly
+  // ✅ CRITICAL FIX: Send INC-GST prices, do NOT include taxTotal field
   // Round all values to 2 decimal places to avoid precision errors
-  const subtotal = parseFloat(taxSummary.productSubtotalExGst.toFixed(2));
-  const grandTotal = parseFloat((taxSummary.productSubtotalExGst - discount).toFixed(2));
-  const totalAmount = parseFloat((taxSummary.totalExGst - discount + taxSummary.totalGstAmount).toFixed(2));
-  const shippingTotal = parseFloat(taxSummary.shippingExGst.toFixed(2));
+  const subtotal = parseFloat(taxSummary.productSubtotalIncGst.toFixed(2));
+  const grandTotal = parseFloat((taxSummary.productSubtotalIncGst - discount).toFixed(2));
+  const totalAmount = parseFloat((taxSummary.totalIncGst - discount).toFixed(2));
+  const shippingTotal = parseFloat(taxSummary.shippingIncGst.toFixed(2));
+  
+  // Calculate tax for reference but DON'T include in return for B2B API
   const taxTotal = parseFloat(taxSummary.totalGstAmount.toFixed(2));
   
   return {
-    subtotal, // Products EX-GST (BigCommerce will add tax)
-    grandTotal, // Products EX-GST after discount
-    totalAmount, // Complete total INC-GST (ex-GST + tax)
-    taxTotal, // GST amount (added by BigCommerce to subtotal)
-    shippingTotal // Shipping EX-GST (BigCommerce will add shipping tax from taxTotal)
+    subtotal, // Products INC-GST
+    grandTotal, // Products INC-GST after discount
+    totalAmount, // Complete total INC-GST
+    shippingTotal // Shipping INC-GST
+    // taxTotal intentionally omitted - prevents BigCommerce from adding tax on top
   };
 }
