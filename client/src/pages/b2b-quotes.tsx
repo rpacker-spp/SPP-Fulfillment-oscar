@@ -3928,56 +3928,10 @@ export default function B2BQuotes() {
                                   <AlertCircle className="h-4 w-4 text-orange-600" />
                                   <AlertTitle className="text-orange-800">No B2B Custom Methods Available</AlertTitle>
                                   <AlertDescription className="text-orange-700">
-                                    B2B custom shipping methods are not configured. 
-                                    Please use the manual shipping entry below to set custom shipping costs.
+                                    B2B custom shipping methods are not configured.
                                   </AlertDescription>
                                 </Alert>
                               )}
-                              
-                              {/* Manual Custom Shipping Input */}
-                              <div className="space-y-3 p-4 border rounded-lg bg-gray-50">
-                            <h4 className="font-medium text-sm">Manual Shipping Entry</h4>
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                              <div>
-                                <Label htmlFor="customShippingName" className="text-sm">Shipping Method Name</Label>
-                                <Input
-                                  id="customShippingName"
-                                  type="text"
-                                  value={extractedData.customShipping?.name || ''}
-                                  onChange={(e) => handleUpdateField('customShipping', {
-                                    ...extractedData.customShipping,
-                                    name: e.target.value
-                                  })}
-                                  placeholder="e.g., Express Courier, Local Delivery"
-                                  className="mt-1"
-                                />
-                              </div>
-                              <div>
-                                <Label htmlFor="customShippingCost" className="text-sm">Shipping Cost (AUD)</Label>
-                                <Input
-                                  id="customShippingCost"
-                                  type="number"
-                                  step="0.01"
-                                  min="0"
-                                  value={extractedData.customShipping?.cost || ''}
-                                  onChange={(e) => handleUpdateField('customShipping', {
-                                    ...extractedData.customShipping,
-                                    cost: parseFloat(e.target.value) || 0,
-                                    name: extractedData.customShipping?.name || ''
-                                  })}
-                                  placeholder="0.00"
-                                  className="mt-1"
-                                />
-                              </div>
-                            </div>
-                            {extractedData.customShipping?.name && extractedData.customShipping?.cost && (
-                              <div className="p-2 bg-blue-50 rounded text-sm">
-                                <span className="text-blue-800 font-medium">
-                                  Custom Shipping: {extractedData.customShipping.name} - ${extractedData.customShipping.cost.toFixed(2)} AUD
-                                </span>
-                              </div>
-                            )}
-                              </div>
                             </div>
                           )}
                         </div>
