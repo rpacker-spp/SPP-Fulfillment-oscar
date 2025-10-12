@@ -76,6 +76,7 @@ Preferred communication style: Simple, everyday language.
 - **Refund System**: Individual item and full order refund processing.
 - **Automated Sync System**: Background synchronization of products and orders with BigCommerce API (V3 Catalog API). Includes variant sync, 3-month order data limit, and preservation of local manual order flags.
 - **Invoice Automation System**: Webhook-based PDF invoice generation using Puppeteer, backup sweep service, SendGrid integration for email delivery, and PDF storage.
+- **Fast Movers Analytics**: Sales volume tracking and product ranking system with preset filters (last 30 days, last month, this month, YTD, all time) and A4 print formatting for ordering decisions.
 - **Observability**: `/api/version`, `/api/health`, `/api/health/pdf` endpoints.
 
 ### Design Principles
