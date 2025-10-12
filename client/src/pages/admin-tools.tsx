@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -63,6 +63,13 @@ export default function AdminTools() {
       icon: Settings,
       href: "/admin/b2b-auto-settings",
       color: "text-cyan-600"
+    },
+    {
+      title: "Fast Movers",
+      description: "Track top-selling products by sales volume to optimize ordering and picking decisions",
+      icon: TrendingUp,
+      href: "/admin/fast-movers",
+      color: "text-emerald-600"
     }
   ];
 
