@@ -6,6 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Loader2, Printer, TrendingUp, Package, DollarSign, Calendar } from "lucide-react";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -23,12 +30,36 @@ interface FastMover {
   ratePer90Days: number;
 }
 
+type PresetRange = 'last30days' | 'lastmonth' | 'thismonth' | 'ytd' | 'alltime' | 'custom';
+
 export default function FastMovers() {
-  // Calculate default date range (last month)
-  const getLastMonthRange = () => {
+  // Calculate preset date ranges
+  const getPresetRange = (preset: PresetRange) => {
     const end = new Date();
     const start = new Date();
-    start.setMonth(start.getMonth() - 1);
+    
+    switch (preset) {
+      case 'last30days':
+        start.setDate(start.getDate() - 30);
+        break;
+      case 'lastmonth':
+        start.setMonth(start.getMonth() - 1);
+        start.setDate(1);
+        end.setDate(0); // Last day of previous month
+        break;
+      case 'thismonth':
+        start.setDate(1);
+        break;
+      case 'ytd':
+        start.setMonth(0);
+        start.setDate(1);
+        break;
+      case 'alltime':
+        start.setFullYear(2020, 0, 1); // BigCommerce start date
+        break;
+      default:
+        start.setMonth(start.getMonth() - 1);
+    }
     
     return {
       start: start.toISOString().split('T')[0],
@@ -36,7 +67,8 @@ export default function FastMovers() {
     };
   };
 
-  const defaultRange = getLastMonthRange();
+  const defaultRange = getPresetRange('lastmonth');
+  const [selectedPreset, setSelectedPreset] = useState<PresetRange>('lastmonth');
   const [startDate, setStartDate] = useState(defaultRange.start);
   const [endDate, setEndDate] = useState(defaultRange.end);
   const [appliedDateRange, setAppliedDateRange] = useState({
@@ -64,7 +96,18 @@ export default function FastMovers() {
     enabled: !!appliedDateRange.start && !!appliedDateRange.end
   });
 
+  const handlePresetChange = (preset: PresetRange) => {
+    setSelectedPreset(preset);
+    if (preset !== 'custom') {
+      const range = getPresetRange(preset);
+      setStartDate(range.start);
+      setEndDate(range.end);
+      setAppliedDateRange(range);
+    }
+  };
+
   const handleApplyFilter = () => {
+    setSelectedPreset('custom');
     setAppliedDateRange({ start: startDate, end: endDate });
   };
 
@@ -97,44 +140,63 @@ export default function FastMovers() {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="space-y-4">
             <div>
-              <Label htmlFor="start-date">Start Date</Label>
-              <Input
-                id="start-date"
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="mt-1"
-              />
+              <Label htmlFor="preset-range">Quick Select</Label>
+              <Select value={selectedPreset} onValueChange={handlePresetChange}>
+                <SelectTrigger id="preset-range" className="mt-1">
+                  <SelectValue placeholder="Select a preset range" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="last30days">Last 30 Days</SelectItem>
+                  <SelectItem value="lastmonth">Last Month</SelectItem>
+                  <SelectItem value="thismonth">This Month</SelectItem>
+                  <SelectItem value="ytd">Year to Date</SelectItem>
+                  <SelectItem value="alltime">All Time</SelectItem>
+                  <SelectItem value="custom">Custom Range</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <div>
-              <Label htmlFor="end-date">End Date</Label>
-              <Input
-                id="end-date"
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="mt-1"
-              />
-            </div>
-            <div className="flex items-end gap-2">
-              <Button 
-                onClick={handleApplyFilter}
-                className="flex-1"
-                data-testid="button-apply-filter"
-              >
-                Apply Filter
-              </Button>
-              <Button 
-                onClick={handlePrint}
-                variant="outline"
-                className="flex items-center gap-2"
-                data-testid="button-print"
-              >
-                <Printer className="h-4 w-4" />
-                Print
-              </Button>
+            
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div>
+                <Label htmlFor="start-date">Start Date</Label>
+                <Input
+                  id="start-date"
+                  type="date"
+                  value={startDate}
+                  onChange={(e) => setStartDate(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div>
+                <Label htmlFor="end-date">End Date</Label>
+                <Input
+                  id="end-date"
+                  type="date"
+                  value={endDate}
+                  onChange={(e) => setEndDate(e.target.value)}
+                  className="mt-1"
+                />
+              </div>
+              <div className="flex items-end gap-2">
+                <Button 
+                  onClick={handleApplyFilter}
+                  className="flex-1"
+                  data-testid="button-apply-filter"
+                >
+                  Apply Filter
+                </Button>
+                <Button 
+                  onClick={handlePrint}
+                  variant="outline"
+                  className="flex items-center gap-2"
+                  data-testid="button-print"
+                >
+                  <Printer className="h-4 w-4" />
+                  Print
+                </Button>
+              </div>
             </div>
           </div>
         </CardContent>
