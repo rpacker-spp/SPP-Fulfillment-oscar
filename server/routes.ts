@@ -3732,6 +3732,157 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Fast Movers Analytics endpoint
+  app.get('/api/admin/fast-movers', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { startDate, endDate } = req.query;
+      
+      if (!startDate || !endDate) {
+        return res.status(400).json({ error: 'Start date and end date are required' });
+      }
+
+      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH;
+      
+      if (!ACCESS_TOKEN || !STORE_HASH) {
+        return res.status(500).json({ error: 'BigCommerce configuration missing' });
+      }
+
+      console.log(`[Fast Movers] Fetching sales data from ${startDate} to ${endDate}`);
+
+      // Fetch all orders in the date range
+      let allOrders: any[] = [];
+      let page = 1;
+      const limit = 250;
+      let hasMore = true;
+
+      while (hasMore) {
+        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?min_date_created=${startDate}&max_date_created=${endDate}&limit=${limit}&page=${page}`;
+        
+        const response = await fetch(url, {
+          headers: {
+            'X-Auth-Token': ACCESS_TOKEN,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json'
+          }
+        });
+
+        if (!response.ok) {
+          console.error(`BigCommerce API error: ${response.status}`);
+          throw new Error(`BigCommerce API error: ${response.status}`);
+        }
+
+        const orders = await response.json();
+        
+        if (Array.isArray(orders) && orders.length > 0) {
+          allOrders = allOrders.concat(orders);
+          page++;
+          hasMore = orders.length === limit;
+        } else {
+          hasMore = false;
+        }
+
+        // Safety limit
+        if (page > 100) {
+          console.warn('Reached maximum page limit for Fast Movers');
+          break;
+        }
+      }
+
+      console.log(`[Fast Movers] Found ${allOrders.length} orders`);
+
+      // Fetch products for each order and aggregate sales data
+      const productSales: Map<string, {
+        sku: string;
+        name: string;
+        quantitySold: number;
+        valueSold: number;
+      }> = new Map();
+
+      for (const order of allOrders) {
+        try {
+          const productsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/products`;
+          const productsResponse = await fetch(productsUrl, {
+            headers: {
+              'X-Auth-Token': ACCESS_TOKEN,
+              'Accept': 'application/json'
+            }
+          });
+
+          if (productsResponse.ok) {
+            const products = await productsResponse.json();
+            
+            for (const product of products) {
+              const sku = product.sku || 'NO-SKU';
+              const name = product.name || 'Unknown Product';
+              const quantity = product.quantity || 0;
+              const value = (product.total_inc_tax || 0);
+
+              if (productSales.has(sku)) {
+                const existing = productSales.get(sku)!;
+                existing.quantitySold += quantity;
+                existing.valueSold += value;
+              } else {
+                productSales.set(sku, {
+                  sku,
+                  name,
+                  quantitySold: quantity,
+                  valueSold: value
+                });
+              }
+            }
+          }
+        } catch (error) {
+          console.error(`Error fetching products for order ${order.id}:`, error);
+        }
+      }
+
+      // Calculate date range in days for rate calculation
+      const start = new Date(startDate as string);
+      const end = new Date(endDate as string);
+      const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const monthsInRange = daysDiff / 30;
+      const daysIn90Period = 90;
+
+      // Convert to array and calculate rates
+      const fastMovers = Array.from(productSales.values()).map(product => ({
+        ...product,
+        ratePerMonth: monthsInRange > 0 ? product.quantitySold / monthsInRange : 0,
+        ratePer90Days: (product.quantitySold / daysDiff) * daysIn90Period
+      }));
+
+      // Sort by quantity sold (descending)
+      fastMovers.sort((a, b) => b.quantitySold - a.quantitySold);
+
+      console.log(`[Fast Movers] Returning ${fastMovers.length} products`);
+
+      res.json({
+        success: true,
+        products: fastMovers,
+        totalProducts: fastMovers.length,
+        dateRange: {
+          start: startDate,
+          end: endDate,
+          days: daysDiff
+        }
+      });
+
+    } catch (error) {
+      console.error("Error fetching Fast Movers data:", error);
+      res.status(500).json({ error: "Failed to fetch Fast Movers data" });
+    }
+  });
+
   // AP Manifest Correction endpoints
   app.post('/api/admin/ap-manifest-process', isAuthenticated, async (req, res) => {
     try {
