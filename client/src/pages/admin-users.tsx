@@ -20,9 +20,16 @@ interface AuthorizedUser {
   email: string;
   name: string | null;
   role: string;
+  roleId: number | null;
   addedBy: string;
   createdAt: string;
   isActive: string;
+}
+
+interface Role {
+  id: number;
+  name: string;
+  description: string | null;
 }
 
 export default function AdminUsers() {
@@ -37,6 +44,7 @@ export default function AdminUsers() {
     email: "",
     name: "",
     role: "user",
+    roleId: null as number | null,
     password: "",
     sendWelcomeEmail: true
   });
@@ -51,6 +59,19 @@ export default function AdminUsers() {
       }
       const data = await response.json();
       return Array.isArray(data) ? data : [];
+    },
+    retry: false,
+  });
+
+  // Fetch roles data
+  const { data: roles = [] } = useQuery<Role[]>({
+    queryKey: ["/api/roles"],
+    queryFn: async () => {
+      const response = await fetch("/api/roles");
+      if (!response.ok) {
+        throw new Error(`${response.status}: ${response.statusText}`);
+      }
+      return response.json();
     },
     retry: false,
   });
@@ -73,7 +94,7 @@ export default function AdminUsers() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/authorized-users"] });
       setIsAddDialogOpen(false);
-      setNewUser({ email: "", name: "", role: "user", password: "", sendWelcomeEmail: true });
+      setNewUser({ email: "", name: "", role: "user", roleId: null, password: "", sendWelcomeEmail: true });
       toast({
         title: "Success",
         description: "User added successfully",
@@ -400,7 +421,7 @@ export default function AdminUsers() {
                     />
                   </div>
                   <div>
-                    <Label htmlFor="role">Role</Label>
+                    <Label htmlFor="legacy-role">Legacy Role (admin/user)</Label>
                     <Select value={newUser.role} onValueChange={(value) => setNewUser(prev => ({ ...prev, role: value }))}>
                       <SelectTrigger>
                         <SelectValue />
@@ -410,6 +431,30 @@ export default function AdminUsers() {
                         <SelectItem value="admin">Admin</SelectItem>
                       </SelectContent>
                     </Select>
+                    <p className="text-sm text-gray-500 mt-1">Legacy field for backward compatibility</p>
+                  </div>
+                  <div>
+                    <Label htmlFor="custom-role">Custom Role (Optional)</Label>
+                    <Select 
+                      value={newUser.roleId?.toString() || "none"} 
+                      onValueChange={(value) => setNewUser(prev => ({ 
+                        ...prev, 
+                        roleId: value === "none" ? null : parseInt(value) 
+                      }))}
+                    >
+                      <SelectTrigger>
+                        <SelectValue placeholder="Select a custom role" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No Custom Role</SelectItem>
+                        {roles.map((role) => (
+                          <SelectItem key={role.id} value={role.id.toString()}>
+                            {role.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-sm text-gray-500 mt-1">Assign granular permissions via custom roles</p>
                   </div>
                   <div>
                     <Label htmlFor="password">Password (Optional)</Label>
@@ -503,7 +548,7 @@ export default function AdminUsers() {
                                 />
                               </div>
                               <div>
-                                <Label htmlFor="edit-role">Role</Label>
+                                <Label htmlFor="edit-role">Legacy Role</Label>
                                 <Select 
                                   value={editingUser.role} 
                                   onValueChange={(value) => setEditingUser(prev => prev ? { ...prev, role: value } : null)}
@@ -514,6 +559,28 @@ export default function AdminUsers() {
                                   <SelectContent>
                                     <SelectItem value="user">User</SelectItem>
                                     <SelectItem value="admin">Admin</SelectItem>
+                                  </SelectContent>
+                                </Select>
+                              </div>
+                              <div>
+                                <Label htmlFor="edit-custom-role">Custom Role</Label>
+                                <Select 
+                                  value={editingUser.roleId?.toString() || "none"} 
+                                  onValueChange={(value) => setEditingUser(prev => prev ? { 
+                                    ...prev, 
+                                    roleId: value === "none" ? null : parseInt(value) 
+                                  } : null)}
+                                >
+                                  <SelectTrigger>
+                                    <SelectValue placeholder="Select a custom role" />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    <SelectItem value="none">No Custom Role</SelectItem>
+                                    {roles.map((role) => (
+                                      <SelectItem key={role.id} value={role.id.toString()}>
+                                        {role.name}
+                                      </SelectItem>
+                                    ))}
                                   </SelectContent>
                                 </Select>
                               </div>
