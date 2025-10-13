@@ -9,11 +9,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Trash2, Plus, Edit, Shield, Key, Mail, Eye, EyeOff } from "lucide-react";
+import { Trash2, Plus, Edit, Shield, Key, Mail, Eye, EyeOff, Users, UserCog } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import MobileHeader from "@/components/mobile-header";
 import { isUnauthorizedError } from "@/lib/authUtils";
+import { Link, useLocation } from "wouter";
 
 interface AuthorizedUser {
   id: number;
@@ -379,6 +380,22 @@ export default function AdminUsers() {
       
       <div className="container mx-auto px-4 py-8">
         <div className="max-w-4xl mx-auto space-y-6">
+          {/* Navigation Tabs */}
+          <div className="flex gap-2 border-b border-gray-200 dark:border-gray-700">
+            <Link href="/admin/users">
+              <button className="flex items-center gap-2 px-4 py-2 border-b-2 border-blue-600 text-blue-600 font-medium">
+                <Users className="h-4 w-4" />
+                User Management
+              </button>
+            </Link>
+            <Link href="/admin/roles">
+              <button className="flex items-center gap-2 px-4 py-2 border-b-2 border-transparent text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-100">
+                <UserCog className="h-4 w-4" />
+                Role Management
+              </button>
+            </Link>
+          </div>
+
           {/* Header */}
           <div className="flex justify-between items-center">
             <div className="flex items-center gap-2">
