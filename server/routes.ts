@@ -3751,57 +3751,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: 'Start date and end date are required' });
       }
 
-      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH;
-      
-      if (!ACCESS_TOKEN || !STORE_HASH) {
-        return res.status(500).json({ error: 'BigCommerce configuration missing' });
-      }
-
       console.log(`[Fast Movers] Fetching sales data from ${startDate} to ${endDate}`);
 
-      // Fetch all orders in the date range
-      let allOrders: any[] = [];
-      let page = 1;
-      const limit = 250;
-      let hasMore = true;
+      // Use local database cache instead of API calls
+      const start = new Date(startDate as string);
+      const end = new Date(endDate as string);
+      
+      // Fetch orders from local cache
+      const orders = await storage.getBigcommerceOrdersInDateRange(start, end);
+      console.log(`[Fast Movers] Found ${orders.length} orders in local cache`);
 
-      while (hasMore) {
-        const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?min_date_created=${startDate}&max_date_created=${endDate}&limit=${limit}&page=${page}`;
-        
-        const response = await fetch(url, {
-          headers: {
-            'X-Auth-Token': ACCESS_TOKEN,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          }
-        });
-
-        if (!response.ok) {
-          console.error(`BigCommerce API error: ${response.status}`);
-          throw new Error(`BigCommerce API error: ${response.status}`);
-        }
-
-        const orders = await response.json();
-        
-        if (Array.isArray(orders) && orders.length > 0) {
-          allOrders = allOrders.concat(orders);
-          page++;
-          hasMore = orders.length === limit;
-        } else {
-          hasMore = false;
-        }
-
-        // Safety limit
-        if (page > 100) {
-          console.warn('Reached maximum page limit for Fast Movers');
-          break;
-        }
-      }
-
-      console.log(`[Fast Movers] Found ${allOrders.length} orders`);
-
-      // Fetch products for each order and aggregate sales data
+      // Aggregate product sales data from cached orders
       const productSales: Map<string, {
         sku: string;
         name: string;
@@ -3809,47 +3769,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
         valueSold: number;
       }> = new Map();
 
-      for (const order of allOrders) {
-        try {
-          const productsUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/products`;
-          const productsResponse = await fetch(productsUrl, {
-            headers: {
-              'X-Auth-Token': ACCESS_TOKEN,
-              'Accept': 'application/json'
-            }
-          });
+      for (const order of orders) {
+        // Orders in cache already have products included
+        if (order.products && Array.isArray(order.products)) {
+          for (const product of order.products) {
+            const sku = product.sku || 'NO-SKU';
+            const name = product.name || 'Unknown Product';
+            const quantity = product.quantity || 0;
+            const value = (product.total_inc_tax || 0);
 
-          if (productsResponse.ok) {
-            const products = await productsResponse.json();
-            
-            for (const product of products) {
-              const sku = product.sku || 'NO-SKU';
-              const name = product.name || 'Unknown Product';
-              const quantity = product.quantity || 0;
-              const value = (product.total_inc_tax || 0);
-
-              if (productSales.has(sku)) {
-                const existing = productSales.get(sku)!;
-                existing.quantitySold += quantity;
-                existing.valueSold += value;
-              } else {
-                productSales.set(sku, {
-                  sku,
-                  name,
-                  quantitySold: quantity,
-                  valueSold: value
-                });
-              }
+            if (productSales.has(sku)) {
+              const existing = productSales.get(sku)!;
+              existing.quantitySold += quantity;
+              existing.valueSold += value;
+            } else {
+              productSales.set(sku, {
+                sku,
+                name,
+                quantitySold: quantity,
+                valueSold: value
+              });
             }
           }
-        } catch (error) {
-          console.error(`Error fetching products for order ${order.id}:`, error);
         }
       }
 
       // Calculate date range in days for rate calculation
-      const start = new Date(startDate as string);
-      const end = new Date(endDate as string);
       const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
       const monthsInRange = daysDiff / 30;
       const daysIn90Period = 90;
