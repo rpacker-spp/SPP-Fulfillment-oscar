@@ -1106,6 +1106,19 @@ export class DatabaseStorage implements IStorage {
       );
   }
 
+  async getOrdersByDateRange(startDate: Date, endDate: Date): Promise<Order[]> {
+    return await db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          isNotNull(orders.dateCreated),
+          gte(orders.dateCreated, startDate),
+          lte(orders.dateCreated, endDate)
+        )
+      );
+  }
+
   async upsertBigcommerceOrder(orderData: {
     orderId: string;
     orderNumber?: string;

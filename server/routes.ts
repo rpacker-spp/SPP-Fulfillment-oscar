@@ -3753,21 +3753,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`[Fast Movers] Fetching sales data from ${startDate} to ${endDate}`);
 
-      // Use local database cache instead of API calls
+      // Use local orders table (not bigcommerceOrdersCache)
       const start = new Date(startDate as string);
       const end = new Date(endDate as string);
       
-      // Fetch orders from local cache by creation date (not ship date)
-      const orders = await storage.getBigcommerceOrdersByCreatedDate(start, end);
-      console.log(`[Fast Movers] Found ${orders.length} orders in local cache`);
+      // Fetch orders from the main orders table which has product data in 'items' field
+      const orders = await storage.getOrdersByDateRange(start, end);
+      console.log(`[Fast Movers] Found ${orders.length} orders in database`);
 
-      // Debug: Check first order's products
+      // Debug: Check first order's items
       if (orders.length > 0 && orders[0]) {
-        console.log(`[Fast Movers] First order products:`, orders[0].products ? 'HAS PRODUCTS' : 'NO PRODUCTS');
-        console.log(`[Fast Movers] First order products count:`, Array.isArray(orders[0].products) ? orders[0].products.length : 0);
+        console.log(`[Fast Movers] First order items:`, orders[0].items ? 'HAS ITEMS' : 'NO ITEMS');
+        console.log(`[Fast Movers] First order items count:`, Array.isArray(orders[0].items) ? orders[0].items.length : 0);
       }
 
-      // Aggregate product sales data from cached orders
+      // Aggregate product sales data from orders
       const productSales: Map<string, {
         sku: string;
         name: string;
@@ -3776,13 +3776,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }> = new Map();
 
       for (const order of orders) {
-        // Orders in cache already have products included
-        if (order.products && Array.isArray(order.products)) {
-          for (const product of order.products) {
-            const sku = product.sku || 'NO-SKU';
-            const name = product.name || 'Unknown Product';
-            const quantity = product.quantity || 0;
-            const value = (product.total_inc_tax || 0);
+        // Orders have product data in 'items' field
+        if (order.items && Array.isArray(order.items)) {
+          for (const item of order.items) {
+            const sku = item.sku || 'NO-SKU';
+            const name = item.name || 'Unknown Product';
+            const quantity = item.quantity || 0;
+            const value = parseFloat(item.total_inc_tax || '0');
 
             if (productSales.has(sku)) {
               const existing = productSales.get(sku)!;
