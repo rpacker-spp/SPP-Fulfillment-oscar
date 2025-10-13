@@ -28,6 +28,7 @@ import Roster from "@/pages/roster";
 import NotFound from "@/pages/not-found";
 import ApiTest from "@/pages/api-test";
 import AdminUsers from "@/pages/admin-users";
+import AdminRoles from "@/pages/admin-roles";
 import ResetPassword from "@/pages/reset-password";
 import B2BQuotes from "@/pages/b2b-quotes";
 import B2BQuoteRules from "@/pages/b2b-quote-rules";
@@ -119,6 +120,9 @@ function Router() {
       </Route>
       <Route path="/admin-users">
         <ProtectedRoute><AdminUsers /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/roles">
+        <ProtectedRoute><AdminRoles /></ProtectedRoute>
       </Route>
       <Route path="/api-test">
         <ProtectedRoute><ApiTest /></ProtectedRoute>

@@ -49,6 +49,7 @@ export function HeaderNavigation() {
 
   const adminItems = [
     { href: '/admin/users', icon: Shield, label: 'User Management' },
+    { href: '/admin/roles', icon: Shield, label: 'Role Management' },
     ...(hasBackupAccess ? [{ href: '/admin/backup', icon: Database, label: 'Database Backup' }] : []),
   ];
 

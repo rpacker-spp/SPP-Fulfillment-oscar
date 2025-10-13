@@ -5917,6 +5917,174 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Role Management API Routes
+  app.get('/api/roles', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const roles = await storage.getRoles();
+      res.json(roles);
+    } catch (error) {
+      console.error('Error fetching roles:', error);
+      res.status(500).json({ message: "Failed to fetch roles" });
+    }
+  });
+
+  app.get('/api/roles/:id/permissions', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const roleId = parseInt(req.params.id);
+      const permissions = await storage.getRolePermissions(roleId);
+      res.json(permissions);
+    } catch (error) {
+      console.error('Error fetching role permissions:', error);
+      res.status(500).json({ message: "Failed to fetch role permissions" });
+    }
+  });
+
+  app.post('/api/roles', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const { name, description, permissions } = req.body;
+      
+      if (!name) {
+        return res.status(400).json({ message: "Role name is required" });
+      }
+
+      // Check if role name already exists
+      const existingRole = await storage.getRoleByName(name);
+      if (existingRole) {
+        return res.status(400).json({ message: "Role name already exists" });
+      }
+
+      // Create role
+      const role = await storage.createRole({ name, description });
+
+      // Set permissions if provided
+      if (permissions && Array.isArray(permissions)) {
+        await storage.setRolePermissions(role.id, permissions);
+      }
+
+      res.json(role);
+    } catch (error) {
+      console.error('Error creating role:', error);
+      res.status(500).json({ message: "Failed to create role" });
+    }
+  });
+
+  app.put('/api/roles/:id', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const roleId = parseInt(req.params.id);
+      const { name, description, permissions } = req.body;
+
+      // Update role basic info
+      const updates: any = {};
+      if (name !== undefined) {
+        // Check if new name conflicts with existing role
+        const existingRole = await storage.getRoleByName(name);
+        if (existingRole && existingRole.id !== roleId) {
+          return res.status(400).json({ message: "Role name already exists" });
+        }
+        updates.name = name;
+      }
+      if (description !== undefined) updates.description = description;
+
+      const role = await storage.updateRole(roleId, updates);
+
+      // Update permissions if provided
+      if (permissions && Array.isArray(permissions)) {
+        await storage.setRolePermissions(roleId, permissions);
+      }
+
+      res.json(role);
+    } catch (error) {
+      console.error('Error updating role:', error);
+      res.status(500).json({ message: "Failed to update role" });
+    }
+  });
+
+  app.delete('/api/roles/:id', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      const roleId = parseInt(req.params.id);
+      
+      // TODO: Check if any users are assigned this role before deleting
+      // For now, we'll allow deletion but should add this check
+      
+      await storage.deleteRole(roleId);
+      res.json({ message: "Role deleted successfully" });
+    } catch (error) {
+      console.error('Error deleting role:', error);
+      res.status(500).json({ message: "Failed to delete role" });
+    }
+  });
+
+  app.get('/api/permissions', isAuthenticated, async (req, res) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser || currentUser.role !== 'admin') {
+        return res.status(403).json({ message: "Admin access required" });
+      }
+
+      // Return all available permissions
+      const { PERMISSIONS } = await import('@shared/schema');
+      res.json(Array.from(PERMISSIONS));
+    } catch (error) {
+      console.error('Error fetching permissions:', error);
+      res.status(500).json({ message: "Failed to fetch permissions" });
+    }
+  });
+
   // Tanda API test endpoint
   app.get('/api/roster/test', isAuthenticated, async (req, res) => {
     try {

@@ -47,6 +47,7 @@ export default function MobileHeader({ title, showBackButton = false }: MobileHe
 
   const adminItems = [
     { href: '/admin/users', icon: Shield, label: 'User Management' },
+    { href: '/admin/roles', icon: Shield, label: 'Role Management' },
   ];
 
   return (
