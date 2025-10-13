@@ -264,7 +264,6 @@ export default function B2BAutoSettings() {
                             >
                               <Checkbox
                                 checked={settings.preferredCarriers?.includes(method)}
-                                onCheckedChange={() => togglePreferredCarrier(method)}
                               />
                               <label className="text-sm cursor-pointer flex-1">{method}</label>
                             </div>
@@ -313,7 +312,6 @@ export default function B2BAutoSettings() {
                           >
                             <Checkbox
                               checked={settings.excludedMethods?.includes(method)}
-                              onCheckedChange={() => toggleExcludedMethod(method)}
                             />
                             <label className="text-sm cursor-pointer flex-1">{method}</label>
                           </div>
