@@ -90,6 +90,14 @@ import {
   b2bAutomationLog,
   type B2bAutomationLog,
   type InsertB2bAutomationLog,
+  roles,
+  type Role,
+  type InsertRole,
+  rolePermissions,
+  type RolePermission,
+  type InsertRolePermission,
+  PERMISSIONS,
+  type Permission,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -149,6 +157,20 @@ export interface IStorage {
   updateAuthorizedUser(id: number, updates: Partial<InsertAuthorizedUser>): Promise<AuthorizedUser>;
   deleteAuthorizedUser(id: number): Promise<void>;
   isEmailAuthorized(email: string): Promise<boolean>;
+  
+  // Role operations
+  getRoles(): Promise<Role[]>;
+  getRoleById(id: number): Promise<Role | undefined>;
+  getRoleByName(name: string): Promise<Role | undefined>;
+  createRole(role: InsertRole): Promise<Role>;
+  updateRole(id: number, updates: Partial<InsertRole>): Promise<Role>;
+  deleteRole(id: number): Promise<void>;
+  
+  // Role Permission operations
+  getRolePermissions(roleId: number): Promise<RolePermission[]>;
+  setRolePermissions(roleId: number, permissions: string[]): Promise<void>;
+  getUserPermissions(userId: number): Promise<string[]>;
+  userHasPermission(userId: number, permission: string): Promise<boolean>;
   
   // BigCommerce Shipments operations
   saveBigcommerceShipments(shipments: InsertBigcommerceShipment[]): Promise<BigcommerceShipment[]>;
@@ -746,6 +768,104 @@ export class DatabaseStorage implements IStorage {
 
   async deleteAuthorizedUser(id: number): Promise<void> {
     await db.delete(authorizedUsers).where(eq(authorizedUsers.id, id));
+  }
+
+  // Role operations
+  async getRoles(): Promise<Role[]> {
+    return await db
+      .select()
+      .from(roles)
+      .orderBy(roles.name);
+  }
+
+  async getRoleById(id: number): Promise<Role | undefined> {
+    const [role] = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.id, id));
+    return role;
+  }
+
+  async getRoleByName(name: string): Promise<Role | undefined> {
+    const [role] = await db
+      .select()
+      .from(roles)
+      .where(eq(roles.name, name));
+    return role;
+  }
+
+  async createRole(roleData: InsertRole): Promise<Role> {
+    const [role] = await db
+      .insert(roles)
+      .values(roleData)
+      .returning();
+    return role;
+  }
+
+  async updateRole(id: number, updates: Partial<InsertRole>): Promise<Role> {
+    const [role] = await db
+      .update(roles)
+      .set(updates)
+      .where(eq(roles.id, id))
+      .returning();
+    return role;
+  }
+
+  async deleteRole(id: number): Promise<void> {
+    await db.delete(roles).where(eq(roles.id, id));
+  }
+
+  // Role Permission operations
+  async getRolePermissions(roleId: number): Promise<RolePermission[]> {
+    return await db
+      .select()
+      .from(rolePermissions)
+      .where(eq(rolePermissions.roleId, roleId));
+  }
+
+  async setRolePermissions(roleId: number, permissions: string[]): Promise<void> {
+    // Delete existing permissions for this role
+    await db.delete(rolePermissions).where(eq(rolePermissions.roleId, roleId));
+    
+    // Insert new permissions
+    if (permissions.length > 0) {
+      await db.insert(rolePermissions).values(
+        permissions.map(permission => ({
+          roleId,
+          permission,
+        }))
+      );
+    }
+  }
+
+  async getUserPermissions(userId: number): Promise<string[]> {
+    const [user] = await db
+      .select()
+      .from(authorizedUsers)
+      .where(eq(authorizedUsers.id, userId));
+    
+    if (!user) return [];
+    
+    // Check for legacy admin role first
+    if (user.role === 'admin') {
+      return Array.from(PERMISSIONS); // Admins have all permissions
+    }
+    
+    // If user has a roleId, get permissions from that role
+    if (user.roleId) {
+      const perms = await db
+        .select()
+        .from(rolePermissions)
+        .where(eq(rolePermissions.roleId, user.roleId));
+      return perms.map(p => p.permission);
+    }
+    
+    return []; // No role assigned, no permissions
+  }
+
+  async userHasPermission(userId: number, permission: string): Promise<boolean> {
+    const permissions = await this.getUserPermissions(userId);
+    return permissions.includes(permission);
   }
 
   // AP Manifest Checked operations

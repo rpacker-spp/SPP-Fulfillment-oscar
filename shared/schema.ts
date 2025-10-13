@@ -312,12 +312,88 @@ export const users = pgTable("users", {
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
 
+// Role-Based Access Control (RBAC) System
+
+// Roles table
+export const roles = pgTable("roles", {
+  id: serial("id").primaryKey(),
+  name: varchar("name").unique().notNull(),
+  description: text("description"),
+  isSystemRole: boolean("is_system_role").notNull().default(false), // Cannot be deleted
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  createdBy: integer("created_by"), // Will be set after authorizedUsers is defined
+});
+
+// Permissions enum as array for easier management
+export const PERMISSIONS = [
+  // Order Management
+  'orders.view',
+  'orders.fulfill',
+  'orders.partial',
+  'orders.refund',
+  'orders.manual_flag',
+  
+  // Pick Lists
+  'picklists.view',
+  'picklists.create',
+  'picklists.edit',
+  'picklists.delete',
+  
+  // Product Management
+  'products.lookup',
+  'products.edit',
+  'products.sync',
+  
+  // B2B Quotes
+  'b2b.quotes.view',
+  'b2b.quotes.create',
+  'b2b.quotes.edit',
+  'b2b.quotes.email',
+  'b2b.automation.view',
+  'b2b.automation.configure',
+  
+  // Reporting & Analytics
+  'reporting.view',
+  'reporting.fast_movers',
+  'reporting.analytics',
+  'reporting.performance',
+  
+  // Admin Tools
+  'admin.tools.access',
+  'admin.users.view',
+  'admin.users.manage',
+  'admin.roles.view',
+  'admin.roles.manage',
+  'admin.settings.view',
+  'admin.settings.edit',
+  'admin.ap_manifest',
+  'admin.geat2go',
+  'admin.invoice_settings',
+  
+  // System
+  'system.backup.access',
+  'system.sync.manage',
+] as const;
+
+export type Permission = typeof PERMISSIONS[number];
+
+// Role Permissions junction table
+export const rolePermissions = pgTable("role_permissions", {
+  id: serial("id").primaryKey(),
+  roleId: integer("role_id").notNull().references(() => roles.id, { onDelete: 'cascade' }),
+  permission: varchar("permission").notNull(), // One of PERMISSIONS
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => ({
+  rolePermissionIdx: uniqueIndex("role_permission_idx").on(table.roleId, table.permission),
+}));
+
 // Authorized users table for email-based access control
 export const authorizedUsers = pgTable("authorized_users", {
   id: serial("id").primaryKey(),
   email: varchar("email").unique().notNull(),
   name: varchar("name"),
-  role: varchar("role").notNull().default("user"), // 'admin', 'user'
+  roleId: integer("role_id").references(() => roles.id, { onDelete: 'set null' }),
+  role: varchar("role").notNull().default("user"), // Legacy field for backward compatibility - will be deprecated
   addedBy: varchar("added_by").notNull(), // User ID who added this user
   createdAt: timestamp("created_at").defaultNow(),
   isActive: text("is_active").notNull().default("true"), // 'true', 'false'
@@ -328,11 +404,25 @@ export const authorizedUsers = pgTable("authorized_users", {
   profilePicture: varchar("profile_picture"), // Profile picture URL
 });
 
+export const insertRoleSchema = createInsertSchema(roles).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertRolePermissionSchema = createInsertSchema(rolePermissions).omit({
+  id: true,
+  createdAt: true,
+});
+
 export const insertAuthorizedUserSchema = createInsertSchema(authorizedUsers).omit({
   id: true,
   createdAt: true,
 });
 
+export type Role = typeof roles.$inferSelect;
+export type InsertRole = z.infer<typeof insertRoleSchema>;
+export type RolePermission = typeof rolePermissions.$inferSelect;
+export type InsertRolePermission = z.infer<typeof insertRolePermissionSchema>;
 export type AuthorizedUser = typeof authorizedUsers.$inferSelect;
 export type InsertAuthorizedUser = z.infer<typeof insertAuthorizedUserSchema>;
 
