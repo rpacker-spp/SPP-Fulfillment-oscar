@@ -204,40 +204,40 @@ export default function FastMovers() {
 
       {/* Summary Stats - Always show */}
       {data && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <Package className="h-4 w-4" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print:gap-2">
+          <Card className="print:shadow-none print:border">
+            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
+                <Package className="h-4 w-4 print:h-3 print:w-3" />
                 Total Products
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">{data.totalProducts}</div>
+            <CardContent className="print:pb-2 print:px-3">
+              <div className="text-2xl font-bold print:text-base">{data.totalProducts}</div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <TrendingUp className="h-4 w-4" />
+          <Card className="print:shadow-none print:border">
+            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
+                <TrendingUp className="h-4 w-4 print:h-3 print:w-3" />
                 Total Units Sold
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
+            <CardContent className="print:pb-2 print:px-3">
+              <div className="text-2xl font-bold print:text-base">
                 {products.reduce((sum, p) => sum + p.quantitySold, 0).toLocaleString()}
               </div>
             </CardContent>
           </Card>
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
-                <DollarSign className="h-4 w-4" />
+          <Card className="print:shadow-none print:border">
+            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
+                <DollarSign className="h-4 w-4 print:h-3 print:w-3" />
                 Total Value
               </CardTitle>
             </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
+            <CardContent className="print:pb-2 print:px-3">
+              <div className="text-2xl font-bold print:text-base">
                 ${products.reduce((sum, p) => sum + p.valueSold, 0).toFixed(2)}
               </div>
             </CardContent>
@@ -246,25 +246,25 @@ export default function FastMovers() {
       )}
 
       {/* Date Range Header for Print */}
-      <div className="hidden print:block text-center mb-4">
-        <h2 className="text-xl font-bold">Fast Movers Report</h2>
-        <p className="text-muted-foreground">
+      <div className="hidden print:block text-center mb-2">
+        <h2 className="text-lg font-bold">Fast Movers Report</h2>
+        <p className="text-sm text-gray-600">
           {appliedDateRange.start} to {appliedDateRange.end}
         </p>
       </div>
 
       {/* Products Table */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <TrendingUp className="h-5 w-5" />
+      <Card className="print:shadow-none print:border-0">
+        <CardHeader className="print:pb-2 print:pt-2 print:px-0">
+          <CardTitle className="flex items-center gap-2 print:text-base">
+            <TrendingUp className="h-5 w-5 print:hidden" />
             Top Products by Sales Volume
           </CardTitle>
-          <CardDescription>
+          <CardDescription className="print:hidden">
             Ranked by quantity sold (highest to lowest)
           </CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="print:px-0">
           {isLoading ? (
             <div className="flex items-center justify-center p-8">
               <Loader2 className="h-6 w-6 animate-spin" />
@@ -328,6 +328,7 @@ export default function FastMovers() {
             left: 0;
             top: 0;
             width: 100%;
+            padding: 0.5rem !important;
           }
           .print\\:hidden {
             display: none !important;
@@ -335,16 +336,32 @@ export default function FastMovers() {
           .print\\:block {
             display: block !important;
           }
+          .space-y-6 {
+            gap: 0.5rem !important;
+          }
           table {
             page-break-inside: auto;
+            width: 100% !important;
+            font-size: 0.85rem;
           }
           tr {
             page-break-inside: avoid;
             page-break-after: auto;
           }
+          th {
+            padding: 0.3rem 0.5rem !important;
+            font-size: 0.75rem;
+          }
+          td {
+            padding: 0.25rem 0.5rem !important;
+            font-size: 0.85rem;
+          }
+          .overflow-x-auto {
+            overflow: visible !important;
+          }
           @page {
             size: A4;
-            margin: 1cm;
+            margin: 0.75cm;
           }
         }
       `}</style>
