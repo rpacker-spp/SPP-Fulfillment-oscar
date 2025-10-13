@@ -14442,7 +14442,7 @@ ${urls}`
   });
 
   // B2B Automation Settings API endpoints
-  app.get('/api/admin/b2b-auto-settings', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/b2b-auto-settings', isAuthenticated, requirePermission('b2b.automation.view'), async (req, res) => {
     try {
       const settings = await storage.getB2bAutomationSettings();
       if (!settings) {
@@ -14462,7 +14462,7 @@ ${urls}`
     }
   });
 
-  app.put('/api/admin/b2b-auto-settings', isAuthenticated, async (req, res) => {
+  app.put('/api/admin/b2b-auto-settings', isAuthenticated, requirePermission('b2b.automation.configure'), async (req, res) => {
     try {
       const user = (req as any).user;
       const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
@@ -14479,7 +14479,7 @@ ${urls}`
   });
 
   // B2B Automation Logs endpoint
-  app.get('/api/admin/b2b-auto-logs', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/b2b-auto-logs', isAuthenticated, requirePermission('b2b.automation.view'), async (req, res) => {
     try {
       const limit = parseInt(req.query.limit as string) || 50;
       const logs = await storage.getB2bAutomationLogs(limit);
