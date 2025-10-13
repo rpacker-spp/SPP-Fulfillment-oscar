@@ -75,6 +75,8 @@ export default function FastMovers() {
     start: defaultRange.start,
     end: defaultRange.end
   });
+  const [itemsPerPage, setItemsPerPage] = useState<number>(50);
+  const [currentPage, setCurrentPage] = useState<number>(1);
 
   // Fetch fast movers data
   const { data, isLoading, refetch } = useQuery<{
@@ -109,6 +111,7 @@ export default function FastMovers() {
   const handleApplyFilter = () => {
     setSelectedPreset('custom');
     setAppliedDateRange({ start: startDate, end: endDate });
+    setCurrentPage(1);
   };
 
   const handlePrint = () => {
@@ -116,6 +119,13 @@ export default function FastMovers() {
   };
 
   const products = data?.products || [];
+  const totalPages = Math.ceil(products.length / itemsPerPage);
+  const startIndex = (currentPage - 1) * itemsPerPage;
+  const endIndex = startIndex + itemsPerPage;
+  const displayedProducts = products.slice(startIndex, endIndex);
+  
+  // For print: always limit to 50 items from current view
+  const printProducts = displayedProducts.slice(0, 50);
 
   return (
     <div className="container mx-auto p-6 space-y-6">
@@ -202,42 +212,42 @@ export default function FastMovers() {
         </CardContent>
       </Card>
 
-      {/* Summary Stats - Always show */}
+      {/* Summary Stats - Hide on print */}
       {data && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print:gap-2">
-          <Card className="print:shadow-none print:border">
-            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
-                <Package className="h-4 w-4 print:h-3 print:w-3" />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 print:hidden">
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <Package className="h-4 w-4" />
                 Total Products
               </CardTitle>
             </CardHeader>
-            <CardContent className="print:pb-2 print:px-3">
-              <div className="text-2xl font-bold print:text-base">{data.totalProducts}</div>
+            <CardContent>
+              <div className="text-2xl font-bold">{data.totalProducts}</div>
             </CardContent>
           </Card>
-          <Card className="print:shadow-none print:border">
-            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
-                <TrendingUp className="h-4 w-4 print:h-3 print:w-3" />
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <TrendingUp className="h-4 w-4" />
                 Total Units Sold
               </CardTitle>
             </CardHeader>
-            <CardContent className="print:pb-2 print:px-3">
-              <div className="text-2xl font-bold print:text-base">
+            <CardContent>
+              <div className="text-2xl font-bold">
                 {products.reduce((sum, p) => sum + p.quantitySold, 0).toLocaleString()}
               </div>
             </CardContent>
           </Card>
-          <Card className="print:shadow-none print:border">
-            <CardHeader className="pb-3 print:pb-1 print:pt-2 print:px-3">
-              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2 print:text-xs">
-                <DollarSign className="h-4 w-4 print:h-3 print:w-3" />
+          <Card>
+            <CardHeader className="pb-3">
+              <CardTitle className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+                <DollarSign className="h-4 w-4" />
                 Total Value
               </CardTitle>
             </CardHeader>
-            <CardContent className="print:pb-2 print:px-3">
-              <div className="text-2xl font-bold print:text-base">
+            <CardContent>
+              <div className="text-2xl font-bold">
                 ${products.reduce((sum, p) => sum + p.valueSold, 0).toFixed(2)}
               </div>
             </CardContent>
@@ -256,13 +266,36 @@ export default function FastMovers() {
       {/* Products Table */}
       <Card className="print:shadow-none print:border-0">
         <CardHeader className="print:pb-2 print:pt-2 print:px-0">
-          <CardTitle className="flex items-center gap-2 print:text-base">
-            <TrendingUp className="h-5 w-5 print:hidden" />
-            Top Products by Sales Volume
-          </CardTitle>
-          <CardDescription className="print:hidden">
-            Ranked by quantity sold (highest to lowest)
-          </CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="flex items-center gap-2 print:text-base">
+                <TrendingUp className="h-5 w-5 print:hidden" />
+                Top Products by Sales Volume
+              </CardTitle>
+              <CardDescription className="print:hidden">
+                Ranked by quantity sold (highest to lowest)
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-2 print:hidden">
+              <Label htmlFor="items-per-page" className="text-sm">Show:</Label>
+              <Select 
+                value={itemsPerPage.toString()} 
+                onValueChange={(value) => {
+                  setItemsPerPage(Number(value));
+                  setCurrentPage(1);
+                }}
+              >
+                <SelectTrigger id="items-per-page" className="w-24">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="25">25</SelectItem>
+                  <SelectItem value="50">50</SelectItem>
+                  <SelectItem value="100">100</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="print:px-0">
           {isLoading ? (
@@ -274,42 +307,85 @@ export default function FastMovers() {
               No sales data found for the selected date range
             </div>
           ) : (
-            <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-16">Rank</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Product Name</TableHead>
-                    <TableHead className="text-right">Qty Sold</TableHead>
-                    <TableHead className="text-right">Value Sold</TableHead>
-                    <TableHead className="text-right">Rate/Month</TableHead>
-                    <TableHead className="text-right">Rate/90 Days</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {products.map((product, index) => (
-                    <TableRow key={product.sku} data-testid={`row-product-${index}`}>
-                      <TableCell className="font-medium">#{index + 1}</TableCell>
-                      <TableCell className="font-mono text-sm">{product.sku}</TableCell>
-                      <TableCell>{product.name}</TableCell>
-                      <TableCell className="text-right font-semibold">
-                        {product.quantitySold.toLocaleString()}
-                      </TableCell>
-                      <TableCell className="text-right">
-                        ${product.valueSold.toFixed(2)}
-                      </TableCell>
-                      <TableCell className="text-right text-blue-600">
-                        {product.ratePerMonth.toFixed(1)} units
-                      </TableCell>
-                      <TableCell className="text-right text-green-600">
-                        {product.ratePer90Days.toFixed(1)} units
-                      </TableCell>
+            <>
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-16">Rank</TableHead>
+                      <TableHead>SKU</TableHead>
+                      <TableHead>Product Name</TableHead>
+                      <TableHead className="text-right">Qty Sold</TableHead>
+                      <TableHead className="text-right">Value Sold</TableHead>
+                      <TableHead className="text-right">Rate/Month</TableHead>
+                      <TableHead className="text-right">Rate/90 Days</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+                  </TableHeader>
+                  <TableBody>
+                    {displayedProducts.map((product, index) => {
+                      const actualRank = startIndex + index + 1;
+                      // Hide rows beyond 50 items when printing
+                      const hiddenOnPrint = index >= 50;
+                      return (
+                        <TableRow 
+                          key={product.sku} 
+                          data-testid={`row-product-${index}`}
+                          className={hiddenOnPrint ? 'print:hidden' : ''}
+                        >
+                          <TableCell className="font-medium">#{actualRank}</TableCell>
+                          <TableCell className="font-mono text-sm">{product.sku}</TableCell>
+                          <TableCell>{product.name}</TableCell>
+                          <TableCell className="text-right font-semibold">
+                            {product.quantitySold.toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            ${product.valueSold.toFixed(2)}
+                          </TableCell>
+                          <TableCell className="text-right text-blue-600">
+                            {product.ratePerMonth.toFixed(1)} units
+                          </TableCell>
+                          <TableCell className="text-right text-green-600">
+                            {product.ratePer90Days.toFixed(1)} units
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+              
+              {/* Pagination Controls - Hide on print */}
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between mt-4 print:hidden">
+                  <div className="text-sm text-muted-foreground">
+                    Showing {startIndex + 1} to {Math.min(endIndex, products.length)} of {products.length} products
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                      disabled={currentPage === 1}
+                      data-testid="button-previous-page"
+                    >
+                      Previous
+                    </Button>
+                    <div className="text-sm">
+                      Page {currentPage} of {totalPages}
+                    </div>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                      disabled={currentPage === totalPages}
+                      data-testid="button-next-page"
+                    >
+                      Next
+                    </Button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
         </CardContent>
       </Card>
