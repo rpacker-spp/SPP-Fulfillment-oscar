@@ -51,7 +51,7 @@ declare global {
   }
 }
 
-// Admin middleware
+// Admin middleware (legacy - kept for backward compatibility)
 async function requireAdmin(req: Request, res: any, next: any) {
   try {
     const currentUserEmail = req.user?.email;
@@ -68,6 +68,64 @@ async function requireAdmin(req: Request, res: any, next: any) {
   } catch (error) {
     return res.status(500).json({ message: "Internal server error" });
   }
+}
+
+// Permission-based authorization middleware
+function requirePermission(permission: string) {
+  return async (req: Request, res: any, next: any) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      // Check permission via roleId-based system or legacy admin role
+      const hasPermission = await storage.userHasPermission(currentUser.id, permission);
+      
+      if (!hasPermission) {
+        return res.status(403).json({ message: `Permission required: ${permission}` });
+      }
+
+      next();
+    } catch (error) {
+      console.error('Permission check error:', error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  };
+}
+
+// Helper to check if user has ANY of the specified permissions
+function requireAnyPermission(...permissions: string[]) {
+  return async (req: Request, res: any, next: any) => {
+    try {
+      const currentUserEmail = req.user?.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "Unauthorized" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser) {
+        return res.status(403).json({ message: "Access denied" });
+      }
+
+      const userPermissions = await storage.getUserPermissions(currentUser.id);
+      const hasAnyPermission = permissions.some(p => userPermissions.includes(p));
+      
+      if (!hasAnyPermission) {
+        return res.status(403).json({ message: `Requires one of: ${permissions.join(', ')}` });
+      }
+
+      next();
+    } catch (error) {
+      console.error('Permission check error:', error);
+      return res.status(500).json({ message: "Internal server error" });
+    }
+  };
 }
 
 // Helper functions for BigCommerce orders
@@ -5673,19 +5731,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Authorized Users API - Only admins can manage authorized users
-  app.get('/api/authorized-users', isAuthenticated, async (req, res) => {
+  app.get('/api/authorized-users', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const users = await storage.getAuthorizedUsers();
       res.json(users);
     } catch (error) {
@@ -5694,20 +5741,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/authorized-users', isAuthenticated, async (req, res) => {
+  app.post('/api/authorized-users', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
-      const { email, name, role, password, sendWelcomeEmail: shouldSendWelcome } = req.body;
+      const { email, name, role, roleId, password, sendWelcomeEmail: shouldSendWelcome } = req.body;
       
       let hashedPassword = null;
       let temporaryPassword = null;
@@ -5724,6 +5760,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         email,
         name: name || null,
         role: role || 'user',
+        roleId: roleId || null,
         addedBy: req.user?.id || '',
         isActive: 'true',
         hashedPassword
@@ -5744,23 +5781,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put('/api/authorized-users/:id', isAuthenticated, async (req, res) => {
+  app.put('/api/authorized-users/:id', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const id = parseInt(req.params.id);
       const updates = {
         name: req.body.name,
         role: req.body.role,
+        roleId: req.body.roleId !== undefined ? req.body.roleId : undefined,
         isActive: req.body.isActive
       };
 
@@ -5772,19 +5799,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/authorized-users/:id', isAuthenticated, async (req, res) => {
+  app.delete('/api/authorized-users/:id', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const id = parseInt(req.params.id);
       await storage.deleteAuthorizedUser(id);
       res.json({ success: true });
@@ -5795,19 +5811,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Set password for user (Admin only)
-  app.post('/api/authorized-users/:id/set-password', isAuthenticated, async (req, res) => {
+  app.post('/api/authorized-users/:id/set-password', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const id = parseInt(req.params.id);
       const { password } = req.body;
 
@@ -5918,18 +5923,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Role Management API Routes
-  app.get('/api/roles', isAuthenticated, async (req, res) => {
+  app.get('/api/roles', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const roles = await storage.getRoles();
       res.json(roles);
     } catch (error) {
@@ -5938,18 +5933,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/roles/:id/permissions', isAuthenticated, async (req, res) => {
+  app.get('/api/roles/:id/permissions', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const roleId = parseInt(req.params.id);
       const permissions = await storage.getRolePermissions(roleId);
       res.json(permissions);
@@ -5959,18 +5944,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/roles', isAuthenticated, async (req, res) => {
+  app.post('/api/roles', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { name, description, permissions } = req.body;
       
       if (!name) {
@@ -5998,18 +5973,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put('/api/roles/:id', isAuthenticated, async (req, res) => {
+  app.put('/api/roles/:id', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const roleId = parseInt(req.params.id);
       const { name, description, permissions } = req.body;
 
@@ -6039,18 +6004,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/roles/:id', isAuthenticated, async (req, res) => {
+  app.delete('/api/roles/:id', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const roleId = parseInt(req.params.id);
       
       // TODO: Check if any users are assigned this role before deleting
@@ -6064,18 +6019,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/permissions', isAuthenticated, async (req, res) => {
+  app.get('/api/permissions', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       // Return all available permissions
       const { PERMISSIONS } = await import('@shared/schema');
       res.json(Array.from(PERMISSIONS));

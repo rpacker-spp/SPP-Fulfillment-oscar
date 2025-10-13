@@ -3,6 +3,17 @@
 ## Overview
 OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application. Its primary purpose is to streamline order verification and fulfillment operations by integrating with the BigCommerce API. Key capabilities include order search, barcode scanning for product verification, fulfillment tracking, and robust data storage for orders and logs. The project aims to enhance efficiency and accuracy in warehouse management, providing a complete workflow from order search to completion confirmation with superhero-themed branding.
 
+### Recent Updates (Oct 13, 2025)
+- **Role-Based Access Control (RBAC) System**:
+  - **Permission-Based Authorization**: Implemented granular permission system replacing legacy admin/user role checks
+  - **Custom Roles**: Create and manage roles with specific permission sets via `/admin/roles` UI
+  - **Permission Categories**: Organized permissions by feature area (admin, orders, b2b, analytics, etc.)
+  - **User Role Assignment**: Updated user management to assign custom roles to users alongside legacy role field for backward compatibility
+  - **Authorization Middleware**: New `requirePermission()` and `requireAnyPermission()` middleware functions for protecting routes
+  - **Database Schema**: Added `roles` and `rolePermissions` tables with proper foreign key relationships
+  - **Permissions Set**: Defined comprehensive permission set including `admin:manage_users`, `admin:manage_roles`, `orders:view`, `orders:fulfill`, `b2b:manage_quotes`, `analytics:view`, etc.
+  - **Legacy Compatibility**: Maintains backward compatibility - users with legacy `admin` role automatically receive all permissions
+
 ### Recent Updates (Oct 10, 2025)
 - **B2B Quote Automation System** (v1.1.11):
   - **Automated Quote Processing**: Implemented webhook-based automation for storefront-created B2B quotes with intelligent shipping selection
@@ -62,6 +73,7 @@ Preferred communication style: Simple, everyday language.
 - **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving.
 - **Data Storage**: PostgreSQL for orders, fulfillment logs, and session data.
 - **Authentication**: Replit Auth with email/password fallback and authorized user management.
+- **Role-Based Access Control (RBAC)**: Granular permission system with custom role management, permission-based authorization middleware, and feature-level access control replacing legacy admin/user roles.
 - **Progressive Web App (PWA)**: Enhanced mobile/desktop installation, offline functionality, background sync, push notifications, persistent storage, automatic updates, and comprehensive service worker caching strategies. Includes an emergency recovery system.
 - **Image Gallery**: Modal with zoom, navigation, and multiple image support.
 - **Performance Dashboard**: Team metrics, activity timeline, leaderboard, and analytics.
