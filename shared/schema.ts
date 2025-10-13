@@ -369,6 +369,8 @@ export const PERMISSIONS = [
   'admin.ap_manifest',
   'admin.geat2go',
   'admin.invoice_settings',
+  'admin.shipments',
+  'admin.gsc_redirects',
   
   // System
   'system.backup.access',

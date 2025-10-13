@@ -4310,7 +4310,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   };
 
   // BigCommerce Shipments API endpoints
-  app.post('/api/admin/bigcommerce-shipments', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/bigcommerce-shipments', isAuthenticated, requirePermission('admin.shipments'), async (req, res) => {
     try {
       const { csvContent } = req.body;
       if (!csvContent) {
@@ -4436,7 +4436,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/admin/bigcommerce-shipments', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/bigcommerce-shipments', isAuthenticated, requirePermission('admin.shipments'), async (req, res) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 1000;
       const shipments = await storage.getAllBigcommerceShipments(limit);
@@ -4448,7 +4448,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AP Manifest Batches API endpoints
-  app.post('/api/admin/ap-manifest-batch', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/ap-manifest-batch', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const { csvContent, fileName } = req.body;
       if (!csvContent || !fileName) {
@@ -4569,7 +4569,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/admin/ap-manifest-batches', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/ap-manifest-batches', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
       const userId = req.query.all === 'true' ? undefined : currentUser?.id;
@@ -4583,7 +4583,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Mark AP manifest batch as complete
-  app.patch('/api/admin/ap-manifest-batch/:batchId/complete', isAuthenticated, requireAdmin, async (req, res) => {
+  app.patch('/api/admin/ap-manifest-batch/:batchId/complete', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const { batchId } = req.params;
       const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
@@ -4602,7 +4602,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete AP manifest batch
-  app.delete('/api/admin/ap-manifest-batch/:batchId', isAuthenticated, requireAdmin, async (req, res) => {
+  app.delete('/api/admin/ap-manifest-batch/:batchId', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const { batchId } = req.params;
       await storage.deleteApManifestBatch(batchId);
@@ -4613,7 +4613,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/admin/ap-manifest-items/:batchId', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/ap-manifest-items/:batchId', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const { batchId } = req.params;
       const items = await storage.getApManifestItems(batchId);
@@ -4683,7 +4683,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.patch('/api/admin/ap-manifest-item/:id', isAuthenticated, requireAdmin, async (req, res) => {
+  app.patch('/api/admin/ap-manifest-item/:id', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const itemId = parseInt(req.params.id);
       const { isCompleted, notes } = req.body;
@@ -4702,7 +4702,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Get checked status for orders
   // Fetch BigCommerce order details for AP manifest
-  app.get('/api/admin/bigcommerce-order/:orderId', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/bigcommerce-order/:orderId', isAuthenticated, requirePermission('admin.settings.view'), async (req, res) => {
     try {
       const { orderId } = req.params;
       
@@ -11995,7 +11995,7 @@ Should you have any further questions regarding your quote / order, please let u
   });
 
   // Google Search Console 404 Redirect Routes
-  app.post("/api/admin/gsc-redirects/upload", requireAdmin, async (req, res) => {
+  app.post("/api/admin/gsc-redirects/upload", requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { csvData } = req.body;
       
@@ -12023,7 +12023,7 @@ Should you have any further questions regarding your quote / order, please let u
   });
 
   // Optimized batch processing with progress tracking
-  app.post("/api/admin/gsc-redirects/process", requireAdmin, async (req, res) => {
+  app.post("/api/admin/gsc-redirects/process", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { batchId } = req.body;
       const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
@@ -12149,7 +12149,7 @@ ${urls}`
   }
 
   // Progress tracking endpoint
-  app.get("/api/admin/gsc-redirects/progress/:batchId", requireAdmin, async (req, res) => {
+  app.get("/api/admin/gsc-redirects/progress/:batchId", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { batchId } = req.params;
       const redirects = await storage.getGscRedirects(batchId);
@@ -12173,7 +12173,7 @@ ${urls}`
     }
   });
 
-  app.get("/api/admin/gsc-redirects", requireAdmin, async (req, res) => {
+  app.get("/api/admin/gsc-redirects", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { batchId } = req.query;
       const redirects = await storage.getGscRedirects(batchId as string);
@@ -12184,7 +12184,7 @@ ${urls}`
     }
   });
 
-  app.get("/api/admin/gsc-redirect-batches", requireAdmin, async (req, res) => {
+  app.get("/api/admin/gsc-redirect-batches", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const batches = await storage.getGscRedirectBatches();
       res.json(batches);
@@ -12194,7 +12194,7 @@ ${urls}`
     }
   });
 
-  app.delete("/api/admin/gsc-redirects/:id", requireAdmin, async (req, res) => {
+  app.delete("/api/admin/gsc-redirects/:id", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.deleteGscRedirect(id);
@@ -12205,7 +12205,7 @@ ${urls}`
     }
   });
 
-  app.post("/api/admin/gsc-redirects/migrate-urls", requireAdmin, async (req, res) => {
+  app.post("/api/admin/gsc-redirects/migrate-urls", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const updateCount = await storage.migrateOldRedirectUrls();
       res.json({ 
@@ -12218,7 +12218,7 @@ ${urls}`
     }
   });
 
-  app.post("/api/admin/gsc-redirects/reprocess", requireAdmin, async (req, res) => {
+  app.post("/api/admin/gsc-redirects/reprocess", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { batchId } = req.body;
       const processedRedirects = await storage.getProcessedRedirectsForReprocessing(batchId);
@@ -12298,7 +12298,7 @@ ${urls}`
     }
   });
 
-  app.post("/api/admin/gsc-redirects/export", requireAdmin, async (req, res) => {
+  app.post("/api/admin/gsc-redirects/export", isAuthenticated, requirePermission('admin.gsc_redirects'), async (req, res) => {
     try {
       const { batchId } = req.body;
       const redirects = await storage.getGscRedirects(batchId);
@@ -12855,7 +12855,7 @@ ${urls}`
   // Sync API endpoints
   
   // Get sync status
-  app.get('/api/admin/sync/status', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/sync/status', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { syncService } = await import('./services/syncService');
       const status = await syncService.getSyncStatus();
@@ -12867,7 +12867,7 @@ ${urls}`
   });
 
   // Get sync history
-  app.get('/api/admin/sync/history', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/sync/history', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
       const history = await storage.getAllSyncStatus();
@@ -12885,7 +12885,7 @@ ${urls}`
   });
 
   // Trigger product sync
-  app.post('/api/admin/sync/products', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/products', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { forceFullSync = false } = req.body;
       const { syncService } = await import('./services/syncService');
@@ -12903,7 +12903,7 @@ ${urls}`
   });
 
   // Trigger order sync
-  app.post('/api/admin/sync/orders', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/orders', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { forceFullSync = false } = req.body;
       const { syncService } = await import('./services/syncService');
@@ -12921,7 +12921,7 @@ ${urls}`
   });
 
   // Reset sync service state
-  app.post('/api/admin/sync/reset', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/reset', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { syncService } = await import('./services/syncService');
       await syncService.resetSyncState();
@@ -12933,7 +12933,7 @@ ${urls}`
   });
 
   // Sync specific products by SKU
-  app.post('/api/admin/sync/products/by-sku', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/products/by-sku', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { skus } = req.body;
       
@@ -12963,7 +12963,7 @@ ${urls}`
   });
 
   // Report products missing from local DB that appear in partial orders
-  app.get('/api/admin/sync/missing-products-report', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/sync/missing-products-report', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       console.log('Generating missing products report...');
       
@@ -13020,7 +13020,7 @@ ${urls}`
   });
 
   // Auto-sync missing products from partial orders
-  app.post('/api/admin/sync/missing-products-auto', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/missing-products-auto', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       console.log('Auto-syncing missing products from partial orders...');
       
@@ -13106,7 +13106,7 @@ ${urls}`
   });
 
   // Stop all running syncs
-  app.post('/api/admin/sync/stop', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/stop', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { syncService } = await import('./services/syncService');
       await syncService.stopAllSyncs();
@@ -13118,7 +13118,7 @@ ${urls}`
   });
 
   // Cancel individual sync
-  app.post('/api/admin/sync/cancel/:syncId', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/cancel/:syncId', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { syncId } = req.params;
       const syncIdNum = parseInt(syncId);
@@ -13147,7 +13147,7 @@ ${urls}`
   // Variant Sync API endpoints
   
   // Get variant sync status and statistics
-  app.get('/api/admin/sync/variants/status', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/sync/variants/status', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { variantSyncService } = await import('./services/variantSyncService');
       const stats = await variantSyncService.getSyncStats();
@@ -13165,7 +13165,7 @@ ${urls}`
   });
 
   // Trigger gradual variant sync
-  app.post('/api/admin/sync/variants/gradual', isAuthenticated, requireAdmin, async (req, res) => {
+  app.post('/api/admin/sync/variants/gradual', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { maxPages = 5 } = req.body;
       const { variantSyncService } = await import('./services/variantSyncService');
@@ -13186,7 +13186,7 @@ ${urls}`
   });
 
   // Check if variant sync is complete
-  app.get('/api/admin/sync/variants/complete', isAuthenticated, requireAdmin, async (req, res) => {
+  app.get('/api/admin/sync/variants/complete', isAuthenticated, requirePermission('system.sync.manage'), async (req, res) => {
     try {
       const { variantSyncService } = await import('./services/variantSyncService');
       const isComplete = await variantSyncService.isSyncComplete();
@@ -13954,7 +13954,7 @@ ${urls}`
     }
   });
   
-  app.put('/api/invoices/settings/:key', isAuthenticated, requireAdmin, async (req, res) => {
+  app.put('/api/invoices/settings/:key', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const { key } = req.params;
       const { value } = req.body;
