@@ -7,11 +7,13 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
-import { ArrowLeft, Settings, Save, AlertCircle, CheckCircle2, XCircle, Clock, Mail } from "lucide-react";
+import { ArrowLeft, Settings, Save, AlertCircle, CheckCircle2, XCircle, Clock, Mail, ChevronsUpDown, Check } from "lucide-react";
 import { format } from "date-fns";
 
 interface B2bAutomationSettings {
@@ -39,18 +41,27 @@ interface AutomationLog {
   processingTimeMs?: number;
 }
 
+// Available shipping methods from BigCommerce
+const AVAILABLE_SHIPPING_METHODS = [
+  "Ship To Store (SuperPharmacyPlus - (621 Stafford Road, STAFFORD, QLD 4053))",
+  "Courier (Aramex) (Authority To Leave)",
+  "Australia Post (Parcel Post (Authority To Leave))",
+  "Australia Post (Express Post (Authority To Leave))",
+  "Courier (Sendle) (Authority To Leave)",
+];
+
 export default function B2BAutoSettings() {
   const { toast } = useToast();
   const [settings, setSettings] = useState<B2bAutomationSettings>({
     enabled: false,
     shippingRuleType: 'cheapest',
-    excludedMethods: ['click_and_collect'],
+    excludedMethods: [],
     autoEmailEnabled: true,
     notificationEmail: 'quotes@superpharmacyplus.com.au',
   });
   
-  const [excludedMethodInput, setExcludedMethodInput] = useState('');
-  const [preferredCarrierInput, setPreferredCarrierInput] = useState('');
+  const [excludedOpen, setExcludedOpen] = useState(false);
+  const [preferredOpen, setPreferredOpen] = useState(false);
 
   // Fetch current settings
   const { data: fetchedSettings, isLoading: loadingSettings } = useQuery({
@@ -95,37 +106,27 @@ export default function B2BAutoSettings() {
     updateSettingsMutation.mutate(settings);
   };
 
-  const addExcludedMethod = () => {
-    if (excludedMethodInput.trim()) {
-      setSettings({
-        ...settings,
-        excludedMethods: [...(settings.excludedMethods || []), excludedMethodInput.trim()],
-      });
-      setExcludedMethodInput('');
-    }
-  };
-
-  const removeExcludedMethod = (method: string) => {
+  const toggleExcludedMethod = (method: string) => {
+    const current = settings.excludedMethods || [];
+    const isSelected = current.includes(method);
+    
     setSettings({
       ...settings,
-      excludedMethods: settings.excludedMethods?.filter(m => m !== method),
+      excludedMethods: isSelected
+        ? current.filter(m => m !== method)
+        : [...current, method],
     });
   };
 
-  const addPreferredCarrier = () => {
-    if (preferredCarrierInput.trim()) {
-      setSettings({
-        ...settings,
-        preferredCarriers: [...(settings.preferredCarriers || []), preferredCarrierInput.trim()],
-      });
-      setPreferredCarrierInput('');
-    }
-  };
-
-  const removePreferredCarrier = (carrier: string) => {
+  const togglePreferredCarrier = (carrier: string) => {
+    const current = settings.preferredCarriers || [];
+    const isSelected = current.includes(carrier);
+    
     setSettings({
       ...settings,
-      preferredCarriers: settings.preferredCarriers?.filter(c => c !== carrier),
+      preferredCarriers: isSelected
+        ? current.filter(c => c !== carrier)
+        : [...current, carrier],
     });
   };
 
@@ -237,51 +238,98 @@ export default function B2BAutoSettings() {
                 {/* Preferred Carriers (only show if rule type is preferred_carrier) */}
                 {settings.shippingRuleType === 'preferred_carrier' && (
                   <div className="space-y-2">
-                    <Label htmlFor="preferred-carriers">Preferred Carriers</Label>
-                    <div className="flex gap-2">
-                      <Input
-                        id="preferred-carriers"
-                        placeholder="e.g., Australia Post, DHL"
-                        value={preferredCarrierInput}
-                        onChange={(e) => setPreferredCarrierInput(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addPreferredCarrier())}
-                        data-testid="input-preferred-carrier"
-                      />
-                      <Button onClick={addPreferredCarrier} size="sm">Add</Button>
-                    </div>
+                    <Label>Preferred Carriers</Label>
+                    <Popover open={preferredOpen} onOpenChange={setPreferredOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={preferredOpen}
+                          className="w-full justify-between"
+                          data-testid="button-select-preferred-carriers"
+                        >
+                          {settings.preferredCarriers && settings.preferredCarriers.length > 0
+                            ? `${settings.preferredCarriers.length} carrier(s) selected`
+                            : "Select preferred carriers..."}
+                          <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-full p-0" align="start">
+                        <div className="max-h-64 overflow-y-auto p-2">
+                          {AVAILABLE_SHIPPING_METHODS.map((method) => (
+                            <div
+                              key={method}
+                              className="flex items-center space-x-2 p-2 hover:bg-gray-100 rounded cursor-pointer"
+                              onClick={() => togglePreferredCarrier(method)}
+                            >
+                              <Checkbox
+                                checked={settings.preferredCarriers?.includes(method)}
+                                onCheckedChange={() => togglePreferredCarrier(method)}
+                              />
+                              <label className="text-sm cursor-pointer flex-1">{method}</label>
+                            </div>
+                          ))}
+                        </div>
+                      </PopoverContent>
+                    </Popover>
                     <div className="flex flex-wrap gap-2 mt-2">
                       {settings.preferredCarriers?.map((carrier) => (
-                        <Badge key={carrier} variant="secondary" className="cursor-pointer" onClick={() => removePreferredCarrier(carrier)}>
+                        <Badge key={carrier} variant="secondary" className="cursor-pointer" onClick={() => togglePreferredCarrier(carrier)}>
                           {carrier} ×
                         </Badge>
                       ))}
                     </div>
+                    <p className="text-sm text-gray-600">
+                      Priority list of carriers to select from (in order)
+                    </p>
                   </div>
                 )}
 
                 {/* Excluded Methods */}
                 <div className="space-y-2">
-                  <Label htmlFor="excluded-methods">Excluded Methods</Label>
-                  <div className="flex gap-2">
-                    <Input
-                      id="excluded-methods"
-                      placeholder="e.g., click_and_collect, pickup"
-                      value={excludedMethodInput}
-                      onChange={(e) => setExcludedMethodInput(e.target.value)}
-                      onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), addExcludedMethod())}
-                      data-testid="input-excluded-method"
-                    />
-                    <Button onClick={addExcludedMethod} size="sm">Add</Button>
-                  </div>
+                  <Label>Excluded Methods</Label>
+                  <Popover open={excludedOpen} onOpenChange={setExcludedOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={excludedOpen}
+                        className="w-full justify-between"
+                        data-testid="button-select-excluded-methods"
+                      >
+                        {settings.excludedMethods && settings.excludedMethods.length > 0
+                          ? `${settings.excludedMethods.length} method(s) excluded`
+                          : "Select methods to exclude..."}
+                        <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-full p-0" align="start">
+                      <div className="max-h-64 overflow-y-auto p-2">
+                        {AVAILABLE_SHIPPING_METHODS.map((method) => (
+                          <div
+                            key={method}
+                            className="flex items-center space-x-2 p-2 hover:bg-gray-100 rounded cursor-pointer"
+                            onClick={() => toggleExcludedMethod(method)}
+                          >
+                            <Checkbox
+                              checked={settings.excludedMethods?.includes(method)}
+                              onCheckedChange={() => toggleExcludedMethod(method)}
+                            />
+                            <label className="text-sm cursor-pointer flex-1">{method}</label>
+                          </div>
+                        ))}
+                      </div>
+                    </PopoverContent>
+                  </Popover>
                   <div className="flex flex-wrap gap-2 mt-2">
                     {settings.excludedMethods?.map((method) => (
-                      <Badge key={method} variant="secondary" className="cursor-pointer bg-[#7d464661]" onClick={() => removeExcludedMethod(method)}>
+                      <Badge key={method} variant="secondary" className="cursor-pointer bg-red-100 text-red-700" onClick={() => toggleExcludedMethod(method)}>
                         {method} ×
                       </Badge>
                     ))}
                   </div>
                   <p className="text-sm text-gray-600">
-                    Shipping methods containing these keywords will never be selected
+                    These shipping methods will never be selected automatically
                   </p>
                 </div>
 
