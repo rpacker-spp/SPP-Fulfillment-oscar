@@ -3757,9 +3757,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const start = new Date(startDate as string);
       const end = new Date(endDate as string);
       
-      // Fetch orders from local cache
-      const orders = await storage.getBigcommerceOrdersInDateRange(start, end);
+      // Fetch orders from local cache by creation date (not ship date)
+      const orders = await storage.getBigcommerceOrdersByCreatedDate(start, end);
       console.log(`[Fast Movers] Found ${orders.length} orders in local cache`);
+
+      // Debug: Check first order's products
+      if (orders.length > 0 && orders[0]) {
+        console.log(`[Fast Movers] First order products:`, orders[0].products ? 'HAS PRODUCTS' : 'NO PRODUCTS');
+        console.log(`[Fast Movers] First order products count:`, Array.isArray(orders[0].products) ? orders[0].products.length : 0);
+      }
 
       // Aggregate product sales data from cached orders
       const productSales: Map<string, {

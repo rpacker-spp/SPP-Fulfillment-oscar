@@ -1094,6 +1094,18 @@ export class DatabaseStorage implements IStorage {
       );
   }
 
+  async getBigcommerceOrdersByCreatedDate(startDate: Date, endDate: Date): Promise<BigcommerceOrdersCache[]> {
+    return await db
+      .select()
+      .from(bigcommerceOrdersCache)
+      .where(
+        and(
+          gte(bigcommerceOrdersCache.dateCreated, startDate),
+          lte(bigcommerceOrdersCache.dateCreated, endDate)
+        )
+      );
+  }
+
   async upsertBigcommerceOrder(orderData: {
     orderId: string;
     orderNumber?: string;
