@@ -5731,7 +5731,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Authorized Users API - Only admins can manage authorized users
-  app.get('/api/authorized-users', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
+  app.get('/api/authorized-users', isAuthenticated, requirePermission('admin.users.manage'), async (req, res) => {
     try {
       const users = await storage.getAuthorizedUsers();
       res.json(users);
@@ -5741,7 +5741,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/authorized-users', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
+  app.post('/api/authorized-users', isAuthenticated, requirePermission('admin.users.manage'), async (req, res) => {
     try {
       const { email, name, role, roleId, password, sendWelcomeEmail: shouldSendWelcome } = req.body;
       
@@ -5781,7 +5781,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put('/api/authorized-users/:id', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
+  app.put('/api/authorized-users/:id', isAuthenticated, requirePermission('admin.users.manage'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const updates = {
@@ -5799,7 +5799,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/authorized-users/:id', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
+  app.delete('/api/authorized-users/:id', isAuthenticated, requirePermission('admin.users.manage'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       await storage.deleteAuthorizedUser(id);
@@ -5811,7 +5811,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Set password for user (Admin only)
-  app.post('/api/authorized-users/:id/set-password', isAuthenticated, requirePermission('admin:manage_users'), async (req, res) => {
+  app.post('/api/authorized-users/:id/set-password', isAuthenticated, requirePermission('admin.users.manage'), async (req, res) => {
     try {
       const id = parseInt(req.params.id);
       const { password } = req.body;
@@ -5923,7 +5923,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Role Management API Routes
-  app.get('/api/roles', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.get('/api/roles', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       const roles = await storage.getRoles();
       res.json(roles);
@@ -5933,7 +5933,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/roles/:id/permissions', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.get('/api/roles/:id/permissions', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       const roleId = parseInt(req.params.id);
       const permissions = await storage.getRolePermissions(roleId);
@@ -5944,7 +5944,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/roles', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.post('/api/roles', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       const { name, description, permissions } = req.body;
       
@@ -5973,7 +5973,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put('/api/roles/:id', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.put('/api/roles/:id', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       const roleId = parseInt(req.params.id);
       const { name, description, permissions } = req.body;
@@ -6004,7 +6004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.delete('/api/roles/:id', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.delete('/api/roles/:id', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       const roleId = parseInt(req.params.id);
       
@@ -6019,7 +6019,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/permissions', isAuthenticated, requirePermission('admin:manage_roles'), async (req, res) => {
+  app.get('/api/permissions', isAuthenticated, requirePermission('admin.roles.manage'), async (req, res) => {
     try {
       // Return all available permissions
       const { PERMISSIONS } = await import('@shared/schema');
