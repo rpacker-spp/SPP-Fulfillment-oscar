@@ -133,6 +133,15 @@ app.use((req, res, next) => {
     console.error('❌ Failed to start invoice sweep service:', error);
   }
 
+  // Start B2B quote polling service (since B2B webhooks aren't available)
+  try {
+    const { B2BQuotePollingService } = await import('./services/b2b-quote-polling-service');
+    const pollingService = B2BQuotePollingService.getInstance();
+    await pollingService.start();
+  } catch (error) {
+    console.error('❌ Failed to start B2B quote polling service:', error);
+  }
+
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
     const message = err.message || "Internal Server Error";
