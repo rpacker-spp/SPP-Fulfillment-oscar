@@ -130,7 +130,7 @@ export class B2BAutomationService {
       // Step 6: Update quote status to 'sent'
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
-        notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
+        notes: 'Auto-processed. Please email quotes@superpharmacyplus.com.au should you require a different shipping method, or select at the checkout',
       });
       
       // Step 7: Send quote email if enabled
