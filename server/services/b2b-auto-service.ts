@@ -126,7 +126,15 @@ export class B2BAutomationService {
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
         notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
-        shippingMethod: { id: selectedMethod.id },
+        shippingMethod: {
+          id: selectedMethod.id,
+          cost: selectedMethod.cost.toFixed(2),
+          type: selectedMethod.type || '',
+          imageUrl: '',
+          description: selectedMethod.name || '',
+          transitTime: '',
+          additionalDescription: '',
+        },
         shippingTotal: selectedMethod.cost,
       });
       
