@@ -125,11 +125,11 @@ export class B2BAutomationService {
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
       // Step 5: Calculate new total amount including shipping
-      const currentSubtotal = quoteDetails.subtotal || quoteDetails.grandTotal || 0;
-      const currentTax = quoteDetails.taxTotal || 0;
-      const newTotalAmount = parseFloat(currentSubtotal) + parseFloat(currentTax) + selectedMethod.cost;
+      // Note: subtotal is tax-inclusive, shipping is tax-inclusive, so just add them
+      const currentGrandTotal = quoteDetails.grandTotal || quoteDetails.subtotal || 0;
+      const newTotalAmount = parseFloat(currentGrandTotal) + selectedMethod.cost;
       
-      console.log(`💰 Quote totals: Subtotal: $${currentSubtotal}, Tax: $${currentTax}, Shipping: $${selectedMethod.cost}, New Total: $${newTotalAmount}`);
+      console.log(`💰 Quote totals: Grand Total (inc GST): $${currentGrandTotal}, Shipping (inc GST): $${selectedMethod.cost}, New Total Amount: $${newTotalAmount}`);
       
       // Step 6: Update quote with shipping and status (combined)
       await this.updateQuote(quotePayload.id, {
