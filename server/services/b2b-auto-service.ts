@@ -76,9 +76,21 @@ export class B2BAutomationService {
         return;
       }
 
-      // Step 3: Get available shipping rates
+      // Step 3: Check if shipping is already assigned
+      const quoteDetails = await this.getQuoteDetails(quotePayload.id);
+      if (quoteDetails && quoteDetails.shippingMethod) {
+        logEntry.status = 'skipped';
+        logEntry.errorMessage = 'Shipping already assigned manually';
+        logEntry.shippingMethodSelected = quoteDetails.shippingMethod;
+        logEntry.shippingCost = quoteDetails.shippingCost;
+        await this.storage.createB2bAutomationLog(logEntry as InsertB2bAutomationLog);
+        console.log(`B2B automation skipped - quote ${quotePayload.bcQuoteId} already has shipping: ${quoteDetails.shippingMethod}`);
+        return;
+      }
+
+      // Step 4: Get available shipping rates
       console.log(`🚀 Getting shipping rates for quote ${quotePayload.bcQuoteId}`);
-      const shippingRates = await this.getShippingRates(quotePayload.bcQuoteId!);
+      const shippingRates = await this.getShippingRates(quotePayload.id);
       
       if (!shippingRates || shippingRates.length === 0) {
         // No shipping rates available - send notification
@@ -106,10 +118,10 @@ export class B2BAutomationService {
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
       // Step 5: Apply shipping selection
-      await this.applyShippingSelection(quotePayload.bcQuoteId!, selectedMethod);
+      await this.applyShippingSelection(quotePayload.id, selectedMethod);
       
       // Step 6: Update quote status
-      await this.updateQuote(quotePayload.bcQuoteId!, {
+      await this.updateQuote(quotePayload.id, {
         status: 'sent',
         notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
       });
@@ -120,7 +132,7 @@ export class B2BAutomationService {
         error: 'Email sending disabled' 
       };
       if (settings.autoEmailEnabled) {
-        emailResult = await this.sendQuoteEmail(quotePayload.bcQuoteId!, quotePayload.customerEmail);
+        emailResult = await this.sendQuoteEmail(quotePayload.id, quotePayload.customerEmail);
       }
       
       // Success - log the result with email tracking
@@ -151,6 +163,36 @@ export class B2BAutomationService {
       await this.storage.createB2bAutomationLog(logEntry as InsertB2bAutomationLog);
       
       throw error;
+    }
+  }
+
+  /**
+   * Get quote details from BigCommerce B2B API
+   */
+  private async getQuoteDetails(quoteId: string): Promise<any> {
+    try {
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
+        {
+          method: 'GET',
+          headers: {
+            'authToken': this.b2bAccessToken,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+        }
+      );
+
+      if (!response.ok) {
+        console.error(`Failed to get quote details: ${response.status}`);
+        return null;
+      }
+
+      const data = await response.json();
+      return data.data || null;
+    } catch (error) {
+      console.error('Error fetching quote details:', error);
+      return null;
     }
   }
 
