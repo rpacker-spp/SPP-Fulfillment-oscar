@@ -76,12 +76,14 @@ export class B2BAutomationService {
         return;
       }
 
-      // Step 3: Check if shipping is already assigned
+      // Step 3: Check if shipping is already assigned (method AND cost must both be present)
       const quoteDetails = await this.getQuoteDetails(quotePayload.id);
-      const hasShipping = quoteDetails?.shippingMethod && 
+      const hasShippingMethod = quoteDetails?.shippingMethod && 
                           (typeof quoteDetails.shippingMethod === 'object' 
                             ? Object.keys(quoteDetails.shippingMethod).length > 0 
                             : true);
+      const hasShippingCost = quoteDetails?.shippingTotal && parseFloat(quoteDetails.shippingTotal) > 0;
+      const hasShipping = hasShippingMethod && hasShippingCost;
       
       if (hasShipping) {
         logEntry.status = 'skipped';
@@ -122,7 +124,14 @@ export class B2BAutomationService {
 
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
-      // Step 5: Update quote with shipping and status (combined)
+      // Step 5: Calculate new total amount including shipping
+      const currentSubtotal = quoteDetails.subtotal || quoteDetails.grandTotal || 0;
+      const currentTax = quoteDetails.taxTotal || 0;
+      const newTotalAmount = parseFloat(currentSubtotal) + parseFloat(currentTax) + selectedMethod.cost;
+      
+      console.log(`💰 Quote totals: Subtotal: $${currentSubtotal}, Tax: $${currentTax}, Shipping: $${selectedMethod.cost}, New Total: $${newTotalAmount}`);
+      
+      // Step 6: Update quote with shipping and status (combined)
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
         notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
@@ -136,6 +145,7 @@ export class B2BAutomationService {
           additionalDescription: '',
         },
         shippingTotal: selectedMethod.cost,
+        totalAmount: newTotalAmount,
       });
       
       // Step 7: Send quote email if enabled
