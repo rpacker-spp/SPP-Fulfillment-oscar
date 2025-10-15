@@ -4,6 +4,14 @@
 OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application. Its primary purpose is to streamline order verification and fulfillment operations by integrating with the BigCommerce API. Key capabilities include order search, barcode scanning for product verification, fulfillment tracking, and robust data storage for orders and logs. The project aims to enhance efficiency and accuracy in warehouse management, providing a complete workflow from order search to completion confirmation with superhero-themed branding.
 
 ### Recent Updates (Oct 15, 2025)
+- **B2B Quote Polling Service**:
+  - **Automated Quote Detection**: Implemented polling-based detection for new B2B quotes (5-minute interval) to work around BigCommerce B2B's lack of webhook support
+  - **Full Pagination Support**: Fetches ALL quotes across multiple pages (250/page limit) to prevent missing quotes when multiple pages exist
+  - **Robust Error Handling**: Returns null on API failures and preserves poll time window to prevent missed quotes during outages
+  - **24-Hour Lookback**: Initializes with 24-hour lookback window on first startup to catch recent quotes
+  - **Async Startup**: Uses setImmediate() for non-blocking server initialization
+  - **Automation Integration**: Seamlessly triggers B2BAutomationService for detected quotes while preventing duplicate processing
+  - **Production Ready**: Architect-verified implementation with comprehensive error handling and logging
 - **B2B Automation Email Tracking**:
   - **Email Status Logging**: Added comprehensive email tracking fields to B2B automation logs (emailSent, emailSentAt, emailError, recipientEmail)
   - **Result Capture**: Updated sendQuoteEmail() to return success/failure status with timestamp and error details
@@ -87,7 +95,7 @@ Preferred communication style: Simple, everyday language.
 - **Performance Dashboard**: Team metrics, activity timeline, leaderboard, and analytics.
 - **Pick List Management**: Creation, tracking, item scanning, export, print, and Slack integration.
 - **B2B Quotes**: Management system with email parsing, AI extraction, BigCommerce B2B API integration for companies, products, and shipping. Includes comprehensive search and filter, email confirmation modal with templates, and Australian GST tax calculation.
-- **B2B Quote Automation**: Webhook-driven automation for storefront-created quotes with intelligent shipping selection, configurable rules (cheapest/fastest/preferred carrier), excluded methods filtering, auto-email delivery, and manual intervention alerts.
+- **B2B Quote Automation**: Polling-based quote detection (5-minute interval) with full pagination support, automated shipping selection, configurable rules (cheapest/fastest/preferred carrier), excluded methods filtering, auto-email delivery, manual intervention alerts, and robust error handling to prevent missed quotes.
 - **Error Handling**: Playful Error Mascot system and ErrorBoundary with auto-reset.
 - **Micro-Interactions**: Animated components and visual feedback.
 - **Analytics**: Real-time order fulfillment metrics, performance trends, and BigCommerce sales data.
