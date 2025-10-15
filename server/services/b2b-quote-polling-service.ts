@@ -154,7 +154,7 @@ export class B2BQuotePollingService {
       const allQuotes: B2BQuote[] = [];
       let page = 1;
       const limit = 250; // Maximum items per page
-      const maxPages = 20; // Limit to first 20 pages (5,000 quotes) to prevent excessive API calls
+      const maxPages = 1; // Only fetch first page (250 most recent quotes)
       
       while (page <= maxPages) {
         // Create abort controller for timeout
