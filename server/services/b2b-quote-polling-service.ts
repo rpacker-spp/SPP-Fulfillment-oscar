@@ -15,6 +15,13 @@ interface B2BQuote {
   totalAmount?: number;
   grandTotal?: number;
   createdBy?: string;
+  shippingMethod?: {
+    id?: string;
+    cost?: number;
+    type?: string;
+    description?: string;
+  };
+  shippingTotal?: number;
 }
 
 export class B2BQuotePollingService {
@@ -229,12 +236,24 @@ export class B2BQuotePollingService {
 
       console.log(`🔔 New quote detected: ${quoteNumber} (ID: ${quoteId})`);
 
-      // Check if we've already logged this quote in automation logs
-      const existingLogs = await this.storage.getB2bAutomationLogsByQuoteId(quoteId.toString());
-      
-      if (existingLogs && existingLogs.length > 0) {
-        console.log(`⏭️ Quote ${quoteNumber} already processed, skipping`);
+      // Check if quote already has shipping applied (skip if yes)
+      if (quote.shippingMethod?.id && (quote.shippingTotal ?? 0) > 0) {
+        console.log(`⏭️ Quote ${quoteNumber} already has shipping, skipping`);
         return;
+      }
+
+      // Check if we've already SUCCESSFULLY processed this quote
+      const existingLogs = await this.storage.getB2bAutomationLogsByQuoteId(quoteId.toString());
+      const hasSuccessfulLog = existingLogs?.some(log => log.status === 'success');
+      
+      if (hasSuccessfulLog) {
+        console.log(`⏭️ Quote ${quoteNumber} already successfully processed, skipping`);
+        return;
+      }
+      
+      // If there are failed logs, we'll retry the automation
+      if (existingLogs && existingLogs.length > 0) {
+        console.log(`🔄 Quote ${quoteNumber} has failed attempts, retrying automation...`);
       }
 
       // Determine if quote was created by admin or customer
