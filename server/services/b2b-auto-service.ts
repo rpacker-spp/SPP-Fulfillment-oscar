@@ -392,6 +392,7 @@ export class B2BAutomationService {
       const payload = {
         ...updates,
         expiry_date: expiryDate.toISOString(),
+        userEmail: 'quotes@superpharmacyplus.com.au', // Set sales rep for all auto-processed quotes
       };
       
       console.log(`📤 Updating quote ${quoteId} with:`, JSON.stringify(payload, null, 2));
