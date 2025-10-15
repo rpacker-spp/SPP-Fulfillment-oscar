@@ -124,12 +124,13 @@ export class B2BAutomationService {
 
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
-      // Step 5: Update quote with shipping notes
-      // NOTE: BigCommerce B2B API limitation - PUT updates to existing customer-created quotes
-      // accept shipping fields but don't apply them to totals. Shipping must be added manually in B2B admin.
+      // Step 5: Apply shipping rate using the dedicated endpoint
+      await this.applyShippingRate(quotePayload.id, selectedMethod);
+      
+      // Step 6: Update quote status to 'sent'
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
-        notes: `AUTO-PROCESSED - SHIPPING REQUIRED\n\nRecommended Shipping: ${selectedMethod.name} - $${selectedMethod.cost}\n\n⚠️ IMPORTANT: Add shipping manually in BigCommerce B2B admin to update quote totals.\n\nThis quote was automatically processed by the B2B automation system.`,
+        notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
       });
       
       // Step 7: Send quote email if enabled
@@ -331,6 +332,45 @@ export class B2BAutomationService {
     return selectedRate;
   }
 
+
+  /**
+   * Apply the selected shipping rate to the quote using the dedicated endpoint
+   */
+  private async applyShippingRate(quoteId: string, shippingRate: ShippingRate): Promise<void> {
+    try {
+      const payload = {
+        shippingMethodId: shippingRate.id,
+        cost: shippingRate.cost,
+      };
+      
+      console.log(`📤 Applying shipping to quote ${quoteId}:`, JSON.stringify(payload));
+      
+      const response = await fetch(
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping-rate`,
+        {
+          method: 'PUT',
+          headers: {
+            'X-Auth-Token': this.b2bAccessToken,
+            'X-Store-Hash': this.storeHash,
+            'Accept': 'application/json',
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(payload),
+        }
+      );
+
+      if (!response.ok) {
+        const error = await response.text();
+        console.error('Failed to apply shipping rate:', error);
+        throw new Error(`Failed to apply shipping rate: ${response.status}`);
+      }
+
+      console.log(`✅ Applied shipping rate for quote ${quoteId}`);
+    } catch (error) {
+      console.error('Error applying shipping rate:', error);
+      throw error;
+    }
+  }
 
   /**
    * Update the quote with new data
