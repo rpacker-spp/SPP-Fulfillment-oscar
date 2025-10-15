@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -13,7 +13,7 @@ import { useToast } from "@/hooks/use-toast";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Link } from "wouter";
-import { ArrowLeft, Settings, Save, AlertCircle, CheckCircle2, XCircle, Clock, Mail, ChevronsUpDown, Check } from "lucide-react";
+import { ArrowLeft, Settings, Save, AlertCircle, CheckCircle2, XCircle, Clock, Mail, ChevronsUpDown, Check, Search, Filter } from "lucide-react";
 import { format } from "date-fns";
 
 interface B2bAutomationSettings {
@@ -66,6 +66,10 @@ export default function B2BAutoSettings() {
   
   const [excludedOpen, setExcludedOpen] = useState(false);
   const [preferredOpen, setPreferredOpen] = useState(false);
+  
+  // Log filter state
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('all');
 
   // Fetch current settings
   const { data: fetchedSettings, isLoading: loadingSettings } = useQuery({
@@ -105,6 +109,33 @@ export default function B2BAutoSettings() {
       setSettings(fetchedSettings as B2bAutomationSettings);
     }
   }, [fetchedSettings]);
+
+  // Filter and search logs
+  const filteredLogs = useMemo(() => {
+    if (!automationLogs) return [];
+    
+    return automationLogs
+      .filter((log) => {
+        // Status filter
+        if (statusFilter !== 'all' && log.status !== statusFilter) {
+          return false;
+        }
+        
+        // Search filter (quote ID or BC quote ID)
+        if (searchQuery.trim()) {
+          const query = searchQuery.toLowerCase().trim();
+          const matchesQuoteId = log.quoteId?.toLowerCase().includes(query);
+          const matchesBcQuoteId = log.bcQuoteId?.toLowerCase().includes(query);
+          return matchesQuoteId || matchesBcQuoteId;
+        }
+        
+        return true;
+      })
+      .sort((a, b) => {
+        // Ensure descending order (newest first)
+        return new Date(b.processedAt).getTime() - new Date(a.processedAt).getTime();
+      });
+  }, [automationLogs, searchQuery, statusFilter]);
 
   const handleSave = () => {
     updateSettingsMutation.mutate(settings);
@@ -405,15 +436,52 @@ export default function B2BAutoSettings() {
               <CardHeader>
                 <CardTitle>Automation Activity Log</CardTitle>
                 <CardDescription>
-                  Recent quote automation processing history
+                  Recent quote automation processing history (newest first)
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
+                {/* Search and Filter Controls */}
+                <div className="flex flex-col md:flex-row gap-3">
+                  <div className="flex-1 relative">
+                    <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-gray-400" />
+                    <Input
+                      placeholder="Search by Quote ID..."
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      className="pl-10"
+                      data-testid="input-search-logs"
+                    />
+                  </div>
+                  <div className="w-full md:w-48">
+                    <Select value={statusFilter} onValueChange={setStatusFilter}>
+                      <SelectTrigger data-testid="select-status-filter">
+                        <Filter className="h-4 w-4 mr-2" />
+                        <SelectValue placeholder="Filter by status" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="all">All Statuses</SelectItem>
+                        <SelectItem value="success">Success</SelectItem>
+                        <SelectItem value="failed">Failed</SelectItem>
+                        <SelectItem value="skipped">Skipped</SelectItem>
+                        <SelectItem value="manual_required">Manual Required</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+
+                {/* Results count */}
+                {automationLogs && automationLogs.length > 0 && (
+                  <div className="text-sm text-gray-600">
+                    Showing {filteredLogs.length} of {automationLogs.length} logs
+                  </div>
+                )}
+
+                {/* Logs List */}
                 {loadingLogs ? (
                   <div className="text-center py-8 text-gray-500">Loading logs...</div>
-                ) : automationLogs && automationLogs.length > 0 ? (
+                ) : filteredLogs && filteredLogs.length > 0 ? (
                   <div className="space-y-3">
-                    {automationLogs.map((log) => (
+                    {filteredLogs.map((log) => (
                       <div key={log.id} className="border rounded-lg p-4 space-y-2">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-3">
@@ -483,6 +551,10 @@ export default function B2BAutoSettings() {
                         )}
                       </div>
                     ))}
+                  </div>
+                ) : automationLogs && automationLogs.length > 0 ? (
+                  <div className="text-center py-8 text-gray-500">
+                    No logs match your search criteria. Try adjusting your filters.
                   </div>
                 ) : (
                   <div className="text-center py-8 text-gray-500">
