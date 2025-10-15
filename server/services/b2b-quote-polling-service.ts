@@ -150,23 +150,18 @@ export class B2BQuotePollingService {
    * Returns null on error to distinguish from empty results
    */
   private async fetchQuotesFromAPI(): Promise<B2BQuote[] | null> {
-    console.log('📡 Starting fetchQuotesFromAPI...');
     try {
       const allQuotes: B2BQuote[] = [];
       let page = 1;
       const limit = 250; // Maximum items per page
+      const maxPages = 20; // Limit to first 20 pages (5,000 quotes) to prevent excessive API calls
       
-      while (true) {
-        console.log(`📡 Fetching page ${page}...`);
+      while (page <= maxPages) {
         // Create abort controller for timeout
         const controller = new AbortController();
-        const timeoutId = setTimeout(() => {
-          console.log(`⏱️ Fetch timeout triggered for page ${page}`);
-          controller.abort();
-        }, 30000); // 30 second timeout
+        const timeoutId = setTimeout(() => controller.abort(), 30000); // 30 second timeout
         
         try {
-          console.log(`📡 Making fetch request for page ${page}...`);
           const response = await fetch(
             `https://api-b2b.bigcommerce.com/api/v3/io/rfq?page=${page}&limit=${limit}`,
             {
@@ -214,7 +209,7 @@ export class B2BQuotePollingService {
         }
       }
 
-      console.log(`📋 Fetched ${allQuotes.length} total quotes across ${page} page(s)`);
+      console.log(`📋 Fetched ${allQuotes.length} total quotes across ${page - 1} page(s)${page > maxPages ? ' (max pages reached)' : ''}`);
       return allQuotes;
 
     } catch (error) {
