@@ -58,10 +58,12 @@ export class B2BQuotePollingService {
     console.log('🔄 Starting B2B quote polling service (5-minute interval)');
     
     // Run initial poll asynchronously to avoid blocking server startup
-    setImmediate(() => {
-      this.pollForNewQuotes().catch(error => {
+    setImmediate(async () => {
+      try {
+        await this.pollForNewQuotes();
+      } catch (error) {
         console.error('❌ Initial B2B quote poll failed:', error);
-      });
+      }
     });
 
     // Set up 5-minute polling interval
@@ -148,46 +150,68 @@ export class B2BQuotePollingService {
    * Returns null on error to distinguish from empty results
    */
   private async fetchQuotesFromAPI(): Promise<B2BQuote[] | null> {
+    console.log('📡 Starting fetchQuotesFromAPI...');
     try {
       const allQuotes: B2BQuote[] = [];
       let page = 1;
       const limit = 250; // Maximum items per page
       
       while (true) {
-        const response = await fetch(
-          `https://api-b2b.bigcommerce.com/api/v3/io/rfq?page=${page}&limit=${limit}`,
-          {
-            headers: {
-              'authToken': this.b2bApiToken,
-              'Accept': 'application/json',
-              'Content-Type': 'application/json'
+        console.log(`📡 Fetching page ${page}...`);
+        // Create abort controller for timeout
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => {
+          console.log(`⏱️ Fetch timeout triggered for page ${page}`);
+          controller.abort();
+        }, 30000); // 30 second timeout
+        
+        try {
+          console.log(`📡 Making fetch request for page ${page}...`);
+          const response = await fetch(
+            `https://api-b2b.bigcommerce.com/api/v3/io/rfq?page=${page}&limit=${limit}`,
+            {
+              headers: {
+                'authToken': this.b2bApiToken,
+                'Accept': 'application/json',
+                'Content-Type': 'application/json'
+              },
+              signal: controller.signal
             }
+          );
+          
+          clearTimeout(timeoutId);
+        
+          if (!response.ok) {
+            const errorText = await response.text();
+            console.error('❌ B2B API error:', response.status, errorText);
+            // Return null to indicate error (don't advance lastPollTime)
+            return null;
           }
-        );
 
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error('❌ B2B API error:', response.status, errorText);
-          // Return null to indicate error (don't advance lastPollTime)
-          return null;
+          const data = await response.json();
+          const quotes = data.data || [];
+
+          if (quotes.length === 0) {
+            // No more quotes, end pagination
+            break;
+          }
+
+          allQuotes.push(...quotes);
+
+          // If we got fewer quotes than the limit, this is the last page
+          if (quotes.length < limit) {
+            break;
+          }
+
+          page++;
+        } catch (fetchError: any) {
+          clearTimeout(timeoutId);
+          if (fetchError.name === 'AbortError') {
+            console.error('❌ B2B API request timeout after 30 seconds');
+            return null;
+          }
+          throw fetchError;
         }
-
-        const data = await response.json();
-        const quotes = data.data || [];
-
-        if (quotes.length === 0) {
-          // No more quotes, end pagination
-          break;
-        }
-
-        allQuotes.push(...quotes);
-
-        // If we got fewer quotes than the limit, this is the last page
-        if (quotes.length < limit) {
-          break;
-        }
-
-        page++;
       }
 
       console.log(`📋 Fetched ${allQuotes.length} total quotes across ${page} page(s)`);
@@ -235,8 +259,15 @@ export class B2BQuotePollingService {
 
       console.log(`🚀 Triggering automation for quote ${quoteNumber}`);
 
-      // Trigger the automation service
-      await this.automationService.processQuoteCreated(quotePayload);
+      // Trigger the automation service with 60 second timeout
+      const timeoutPromise = new Promise((_, reject) => 
+        setTimeout(() => reject(new Error('Automation timeout after 60s')), 60000)
+      );
+      
+      await Promise.race([
+        this.automationService.processQuoteCreated(quotePayload),
+        timeoutPromise
+      ]);
 
       console.log(`✅ Quote ${quoteNumber} processed successfully`);
 
