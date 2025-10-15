@@ -4,6 +4,12 @@
 OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actionable Alerts, Resource Management) is a comprehensive React-based warehouse management application. Its primary purpose is to streamline order verification and fulfillment operations by integrating with the BigCommerce API. Key capabilities include order search, barcode scanning for product verification, fulfillment tracking, and robust data storage for orders and logs. The project aims to enhance efficiency and accuracy in warehouse management, providing a complete workflow from order search to completion confirmation with superhero-themed branding.
 
 ### Recent Updates (Oct 15, 2025)
+- **B2B Quote Shipping Automation** (FULLY FUNCTIONAL):
+  - **Automated Shipping Application**: Successfully implemented programmatic shipping rate application using BigCommerce B2B dedicated endpoint: `PUT /api/v3/io/rfq/{quoteId}/shipping-rate`
+  - **Complete Workflow**: Fetches shipping rates → Selects best method based on rules → Applies via API → Updates quote status to 'sent' → Sends email
+  - **GST-Inclusive Calculation**: Correctly handles Australian GST by calculating totalAmount = grandTotal + shipping (both already include 10% tax)
+  - **Shipping Management**: Apply shipping with PUT endpoint, remove with `DELETE /api/v3/io/rfq/{quoteId}/shipping-rate`
+  - **Verified & Production Ready**: Tested end-to-end with real quotes, confirmed shipping persists and totals calculate correctly
 - **B2B Quote Polling Service**:
   - **Automated Quote Detection**: Implemented polling-based detection for new B2B quotes (5-minute interval) to work around BigCommerce B2B's lack of webhook support
   - **Full Pagination Support**: Fetches ALL quotes across multiple pages (250/page limit) to prevent missing quotes when multiple pages exist
@@ -11,7 +17,6 @@ OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actiona
   - **24-Hour Lookback**: Initializes with 24-hour lookback window on first startup to catch recent quotes
   - **Async Startup**: Uses setImmediate() for non-blocking server initialization
   - **Automation Integration**: Seamlessly triggers B2BAutomationService for detected quotes while preventing duplicate processing
-  - **Production Ready**: Architect-verified implementation with comprehensive error handling and logging
 - **B2B Automation Email Tracking**:
   - **Email Status Logging**: Added comprehensive email tracking fields to B2B automation logs (emailSent, emailSentAt, emailError, recipientEmail)
   - **Result Capture**: Updated sendQuoteEmail() to return success/failure status with timestamp and error details
