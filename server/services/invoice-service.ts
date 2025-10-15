@@ -8,6 +8,12 @@ import * as fs from "fs/promises";
 import { db } from "../db";
 import { sql } from "drizzle-orm";
 
+// Helper function to check if email is from eBay
+function isEbayEmail(email: string): boolean {
+  if (!email) return false;
+  return email.toLowerCase().includes('@ebay.com');
+}
+
 interface BigCommerceOrder {
   id: number;
   date_created: string;
@@ -270,6 +276,15 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     // Fetch order from BigCommerce
     const order = await fetchBigCommerceOrder(orderId);
     
+    // Check for eBay orders - exclude from invoicing
+    if (isEbayEmail(order.billing_address.email)) {
+      console.log(`🚫 EBAY ORDER EXCLUDED: Order ${orderId} has eBay email ${order.billing_address.email} - skipping invoice creation`);
+      return {
+        success: false,
+        message: `eBay orders are excluded from invoicing (email: ${order.billing_address.email})`
+      };
+    }
+    
     // Validate order status - prevent invoice generation for declined/cancelled orders
     // Allow draft creation for "Incomplete" orders when allowDraft=true (for delayed processing)
     const invalidStatuses = ['Declined', 'Cancelled', 'Disputed'];
@@ -516,6 +531,15 @@ export async function sendInvoice(
     
     const invoice = invoiceResult.invoice;
     const recipientEmail = toEmail || invoice.billingEmail;
+    
+    // Check for eBay email - exclude from sending
+    if (isEbayEmail(recipientEmail)) {
+      console.log(`🚫 EBAY EMAIL EXCLUDED: Order ${orderId} recipient ${recipientEmail} is an eBay address - skipping email send`);
+      return {
+        success: false,
+        message: `eBay email addresses are excluded from invoicing (email: ${recipientEmail})`
+      };
+    }
     
     // **ATOMIC LOCK: Use database-level mutex to prevent concurrent sends**
     // This prevents race conditions from multiple near-simultaneous webhooks

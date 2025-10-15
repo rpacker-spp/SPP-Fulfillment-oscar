@@ -276,6 +276,13 @@ export class InvoiceSweepService {
             continue;
           }
           
+          // Skip eBay orders - they are excluded from invoicing
+          const customerEmail = order.customerEmail || order.customer_email;
+          if (customerEmail && customerEmail.toLowerCase().includes('@ebay.com')) {
+            console.log(`⏭️ Skipping EBAY order ${orderId} - eBay email excluded (${customerEmail})`);
+            continue;
+          }
+          
           // CRITICAL SAFETY CHECK: Skip orders older than 7 days to prevent sending outdated invoices
           const orderDate = new Date(order.dateCreated || order.date_created);
           const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -298,7 +305,6 @@ export class InvoiceSweepService {
           // - Geat2Go (geat2go3@) = ALWAYS process as UNPAID regardless of payment method
           const { isPaymentMethodPaid, isGeat2GoAccount } = await import('../utils/payment-status');
           const paymentMethod = order.paymentMethod || order.payment_method;
-          const customerEmail = order.customerEmail || order.customer_email;
           
           // 🎯 CRITICAL: Geat2Go orders (geat2go3@) ALWAYS get invoices marked as UNPAID
           if (isGeat2GoAccount(customerEmail)) {
