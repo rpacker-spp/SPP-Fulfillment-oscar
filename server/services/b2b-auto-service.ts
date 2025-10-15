@@ -134,12 +134,20 @@ export class B2BAutomationService {
       });
       
       // Step 7: Send quote email if enabled
+      // Extract customer email from quote details
+      const customerEmail = quoteDetails?.contactInfo?.email || quotePayload.customerEmail;
+      
       let emailResult: { success: boolean; error?: string; sentAt?: Date } = { 
         success: false, 
         error: 'Email sending disabled' 
       };
-      if (settings.autoEmailEnabled) {
-        emailResult = await this.sendQuoteEmail(quotePayload.id, quotePayload.customerEmail);
+      if (settings.autoEmailEnabled && customerEmail) {
+        emailResult = await this.sendQuoteEmail(quotePayload.id, customerEmail);
+      } else if (settings.autoEmailEnabled && !customerEmail) {
+        emailResult = {
+          success: false,
+          error: 'No customer email found in quote details'
+        };
       }
       
       // Success - log the result with email tracking
@@ -150,7 +158,7 @@ export class B2BAutomationService {
       logEntry.emailSent = emailResult.success;
       logEntry.emailSentAt = emailResult.sentAt;
       logEntry.emailError = emailResult.error;
-      logEntry.recipientEmail = quotePayload.customerEmail;
+      logEntry.recipientEmail = customerEmail;
       await this.storage.createB2bAutomationLog(logEntry as InsertB2bAutomationLog);
       
       console.log(`✅ Successfully auto-processed quote ${quotePayload.bcQuoteId}`);
@@ -424,8 +432,19 @@ export class B2BAutomationService {
     sentAt?: Date;
   }> {
     try {
+      // Use the correct BigCommerce B2B email endpoint and payload format
+      const requestBody = {
+        quoteId: quoteId,
+        email: customerEmail,
+        withAttach: false,
+        emailTemplate: 'Database with checkout button',
+        emailLang: 'en'
+      };
+
+      console.log(`📧 Sending quote email to ${customerEmail}:`, requestBody);
+
       const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/send-email`,
+        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/emails`,
         {
           method: 'POST',
           headers: {
@@ -434,11 +453,7 @@ export class B2BAutomationService {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            to: [customerEmail],
-            subject: `Your Quote #${quoteId} is Ready`,
-            message: 'Your quote has been automatically processed with the best available shipping option.',
-          }),
+          body: JSON.stringify(requestBody),
         }
       );
 
@@ -451,7 +466,8 @@ export class B2BAutomationService {
           error: `Failed to send email: ${response.status} - ${error}`
         };
       } else {
-        console.log(`✅ Sent quote email to ${customerEmail}`);
+        const data = await response.json();
+        console.log(`✅ Sent quote email to ${customerEmail}:`, data);
         return {
           success: true,
           sentAt: new Date()

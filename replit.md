@@ -6,10 +6,12 @@ OSCAR (Online Collaboration, Scanning Automation, Centralized Reporting, Actiona
 ### Recent Updates (Oct 15, 2025)
 - **B2B Quote Shipping Automation** (FULLY FUNCTIONAL):
   - **Automated Shipping Application**: Successfully implemented programmatic shipping rate application using BigCommerce B2B dedicated endpoint: `PUT /api/v3/io/rfq/{quoteId}/shipping-rate`
-  - **Complete Workflow**: Fetches shipping rates → Selects best method based on rules → Applies via API → Updates quote status to 'sent' → Sends email
+  - **Complete Workflow**: Fetches shipping rates → Selects best method based on rules → Applies via API → Updates quote status to 'sent' → Sends email to customer
+  - **Email Integration**: Corrected email endpoint (`/api/v3/io/rfq/emails`) with proper payload format, extracts customer email from quote details for successful delivery
+  - **Smart Retry Logic**: Retries failed automation attempts (not just successful ones), only skips quotes with successful logs or existing shipping
   - **GST-Inclusive Calculation**: Correctly handles Australian GST by calculating totalAmount = grandTotal + shipping (both already include 10% tax)
   - **Shipping Management**: Apply shipping with PUT endpoint, remove with `DELETE /api/v3/io/rfq/{quoteId}/shipping-rate`
-  - **Verified & Production Ready**: Tested end-to-end with real quotes, confirmed shipping persists and totals calculate correctly
+  - **Verified & Production Ready**: Tested end-to-end with real quotes, confirmed shipping persists, totals calculate correctly, and emails send successfully
 - **B2B Quote Polling Service**:
   - **Automated Quote Detection**: Implemented polling-based detection for new B2B quotes (5-minute interval) to work around BigCommerce B2B's lack of webhook support
   - **Full Pagination Support**: Fetches ALL quotes across multiple pages (250/page limit) to prevent missing quotes when multiple pages exist
