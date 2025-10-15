@@ -124,28 +124,12 @@ export class B2BAutomationService {
 
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
-      // Step 5: Calculate new total amount including shipping
-      // Note: subtotal is tax-inclusive, shipping is tax-inclusive, so just add them
-      const currentGrandTotal = quoteDetails.grandTotal || quoteDetails.subtotal || 0;
-      const newTotalAmount = parseFloat(currentGrandTotal) + selectedMethod.cost;
-      
-      console.log(`💰 Quote totals: Grand Total (inc GST): $${currentGrandTotal}, Shipping (inc GST): $${selectedMethod.cost}, New Total Amount: $${newTotalAmount}`);
-      
-      // Step 6: Update quote with shipping and status (combined)
+      // Step 5: Update quote with shipping notes
+      // NOTE: BigCommerce B2B API limitation - PUT updates to existing customer-created quotes
+      // accept shipping fields but don't apply them to totals. Shipping must be added manually in B2B admin.
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
-        notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
-        shippingMethod: {
-          id: selectedMethod.id,
-          cost: selectedMethod.cost.toFixed(2),
-          type: selectedMethod.type || '',
-          imageUrl: '',
-          description: selectedMethod.name || '',
-          transitTime: '',
-          additionalDescription: '',
-        },
-        shippingTotal: selectedMethod.cost,
-        totalAmount: newTotalAmount,
+        notes: `AUTO-PROCESSED - SHIPPING REQUIRED\n\nRecommended Shipping: ${selectedMethod.name} - $${selectedMethod.cost}\n\n⚠️ IMPORTANT: Add shipping manually in BigCommerce B2B admin to update quote totals.\n\nThis quote was automatically processed by the B2B automation system.`,
       });
       
       // Step 7: Send quote email if enabled
@@ -347,44 +331,6 @@ export class B2BAutomationService {
     return selectedRate;
   }
 
-  /**
-   * Apply the selected shipping rate to the quote
-   */
-  private async applyShippingSelection(quoteId: string, shippingRate: ShippingRate): Promise<void> {
-    try {
-      const payload = {
-        shipping_option_id: shippingRate.id,
-        shipping_cost: shippingRate.cost,
-      };
-      
-      console.log(`📤 Applying shipping to quote ${quoteId}:`, JSON.stringify(payload));
-      
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/selected-shipping-rate`,
-        {
-          method: 'POST',
-          headers: {
-            'X-Auth-Token': this.b2bAccessToken,
-            'X-Store-Hash': this.storeHash,
-            'Accept': 'application/json',
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-        }
-      );
-
-      if (!response.ok) {
-        const error = await response.text();
-        console.error('Failed to apply shipping selection:', error);
-        throw new Error(`Failed to apply shipping selection: ${response.status}`);
-      }
-
-      console.log(`✅ Applied shipping selection for quote ${quoteId}`);
-    } catch (error) {
-      console.error('Error applying shipping selection:', error);
-      throw error;
-    }
-  }
 
   /**
    * Update the quote with new data
