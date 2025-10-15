@@ -78,7 +78,12 @@ export class B2BAutomationService {
 
       // Step 3: Check if shipping is already assigned
       const quoteDetails = await this.getQuoteDetails(quotePayload.id);
-      if (quoteDetails && quoteDetails.shippingMethod) {
+      const hasShipping = quoteDetails?.shippingMethod && 
+                          (typeof quoteDetails.shippingMethod === 'object' 
+                            ? Object.keys(quoteDetails.shippingMethod).length > 0 
+                            : true);
+      
+      if (hasShipping) {
         logEntry.status = 'skipped';
         logEntry.errorMessage = 'Shipping already assigned manually';
         logEntry.shippingMethodSelected = quoteDetails.shippingMethod;
@@ -117,13 +122,12 @@ export class B2BAutomationService {
 
       console.log(`✅ Selected shipping method: ${selectedMethod.name} - $${selectedMethod.cost}`);
       
-      // Step 5: Apply shipping selection
-      await this.applyShippingSelection(quotePayload.id, selectedMethod);
-      
-      // Step 6: Update quote status
+      // Step 5: Update quote with shipping and status (combined)
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
         notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
+        shippingMethodId: selectedMethod.id,
+        shippingCost: selectedMethod.cost,
       });
       
       // Step 7: Send quote email if enabled
@@ -176,7 +180,8 @@ export class B2BAutomationService {
         {
           method: 'GET',
           headers: {
-            'authToken': this.b2bAccessToken,
+            'X-Auth-Token': this.b2bAccessToken,
+            'X-Store-Hash': this.storeHash,
             'Accept': 'application/json',
             'Content-Type': 'application/json',
           },
@@ -222,10 +227,12 @@ export class B2BAutomationService {
 
       const data = await response.json();
       
+      console.log('🔍 Raw shipping rates response:', JSON.stringify(data.data?.[0], null, 2));
+      
       // Format shipping rates
       const rates: ShippingRate[] = data.data?.map((rate: any) => ({
-        id: rate.id || rate.shipping_option_id,
-        name: rate.name || rate.display_name,
+        id: rate.shippingMethodId || rate.id || rate.shipping_option_id,
+        name: rate.description || rate.name || rate.display_name,
         cost: parseFloat(rate.cost || rate.rate || 0),
         carrier: rate.carrier,
         estimatedDays: rate.estimated_days,
@@ -248,6 +255,7 @@ export class B2BAutomationService {
   ): Promise<ShippingRate | null> {
     // Filter out excluded methods
     let filteredRates = rates.filter(rate => {
+      if (!rate.name) return true; // Keep rates with no name (can't filter them out)
       const methodName = rate.name.toLowerCase();
       const excludedMethods = settings.excludedMethods || ['click_and_collect'];
       
@@ -326,6 +334,13 @@ export class B2BAutomationService {
    */
   private async applyShippingSelection(quoteId: string, shippingRate: ShippingRate): Promise<void> {
     try {
+      const payload = {
+        shipping_option_id: shippingRate.id,
+        shipping_cost: shippingRate.cost,
+      };
+      
+      console.log(`📤 Applying shipping to quote ${quoteId}:`, JSON.stringify(payload));
+      
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/selected-shipping-rate`,
         {
@@ -336,10 +351,7 @@ export class B2BAutomationService {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            shipping_option_id: shippingRate.id,
-            shipping_cost: shippingRate.cost,
-          }),
+          body: JSON.stringify(payload),
         }
       );
 
@@ -368,7 +380,7 @@ export class B2BAutomationService {
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
         {
-          method: 'PATCH',
+          method: 'PUT',
           headers: {
             'X-Auth-Token': this.b2bAccessToken,
             'X-Store-Hash': this.storeHash,
