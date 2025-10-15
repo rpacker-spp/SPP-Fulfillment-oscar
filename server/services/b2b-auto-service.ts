@@ -115,15 +115,23 @@ export class B2BAutomationService {
       });
       
       // Step 7: Send quote email if enabled
+      let emailResult: { success: boolean; error?: string; sentAt?: Date } = { 
+        success: false, 
+        error: 'Email sending disabled' 
+      };
       if (settings.autoEmailEnabled) {
-        await this.sendQuoteEmail(quotePayload.bcQuoteId!, quotePayload.customerEmail);
+        emailResult = await this.sendQuoteEmail(quotePayload.bcQuoteId!, quotePayload.customerEmail);
       }
       
-      // Success - log the result
+      // Success - log the result with email tracking
       logEntry.status = 'success';
       logEntry.shippingMethodSelected = selectedMethod.name;
       logEntry.shippingCost = selectedMethod.cost.toString();
       logEntry.processingTimeMs = Date.now() - startTime;
+      logEntry.emailSent = emailResult.success;
+      logEntry.emailSentAt = emailResult.sentAt;
+      logEntry.emailError = emailResult.error;
+      logEntry.recipientEmail = quotePayload.customerEmail;
       await this.storage.createB2bAutomationLog(logEntry as InsertB2bAutomationLog);
       
       console.log(`✅ Successfully auto-processed quote ${quotePayload.bcQuoteId}`);
@@ -348,7 +356,11 @@ export class B2BAutomationService {
   /**
    * Send the quote email to the customer
    */
-  private async sendQuoteEmail(quoteId: string, customerEmail: string): Promise<void> {
+  private async sendQuoteEmail(quoteId: string, customerEmail: string): Promise<{
+    success: boolean;
+    error?: string;
+    sentAt?: Date;
+  }> {
     try {
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/send-email`,
@@ -371,14 +383,24 @@ export class B2BAutomationService {
       if (!response.ok) {
         const error = await response.text();
         console.error('Failed to send quote email:', error);
-        // Don't throw here - email failure shouldn't fail the whole process
         console.warn(`Warning: Failed to send quote email: ${response.status}`);
+        return {
+          success: false,
+          error: `Failed to send email: ${response.status} - ${error}`
+        };
       } else {
         console.log(`✅ Sent quote email to ${customerEmail}`);
+        return {
+          success: true,
+          sentAt: new Date()
+        };
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error sending quote email:', error);
-      // Don't throw - email failure shouldn't fail the whole process
+      return {
+        success: false,
+        error: error.message || 'Unknown error sending email'
+      };
     }
   }
 

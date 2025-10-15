@@ -721,6 +721,10 @@ export const b2bAutomationLog = pgTable("b2b_automation_log", {
   errorMessage: text("error_message"),
   errorDetails: json("error_details"),
   notificationSent: boolean("notification_sent").default(false),
+  emailSent: boolean("email_sent").default(false), // Track if quote email was sent
+  emailSentAt: timestamp("email_sent_at"), // When email was sent
+  emailError: text("email_error"), // Email sending error if any
+  recipientEmail: text("recipient_email"), // Who the email was sent to
   processedAt: timestamp("processed_at").defaultNow().notNull(),
   processingTimeMs: integer("processing_time_ms"),
 });

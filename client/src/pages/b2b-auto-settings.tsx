@@ -37,6 +37,10 @@ interface AutomationLog {
   shippingCost?: string;
   errorMessage?: string;
   notificationSent: boolean;
+  emailSent: boolean;
+  emailSentAt?: string;
+  emailError?: string;
+  recipientEmail?: string;
   processedAt: string;
   processingTimeMs?: number;
 }
@@ -435,10 +439,40 @@ export default function B2BAutoSettings() {
                           </div>
                         )}
                         
+                        {log.recipientEmail && (
+                          <div className="text-sm">
+                            <div className="flex items-center gap-2">
+                              <Mail className={`h-4 w-4 ${log.emailSent ? 'text-green-600' : 'text-gray-400'}`} />
+                              <span className="text-gray-600">
+                                <strong>Quote Email:</strong> {log.recipientEmail}
+                              </span>
+                              {log.emailSent ? (
+                                <Badge variant="outline" className="bg-green-50 text-green-700 border-green-200">
+                                  ✓ Sent
+                                </Badge>
+                              ) : (
+                                <Badge variant="outline" className="bg-gray-50 text-gray-700 border-gray-200">
+                                  Not Sent
+                                </Badge>
+                              )}
+                              {log.emailSentAt && (
+                                <span className="text-xs text-gray-500">
+                                  {format(new Date(log.emailSentAt), 'h:mm a')}
+                                </span>
+                              )}
+                            </div>
+                            {log.emailError && (
+                              <div className="text-xs text-red-600 bg-red-50 p-2 rounded mt-1 ml-6">
+                                Email error: {log.emailError}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        
                         {log.notificationSent && (
                           <div className="flex items-center gap-1 text-sm text-gray-600">
                             <Mail className="h-3 w-3" />
-                            Notification email sent
+                            Manual intervention notification sent
                           </div>
                         )}
                         
