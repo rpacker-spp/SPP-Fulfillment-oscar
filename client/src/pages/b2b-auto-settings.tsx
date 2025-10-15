@@ -82,7 +82,7 @@ export default function B2BAutoSettings() {
   // Update settings mutation
   const updateSettingsMutation = useMutation({
     mutationFn: (newSettings: B2bAutomationSettings) => 
-      apiRequest('/api/admin/b2b-auto-settings', 'PUT', newSettings),
+      apiRequest('PUT', '/api/admin/b2b-auto-settings', newSettings),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/admin/b2b-auto-settings'] });
       toast({
