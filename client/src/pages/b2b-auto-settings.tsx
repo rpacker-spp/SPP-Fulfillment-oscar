@@ -114,27 +114,44 @@ export default function B2BAutoSettings() {
   const filteredLogs = useMemo(() => {
     if (!automationLogs) return [];
     
-    return automationLogs
-      .filter((log) => {
-        // Status filter
-        if (statusFilter !== 'all' && log.status !== statusFilter) {
-          return false;
+    // First, sort by date (newest first)
+    const sortedLogs = [...automationLogs].sort((a, b) => {
+      return new Date(b.processedAt).getTime() - new Date(a.processedAt).getTime();
+    });
+
+    // Apply filters
+    const filtered = sortedLogs.filter((log) => {
+      // Status filter
+      if (statusFilter !== 'all' && log.status !== statusFilter) {
+        return false;
+      }
+      
+      // Search filter (quote ID or BC quote ID)
+      if (searchQuery.trim()) {
+        const query = searchQuery.toLowerCase().trim();
+        const matchesQuoteId = log.quoteId?.toLowerCase().includes(query);
+        const matchesBcQuoteId = log.bcQuoteId?.toLowerCase().includes(query);
+        return matchesQuoteId || matchesBcQuoteId;
+      }
+      
+      return true;
+    });
+
+    // Deduplicate skipped entries - keep only the most recent one per quote
+    const seenSkippedQuotes = new Set<string>();
+    const deduplicated = filtered.filter((log) => {
+      if (log.status === 'skipped') {
+        const quoteKey = log.bcQuoteId || log.quoteId;
+        if (seenSkippedQuotes.has(quoteKey)) {
+          return false; // Skip duplicate
         }
-        
-        // Search filter (quote ID or BC quote ID)
-        if (searchQuery.trim()) {
-          const query = searchQuery.toLowerCase().trim();
-          const matchesQuoteId = log.quoteId?.toLowerCase().includes(query);
-          const matchesBcQuoteId = log.bcQuoteId?.toLowerCase().includes(query);
-          return matchesQuoteId || matchesBcQuoteId;
-        }
-        
-        return true;
-      })
-      .sort((a, b) => {
-        // Ensure descending order (newest first)
-        return new Date(b.processedAt).getTime() - new Date(a.processedAt).getTime();
-      });
+        seenSkippedQuotes.add(quoteKey);
+        return true; // Keep first occurrence (most recent due to sorting)
+      }
+      return true; // Keep all non-skipped logs
+    });
+
+    return deduplicated;
   }, [automationLogs, searchQuery, statusFilter]);
 
   const handleSave = () => {
