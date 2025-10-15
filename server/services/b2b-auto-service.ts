@@ -126,8 +126,8 @@ export class B2BAutomationService {
       await this.updateQuote(quotePayload.id, {
         status: 'sent',
         notes: `Auto-processed. Shipping: ${selectedMethod.name} ($${selectedMethod.cost})`,
-        shippingMethodId: selectedMethod.id,
-        shippingCost: selectedMethod.cost,
+        shippingMethod: { id: selectedMethod.id },
+        shippingTotal: selectedMethod.cost,
       });
       
       // Step 7: Send quote email if enabled
@@ -377,6 +377,13 @@ export class B2BAutomationService {
       const expiryDate = new Date();
       expiryDate.setDate(expiryDate.getDate() + 30);
       
+      const payload = {
+        ...updates,
+        expiry_date: expiryDate.toISOString(),
+      };
+      
+      console.log(`📤 Updating quote ${quoteId} with:`, JSON.stringify(payload, null, 2));
+      
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
         {
@@ -387,10 +394,7 @@ export class B2BAutomationService {
             'Accept': 'application/json',
             'Content-Type': 'application/json',
           },
-          body: JSON.stringify({
-            ...updates,
-            expiry_date: expiryDate.toISOString(),
-          }),
+          body: JSON.stringify(payload),
         }
       );
 
