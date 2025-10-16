@@ -46,17 +46,19 @@ export class FredOrderSyncService {
       // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
-      // Add shipping as a line item with SKU "webshipping"
+      // Add shipping as a line item with SKU "webshipping" - Always 10% GST
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
-      const shippingCostExTax = parseFloat(order.shippingCostExTax?.toString() || '0');
-      const shippingTax = shippingCostIncTax - shippingCostExTax;
-
+      
       if (shippingCostIncTax > 0) {
+        // Shipping always has 10% GST (1/11 of inclusive price)
+        const shippingGST = shippingCostIncTax / 11;
+        const shippingExTax = shippingCostIncTax - shippingGST;
+        
         transformedLines.push({
           barcode: 'webshipping',
           qty: 1,
-          price: shippingCostExTax,
-          tax: shippingTax
+          price: shippingExTax,
+          tax: shippingGST
         });
       }
 
@@ -139,17 +141,19 @@ export class FredOrderSyncService {
       // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
-      // Add shipping as a line item with SKU "webshipping"
+      // Add shipping as a line item with SKU "webshipping" - Always 10% GST
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
-      const shippingCostExTax = parseFloat(order.shippingCostExTax?.toString() || '0');
-      const shippingTax = shippingCostIncTax - shippingCostExTax;
-
+      
       if (shippingCostIncTax > 0) {
+        // Shipping always has 10% GST (1/11 of inclusive price)
+        const shippingGST = shippingCostIncTax / 11;
+        const shippingExTax = shippingCostIncTax - shippingGST;
+        
         transformedLines.push({
           barcode: 'webshipping',
           qty: 1,
-          price: shippingCostExTax,
-          tax: shippingTax
+          price: shippingExTax,
+          tax: shippingGST
         });
       }
 

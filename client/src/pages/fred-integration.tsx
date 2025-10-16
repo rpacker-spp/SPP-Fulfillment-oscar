@@ -1241,14 +1241,14 @@ function OrdersForFredSync() {
                         <div className="space-y-2">
                           {order.items && order.items.map((item: any, idx: number) => {
                             const priceIncTax = parseFloat(item.price_inc_tax || item.base_price || 0);
-                            const priceExTax = parseFloat(item.price_ex_tax || 0);
                             const totalIncTax = parseFloat(item.total_inc_tax || 0);
                             const totalExTax = parseFloat(item.total_ex_tax || 0);
                             const itemTax = totalIncTax - totalExTax;
+                            const hasTax = itemTax > 0;
                             
                             return (
                               <div key={idx} className="bg-muted p-3 rounded-lg">
-                                <div className="grid grid-cols-4 gap-4">
+                                <div className="grid grid-cols-5 gap-4">
                                   <div>
                                     <div className="text-sm font-medium">SKU</div>
                                     <div className="font-mono text-sm">{item.sku}</div>
@@ -1261,20 +1261,28 @@ function OrdersForFredSync() {
                                     <div className="text-sm font-medium">Quantity</div>
                                     <div className="text-sm">{item.quantity}</div>
                                   </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Tax Status</div>
+                                    <div className="text-sm">
+                                      {hasTax ? (
+                                        <Badge variant="default" className="text-xs">GST Applied</Badge>
+                                      ) : (
+                                        <Badge variant="outline" className="text-xs">No Tax</Badge>
+                                      )}
+                                    </div>
+                                  </div>
                                 </div>
                                 <div className="grid grid-cols-4 gap-4 mt-2">
                                   <div>
                                     <div className="text-sm font-medium">Unit Price</div>
-                                    <div className="text-sm">${priceIncTax.toFixed(2)} inc</div>
-                                    <div className="text-xs text-muted-foreground">${priceExTax.toFixed(2)} ex</div>
+                                    <div className="text-sm">${priceIncTax.toFixed(2)}</div>
                                   </div>
                                   <div>
                                     <div className="text-sm font-medium">Total Price</div>
-                                    <div className="text-sm">${totalIncTax.toFixed(2)} inc</div>
-                                    <div className="text-xs text-muted-foreground">${totalExTax.toFixed(2)} ex</div>
+                                    <div className="text-sm">${totalIncTax.toFixed(2)}</div>
                                   </div>
                                   <div>
-                                    <div className="text-sm font-medium">Tax</div>
+                                    <div className="text-sm font-medium">GST</div>
                                     <div className="text-sm">${itemTax.toFixed(2)}</div>
                                   </div>
                                 </div>
@@ -1282,41 +1290,51 @@ function OrdersForFredSync() {
                             );
                           })}
                           
-                          {/* Shipping Line Item */}
-                          {order.shippingCostIncTax && parseFloat(order.shippingCostIncTax) > 0 && (
-                            <div className="bg-blue-50 dark:bg-blue-950 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
-                              <div className="grid grid-cols-4 gap-4">
-                                <div>
-                                  <div className="text-sm font-medium">SKU</div>
-                                  <div className="font-mono text-sm text-blue-600 dark:text-blue-400">webshipping</div>
+                          {/* Shipping Line Item - Always 10% GST */}
+                          {order.shippingCostIncTax && parseFloat(order.shippingCostIncTax) > 0 && (() => {
+                            const shippingIncTax = parseFloat(order.shippingCostIncTax);
+                            // Shipping always has 10% GST
+                            const shippingGST = shippingIncTax / 11; // 10% GST from inclusive price
+                            
+                            return (
+                              <div className="bg-blue-50 dark:bg-blue-950 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                                <div className="grid grid-cols-5 gap-4">
+                                  <div>
+                                    <div className="text-sm font-medium">SKU</div>
+                                    <div className="font-mono text-sm text-blue-600 dark:text-blue-400">webshipping</div>
+                                  </div>
+                                  <div className="col-span-2">
+                                    <div className="text-sm font-medium">Product Name</div>
+                                    <div className="text-sm">Shipping Cost</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Quantity</div>
+                                    <div className="text-sm">1</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Tax Status</div>
+                                    <div className="text-sm">
+                                      <Badge variant="default" className="text-xs">10% GST</Badge>
+                                    </div>
+                                  </div>
                                 </div>
-                                <div className="col-span-2">
-                                  <div className="text-sm font-medium">Product Name</div>
-                                  <div className="text-sm">Shipping Cost</div>
-                                </div>
-                                <div>
-                                  <div className="text-sm font-medium">Quantity</div>
-                                  <div className="text-sm">1</div>
+                                <div className="grid grid-cols-4 gap-4 mt-2">
+                                  <div>
+                                    <div className="text-sm font-medium">Unit Price</div>
+                                    <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Total Price</div>
+                                    <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">GST</div>
+                                    <div className="text-sm">${shippingGST.toFixed(2)}</div>
+                                  </div>
                                 </div>
                               </div>
-                              <div className="grid grid-cols-4 gap-4 mt-2">
-                                <div>
-                                  <div className="text-sm font-medium">Unit Price</div>
-                                  <div className="text-sm">${parseFloat(order.shippingCostIncTax).toFixed(2)} inc</div>
-                                  <div className="text-xs text-muted-foreground">${parseFloat(order.shippingCostExTax || 0).toFixed(2)} ex</div>
-                                </div>
-                                <div>
-                                  <div className="text-sm font-medium">Total Price</div>
-                                  <div className="text-sm">${parseFloat(order.shippingCostIncTax).toFixed(2)} inc</div>
-                                  <div className="text-xs text-muted-foreground">${parseFloat(order.shippingCostExTax || 0).toFixed(2)} ex</div>
-                                </div>
-                                <div>
-                                  <div className="text-sm font-medium">Tax</div>
-                                  <div className="text-sm">${(parseFloat(order.shippingCostIncTax) - parseFloat(order.shippingCostExTax || 0)).toFixed(2)}</div>
-                                </div>
-                              </div>
-                            </div>
-                          )}
+                            );
+                          })()}
                         </div>
                       </div>
 
