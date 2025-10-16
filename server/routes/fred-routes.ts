@@ -35,9 +35,19 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
         syncOrderStatuses: ['Shipped', 'Complete'],
         dryRunMode: false
       });
-      return res.json(defaultSettings);
+      return res.json({
+        ...defaultSettings,
+        usingSecrets: !!process.env.FRED_API_KEY,
+        fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : defaultSettings.fredApiKey
+      });
     }
-    res.json(settings);
+    
+    // Return settings with security info
+    res.json({
+      ...settings,
+      usingSecrets: !!process.env.FRED_API_KEY,
+      fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : settings.fredApiKey
+    });
   } catch (error) {
     console.error('Error fetching Fred settings:', error);
     res.status(500).json({ error: 'Failed to fetch Fred settings' });
@@ -47,12 +57,24 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
 // Update Fred settings
 router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const updatedSettings = await storage.updateFredSyncSettings(req.body);
+    // If using environment variables (secrets), clear database API key for security
+    const settingsToUpdate = { ...req.body };
+    if (process.env.FRED_API_KEY) {
+      console.log('🔐 Fred settings: API key stored in Replit Secrets, clearing from database');
+      delete settingsToUpdate.fredApiKey; // Don't store in DB when using secrets
+    }
+    
+    const updatedSettings = await storage.updateFredSyncSettings(settingsToUpdate);
     
     // Update scheduler if settings changed
     await fredSyncScheduler.updateSettings();
     
-    res.json(updatedSettings);
+    // Return settings with security info
+    res.json({
+      ...updatedSettings,
+      usingSecrets: !!process.env.FRED_API_KEY,
+      fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : updatedSettings.fredApiKey
+    });
   } catch (error) {
     console.error('Error updating Fred settings:', error);
     res.status(500).json({ error: 'Failed to update Fred settings' });
@@ -110,11 +132,19 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
 router.post('/admin/fred/test-connection', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
     const settings = await storage.getFredSyncSettings();
-    if (!settings || !settings.fredApiKey) {
-      return res.status(400).json({ error: 'Fred API key not configured' });
+    
+    // Check if API key is available (either in env or database)
+    if (!process.env.FRED_API_KEY && (!settings || !settings.fredApiKey)) {
+      return res.status(400).json({ 
+        error: 'Fred API key not configured. Please set FRED_API_KEY in Replit Secrets or in settings.' 
+      });
     }
     
-    const client = FredApiClient.fromSettings(settings);
+    const client = FredApiClient.fromSettings(settings || {
+      environment: 'dev',
+      enabled: false
+    } as any);
+    
     if (!client) {
       return res.status(400).json({ error: 'Failed to initialize Fred API client' });
     }
@@ -122,7 +152,11 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
     const isConnected = await client.healthCheck();
     
     if (isConnected) {
-      res.json({ success: true, message: 'Connection successful' });
+      res.json({ 
+        success: true, 
+        message: 'Connection successful',
+        usingSecrets: !!process.env.FRED_API_KEY
+      });
     } else {
       res.status(400).json({ error: 'Connection failed' });
     }
