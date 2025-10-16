@@ -54,6 +54,8 @@ interface FredSettings {
   orderSyncEnabled: boolean;
   syncOrderStatuses: string[];
   dryRunMode: boolean;
+  syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
+  orderSweepEnabled?: boolean; // Enable automated order status monitoring
   usingSecrets?: boolean; // Indicates if API key is stored in Replit Secrets
 }
 
@@ -594,6 +596,33 @@ export default function FredIntegration() {
                       checked={settings.dryRunMode || false}
                       onCheckedChange={(checked) => setSettings({ ...settings, dryRunMode: checked })}
                     />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label>Order Sweep Monitoring</Label>
+                      <p className="text-sm text-muted-foreground">
+                        Automatically sync orders when status changes to Shipped/Completed
+                      </p>
+                    </div>
+                    <Switch
+                      checked={settings.orderSweepEnabled || false}
+                      onCheckedChange={(checked) => setSettings({ ...settings, orderSweepEnabled: checked })}
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="syncFromDate">Sync From Date</Label>
+                    <Input
+                      id="syncFromDate"
+                      type="date"
+                      value={settings.syncFromDate || ""}
+                      onChange={(e) => setSettings({ ...settings, syncFromDate: e.target.value })}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Only sync Fred data from this date forward (leave empty for all data)
+                    </p>
                   </div>
                 </div>
 
