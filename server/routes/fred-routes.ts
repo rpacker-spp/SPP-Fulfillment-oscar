@@ -229,7 +229,7 @@ router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_int
   try {
     const { id } = req.params;
     const { action } = req.body;
-    const userId = req.user?.id || 'system';
+    const userId = req.user?.id ? String(req.user.id) : 'system';
     
     if (action === 'skip') {
       await storage.updateFredManualReviewItem(Number(id), {
