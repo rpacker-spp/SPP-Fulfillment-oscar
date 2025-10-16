@@ -59,10 +59,19 @@ export class FredInvoiceSyncService {
       console.log(`📄 Fetching Fred invoices${lastUpdated ? ` updated since ${lastUpdated}` : ' (full sync)'}`);
 
       // For invoices, we need to specify a date range
+      const settings = await storage.getFredSyncSettings();
       const toDate = new Date();
-      const fromDate = lastUpdated 
-        ? new Date(lastUpdated) 
-        : new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); // 30 days ago for full sync
+      
+      // Use syncFromDate from settings if provided, otherwise use last sync or 30 days ago
+      let fromDate: Date;
+      if (settings?.syncFromDate) {
+        fromDate = new Date(settings.syncFromDate);
+        console.log(`📅 Using sync from date from settings: ${settings.syncFromDate}`);
+      } else if (lastUpdated) {
+        fromDate = new Date(lastUpdated);
+      } else {
+        fromDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000); // 30 days ago for full sync
+      }
 
       const invoiceResponse = await this.apiClient.getInvoicesReceivedAsync({
         fromDate: FredApiClient.formatDate(fromDate),
