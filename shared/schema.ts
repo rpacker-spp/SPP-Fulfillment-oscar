@@ -371,6 +371,7 @@ export const PERMISSIONS = [
   'admin.invoice_settings',
   'admin.shipments',
   'admin.gsc_redirects',
+  'admin:manage_integrations',
   
   // System
   'system.backup.access',
