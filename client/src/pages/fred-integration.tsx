@@ -145,7 +145,7 @@ export default function FredIntegration() {
   // Update settings mutation
   const updateSettingsMutation = useMutation({
     mutationFn: (settings: Partial<FredSettings>) =>
-      apiRequest("/api/admin/fred/settings", "PUT", settings),
+      apiRequest("PUT", "/api/admin/fred/settings", settings),
     onSuccess: () => {
       toast({
         title: "Success",
@@ -165,7 +165,7 @@ export default function FredIntegration() {
   // Manual sync mutation
   const manualSyncMutation = useMutation({
     mutationFn: (dataType: string) =>
-      apiRequest("/api/admin/fred/sync/manual", "POST", { dataType }),
+      apiRequest("POST", "/api/admin/fred/sync/manual", { dataType }),
     onSuccess: (_, dataType) => {
       toast({
         title: "Sync Started",
@@ -185,7 +185,7 @@ export default function FredIntegration() {
   // Test connection mutation
   const testConnectionMutation = useMutation({
     mutationFn: () =>
-      apiRequest("/api/admin/fred/test-connection", "POST", {}),
+      apiRequest("POST", "/api/admin/fred/test-connection", {}),
     onSuccess: () => {
       toast({
         title: "Connection Successful",
@@ -204,7 +204,7 @@ export default function FredIntegration() {
   // Resolve manual review mutation
   const resolveReviewMutation = useMutation({
     mutationFn: ({ id, action }: { id: number; action: string }) =>
-      apiRequest(`/api/admin/fred/manual-review/${id}`, "POST", { action }),
+      apiRequest("POST", `/api/admin/fred/manual-review/${id}`, { action }),
     onSuccess: () => {
       toast({
         title: "Success",
@@ -229,7 +229,7 @@ export default function FredIntegration() {
       fredBarcode?: string; 
       fredHqId?: number 
     }) =>
-      apiRequest("/api/admin/fred/sku-mappings", "POST", mapping),
+      apiRequest("POST", "/api/admin/fred/sku-mappings", mapping),
     onSuccess: () => {
       toast({
         title: "Success",
@@ -250,7 +250,7 @@ export default function FredIntegration() {
   // Retry order sync mutation
   const retryOrderSyncMutation = useMutation({
     mutationFn: (orderId: string) =>
-      apiRequest(`/api/admin/fred/sync-order/${orderId}`, "POST", { dryRun: false }),
+      apiRequest("POST", `/api/admin/fred/sync-order/${orderId}`, { dryRun: false }),
     onSuccess: () => {
       toast({
         title: "Success",
