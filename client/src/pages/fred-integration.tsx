@@ -289,7 +289,8 @@ export default function FredIntegration() {
 
   const formatDate = (dateString?: string) => {
     if (!dateString) return "Never";
-    return new Date(dateString).toLocaleString();
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-GB') + ' ' + date.toLocaleTimeString('en-GB');
   };
 
   const formatDuration = (ms?: number) => {
@@ -852,7 +853,7 @@ export default function FredIntegration() {
                               Customer: {item.customerName} | Total: ${item.orderTotal}
                             </p>
                             <p className="text-sm text-muted-foreground">
-                              Date: {new Date(item.orderDate).toLocaleDateString()}
+                              Date: {new Date(item.orderDate).toLocaleDateString('en-GB')}
                             </p>
                           </div>
                           
