@@ -99,7 +99,8 @@ export class FredApiClient {
   ): Promise<T> {
     const url = `${this.config.apiUrl}${endpoint}`;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json; charset=utf-8',
+      'Accept': 'application/json',
     };
 
     // Add both authentication headers
