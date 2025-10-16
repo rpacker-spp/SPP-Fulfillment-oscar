@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
 import {
   RefreshCw,
@@ -36,7 +37,8 @@ import {
   MapPin,
   Send,
   Copy,
-  Code
+  Code,
+  ChevronDown
 } from "lucide-react";
 
 interface FredSettings {
@@ -1175,57 +1177,171 @@ function OrdersForFredSync() {
               </Button>
             </div>
 
-            <div className="space-y-2">
+            <Accordion type="single" collapsible className="space-y-2">
               {ordersData.orders.map((order: any) => (
-                <div
-                  key={order.id}
-                  className="flex items-center gap-4 p-3 border rounded hover:bg-muted/50"
+                <AccordionItem 
+                  key={order.id} 
+                  value={order.bigcommerceOrderId}
+                  className="border rounded-lg"
                   data-testid={`order-row-${order.bigcommerceOrderId}`}
                 >
-                  <input
-                    type="checkbox"
-                    checked={selectedOrders.includes(order.bigcommerceOrderId)}
-                    onChange={() => handleToggleOrder(order.bigcommerceOrderId)}
-                    className="w-4 h-4"
-                    data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
-                  />
-                  <div className="flex-1 grid grid-cols-5 gap-4">
-                    <div>
-                      <div className="font-medium">#{order.bigcommerceOrderId}</div>
-                      <div className="text-sm text-muted-foreground">{order.customerName}</div>
-                    </div>
-                    <div>
-                      <div className="text-sm">{order.orderStatus}</div>
-                      <div className="text-sm text-muted-foreground">
-                        ${order.orderTotal}
+                  <div className="flex items-center gap-4 px-3">
+                    <input
+                      type="checkbox"
+                      checked={selectedOrders.includes(order.bigcommerceOrderId)}
+                      onChange={() => handleToggleOrder(order.bigcommerceOrderId)}
+                      className="w-4 h-4"
+                      data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
+                    />
+                    <AccordionTrigger className="flex-1 hover:no-underline py-3">
+                      <div className="flex-1 grid grid-cols-5 gap-4 text-left">
+                        <div>
+                          <div className="font-medium">#{order.bigcommerceOrderId}</div>
+                          <div className="text-sm text-muted-foreground">{order.customerName}</div>
+                        </div>
+                        <div>
+                          <div className="text-sm">{order.orderStatus}</div>
+                          <div className="text-sm text-muted-foreground">
+                            ${order.orderTotal}
+                          </div>
+                        </div>
+                        <div>
+                          {getStatusBadge(order.fredSyncStatus)}
+                          {order.fredTransactionNumber && (
+                            <div className="text-xs text-muted-foreground mt-1">
+                              Fred: {order.fredTransactionNumber}
+                            </div>
+                          )}
+                        </div>
+                        <div className="text-sm text-muted-foreground">
+                          {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
+                        </div>
+                        <div className="flex justify-end">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              fetchPayload(order.bigcommerceOrderId);
+                            }}
+                            data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
+                          >
+                            <Code className="w-4 h-4 mr-1" />
+                            View Payload
+                          </Button>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                  </div>
+                  
+                  <AccordionContent className="px-6 pb-4">
+                    <div className="space-y-4">
+                      <div>
+                        <h4 className="font-semibold mb-3">Order Items</h4>
+                        <div className="space-y-2">
+                          {order.items && order.items.map((item: any, idx: number) => {
+                            const priceIncTax = parseFloat(item.price_inc_tax || item.base_price || 0);
+                            const priceExTax = parseFloat(item.price_ex_tax || 0);
+                            const totalIncTax = parseFloat(item.total_inc_tax || 0);
+                            const totalExTax = parseFloat(item.total_ex_tax || 0);
+                            const itemTax = totalIncTax - totalExTax;
+                            
+                            return (
+                              <div key={idx} className="bg-muted p-3 rounded-lg">
+                                <div className="grid grid-cols-4 gap-4">
+                                  <div>
+                                    <div className="text-sm font-medium">SKU</div>
+                                    <div className="font-mono text-sm">{item.sku}</div>
+                                  </div>
+                                  <div className="col-span-2">
+                                    <div className="text-sm font-medium">Product Name</div>
+                                    <div className="text-sm">{item.name}</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Quantity</div>
+                                    <div className="text-sm">{item.quantity}</div>
+                                  </div>
+                                </div>
+                                <div className="grid grid-cols-4 gap-4 mt-2">
+                                  <div>
+                                    <div className="text-sm font-medium">Unit Price</div>
+                                    <div className="text-sm">${priceIncTax.toFixed(2)} inc</div>
+                                    <div className="text-xs text-muted-foreground">${priceExTax.toFixed(2)} ex</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Total Price</div>
+                                    <div className="text-sm">${totalIncTax.toFixed(2)} inc</div>
+                                    <div className="text-xs text-muted-foreground">${totalExTax.toFixed(2)} ex</div>
+                                  </div>
+                                  <div>
+                                    <div className="text-sm font-medium">Tax</div>
+                                    <div className="text-sm">${itemTax.toFixed(2)}</div>
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                          
+                          {/* Shipping Line Item */}
+                          {order.shippingCostIncTax && parseFloat(order.shippingCostIncTax) > 0 && (
+                            <div className="bg-blue-50 dark:bg-blue-950 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                              <div className="grid grid-cols-4 gap-4">
+                                <div>
+                                  <div className="text-sm font-medium">SKU</div>
+                                  <div className="font-mono text-sm text-blue-600 dark:text-blue-400">webshipping</div>
+                                </div>
+                                <div className="col-span-2">
+                                  <div className="text-sm font-medium">Product Name</div>
+                                  <div className="text-sm">Shipping Cost</div>
+                                </div>
+                                <div>
+                                  <div className="text-sm font-medium">Quantity</div>
+                                  <div className="text-sm">1</div>
+                                </div>
+                              </div>
+                              <div className="grid grid-cols-4 gap-4 mt-2">
+                                <div>
+                                  <div className="text-sm font-medium">Unit Price</div>
+                                  <div className="text-sm">${parseFloat(order.shippingCostIncTax).toFixed(2)} inc</div>
+                                  <div className="text-xs text-muted-foreground">${parseFloat(order.shippingCostExTax || 0).toFixed(2)} ex</div>
+                                </div>
+                                <div>
+                                  <div className="text-sm font-medium">Total Price</div>
+                                  <div className="text-sm">${parseFloat(order.shippingCostIncTax).toFixed(2)} inc</div>
+                                  <div className="text-xs text-muted-foreground">${parseFloat(order.shippingCostExTax || 0).toFixed(2)} ex</div>
+                                </div>
+                                <div>
+                                  <div className="text-sm font-medium">Tax</div>
+                                  <div className="text-sm">${(parseFloat(order.shippingCostIncTax) - parseFloat(order.shippingCostExTax || 0)).toFixed(2)}</div>
+                                </div>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Order Totals */}
+                      <div className="border-t pt-3">
+                        <div className="grid grid-cols-3 gap-4 text-sm">
+                          <div>
+                            <div className="font-medium">Subtotal</div>
+                            <div>${parseFloat(order.subtotalIncTax || 0).toFixed(2)}</div>
+                          </div>
+                          <div>
+                            <div className="font-medium">Shipping</div>
+                            <div>${parseFloat(order.shippingCostIncTax || 0).toFixed(2)}</div>
+                          </div>
+                          <div>
+                            <div className="font-medium">Total</div>
+                            <div className="text-lg font-semibold">${parseFloat(order.totalIncTax || order.orderTotal || 0).toFixed(2)}</div>
+                          </div>
+                        </div>
                       </div>
                     </div>
-                    <div>
-                      {getStatusBadge(order.fredSyncStatus)}
-                      {order.fredTransactionNumber && (
-                        <div className="text-xs text-muted-foreground mt-1">
-                          Fred: {order.fredTransactionNumber}
-                        </div>
-                      )}
-                    </div>
-                    <div className="text-sm text-muted-foreground">
-                      {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
-                    </div>
-                    <div className="flex justify-end">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => fetchPayload(order.bigcommerceOrderId)}
-                        data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
-                      >
-                        <Code className="w-4 h-4 mr-1" />
-                        View Payload
-                      </Button>
-                    </div>
-                  </div>
-                </div>
+                  </AccordionContent>
+                </AccordionItem>
               ))}
-            </div>
+            </Accordion>
 
             <div className="mt-4 text-sm text-muted-foreground">
               Showing {ordersData.orders.length} of {ordersData.total} eligible orders
