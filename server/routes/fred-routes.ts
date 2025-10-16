@@ -421,4 +421,107 @@ router.post('/admin/fred/scheduler/stop', requirePermission('admin:manage_integr
   }
 });
 
+// Get eligible orders for Fred sync with status
+router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { status, limit = 100, offset = 0 } = req.query;
+    
+    const settings = await storage.getFredSyncSettings();
+    const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
+    
+    // Get all orders with target statuses
+    const allOrders = await storage.getAllOrders();
+    const eligibleOrders = allOrders.filter((order: any) => 
+      targetStatuses.includes(order.orderStatus || '')
+    );
+    
+    // Get sync logs for these orders
+    const ordersWithStatus = await Promise.all(
+      eligibleOrders.slice(Number(offset), Number(offset) + Number(limit)).map(async (order: any) => {
+        const syncLog = await storage.getFredOrderSyncLogByOrderId(order.bigcommerceOrderId);
+        return {
+          ...order,
+          fredSyncStatus: syncLog?.syncStatus || 'not_synced',
+          fredTransactionNumber: syncLog?.fredTransactionNumber,
+          lastSyncAttempt: syncLog?.lastAttemptAt,
+          syncError: syncLog?.errorMessage
+        };
+      })
+    );
+    
+    // Filter by status if provided
+    const filtered = status 
+      ? ordersWithStatus.filter(o => o.fredSyncStatus === status)
+      : ordersWithStatus;
+    
+    res.json({
+      orders: filtered,
+      total: eligibleOrders.length,
+      limit: Number(limit),
+      offset: Number(offset)
+    });
+  } catch (error) {
+    console.error('Error fetching eligible orders:', error);
+    res.status(500).json({ error: 'Failed to fetch eligible orders' });
+  }
+});
+
+// Bulk manual sync orders (bypasses time restrictions)
+router.post('/admin/fred/bulk-sync', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { orderIds } = req.body;
+    
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      return res.status(400).json({ error: 'orderIds array is required' });
+    }
+    
+    console.log(`📋 Bulk manual sync triggered for ${orderIds.length} orders`);
+    
+    const results = {
+      total: orderIds.length,
+      synced: 0,
+      failed: 0,
+      skipped: 0,
+      errors: [] as Array<{ orderId: string; error: string }>
+    };
+    
+    // Sync each order (force sync regardless of time window)
+    for (const orderId of orderIds) {
+      try {
+        const syncResult = await fredOrderSyncService.syncOrder(orderId, false);
+        
+        if (syncResult.success) {
+          results.synced++;
+        } else if (syncResult.unmappedSkus) {
+          results.skipped++;
+          results.errors.push({
+            orderId,
+            error: `Unmapped SKUs: ${syncResult.unmappedSkus.join(', ')}`
+          });
+        } else {
+          results.failed++;
+          results.errors.push({
+            orderId,
+            error: syncResult.error || 'Unknown error'
+          });
+        }
+      } catch (error) {
+        results.failed++;
+        results.errors.push({
+          orderId,
+          error: String(error)
+        });
+      }
+    }
+    
+    res.json({
+      success: true,
+      results
+    });
+  } catch (error) {
+    console.error('Error in bulk sync:', error);
+    res.status(500).json({ error: 'Failed to perform bulk sync' });
+  }
+});
+
 export default router;
