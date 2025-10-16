@@ -1,6 +1,6 @@
 import { storage } from '../storage';
 import { FredApiClient } from './fred-api-client';
-import { FredStockLevel } from '@shared/schema';
+import type { FredStockLevel, FredItem } from '@shared/schema';
 
 export class FredStockSyncService {
   private apiClient: FredApiClient | null = null;
