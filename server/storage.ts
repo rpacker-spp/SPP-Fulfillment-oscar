@@ -98,6 +98,36 @@ import {
   type InsertRolePermission,
   PERMISSIONS,
   type Permission,
+  fredSyncSettings,
+  type FredSyncSettings,
+  type InsertFredSyncSettings,
+  fredSyncStatus,
+  type FredSyncStatus,
+  fredItems,
+  type FredItem,
+  fredSuppliers,
+  type FredSupplier,
+  fredStockLevels,
+  type FredStockLevel,
+  fredInvoicesReceived,
+  type FredInvoiceReceived,
+  fredDepartments,
+  type FredDepartment,
+  fredCategories,
+  type FredCategory,
+  fredRebates,
+  type FredRebate,
+  fredSkuMappings,
+  type FredSkuMapping,
+  type InsertFredSkuMapping,
+  fredOrderSyncLogs,
+  type FredOrderSyncLog,
+  type InsertFredOrderSyncLog,
+  fredManualReviewQueue,
+  type FredManualReviewQueue,
+  type InsertFredManualReviewQueue,
+  fredPurchaseOrders,
+  type FredPurchaseOrder,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -328,6 +358,77 @@ export interface IStorage {
   // Invoice settings operations
   getInvoiceSetting(key: string): Promise<InvoiceSettings | undefined>;
   setInvoiceSetting(key: string, value: any): Promise<InvoiceSettings>;
+  
+  // Fred POS Integration operations
+  
+  // Fred sync settings
+  getFredSyncSettings(): Promise<FredSyncSettings | undefined>;
+  updateFredSyncSettings(settings: Partial<InsertFredSyncSettings>): Promise<FredSyncSettings>;
+  
+  // Fred sync status
+  getFredSyncStatus(dataType: string): Promise<FredSyncStatus | undefined>;
+  updateFredSyncStatus(dataType: string, updates: Partial<FredSyncStatus>): Promise<FredSyncStatus>;
+  getAllFredSyncStatus(): Promise<FredSyncStatus[]>;
+  
+  // Fred items
+  upsertFredItems(items: Partial<FredItem>[]): Promise<void>;
+  getFredItemByBarcode(barcode: string): Promise<FredItem | undefined>;
+  getFredItemBySku(sku: string): Promise<FredItem | undefined>;
+  getFredItemById(itemId: number): Promise<FredItem | undefined>;
+  searchFredItems(query: string, limit?: number): Promise<FredItem[]>;
+  getAllFredItems(limit?: number, offset?: number): Promise<FredItem[]>;
+  countFredItems(): Promise<number>;
+  
+  // Fred suppliers
+  upsertFredSuppliers(suppliers: Partial<FredSupplier>[]): Promise<void>;
+  getFredSupplierById(supplierId: number): Promise<FredSupplier | undefined>;
+  getAllFredSuppliers(): Promise<FredSupplier[]>;
+  
+  // Fred stock levels
+  upsertFredStockLevels(stockLevels: Partial<FredStockLevel>[]): Promise<void>;
+  getFredStockByItemId(itemId: number): Promise<FredStockLevel | undefined>;
+  getFredLowStockItems(threshold: number): Promise<FredItem[]>;
+  
+  // Fred invoices received
+  upsertFredInvoicesReceived(invoices: Partial<FredInvoiceReceived>[]): Promise<void>;
+  getFredInvoicesByDateRange(startDate: Date, endDate: Date): Promise<FredInvoiceReceived[]>;
+  getFredInvoicesBySupplierId(supplierId: number): Promise<FredInvoiceReceived[]>;
+  
+  // Fred departments and categories
+  upsertFredDepartments(departments: Partial<FredDepartment>[]): Promise<void>;
+  upsertFredCategories(categories: Partial<FredCategory>[]): Promise<void>;
+  getAllFredDepartments(): Promise<FredDepartment[]>;
+  getAllFredCategories(): Promise<FredCategory[]>;
+  
+  // Fred rebates
+  upsertFredRebates(rebates: Partial<FredRebate>[]): Promise<void>;
+  getActiveFredRebates(): Promise<FredRebate[]>;
+  
+  // Fred SKU mappings
+  createFredSkuMapping(mapping: InsertFredSkuMapping): Promise<FredSkuMapping>;
+  updateFredSkuMapping(id: number, updates: Partial<InsertFredSkuMapping>): Promise<FredSkuMapping>;
+  getFredSkuMapping(bigcommerceSku: string): Promise<FredSkuMapping | undefined>;
+  getUnmappedFredSkus(limit?: number): Promise<string[]>;
+  searchFredSkuMappings(query: string): Promise<FredSkuMapping[]>;
+  
+  // Fred order sync logs
+  createFredOrderSyncLog(log: InsertFredOrderSyncLog): Promise<FredOrderSyncLog>;
+  updateFredOrderSyncLog(id: number, updates: Partial<InsertFredOrderSyncLog>): Promise<FredOrderSyncLog>;
+  getFredOrderSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
+  getFredOrderSyncLogs(limit?: number, status?: string): Promise<FredOrderSyncLog[]>;
+  getFredOrderSyncErrors(limit?: number): Promise<FredOrderSyncLog[]>;
+  
+  // Fred manual review queue
+  createFredManualReviewItem(item: InsertFredManualReviewQueue): Promise<FredManualReviewQueue>;
+  updateFredManualReviewItem(id: number, updates: Partial<InsertFredManualReviewQueue>): Promise<FredManualReviewQueue>;
+  getFredManualReviewQueue(status?: string): Promise<FredManualReviewQueue[]>;
+  getFredManualReviewByOrderId(orderId: string): Promise<FredManualReviewQueue | undefined>;
+  resolveFredManualReviewItem(id: number, resolvedBy: string, notes?: string): Promise<void>;
+  
+  // Fred purchase orders
+  upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
+  getFredPurchaseOrderById(purchaseOrderId: number): Promise<FredPurchaseOrder | undefined>;
+  getFredPurchaseOrdersBySupplierId(supplierId: number): Promise<FredPurchaseOrder[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -2274,6 +2375,648 @@ export class DatabaseStorage implements IStorage {
 
   async deletePendingOrder(id: number): Promise<void> {
     await db.delete(pendingOrderProcessing).where(eq(pendingOrderProcessing.id, id));
+  }
+
+  // Fred POS Integration implementations
+  
+  // Fred sync settings methods
+  async getFredSyncSettings(): Promise<FredSyncSettings | undefined> {
+    const [settings] = await db
+      .select()
+      .from(fredSyncSettings)
+      .limit(1);
+    return settings;
+  }
+
+  async updateFredSyncSettings(settings: Partial<InsertFredSyncSettings>): Promise<FredSyncSettings> {
+    const existing = await this.getFredSyncSettings();
+    if (existing) {
+      const [updated] = await db
+        .update(fredSyncSettings)
+        .set({
+          ...settings,
+          updatedAt: new Date()
+        })
+        .where(eq(fredSyncSettings.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(fredSyncSettings)
+        .values(settings)
+        .returning();
+      return created;
+    }
+  }
+  
+  // Fred sync status methods
+  async getFredSyncStatus(dataType: string): Promise<FredSyncStatus | undefined> {
+    const [status] = await db
+      .select()
+      .from(fredSyncStatus)
+      .where(eq(fredSyncStatus.dataType, dataType))
+      .limit(1);
+    return status;
+  }
+
+  async updateFredSyncStatus(dataType: string, updates: Partial<FredSyncStatus>): Promise<FredSyncStatus> {
+    const existing = await this.getFredSyncStatus(dataType);
+    if (existing) {
+      const [updated] = await db
+        .update(fredSyncStatus)
+        .set({
+          ...updates,
+          updatedAt: new Date()
+        })
+        .where(eq(fredSyncStatus.dataType, dataType))
+        .returning();
+      return updated;
+    } else {
+      const [created] = await db
+        .insert(fredSyncStatus)
+        .values({
+          dataType,
+          ...updates
+        })
+        .returning();
+      return created;
+    }
+  }
+
+  async getAllFredSyncStatus(): Promise<FredSyncStatus[]> {
+    return db
+      .select()
+      .from(fredSyncStatus)
+      .orderBy(desc(fredSyncStatus.updatedAt));
+  }
+  
+  // Fred items methods
+  async upsertFredItems(items: Partial<FredItem>[]): Promise<void> {
+    if (items.length === 0) return;
+    
+    for (const item of items) {
+      if (!item.itemId) continue;
+      
+      await db
+        .insert(fredItems)
+        .values({
+          ...item,
+          itemId: item.itemId,
+          syncedAt: new Date(),
+          updatedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredItems.itemId,
+          set: {
+            ...item,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getFredItemByBarcode(barcode: string): Promise<FredItem | undefined> {
+    const [item] = await db
+      .select()
+      .from(fredItems)
+      .where(eq(fredItems.barcode, barcode))
+      .limit(1);
+    return item;
+  }
+
+  async getFredItemBySku(sku: string): Promise<FredItem | undefined> {
+    const [item] = await db
+      .select()
+      .from(fredItems)
+      .where(eq(fredItems.sku, sku))
+      .limit(1);
+    return item;
+  }
+
+  async getFredItemById(itemId: number): Promise<FredItem | undefined> {
+    const [item] = await db
+      .select()
+      .from(fredItems)
+      .where(eq(fredItems.itemId, itemId))
+      .limit(1);
+    return item;
+  }
+
+  async searchFredItems(query: string, limit: number = 50): Promise<FredItem[]> {
+    return db
+      .select()
+      .from(fredItems)
+      .where(
+        or(
+          ilike(fredItems.itemName, `%${query}%`),
+          ilike(fredItems.description, `%${query}%`),
+          ilike(fredItems.barcode, `%${query}%`),
+          ilike(fredItems.sku, `%${query}%`)
+        )
+      )
+      .limit(limit);
+  }
+
+  async getAllFredItems(limit: number = 1000, offset: number = 0): Promise<FredItem[]> {
+    return db
+      .select()
+      .from(fredItems)
+      .orderBy(fredItems.itemId)
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async countFredItems(): Promise<number> {
+    const [result] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(fredItems);
+    return result?.count || 0;
+  }
+  
+  // Fred suppliers methods
+  async upsertFredSuppliers(suppliers: Partial<FredSupplier>[]): Promise<void> {
+    if (suppliers.length === 0) return;
+    
+    for (const supplier of suppliers) {
+      if (!supplier.supplierId) continue;
+      
+      await db
+        .insert(fredSuppliers)
+        .values({
+          ...supplier,
+          supplierId: supplier.supplierId,
+          syncedAt: new Date(),
+          updatedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredSuppliers.supplierId,
+          set: {
+            ...supplier,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getFredSupplierById(supplierId: number): Promise<FredSupplier | undefined> {
+    const [supplier] = await db
+      .select()
+      .from(fredSuppliers)
+      .where(eq(fredSuppliers.supplierId, supplierId))
+      .limit(1);
+    return supplier;
+  }
+
+  async getAllFredSuppliers(): Promise<FredSupplier[]> {
+    return db
+      .select()
+      .from(fredSuppliers)
+      .orderBy(fredSuppliers.name);
+  }
+  
+  // Fred stock levels methods
+  async upsertFredStockLevels(stockLevels: Partial<FredStockLevel>[]): Promise<void> {
+    if (stockLevels.length === 0) return;
+    
+    for (const stockLevel of stockLevels) {
+      if (!stockLevel.itemId) continue;
+      
+      // Get the latest existing stock level for comparison
+      const [existing] = await db
+        .select()
+        .from(fredStockLevels)
+        .where(eq(fredStockLevels.itemId, stockLevel.itemId))
+        .orderBy(desc(fredStockLevels.syncedAt))
+        .limit(1);
+      
+      const previousLevel = existing?.stockOnHand;
+      const changeAmount = stockLevel.stockOnHand && previousLevel 
+        ? Number(stockLevel.stockOnHand) - Number(previousLevel) 
+        : null;
+      
+      await db
+        .insert(fredStockLevels)
+        .values({
+          ...stockLevel,
+          itemId: stockLevel.itemId,
+          previousLevel,
+          changeAmount: changeAmount?.toString(),
+          syncedAt: new Date()
+        });
+    }
+  }
+
+  async getFredStockByItemId(itemId: number): Promise<FredStockLevel | undefined> {
+    const [stockLevel] = await db
+      .select()
+      .from(fredStockLevels)
+      .where(eq(fredStockLevels.itemId, itemId))
+      .orderBy(desc(fredStockLevels.syncedAt))
+      .limit(1);
+    return stockLevel;
+  }
+
+  async getFredLowStockItems(threshold: number): Promise<FredItem[]> {
+    return db
+      .select()
+      .from(fredItems)
+      .where(
+        and(
+          lte(fredItems.availableStock, threshold.toString()),
+          eq(fredItems.isActive, true)
+        )
+      )
+      .orderBy(fredItems.availableStock);
+  }
+  
+  // Fred invoices received methods
+  async upsertFredInvoicesReceived(invoices: Partial<FredInvoiceReceived>[]): Promise<void> {
+    if (invoices.length === 0) return;
+    
+    for (const invoice of invoices) {
+      if (!invoice.invoiceId) continue;
+      
+      await db
+        .insert(fredInvoicesReceived)
+        .values({
+          ...invoice,
+          invoiceId: invoice.invoiceId,
+          syncedAt: new Date(),
+          updatedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredInvoicesReceived.invoiceId,
+          set: {
+            ...invoice,
+            syncedAt: new Date(),
+            updatedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getFredInvoicesByDateRange(startDate: Date, endDate: Date): Promise<FredInvoiceReceived[]> {
+    return db
+      .select()
+      .from(fredInvoicesReceived)
+      .where(
+        and(
+          gte(fredInvoicesReceived.invoiceDate, startDate),
+          lte(fredInvoicesReceived.invoiceDate, endDate)
+        )
+      )
+      .orderBy(desc(fredInvoicesReceived.invoiceDate));
+  }
+
+  async getFredInvoicesBySupplierId(supplierId: number): Promise<FredInvoiceReceived[]> {
+    return db
+      .select()
+      .from(fredInvoicesReceived)
+      .where(eq(fredInvoicesReceived.supplierId, supplierId))
+      .orderBy(desc(fredInvoicesReceived.invoiceDate));
+  }
+  
+  // Fred departments and categories methods
+  async upsertFredDepartments(departments: Partial<FredDepartment>[]): Promise<void> {
+    if (departments.length === 0) return;
+    
+    for (const department of departments) {
+      if (!department.departmentId) continue;
+      
+      await db
+        .insert(fredDepartments)
+        .values({
+          ...department,
+          departmentId: department.departmentId,
+          syncedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredDepartments.departmentId,
+          set: {
+            ...department,
+            syncedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async upsertFredCategories(categories: Partial<FredCategory>[]): Promise<void> {
+    if (categories.length === 0) return;
+    
+    for (const category of categories) {
+      if (!category.categoryId) continue;
+      
+      await db
+        .insert(fredCategories)
+        .values({
+          ...category,
+          categoryId: category.categoryId,
+          syncedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredCategories.categoryId,
+          set: {
+            ...category,
+            syncedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getAllFredDepartments(): Promise<FredDepartment[]> {
+    return db
+      .select()
+      .from(fredDepartments)
+      .orderBy(fredDepartments.departmentName);
+  }
+
+  async getAllFredCategories(): Promise<FredCategory[]> {
+    return db
+      .select()
+      .from(fredCategories)
+      .orderBy(fredCategories.categoryName);
+  }
+  
+  // Fred rebates methods
+  async upsertFredRebates(rebates: Partial<FredRebate>[]): Promise<void> {
+    if (rebates.length === 0) return;
+    
+    for (const rebate of rebates) {
+      if (!rebate.itemRebateId) continue;
+      
+      await db
+        .insert(fredRebates)
+        .values({
+          ...rebate,
+          itemRebateId: rebate.itemRebateId,
+          syncedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredRebates.itemRebateId,
+          set: {
+            ...rebate,
+            syncedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getActiveFredRebates(): Promise<FredRebate[]> {
+    const now = new Date();
+    return db
+      .select()
+      .from(fredRebates)
+      .where(
+        and(
+          lte(fredRebates.startDate, now),
+          gte(fredRebates.endDate, now)
+        )
+      )
+      .orderBy(fredRebates.itemId);
+  }
+  
+  // Fred SKU mappings methods
+  async createFredSkuMapping(mapping: InsertFredSkuMapping): Promise<FredSkuMapping> {
+    const [created] = await db
+      .insert(fredSkuMappings)
+      .values({
+        ...mapping,
+        mappedAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date()
+      })
+      .returning();
+    return created;
+  }
+
+  async updateFredSkuMapping(id: number, updates: Partial<InsertFredSkuMapping>): Promise<FredSkuMapping> {
+    const [updated] = await db
+      .update(fredSkuMappings)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(fredSkuMappings.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getFredSkuMapping(bigcommerceSku: string): Promise<FredSkuMapping | undefined> {
+    const [mapping] = await db
+      .select()
+      .from(fredSkuMappings)
+      .where(eq(fredSkuMappings.bigcommerceSku, bigcommerceSku))
+      .limit(1);
+    return mapping;
+  }
+
+  async getUnmappedFredSkus(limit: number = 100): Promise<string[]> {
+    // Get orders with items that don't have mappings
+    const unmappedSkusResult = await db
+      .selectDistinct({ sku: orders.items })
+      .from(orders)
+      .leftJoin(fredSkuMappings, sql`false`) // We'll handle the join logic manually
+      .where(
+        sql`NOT EXISTS (
+          SELECT 1 FROM ${fredSkuMappings} 
+          WHERE ${fredSkuMappings.bigcommerceSku} = ANY(
+            SELECT jsonb_array_elements(${orders.items}) ->> 'sku'
+          )
+        )`
+      )
+      .limit(limit);
+    
+    // Extract unique SKUs from the JSON items
+    const uniqueSkus = new Set<string>();
+    for (const row of unmappedSkusResult) {
+      if (row.sku && Array.isArray(row.sku)) {
+        for (const item of row.sku as any[]) {
+          if (item.sku && !uniqueSkus.has(item.sku)) {
+            uniqueSkus.add(item.sku);
+            if (uniqueSkus.size >= limit) break;
+          }
+        }
+        if (uniqueSkus.size >= limit) break;
+      }
+    }
+    
+    return Array.from(uniqueSkus);
+  }
+
+  async searchFredSkuMappings(query: string): Promise<FredSkuMapping[]> {
+    return db
+      .select()
+      .from(fredSkuMappings)
+      .where(
+        or(
+          ilike(fredSkuMappings.bigcommerceSku, `%${query}%`),
+          ilike(fredSkuMappings.fredBarcode, `%${query}%`),
+          ilike(fredSkuMappings.notes, `%${query}%`)
+        )
+      )
+      .orderBy(desc(fredSkuMappings.updatedAt));
+  }
+  
+  // Fred order sync logs methods
+  async createFredOrderSyncLog(log: InsertFredOrderSyncLog): Promise<FredOrderSyncLog> {
+    const [created] = await db
+      .insert(fredOrderSyncLogs)
+      .values({
+        ...log,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      })
+      .returning();
+    return created;
+  }
+
+  async updateFredOrderSyncLog(id: number, updates: Partial<InsertFredOrderSyncLog>): Promise<FredOrderSyncLog> {
+    const [updated] = await db
+      .update(fredOrderSyncLogs)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(fredOrderSyncLogs.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getFredOrderSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(fredOrderSyncLogs)
+      .where(eq(fredOrderSyncLogs.bigcommerceOrderId, orderId))
+      .orderBy(desc(fredOrderSyncLogs.createdAt))
+      .limit(1);
+    return log;
+  }
+
+  async getFredOrderSyncLogs(limit: number = 100, status?: string): Promise<FredOrderSyncLog[]> {
+    let query = db
+      .select()
+      .from(fredOrderSyncLogs);
+    
+    if (status) {
+      query = query.where(eq(fredOrderSyncLogs.syncStatus, status));
+    }
+    
+    return query
+      .orderBy(desc(fredOrderSyncLogs.createdAt))
+      .limit(limit);
+  }
+
+  async getFredOrderSyncErrors(limit: number = 50): Promise<FredOrderSyncLog[]> {
+    return db
+      .select()
+      .from(fredOrderSyncLogs)
+      .where(eq(fredOrderSyncLogs.syncStatus, 'failed'))
+      .orderBy(desc(fredOrderSyncLogs.createdAt))
+      .limit(limit);
+  }
+  
+  // Fred manual review queue methods
+  async createFredManualReviewItem(item: InsertFredManualReviewQueue): Promise<FredManualReviewQueue> {
+    const [created] = await db
+      .insert(fredManualReviewQueue)
+      .values({
+        ...item,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      })
+      .returning();
+    return created;
+  }
+
+  async updateFredManualReviewItem(id: number, updates: Partial<InsertFredManualReviewQueue>): Promise<FredManualReviewQueue> {
+    const [updated] = await db
+      .update(fredManualReviewQueue)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(fredManualReviewQueue.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getFredManualReviewQueue(status?: string): Promise<FredManualReviewQueue[]> {
+    let query = db
+      .select()
+      .from(fredManualReviewQueue);
+    
+    if (status) {
+      query = query.where(eq(fredManualReviewQueue.reviewStatus, status));
+    }
+    
+    return query
+      .orderBy(desc(fredManualReviewQueue.priority))
+      .orderBy(fredManualReviewQueue.createdAt);
+  }
+
+  async getFredManualReviewByOrderId(orderId: string): Promise<FredManualReviewQueue | undefined> {
+    const [item] = await db
+      .select()
+      .from(fredManualReviewQueue)
+      .where(eq(fredManualReviewQueue.bigcommerceOrderId, orderId))
+      .limit(1);
+    return item;
+  }
+
+  async resolveFredManualReviewItem(id: number, resolvedBy: string, notes?: string): Promise<void> {
+    await db
+      .update(fredManualReviewQueue)
+      .set({
+        reviewStatus: 'resolved',
+        resolvedBy,
+        resolvedAt: new Date(),
+        resolutionNotes: notes,
+        updatedAt: new Date()
+      })
+      .where(eq(fredManualReviewQueue.id, id));
+  }
+  
+  // Fred purchase orders methods
+  async upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void> {
+    if (orders.length === 0) return;
+    
+    for (const order of orders) {
+      if (!order.purchaseOrderId) continue;
+      
+      await db
+        .insert(fredPurchaseOrders)
+        .values({
+          ...order,
+          purchaseOrderId: order.purchaseOrderId,
+          syncedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: fredPurchaseOrders.purchaseOrderId,
+          set: {
+            ...order,
+            syncedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getFredPurchaseOrderById(purchaseOrderId: number): Promise<FredPurchaseOrder | undefined> {
+    const [order] = await db
+      .select()
+      .from(fredPurchaseOrders)
+      .where(eq(fredPurchaseOrders.purchaseOrderId, purchaseOrderId))
+      .limit(1);
+    return order;
+  }
+
+  async getFredPurchaseOrdersBySupplierId(supplierId: number): Promise<FredPurchaseOrder[]> {
+    return db
+      .select()
+      .from(fredPurchaseOrders)
+      .where(eq(fredPurchaseOrders.supplierId, supplierId))
+      .orderBy(desc(fredPurchaseOrders.createdDate));
   }
 }
 

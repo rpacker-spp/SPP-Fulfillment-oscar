@@ -35,6 +35,7 @@ import { ShippingConsignmentsService, B2BShippingService } from './shipping-cons
 import OpenAI from "openai";
 import { calculateGstFromInclusive } from "../shared/gst-calculator";
 import { QuoteRulesEngine } from "./quote-rules-engine";
+import fredRoutes from './routes/fred-routes';
 
 // Initialize OpenAI client
 const openai = new OpenAI({
@@ -71,7 +72,7 @@ async function requireAdmin(req: Request, res: any, next: any) {
 }
 
 // Permission-based authorization middleware
-function requirePermission(permission: string) {
+export function requirePermission(permission: string) {
   return async (req: Request, res: any, next: any) => {
     try {
       const currentUserEmail = req.user?.email;
@@ -15584,6 +15585,9 @@ ${urls}`
       });
     }
   });
+
+  // Register Fred POS integration routes
+  app.use('/api', fredRoutes);
 
   const httpServer = createServer(app);
   return httpServer;

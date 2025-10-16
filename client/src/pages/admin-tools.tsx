@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -70,6 +70,13 @@ export default function AdminTools() {
       icon: TrendingUp,
       href: "/admin/fast-movers",
       color: "text-emerald-600"
+    },
+    {
+      title: "Fred POS Integration",
+      description: "Manage bi-directional sync between BigCommerce and Fred POS for orders, products, stock, and suppliers",
+      icon: ShoppingCart,
+      href: "/admin/fred-integration",
+      color: "text-red-600"
     }
   ];
 

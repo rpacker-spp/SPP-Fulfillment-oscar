@@ -1396,3 +1396,401 @@ export const insertPendingOrderProcessingSchema = createInsertSchema(pendingOrde
   updatedAt: true
 });
 export type InsertPendingOrderProcessing = z.infer<typeof insertPendingOrderProcessingSchema>;
+
+// Fred POS Integration Tables
+
+// Fred sync configuration and settings
+export const fredSyncSettings = pgTable("fred_sync_settings", {
+  id: serial("id").primaryKey(),
+  environment: text("environment").notNull().default("dev"), // 'dev' or 'prod'
+  fredApiKey: text("fred_api_key"), // Encrypted API key
+  fredApiUrl: text("fred_api_url").default("https://api-qat.fred.com.au/apis/v1.2"),
+  enabled: boolean("enabled").default(false),
+  
+  // Automated sync settings
+  autoSyncEnabled: boolean("auto_sync_enabled").default(false),
+  autoSyncStartHour: integer("auto_sync_start_hour").default(20), // 8pm
+  autoSyncEndHour: integer("auto_sync_end_hour").default(7), // 7am
+  batchSize: integer("batch_size").default(10),
+  syncIntervalMinutes: integer("sync_interval_minutes").default(5),
+  
+  // Data sync settings
+  itemSyncEnabled: boolean("item_sync_enabled").default(true),
+  stockSyncEnabled: boolean("stock_sync_enabled").default(true),
+  supplierSyncEnabled: boolean("supplier_sync_enabled").default(true),
+  invoiceSyncEnabled: boolean("invoice_sync_enabled").default(true),
+  categorySyncEnabled: boolean("category_sync_enabled").default(true),
+  
+  // Order sync settings
+  orderSyncEnabled: boolean("order_sync_enabled").default(false),
+  syncOrderStatuses: text("sync_order_statuses").array().default(sql`ARRAY['Shipped', 'Complete']`),
+  dryRunMode: boolean("dry_run_mode").default(false),
+  
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+// Fred sync status tracking
+export const fredSyncStatus = pgTable("fred_sync_status", {
+  id: serial("id").primaryKey(),
+  dataType: text("data_type").notNull(), // 'items', 'stock', 'suppliers', 'invoices', 'categories', 'rebates'
+  lastSyncedAt: timestamp("last_synced_at"),
+  lastSuccessfulSync: timestamp("last_successful_sync"),
+  lastFailedSync: timestamp("last_failed_sync"),
+  lastError: text("last_error"),
+  recordCount: integer("record_count").default(0),
+  syncDuration: integer("sync_duration"), // milliseconds
+  syncStatus: text("sync_status").default("idle"), // 'idle', 'syncing', 'success', 'failed'
+  nextScheduledSync: timestamp("next_scheduled_sync"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  dataTypeIdx: uniqueIndex("fred_sync_status_data_type_idx").on(table.dataType)
+}));
+
+// Fred items/products
+export const fredItems = pgTable("fred_items", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull(), // Fred internal ID
+  hqId: integer("hq_id"), // Fred HQ ID
+  barcode: text("barcode"),
+  sku: text("sku"),
+  itemName: text("item_name"),
+  description: text("description"),
+  categoryId: integer("category_id"),
+  departmentId: integer("department_id"),
+  supplierId: integer("supplier_id"),
+  
+  // Pricing
+  retailPrice: numeric("retail_price"),
+  costPrice: numeric("cost_price"),
+  taxAmount: numeric("tax_amount"),
+  
+  // Stock
+  stockOnHand: numeric("stock_on_hand").default("0"),
+  reservedStock: numeric("reserved_stock").default("0"),
+  availableStock: numeric("available_stock").default("0"),
+  minimumStock: numeric("minimum_stock"),
+  maximumStock: numeric("maximum_stock"),
+  
+  // Status
+  isActive: boolean("is_active").default(true),
+  isScript: boolean("is_script").default(false), // Prescription item
+  scriptNumber: integer("script_number"),
+  
+  // Metadata
+  fredModifiedDate: timestamp("fred_modified_date"),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  itemIdIdx: uniqueIndex("fred_items_item_id_idx").on(table.itemId),
+  barcodeIdx: index("fred_items_barcode_idx").on(table.barcode),
+  skuIdx: index("fred_items_sku_idx").on(table.sku),
+  hqIdIdx: index("fred_items_hq_id_idx").on(table.hqId)
+}));
+
+// Fred suppliers
+export const fredSuppliers = pgTable("fred_suppliers", {
+  id: serial("id").primaryKey(),
+  supplierId: integer("supplier_id").notNull().unique(),
+  appCatHqId: integer("app_cat_hq_id"),
+  name: text("name"),
+  code: text("code"),
+  abn: text("abn"),
+  
+  // Contact
+  addressLine1: text("address_line_1"),
+  addressLine2: text("address_line_2"),
+  city: text("city"),
+  state: text("state"),
+  postCode: text("post_code"),
+  email: text("email"),
+  phoneNumber: text("phone_number"),
+  faxNumber: text("fax_number"),
+  
+  // Settings
+  applyTax: boolean("apply_tax").default(true),
+  isManufacturer: boolean("is_manufacturer").default(false),
+  isTransfer: boolean("is_transfer").default(false),
+  isActive: boolean("is_active").default(true),
+  isGatewaySupported: boolean("is_gateway_supported").default(false),
+  minimumOrderAmount: numeric("minimum_order_amount"),
+  
+  remarks: text("remarks"),
+  fredModifiedDate: timestamp("fred_modified_date"),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+// Fred stock levels (real-time tracking)
+export const fredStockLevels = pgTable("fred_stock_levels", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull(),
+  hqId: integer("hq_id"),
+  barcode: text("barcode"),
+  stockOnHand: numeric("stock_on_hand").notNull(),
+  reservedStock: numeric("reserved_stock").default("0"),
+  availableStock: numeric("available_stock").notNull(),
+  previousLevel: numeric("previous_level"),
+  changeAmount: numeric("change_amount"),
+  changeReason: text("change_reason"),
+  fredModifiedDate: timestamp("fred_modified_date"),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  itemIdIdx: index("fred_stock_levels_item_id_idx").on(table.itemId),
+  syncedAtIdx: index("fred_stock_levels_synced_at_idx").on(table.syncedAt)
+}));
+
+// Fred invoices received (purchase order tracking)
+export const fredInvoicesReceived = pgTable("fred_invoices_received", {
+  id: serial("id").primaryKey(),
+  invoiceId: integer("invoice_id").notNull(),
+  purchaseOrderId: integer("purchase_order_id"),
+  supplierId: integer("supplier_id"),
+  supplierName: text("supplier_name"),
+  invoiceNumber: text("invoice_number"),
+  invoiceDate: timestamp("invoice_date"),
+  receivedDate: timestamp("received_date"),
+  
+  // Financial
+  totalAmount: numeric("total_amount"),
+  totalTax: numeric("total_tax"),
+  totalExTax: numeric("total_ex_tax"),
+  discountAmount: numeric("discount_amount"),
+  
+  // Line items (stored as JSON for flexibility)
+  lineItems: jsonb("line_items").$type<Array<{
+    itemId: number;
+    barcode: string;
+    description: string;
+    quantityOrdered: number;
+    quantityReceived: number;
+    unitCost: number;
+    totalCost: number;
+    tax: number;
+  }>>(),
+  
+  status: text("status"), // 'pending', 'partial', 'complete', 'cancelled'
+  notes: text("notes"),
+  
+  fredModifiedDate: timestamp("fred_modified_date"),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  invoiceIdIdx: uniqueIndex("fred_invoices_received_invoice_id_idx").on(table.invoiceId),
+  supplierIdIdx: index("fred_invoices_received_supplier_id_idx").on(table.supplierId),
+  invoiceDateIdx: index("fred_invoices_received_invoice_date_idx").on(table.invoiceDate)
+}));
+
+// Fred departments and categories
+export const fredDepartments = pgTable("fred_departments", {
+  id: serial("id").primaryKey(),
+  departmentId: integer("department_id").notNull().unique(),
+  departmentName: text("department_name"),
+  parentDepartmentId: integer("parent_department_id"),
+  isActive: boolean("is_active").default(true),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+
+export const fredCategories = pgTable("fred_categories", {
+  id: serial("id").primaryKey(),
+  categoryId: integer("category_id").notNull().unique(),
+  categoryName: text("category_name"),
+  departmentId: integer("department_id"),
+  parentCategoryId: integer("parent_category_id"),
+  isActive: boolean("is_active").default(true),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+
+// Fred rebates
+export const fredRebates = pgTable("fred_rebates", {
+  id: serial("id").primaryKey(),
+  itemRebateId: integer("item_rebate_id").notNull().unique(),
+  itemId: integer("item_id").notNull(),
+  appCatHqId: integer("app_cat_hq_id"),
+  startDate: timestamp("start_date"),
+  endDate: timestamp("end_date"),
+  rebateAmount: numeric("rebate_amount"),
+  rebateType: text("rebate_type"), // 'EveryDay' or 'Promotional'
+  fredModifiedDate: timestamp("fred_modified_date"),
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  itemIdIdx: index("fred_rebates_item_id_idx").on(table.itemId)
+}));
+
+// SKU mapping between BigCommerce and Fred
+export const fredSkuMappings = pgTable("fred_sku_mappings", {
+  id: serial("id").primaryKey(),
+  bigcommerceSku: text("bigcommerce_sku").notNull(),
+  fredItemId: integer("fred_item_id"),
+  fredBarcode: text("fred_barcode"),
+  fredHqId: integer("fred_hq_id"),
+  
+  // Mapping metadata
+  mappingType: text("mapping_type").default("manual"), // 'manual', 'auto', 'suggested'
+  confidence: numeric("confidence"), // For auto-mappings
+  mappedBy: text("mapped_by"),
+  mappedAt: timestamp("mapped_at"),
+  
+  // Validation
+  isVerified: boolean("is_verified").default(false),
+  verifiedBy: text("verified_by"),
+  verifiedAt: timestamp("verified_at"),
+  
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  bigcommerceSkuIdx: uniqueIndex("fred_sku_mappings_bc_sku_idx").on(table.bigcommerceSku),
+  fredItemIdIdx: index("fred_sku_mappings_fred_item_id_idx").on(table.fredItemId)
+}));
+
+// Order sync logs to Fred
+export const fredOrderSyncLogs = pgTable("fred_order_sync_logs", {
+  id: serial("id").primaryKey(),
+  bigcommerceOrderId: text("bigcommerce_order_id").notNull(),
+  fredTransactionNumber: text("fred_transaction_number"),
+  
+  // Sync details
+  syncStatus: text("sync_status").notNull(), // 'pending', 'success', 'failed', 'manual_review', 'skipped'
+  syncAttempts: integer("sync_attempts").default(0),
+  lastAttemptAt: timestamp("last_attempt_at"),
+  syncedAt: timestamp("synced_at"),
+  
+  // Error tracking
+  errorMessage: text("error_message"),
+  errorDetails: jsonb("error_details").$type<Record<string, any>>(),
+  unmappedSkus: text("unmapped_skus").array(),
+  
+  // Request/response
+  requestPayload: jsonb("request_payload").$type<Record<string, any>>(),
+  responsePayload: jsonb("response_payload").$type<Record<string, any>>(),
+  
+  // Processing metadata
+  environment: text("environment").default("dev"),
+  dryRun: boolean("dry_run").default(false),
+  processedBy: text("processed_by"),
+  
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdIdx: index("fred_order_sync_logs_order_id_idx").on(table.bigcommerceOrderId),
+  syncStatusIdx: index("fred_order_sync_logs_status_idx").on(table.syncStatus),
+  createdAtIdx: index("fred_order_sync_logs_created_at_idx").on(table.createdAt)
+}));
+
+// Manual review queue for unmapped SKUs
+export const fredManualReviewQueue = pgTable("fred_manual_review_queue", {
+  id: serial("id").primaryKey(),
+  bigcommerceOrderId: text("bigcommerce_order_id").notNull(),
+  orderDate: timestamp("order_date"),
+  orderStatus: text("order_status"),
+  customerName: text("customer_name"),
+  orderTotal: numeric("order_total"),
+  
+  // Review details
+  reviewStatus: text("review_status").default("pending"), // 'pending', 'in_review', 'resolved', 'skipped'
+  reviewReason: text("review_reason"), // 'unmapped_sku', 'price_mismatch', 'stock_issue', etc.
+  unmappedSkus: jsonb("unmapped_skus").$type<Array<{
+    sku: string;
+    productName: string;
+    quantity: number;
+    price: number;
+  }>>(),
+  
+  // Resolution
+  resolvedBy: text("resolved_by"),
+  resolvedAt: timestamp("resolved_at"),
+  resolutionNotes: text("resolution_notes"),
+  
+  // Priority
+  priority: integer("priority").default(0), // Higher = more urgent
+  
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdIdx: uniqueIndex("fred_manual_review_queue_order_id_idx").on(table.bigcommerceOrderId),
+  reviewStatusIdx: index("fred_manual_review_queue_status_idx").on(table.reviewStatus),
+  priorityIdx: index("fred_manual_review_queue_priority_idx").on(table.priority)
+}));
+
+// Fred purchase orders
+export const fredPurchaseOrders = pgTable("fred_purchase_orders", {
+  id: serial("id").primaryKey(),
+  purchaseOrderId: integer("purchase_order_id").notNull().unique(),
+  purchaseOrderNumber: text("purchase_order_number"),
+  supplierId: integer("supplier_id"),
+  
+  // Dates
+  createdDate: timestamp("created_date"),
+  modifiedDate: timestamp("modified_date"),
+  sentDate: timestamp("sent_date"),
+  completedDate: timestamp("completed_date"),
+  cancelledDate: timestamp("cancelled_date"),
+  
+  // Status
+  purchaseOrderStatus: text("purchase_order_status"), // 'Approved', 'Partial', 'Closed', 'Unapproved'
+  purchaseOrderType: text("purchase_order_type"), // 'PurchaseOrder', 'TransferIn', 'TransferOut', 'ReturnForCredit'
+  isCancelled: boolean("is_cancelled").default(false),
+  
+  // Financial
+  completedValue: numeric("completed_value"),
+  
+  // Other
+  returnApprovalNumber: text("return_approval_number"),
+  gatewayId: integer("gateway_id"),
+  
+  syncedAt: timestamp("synced_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+
+// Add Fred types
+export type FredSyncSettings = typeof fredSyncSettings.$inferSelect;
+export type FredSyncStatus = typeof fredSyncStatus.$inferSelect;
+export type FredItem = typeof fredItems.$inferSelect;
+export type FredSupplier = typeof fredSuppliers.$inferSelect;
+export type FredStockLevel = typeof fredStockLevels.$inferSelect;
+export type FredInvoiceReceived = typeof fredInvoicesReceived.$inferSelect;
+export type FredDepartment = typeof fredDepartments.$inferSelect;
+export type FredCategory = typeof fredCategories.$inferSelect;
+export type FredRebate = typeof fredRebates.$inferSelect;
+export type FredSkuMapping = typeof fredSkuMappings.$inferSelect;
+export type FredOrderSyncLog = typeof fredOrderSyncLogs.$inferSelect;
+export type FredManualReviewQueue = typeof fredManualReviewQueue.$inferSelect;
+export type FredPurchaseOrder = typeof fredPurchaseOrders.$inferSelect;
+
+// Insert schemas
+export const insertFredSyncSettingsSchema = createInsertSchema(fredSyncSettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertFredSyncSettings = z.infer<typeof insertFredSyncSettingsSchema>;
+
+export const insertFredSkuMappingSchema = createInsertSchema(fredSkuMappings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertFredSkuMapping = z.infer<typeof insertFredSkuMappingSchema>;
+
+export const insertFredOrderSyncLogSchema = createInsertSchema(fredOrderSyncLogs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertFredOrderSyncLog = z.infer<typeof insertFredOrderSyncLogSchema>;
+
+export const insertFredManualReviewQueueSchema = createInsertSchema(fredManualReviewQueue).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertFredManualReviewQueue = z.infer<typeof insertFredManualReviewQueueSchema>;

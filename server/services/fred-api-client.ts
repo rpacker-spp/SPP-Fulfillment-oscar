@@ -1,0 +1,419 @@
+import { FredSyncSettings } from '@shared/schema';
+
+// Fred API configuration
+interface FredApiConfig {
+  apiKey: string;
+  apiUrl: string;
+  environment: 'dev' | 'prod';
+}
+
+// Response types
+interface FredAsyncResponse {
+  responseId: string;
+}
+
+interface FredSyncResponse<T> {
+  storeNumber?: string;
+  lastUpdatedDate?: string;
+  data?: T[];
+}
+
+interface FredErrorResponse {
+  type?: string;
+  title?: string;
+  status?: number;
+  detail?: string;
+  instance?: string;
+}
+
+// Request options
+interface FredRequestOptions {
+  maxRetries?: number;
+  pollInterval?: number; // milliseconds
+  maxPollTime?: number; // maximum time to poll in milliseconds
+}
+
+export class FredApiClient {
+  private config: FredApiConfig;
+  private defaultOptions: FredRequestOptions = {
+    maxRetries: 3,
+    pollInterval: 2000, // 2 seconds
+    maxPollTime: 120000, // 2 minutes
+  };
+
+  constructor(config: FredApiConfig) {
+    this.config = config;
+  }
+
+  /**
+   * Static factory method to create client from settings
+   */
+  static fromSettings(settings: FredSyncSettings): FredApiClient | null {
+    if (!settings.fredApiKey) {
+      return null;
+    }
+
+    return new FredApiClient({
+      apiKey: settings.fredApiKey,
+      apiUrl: settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2',
+      environment: settings.environment as 'dev' | 'prod'
+    });
+  }
+
+  /**
+   * Make a synchronous API call (for endpoints that return data directly)
+   */
+  async makeRequest<T>(
+    method: string,
+    endpoint: string,
+    body?: any,
+    options?: FredRequestOptions
+  ): Promise<T> {
+    const url = `${this.config.apiUrl}${endpoint}`;
+    const headers = {
+      'FredApiKey': this.config.apiKey,
+      'Content-Type': 'application/json',
+    };
+
+    const requestOptions: RequestInit = {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    };
+
+    let lastError: Error | null = null;
+    const maxRetries = options?.maxRetries || this.defaultOptions.maxRetries!;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(url, requestOptions);
+        
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({})) as FredErrorResponse;
+          throw new Error(
+            `Fred API Error ${response.status}: ${errorData.detail || errorData.title || response.statusText}`
+          );
+        }
+
+        return await response.json();
+      } catch (error) {
+        lastError = error as Error;
+        console.error(`Fred API request attempt ${attempt + 1} failed:`, error);
+        
+        if (attempt < maxRetries) {
+          // Exponential backoff
+          await this.sleep(Math.min(1000 * Math.pow(2, attempt), 10000));
+        }
+      }
+    }
+
+    throw lastError || new Error('Fred API request failed');
+  }
+
+  /**
+   * Make an asynchronous API call (returns responseId for polling)
+   */
+  async makeAsyncRequest<T>(
+    endpoint: string,
+    params?: Record<string, any>,
+    options?: FredRequestOptions
+  ): Promise<FredSyncResponse<T>> {
+    // Build query string
+    const queryParams = new URLSearchParams();
+    if (params) {
+      Object.entries(params).forEach(([key, value]) => {
+        if (value !== undefined && value !== null) {
+          queryParams.append(key, String(value));
+        }
+      });
+    }
+
+    const fullEndpoint = queryParams.toString() 
+      ? `${endpoint}?${queryParams.toString()}`
+      : endpoint;
+
+    // Step 1: Initiate async request
+    const asyncResponse = await this.makeRequest<FredAsyncResponse>(
+      'GET',
+      fullEndpoint,
+      undefined,
+      options
+    );
+
+    if (!asyncResponse.responseId) {
+      throw new Error('No responseId received from Fred API async request');
+    }
+
+    // Step 2: Poll for results
+    return await this.pollForResponse<T>(
+      asyncResponse.responseId,
+      endpoint.replace('-async', '-response'),
+      options
+    );
+  }
+
+  /**
+   * Poll for async response using responseId
+   */
+  private async pollForResponse<T>(
+    responseId: string,
+    responseEndpoint: string,
+    options?: FredRequestOptions
+  ): Promise<FredSyncResponse<T>> {
+    const pollInterval = options?.pollInterval || this.defaultOptions.pollInterval!;
+    const maxPollTime = options?.maxPollTime || this.defaultOptions.maxPollTime!;
+    const startTime = Date.now();
+
+    while (Date.now() - startTime < maxPollTime) {
+      try {
+        const response = await fetch(
+          `${this.config.apiUrl}${responseEndpoint}?responseId=${responseId}`,
+          {
+            headers: {
+              'FredApiKey': this.config.apiKey,
+            },
+          }
+        );
+
+        // 202 means still processing
+        if (response.status === 202) {
+          await this.sleep(pollInterval);
+          continue;
+        }
+
+        if (!response.ok) {
+          const errorData = await response.json().catch(() => ({})) as FredErrorResponse;
+          throw new Error(
+            `Fred API polling error ${response.status}: ${errorData.detail || response.statusText}`
+          );
+        }
+
+        return await response.json();
+      } catch (error) {
+        console.error('Error polling for Fred API response:', error);
+        throw error;
+      }
+    }
+
+    throw new Error(`Fred API polling timeout after ${maxPollTime}ms for responseId: ${responseId}`);
+  }
+
+  /**
+   * Specific API methods
+   */
+
+  // Items
+  async getItemsAsync(params?: {
+    itemId?: number;
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/items-async', params);
+  }
+
+  // Stock by HQ ID
+  async getStockByHqIdAsync(params?: {
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/itemsstockbyhqid-async', params);
+  }
+
+  // Suppliers
+  async getSuppliersAsync(params?: {
+    supplierId?: number;
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/suppliers-async', params);
+  }
+
+  // Invoices Received
+  async getInvoicesReceivedAsync(params?: {
+    fromDate?: string;
+    toDate?: string;
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/invoicesReceived-async', params);
+  }
+
+  // Purchase Orders
+  async getPurchaseOrdersAsync(params?: {
+    purchaseOrderId?: number;
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/purchaseorders-async', params);
+  }
+
+  // Department/Category Hierarchy
+  async getDepartmentCategoryHierarchyAsync(): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/storedepartmentcategoryhierarchy-async');
+  }
+
+  // Rebates
+  async getRebatesAsync(params?: {
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/itemrebates-async', params);
+  }
+
+  // Tenders
+  async getTendersAsync(): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/tenders-async');
+  }
+
+  /**
+   * Create a POS Sale (synchronous endpoint)
+   */
+  async createPosSale(saleData: {
+    referenceNumber: string;
+    comment?: string;
+    lines: Array<{
+      hqId?: number;
+      barcode?: string;
+      qty: number;
+      price: number;
+      tax: number;
+      scriptNumber?: number;
+    }>;
+    tenders: Array<{
+      tender: string;
+      value: number;
+    }>;
+  }): Promise<any> {
+    return this.makeRequest(
+      'POST',
+      '/fred-office/sales/ecommerce/possale',
+      saleData
+    );
+  }
+
+  /**
+   * Create a POS Order (synchronous endpoint)
+   */
+  async createPosOrder(orderData: {
+    referenceNumber: string;
+    loyaltyCardNumber?: string;
+    comment?: string;
+    lines: Array<{
+      hqId?: number;
+      barcode?: string;
+      qty: number;
+      price: number;
+      scriptNumber?: number;
+    }>;
+  }): Promise<any> {
+    return this.makeRequest(
+      'POST',
+      '/fred-office/sales/ecommerce/posorder',
+      orderData
+    );
+  }
+
+  /**
+   * Health check
+   */
+  async healthCheck(): Promise<boolean> {
+    try {
+      // Try a simple async request with minimal data
+      await this.makeAsyncRequest('/fred-office/tenders-async');
+      return true;
+    } catch (error) {
+      console.error('Fred API health check failed:', error);
+      return false;
+    }
+  }
+
+  /**
+   * Helper method to sleep for a given duration
+   */
+  private sleep(ms: number): Promise<void> {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+
+  /**
+   * Format date for Fred API (RFC3339)
+   */
+  static formatDate(date: Date): string {
+    return date.toISOString();
+  }
+
+  /**
+   * Parse Fred date string
+   */
+  static parseDate(dateStr: string): Date {
+    return new Date(dateStr);
+  }
+}
+
+// Export helper types for Fred API responses
+export interface FredItem {
+  itemId: number;
+  appCatHqId: number;
+  itemName: string;
+  barcode?: string;
+  supplierItems?: Array<{
+    supplierId: number;
+    reorderNumber: string;
+    packQuantity: number;
+    minimumOrder: number;
+  }>;
+  retailPrice?: number;
+  costPrice?: number;
+  taxAmount?: number;
+  stock?: number;
+  isScript?: boolean;
+  scriptNumber?: number;
+  createdDate?: string;
+  modifiedDate?: string;
+}
+
+export interface FredSupplier {
+  supplierId: number;
+  name: string;
+  code?: string;
+  abn?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postCode?: string;
+  email?: string;
+  phoneNumber?: string;
+  faxNumber?: string;
+  applyTax?: boolean;
+  isManufacturer?: boolean;
+  isTransfer?: boolean;
+  inActive?: boolean;
+  isGatewaySupported?: boolean;
+  minimumOrderAmount?: number;
+  remarks?: string;
+  createdDate?: string;
+  modifiedDate?: string;
+}
+
+export interface FredStockLevel {
+  appCatHqId: number;
+  stock: number;
+  createdDate?: string;
+  modifiedDate?: string;
+}
+
+export interface FredInvoiceReceived {
+  invoiceId: number;
+  invoiceNumber?: string;
+  supplierId?: number;
+  supplierName?: string;
+  invoiceDate?: string;
+  receivedDate?: string;
+  totalAmount?: number;
+  totalTax?: number;
+  status?: string;
+  lineItems?: Array<{
+    itemId: number;
+    barcode?: string;
+    description?: string;
+    quantityOrdered: number;
+    quantityReceived: number;
+    unitCost: number;
+    totalCost: number;
+    tax: number;
+  }>;
+}

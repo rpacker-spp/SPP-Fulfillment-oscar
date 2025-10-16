@@ -1,0 +1,374 @@
+import { Router } from 'express';
+import { requirePermission } from '../routes';
+import { storage } from '../storage';
+import { fredSyncScheduler } from '../services/fred-sync-scheduler';
+import { fredItemSyncService } from '../services/fred-item-sync-service';
+import { fredSupplierSyncService } from '../services/fred-supplier-sync-service';
+import { fredStockSyncService } from '../services/fred-stock-sync-service';
+import { fredInvoiceSyncService } from '../services/fred-invoice-sync-service';
+import { fredOrderSyncService } from '../services/fred-order-sync-service';
+import { fredCategorySyncService } from '../services/fred-category-sync-service';
+import { FredApiClient } from '../services/fred-api-client';
+
+const router = Router();
+
+// Get Fred settings
+router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) {
+      // Create default settings if none exist
+      const defaultSettings = await storage.updateFredSyncSettings({
+        environment: 'dev',
+        enabled: false,
+        autoSyncEnabled: false,
+        autoSyncStartHour: 20,
+        autoSyncEndHour: 7,
+        batchSize: 10,
+        syncIntervalMinutes: 60,
+        itemSyncEnabled: true,
+        stockSyncEnabled: true,
+        supplierSyncEnabled: true,
+        invoiceSyncEnabled: true,
+        categorySyncEnabled: true,
+        orderSyncEnabled: false,
+        syncOrderStatuses: ['Shipped', 'Complete'],
+        dryRunMode: false
+      });
+      return res.json(defaultSettings);
+    }
+    res.json(settings);
+  } catch (error) {
+    console.error('Error fetching Fred settings:', error);
+    res.status(500).json({ error: 'Failed to fetch Fred settings' });
+  }
+});
+
+// Update Fred settings
+router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const updatedSettings = await storage.updateFredSyncSettings(req.body);
+    
+    // Update scheduler if settings changed
+    await fredSyncScheduler.updateSettings();
+    
+    res.json(updatedSettings);
+  } catch (error) {
+    console.error('Error updating Fred settings:', error);
+    res.status(500).json({ error: 'Failed to update Fred settings' });
+  }
+});
+
+// Get sync status for all data types
+router.get('/admin/fred/sync-status', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const statuses = await storage.getAllFredSyncStatus();
+    res.json(statuses);
+  } catch (error) {
+    console.error('Error fetching sync status:', error);
+    res.status(500).json({ error: 'Failed to fetch sync status' });
+  }
+});
+
+// Manual sync trigger
+router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { dataType } = req.body;
+    
+    let result;
+    switch (dataType.toLowerCase()) {
+      case 'items':
+        result = await fredItemSyncService.syncItems(true);
+        break;
+      case 'stock':
+        result = await fredStockSyncService.syncStockLevels(true);
+        break;
+      case 'suppliers':
+        result = await fredSupplierSyncService.syncSuppliers(true);
+        break;
+      case 'invoices':
+        result = await fredInvoiceSyncService.syncInvoicesReceived(true);
+        break;
+      case 'categories':
+        result = await fredCategorySyncService.syncCategoriesAndDepartments(true);
+        break;
+      case 'all':
+        result = await fredSyncScheduler.runFullSync();
+        break;
+      default:
+        return res.status(400).json({ error: `Unknown sync type: ${dataType}` });
+    }
+    
+    res.json({ success: true, result });
+  } catch (error) {
+    console.error('Error running manual sync:', error);
+    res.status(500).json({ error: 'Failed to run manual sync' });
+  }
+});
+
+// Test connection
+router.post('/admin/fred/test-connection', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const settings = await storage.getFredSyncSettings();
+    if (!settings || !settings.fredApiKey) {
+      return res.status(400).json({ error: 'Fred API key not configured' });
+    }
+    
+    const client = FredApiClient.fromSettings(settings);
+    if (!client) {
+      return res.status(400).json({ error: 'Failed to initialize Fred API client' });
+    }
+    
+    const isConnected = await client.healthCheck();
+    
+    if (isConnected) {
+      res.json({ success: true, message: 'Connection successful' });
+    } else {
+      res.status(400).json({ error: 'Connection failed' });
+    }
+  } catch (error) {
+    console.error('Error testing Fred connection:', error);
+    res.status(500).json({ error: 'Connection test failed' });
+  }
+});
+
+// Get Fred items
+router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { search, limit = 50, offset = 0 } = req.query;
+    
+    let items;
+    let total;
+    
+    if (search) {
+      items = await storage.searchFredItems(String(search), Number(limit));
+      total = items.length;
+    } else {
+      items = await storage.getAllFredItems(Number(limit), Number(offset));
+      total = await storage.countFredItems();
+    }
+    
+    res.json({ items, total });
+  } catch (error) {
+    console.error('Error fetching Fred items:', error);
+    res.status(500).json({ error: 'Failed to fetch Fred items' });
+  }
+});
+
+// Get Fred suppliers
+router.get('/admin/fred/suppliers', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const suppliers = await storage.getAllFredSuppliers();
+    res.json(suppliers);
+  } catch (error) {
+    console.error('Error fetching Fred suppliers:', error);
+    res.status(500).json({ error: 'Failed to fetch Fred suppliers' });
+  }
+});
+
+// Get low stock items
+router.get('/admin/fred/stock/low', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { threshold = 10 } = req.query;
+    const items = await storage.getFredLowStockItems(Number(threshold));
+    res.json(items);
+  } catch (error) {
+    console.error('Error fetching low stock items:', error);
+    res.status(500).json({ error: 'Failed to fetch low stock items' });
+  }
+});
+
+// Get manual review queue
+router.get('/admin/fred/manual-review', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { status = 'pending' } = req.query;
+    const items = await storage.getFredManualReviewQueue(String(status));
+    res.json(items);
+  } catch (error) {
+    console.error('Error fetching manual review queue:', error);
+    res.status(500).json({ error: 'Failed to fetch manual review queue' });
+  }
+});
+
+// Resolve manual review item
+router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { action } = req.body;
+    const userId = req.user?.id || 'system';
+    
+    if (action === 'skip') {
+      await storage.updateFredManualReviewItem(Number(id), {
+        reviewStatus: 'skipped',
+        resolvedBy: userId,
+        resolvedAt: new Date()
+      });
+    } else if (action === 'resolve') {
+      await storage.resolveFredManualReviewItem(
+        Number(id), 
+        userId,
+        'Manually resolved'
+      );
+    } else {
+      return res.status(400).json({ error: 'Invalid action' });
+    }
+    
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error resolving manual review item:', error);
+    res.status(500).json({ error: 'Failed to resolve manual review item' });
+  }
+});
+
+// Get SKU mappings
+router.get('/admin/fred/sku-mappings', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { search } = req.query;
+    
+    let mappings;
+    if (search) {
+      mappings = await storage.searchFredSkuMappings(String(search));
+    } else {
+      const unmappedSkus = await storage.getUnmappedFredSkus(100);
+      mappings = unmappedSkus.map(sku => ({
+        bigcommerceSku: sku,
+        fredItemId: null,
+        isVerified: false
+      }));
+    }
+    
+    res.json(mappings);
+  } catch (error) {
+    console.error('Error fetching SKU mappings:', error);
+    res.status(500).json({ error: 'Failed to fetch SKU mappings' });
+  }
+});
+
+// Create or update SKU mapping
+router.post('/admin/fred/sku-mappings', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { bigcommerceSku, fredItemId, fredBarcode, fredHqId } = req.body;
+    
+    // Check if mapping exists
+    const existing = await storage.getFredSkuMapping(bigcommerceSku);
+    
+    let mapping;
+    if (existing) {
+      mapping = await storage.updateFredSkuMapping(existing.id, {
+        fredItemId,
+        fredBarcode,
+        fredHqId,
+        mappingType: 'manual',
+        mappedBy: req.user?.email || 'system',
+        mappedAt: new Date()
+      });
+    } else {
+      mapping = await storage.createFredSkuMapping({
+        bigcommerceSku,
+        fredItemId,
+        fredBarcode,
+        fredHqId,
+        mappingType: 'manual',
+        mappedBy: req.user?.email || 'system',
+        mappedAt: new Date()
+      });
+    }
+    
+    res.json(mapping);
+  } catch (error) {
+    console.error('Error creating SKU mapping:', error);
+    res.status(500).json({ error: 'Failed to create SKU mapping' });
+  }
+});
+
+// Get order sync logs
+router.get('/admin/fred/order-sync-logs', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { status, limit = 100 } = req.query;
+    
+    let logs;
+    if (status === 'error') {
+      logs = await storage.getFredOrderSyncErrors(Number(limit));
+    } else {
+      logs = await storage.getFredOrderSyncLogs(Number(limit), status ? String(status) : undefined);
+    }
+    
+    res.json(logs);
+  } catch (error) {
+    console.error('Error fetching order sync logs:', error);
+    res.status(500).json({ error: 'Failed to fetch order sync logs' });
+  }
+});
+
+// Sync specific order to Fred
+router.post('/admin/fred/sync-order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { dryRun = false } = req.body;
+    
+    const result = await fredOrderSyncService.syncOrder(orderId, dryRun);
+    res.json(result);
+  } catch (error) {
+    console.error('Error syncing order to Fred:', error);
+    res.status(500).json({ error: 'Failed to sync order to Fred' });
+  }
+});
+
+// Batch sync orders
+router.post('/admin/fred/sync-orders-batch', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { statuses = ['Shipped', 'Complete'] } = req.body;
+    const result = await fredOrderSyncService.processOrdersByStatus(statuses);
+    res.json(result);
+  } catch (error) {
+    console.error('Error batch syncing orders:', error);
+    res.status(500).json({ error: 'Failed to batch sync orders' });
+  }
+});
+
+// Retry failed syncs
+router.post('/admin/fred/retry-failed', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { limit = 10 } = req.body;
+    const retryCount = await fredOrderSyncService.retryFailedSyncs(limit);
+    res.json({ success: true, retriedCount: retryCount });
+  } catch (error) {
+    console.error('Error retrying failed syncs:', error);
+    res.status(500).json({ error: 'Failed to retry failed syncs' });
+  }
+});
+
+// Get scheduler status
+router.get('/admin/fred/scheduler-status', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const status = fredSyncScheduler.getStatus();
+    res.json(status);
+  } catch (error) {
+    console.error('Error fetching scheduler status:', error);
+    res.status(500).json({ error: 'Failed to fetch scheduler status' });
+  }
+});
+
+// Start scheduler
+router.post('/admin/fred/scheduler/start', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    await fredSyncScheduler.start();
+    res.json({ success: true, message: 'Scheduler started' });
+  } catch (error) {
+    console.error('Error starting scheduler:', error);
+    res.status(500).json({ error: 'Failed to start scheduler' });
+  }
+});
+
+// Stop scheduler
+router.post('/admin/fred/scheduler/stop', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    await fredSyncScheduler.stop();
+    res.json({ success: true, message: 'Scheduler stopped' });
+  } catch (error) {
+    console.error('Error stopping scheduler:', error);
+    res.status(500).json({ error: 'Failed to stop scheduler' });
+  }
+});
+
+export default router;
