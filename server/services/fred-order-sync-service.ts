@@ -46,12 +46,32 @@ export class FredOrderSyncService {
       // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
+      // Add shipping as a line item with SKU "webshipping"
+      const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
+      const shippingCostExTax = parseFloat(order.shippingCostExTax?.toString() || '0');
+      const shippingTax = shippingCostIncTax - shippingCostExTax;
+
+      if (shippingCostIncTax > 0) {
+        transformedLines.push({
+          barcode: 'webshipping',
+          qty: 1,
+          price: shippingCostExTax,
+          tax: shippingTax
+        });
+      }
+
       // If there are unmapped SKUs, return them
       if (unmappedSkus.length > 0) {
         return {
           success: false,
           unmappedSkus,
-          error: 'Order has unmapped SKUs'
+          error: 'Order has unmapped SKUs',
+          payload: {
+            referenceNumber: `BC-${orderId}`,
+            comment: `BigCommerce Order #${orderId}`,
+            lines: transformedLines,
+            tenders: []
+          }
         };
       }
 
@@ -119,6 +139,20 @@ export class FredOrderSyncService {
       // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
+      // Add shipping as a line item with SKU "webshipping"
+      const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
+      const shippingCostExTax = parseFloat(order.shippingCostExTax?.toString() || '0');
+      const shippingTax = shippingCostIncTax - shippingCostExTax;
+
+      if (shippingCostIncTax > 0) {
+        transformedLines.push({
+          barcode: 'webshipping',
+          qty: 1,
+          price: shippingCostExTax,
+          tax: shippingTax
+        });
+      }
+
       // If there are unmapped SKUs, queue for manual review
       if (unmappedSkus.length > 0) {
         await this.queueForManualReview(order, unmappedSkus);
@@ -138,7 +172,7 @@ export class FredOrderSyncService {
         };
       }
 
-      // Calculate totals
+      // Calculate totals (including shipping)
       const subtotal = transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0);
       const totalTax = transformedLines.reduce((sum, line) => sum + line.tax, 0);
       const total = subtotal + totalTax;
