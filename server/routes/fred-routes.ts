@@ -428,12 +428,22 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
     
     const settings = await storage.getFredSyncSettings();
     const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
+    const syncFromDate = settings?.syncFromDate;
     
     // Get all orders with target statuses
     const allOrders = await storage.getAllOrders();
-    const eligibleOrders = allOrders.filter((order: any) => 
+    let eligibleOrders = allOrders.filter((order: any) => 
       targetStatuses.includes(order.orderStatus || '')
     );
+    
+    // Filter by syncFromDate if set
+    if (syncFromDate) {
+      eligibleOrders = eligibleOrders.filter((order: any) => {
+        if (!order.dateModified) return false;
+        const orderDate = new Date(order.dateModified);
+        return orderDate >= new Date(syncFromDate);
+      });
+    }
     
     // Get sync logs for these orders
     const ordersWithStatus = await Promise.all(
@@ -458,7 +468,8 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
       orders: filtered,
       total: eligibleOrders.length,
       limit: Number(limit),
-      offset: Number(offset)
+      offset: Number(offset),
+      syncFromDate: syncFromDate ? new Date(syncFromDate).toLocaleDateString('en-GB') : null
     });
   } catch (error) {
     console.error('Error fetching eligible orders:', error);

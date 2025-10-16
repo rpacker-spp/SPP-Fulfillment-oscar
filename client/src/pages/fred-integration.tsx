@@ -1084,6 +1084,11 @@ function OrdersForFredSync() {
             <CardTitle>Fred Order Sync</CardTitle>
             <CardDescription>
               Manage and sync orders to Fred POS - bypass time restrictions with manual sync
+              {ordersData?.syncFromDate && (
+                <span className="block mt-1 text-xs">
+                  Showing orders since: <strong>{ordersData.syncFromDate}</strong>
+                </span>
+              )}
             </CardDescription>
           </div>
           <div className="flex gap-2">
