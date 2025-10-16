@@ -81,7 +81,7 @@ export class FredOrderSweepService {
         return results;
       }
 
-      const targetStatuses = settings.syncOrderStatuses || ['Shipped', 'Complete'];
+      const targetStatuses = settings.syncOrderStatuses || ['Shipped', 'Completed'];
       console.log(`📋 Fred Order Sweep: Checking orders with statuses: ${targetStatuses.join(', ')}`);
 
       // Get orders from last sync time or last 24 hours
