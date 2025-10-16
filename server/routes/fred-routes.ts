@@ -64,9 +64,13 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
       delete settingsToUpdate.fredApiKey; // Don't store in DB when using secrets
     }
     
-    // Convert date string to Date object if provided
-    if (settingsToUpdate.syncFromDate && typeof settingsToUpdate.syncFromDate === 'string') {
-      settingsToUpdate.syncFromDate = new Date(settingsToUpdate.syncFromDate);
+    // Convert date string to Date object if provided (handle empty string as null)
+    if (settingsToUpdate.syncFromDate !== undefined) {
+      if (settingsToUpdate.syncFromDate === '' || settingsToUpdate.syncFromDate === null) {
+        settingsToUpdate.syncFromDate = null;
+      } else if (typeof settingsToUpdate.syncFromDate === 'string') {
+        settingsToUpdate.syncFromDate = new Date(settingsToUpdate.syncFromDate);
+      }
     }
     
     const updatedSettings = await storage.updateFredSyncSettings(settingsToUpdate);
