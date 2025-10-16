@@ -54,6 +54,7 @@ interface FredSettings {
   orderSyncEnabled: boolean;
   syncOrderStatuses: string[];
   dryRunMode: boolean;
+  usingSecrets?: boolean; // Indicates if API key is stored in Replit Secrets
 }
 
 interface SyncStatus {
@@ -519,6 +520,29 @@ export default function FredIntegration() {
               </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
+              {/* Security Alert for Replit Secrets */}
+              {fredSettings?.usingSecrets && (
+                <Alert className="border-green-500 bg-green-50 dark:bg-green-950">
+                  <CheckCircle2 className="h-4 w-4 text-green-600" />
+                  <AlertTitle>Secure Credential Storage Enabled</AlertTitle>
+                  <AlertDescription>
+                    API key is securely stored in Replit Secrets (FRED_API_KEY). This is the recommended secure configuration.
+                    The key is encrypted and not stored in the database.
+                  </AlertDescription>
+                </Alert>
+              )}
+              
+              {!fredSettings?.usingSecrets && (
+                <Alert className="border-yellow-500 bg-yellow-50 dark:bg-yellow-950">
+                  <AlertTriangle className="h-4 w-4 text-yellow-600" />
+                  <AlertTitle>Security Recommendation</AlertTitle>
+                  <AlertDescription>
+                    For optimal security, store your Fred API key in Replit Secrets instead of the database.
+                    Add FRED_API_KEY as a secret in your Repl settings, then remove the key from this form.
+                  </AlertDescription>
+                </Alert>
+              )}
+
               {/* Environment Settings */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Environment</h3>
@@ -539,14 +563,26 @@ export default function FredIntegration() {
                     </Select>
                   </div>
                   <div>
-                    <Label htmlFor="apiKey">Fred API Key</Label>
+                    <Label htmlFor="apiKey">
+                      Fred API Key 
+                      {fredSettings?.usingSecrets && (
+                        <span className="ml-2 text-xs text-green-600">(Using Replit Secrets)</span>
+                      )}
+                    </Label>
                     <Input
                       id="apiKey"
                       type="password"
                       value={settings.fredApiKey || ""}
                       onChange={(e) => setSettings({ ...settings, fredApiKey: e.target.value })}
-                      placeholder="Enter Fred API Key"
+                      placeholder={fredSettings?.usingSecrets ? "Stored in FRED_API_KEY secret" : "Enter Fred API Key"}
+                      disabled={fredSettings?.usingSecrets}
+                      className={fredSettings?.usingSecrets ? "bg-muted" : ""}
                     />
+                    {fredSettings?.usingSecrets && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        To change, update the FRED_API_KEY secret in Replit settings
+                      </p>
+                    )}
                   </div>
                 </div>
               </div>
