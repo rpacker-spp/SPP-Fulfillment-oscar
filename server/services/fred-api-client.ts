@@ -47,15 +47,28 @@ export class FredApiClient {
 
   /**
    * Static factory method to create client from settings
+   * Prioritizes environment variables (Replit Secrets) over database storage for security
    */
   static fromSettings(settings: FredSyncSettings): FredApiClient | null {
-    if (!settings.fredApiKey) {
+    // Priority 1: Environment variables (Replit Secrets) - most secure
+    const apiKey = process.env.FRED_API_KEY || settings.fredApiKey;
+    const apiUrl = process.env.FRED_API_URL || settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2';
+    
+    if (!apiKey) {
+      console.warn('Fred API: No API key found in environment variables or settings');
       return null;
     }
 
+    // Log which source is being used (without exposing the key)
+    if (process.env.FRED_API_KEY) {
+      console.log('🔐 Fred API: Using API key from Replit Secrets (secure)');
+    } else {
+      console.warn('⚠️ Fred API: Using API key from database (less secure - migrate to Replit Secrets)');
+    }
+
     return new FredApiClient({
-      apiKey: settings.fredApiKey,
-      apiUrl: settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2',
+      apiKey,
+      apiUrl,
       environment: settings.environment as 'dev' | 'prod'
     });
   }
