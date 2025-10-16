@@ -3,6 +3,7 @@ import { fredSupplierSyncService } from './fred-supplier-sync-service';
 import { fredStockSyncService } from './fred-stock-sync-service';
 import { fredInvoiceSyncService } from './fred-invoice-sync-service';
 import { fredCategorySyncService } from './fred-category-sync-service';
+import { fredOrderSweepService } from './fred-order-sweep-service';
 import { storage } from '../storage';
 
 interface ScheduledTask {
@@ -95,6 +96,13 @@ export class FredSyncScheduler {
     this.tasks.get('invoices')!.enabled = settings.invoiceSyncEnabled || false;
     this.tasks.get('categories')!.enabled = settings.categorySyncEnabled || false;
 
+    // Start/stop order sweep service based on settings
+    if (settings.orderSweepEnabled) {
+      await fredOrderSweepService.start();
+    } else {
+      await fredOrderSweepService.stop();
+    }
+
     // Run initial sync for enabled tasks
     for (const [taskName, task] of this.tasks) {
       if (task.enabled) {
@@ -125,6 +133,9 @@ export class FredSyncScheduler {
     }
 
     console.log('🛑 Stopping Fred Sync Scheduler');
+
+    // Stop order sweep service
+    await fredOrderSweepService.stop();
 
     // Clear all intervals
     for (const [taskName, handle] of this.intervalHandles) {

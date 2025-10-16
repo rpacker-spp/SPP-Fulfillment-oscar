@@ -1426,6 +1426,13 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   syncOrderStatuses: text("sync_order_statuses").array().default(sql`ARRAY['Shipped', 'Complete']`),
   dryRunMode: boolean("dry_run_mode").default(false),
   
+  // Sync date range
+  syncFromDate: timestamp("sync_from_date"), // Start date for syncing Fred data (null = sync all historical data)
+  
+  // Order sweep service
+  orderSweepEnabled: boolean("order_sweep_enabled").default(false), // Monitor BigCommerce orders for status changes
+  orderSweepIntervalMinutes: integer("order_sweep_interval_minutes").default(15), // Check every 15 minutes
+  
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
