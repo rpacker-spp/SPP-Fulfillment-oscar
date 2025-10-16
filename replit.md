@@ -35,7 +35,7 @@ Preferred communication style: Simple, everyday language.
 - **Pick List Management**: Creation, tracking, item scanning, export, print, and Slack integration.
 - **B2B Quotes**: Management system with email parsing, AI extraction, BigCommerce B2B API integration for companies, products, and shipping. Includes comprehensive search, filtering, email confirmation modal with templates, and Australian GST tax calculation.
 - **B2B Quote Automation**: Polling-based quote detection (5-minute interval) with full pagination, automated shipping selection based on configurable rules (cheapest/fastest/preferred carrier), excluded methods filtering, auto-email delivery, manual intervention alerts, email tracking, and robust error handling. This also includes an automated shipping application using BigCommerce B2B dedicated endpoints.
-- **Fred POS Integration**: Comprehensive middleware with database schema, Fred API client (async polling), data sync services (items, suppliers, stock, invoices), automated sync scheduler, order push service to Fred POS with SKU mapping and manual review queue, and an admin dashboard for settings, manual sync, item browsing, stock monitoring, and sync logs.
+- **Fred POS Integration**: Comprehensive middleware with database schema, Fred API client (async polling), data sync services (items, suppliers, stock, invoices, categories), automated sync scheduler, order push service to Fred POS with SKU mapping and manual review queue, and an admin dashboard for settings, manual sync, item browsing, stock monitoring, and sync logs. **Security: API key stored in Replit Secrets (FRED_API_KEY) with automatic fallback to database, TLS/HTTPS encryption for all API calls.**
 - **Automated Sync System**: Background synchronization of products and orders with BigCommerce API (V3 Catalog API), including variant sync, 3-month order data limit, and preservation of local manual order flags.
 - **Invoice Automation System**: Webhook-based PDF invoice generation using Puppeteer, backup sweep service, SendGrid integration for email delivery, and PDF storage.
 - **Fast Movers Analytics**: Sales volume tracking and product ranking system with preset filters and A4 print formatting.
@@ -46,7 +46,7 @@ Preferred communication style: Simple, everyday language.
 - **UI/UX**: Clean, responsive, superhero-themed design with intuitive navigation and blue highlights.
 - **Modularity**: Reusable and maintainable components.
 - **Performance**: Highly optimized with sub-second response times, leveraging local database caching.
-- **Security**: Secure authentication, password management, and protected API endpoints.
+- **Security**: Secure authentication, password management, protected API endpoints, and **Replit Secrets for sensitive credentials** (Fred API keys stored encrypted, never in database).
 - **Scalability**: PostgreSQL designed for growing data volumes with efficient indexing and batch operations.
 - **Reserved VM Optimizations**: Database connection pooling, environment-aware cookie security, and increased timeouts for stability.
 
