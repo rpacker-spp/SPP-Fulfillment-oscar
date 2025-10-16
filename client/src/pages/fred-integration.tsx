@@ -32,7 +32,8 @@ import {
   Upload,
   Eye,
   Edit3,
-  MapPin
+  MapPin,
+  Send
 } from "lucide-react";
 
 interface FredSettings {
@@ -987,7 +988,203 @@ export default function FredIntegration() {
           </Card>
         </TabsContent>
 
+        <TabsContent value="orders" className="mt-6">
+          <OrdersForFredSync />
+        </TabsContent>
+
       </Tabs>
     </div>
+  );
+}
+
+// Orders for Fred Sync Component
+function OrdersForFredSync() {
+  const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const { toast } = useToast();
+
+  const { data: ordersData, isLoading, refetch } = useQuery({
+    queryKey: ["/api/admin/fred/eligible-orders", statusFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams({ limit: "100" });
+      if (statusFilter !== "all") {
+        params.append("status", statusFilter);
+      }
+      const response = await fetch(`/api/admin/fred/eligible-orders?${params}`);
+      if (!response.ok) throw new Error("Failed to fetch orders");
+      return response.json();
+    }
+  });
+
+  const bulkSyncMutation = useMutation({
+    mutationFn: async (orderIds: string[]) => {
+      const response = await fetch("/api/admin/fred/bulk-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds })
+      });
+      if (!response.ok) throw new Error("Bulk sync failed");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Bulk Sync Complete",
+        description: `Synced: ${data.results.synced}, Failed: ${data.results.failed}, Skipped: ${data.results.skipped}`
+      });
+      setSelectedOrders([]);
+      refetch();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Bulk Sync Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
+
+  const handleSelectAll = () => {
+    if (selectedOrders.length === ordersData?.orders.length) {
+      setSelectedOrders([]);
+    } else {
+      setSelectedOrders(ordersData?.orders.map((o: any) => o.bigcommerceOrderId) || []);
+    }
+  };
+
+  const handleToggleOrder = (orderId: string) => {
+    setSelectedOrders(prev => 
+      prev.includes(orderId) 
+        ? prev.filter(id => id !== orderId)
+        : [...prev, orderId]
+    );
+  };
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "success":
+        return <Badge className="bg-green-500">Synced</Badge>;
+      case "pending":
+        return <Badge className="bg-yellow-500">Pending</Badge>;
+      case "failed":
+        return <Badge className="bg-red-500">Failed</Badge>;
+      case "manual_review":
+        return <Badge className="bg-orange-500">Manual Review</Badge>;
+      case "not_synced":
+        return <Badge className="bg-gray-500">Not Synced</Badge>;
+      default:
+        return <Badge>{status}</Badge>;
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <div>
+            <CardTitle>Fred Order Sync</CardTitle>
+            <CardDescription>
+              Manage and sync orders to Fred POS - bypass time restrictions with manual sync
+            </CardDescription>
+          </div>
+          <div className="flex gap-2">
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Orders</SelectItem>
+                <SelectItem value="not_synced">Not Synced</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="success">Synced</SelectItem>
+                <SelectItem value="failed">Failed</SelectItem>
+                <SelectItem value="manual_review">Manual Review</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="text-center py-8">Loading orders...</div>
+        ) : ordersData?.orders && ordersData.orders.length > 0 ? (
+          <>
+            <div className="mb-4 flex justify-between items-center">
+              <div className="flex items-center gap-2">
+                <input
+                  type="checkbox"
+                  checked={selectedOrders.length === ordersData.orders.length}
+                  onChange={handleSelectAll}
+                  className="w-4 h-4"
+                  data-testid="checkbox-select-all"
+                />
+                <span className="text-sm text-muted-foreground">
+                  {selectedOrders.length > 0 
+                    ? `${selectedOrders.length} selected` 
+                    : "Select all"}
+                </span>
+              </div>
+              <Button
+                disabled={selectedOrders.length === 0 || bulkSyncMutation.isPending}
+                onClick={() => bulkSyncMutation.mutate(selectedOrders)}
+                data-testid="button-bulk-sync"
+              >
+                <Send className="w-4 h-4 mr-2" />
+                {bulkSyncMutation.isPending ? "Syncing..." : `Sync ${selectedOrders.length} Orders`}
+              </Button>
+            </div>
+
+            <div className="space-y-2">
+              {ordersData.orders.map((order: any) => (
+                <div
+                  key={order.id}
+                  className="flex items-center gap-4 p-3 border rounded hover:bg-muted/50"
+                  data-testid={`order-row-${order.bigcommerceOrderId}`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={selectedOrders.includes(order.bigcommerceOrderId)}
+                    onChange={() => handleToggleOrder(order.bigcommerceOrderId)}
+                    className="w-4 h-4"
+                    data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
+                  />
+                  <div className="flex-1 grid grid-cols-4 gap-4">
+                    <div>
+                      <div className="font-medium">#{order.bigcommerceOrderId}</div>
+                      <div className="text-sm text-muted-foreground">{order.customerName}</div>
+                    </div>
+                    <div>
+                      <div className="text-sm">{order.orderStatus}</div>
+                      <div className="text-sm text-muted-foreground">
+                        ${order.orderTotal}
+                      </div>
+                    </div>
+                    <div>
+                      {getStatusBadge(order.fredSyncStatus)}
+                      {order.fredTransactionNumber && (
+                        <div className="text-xs text-muted-foreground mt-1">
+                          Fred: {order.fredTransactionNumber}
+                        </div>
+                      )}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 text-sm text-muted-foreground">
+              Showing {ordersData.orders.length} of {ordersData.total} eligible orders
+            </div>
+          </>
+        ) : (
+          <div className="text-center py-12">
+            <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No orders found</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
