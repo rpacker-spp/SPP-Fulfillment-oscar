@@ -3,6 +3,7 @@ import { FredSyncSettings } from '@shared/schema';
 // Fred API configuration
 interface FredApiConfig {
   apiKey: string;
+  subscriptionKey?: string; // Ocp-Apim-Subscription-Key for Azure API Management
   apiUrl: string;
   environment: 'dev' | 'prod';
 }
@@ -48,26 +49,40 @@ export class FredApiClient {
   /**
    * Static factory method to create client from settings
    * Prioritizes environment variables (Replit Secrets) over database storage for security
+   * 
+   * Supports two authentication patterns:
+   * 1. FRED_SUBSCRIPTION_KEY (Ocp-Apim-Subscription-Key) + FRED_API_KEY (FredApiKey) - Both headers
+   * 2. FRED_API_KEY only - Will be used for both headers if subscription key not provided
    */
   static fromSettings(settings: FredSyncSettings): FredApiClient | null {
-    // Priority 1: Environment variables (Replit Secrets) - most secure
+    // Get keys from environment variables or database
+    const subscriptionKey = process.env.FRED_SUBSCRIPTION_KEY;
     const apiKey = process.env.FRED_API_KEY || settings.fredApiKey;
     const apiUrl = process.env.FRED_API_URL || settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2';
     
-    if (!apiKey) {
-      console.warn('Fred API: No API key found in environment variables or settings');
+    if (!apiKey && !subscriptionKey) {
+      console.warn('Fred API: No API key or subscription key found');
       return null;
     }
 
-    // Log which source is being used (without exposing the key)
-    if (process.env.FRED_API_KEY) {
-      console.log('🔐 Fred API: Using API key from Replit Secrets (secure)');
+    // Log authentication setup
+    if (subscriptionKey && apiKey) {
+      console.log('🔐 Fred API: Using both Subscription Key (Ocp-Apim) and API Key (FredApiKey) from Replit Secrets');
+    } else if (subscriptionKey) {
+      console.log('🔐 Fred API: Using Subscription Key from Replit Secrets (will use for both headers)');
+    } else if (process.env.FRED_API_KEY) {
+      console.log('🔐 Fred API: Using API key from Replit Secrets (will use for both headers)');
     } else {
       console.warn('⚠️ Fred API: Using API key from database (less secure - migrate to Replit Secrets)');
     }
 
+    // Use the subscription key if available, otherwise fall back to apiKey for both headers
+    const finalSubscriptionKey = subscriptionKey || apiKey;
+    const finalApiKey = apiKey || subscriptionKey;
+
     return new FredApiClient({
-      apiKey,
+      apiKey: finalApiKey!,
+      subscriptionKey: finalSubscriptionKey || undefined,
       apiUrl,
       environment: settings.environment as 'dev' | 'prod'
     });
@@ -83,10 +98,17 @@ export class FredApiClient {
     options?: FredRequestOptions
   ): Promise<T> {
     const url = `${this.config.apiUrl}${endpoint}`;
-    const headers = {
-      'FredApiKey': this.config.apiKey,
+    const headers: Record<string, string> = {
       'Content-Type': 'application/json',
     };
+
+    // Add both authentication headers
+    if (this.config.subscriptionKey) {
+      headers['Ocp-Apim-Subscription-Key'] = this.config.subscriptionKey;
+    }
+    if (this.config.apiKey) {
+      headers['FredApiKey'] = this.config.apiKey;
+    }
 
     const requestOptions: RequestInit = {
       method,
@@ -179,13 +201,19 @@ export class FredApiClient {
 
     while (Date.now() - startTime < maxPollTime) {
       try {
+        const headers: Record<string, string> = {};
+        
+        // Add both authentication headers
+        if (this.config.subscriptionKey) {
+          headers['Ocp-Apim-Subscription-Key'] = this.config.subscriptionKey;
+        }
+        if (this.config.apiKey) {
+          headers['FredApiKey'] = this.config.apiKey;
+        }
+
         const response = await fetch(
           `${this.config.apiUrl}${responseEndpoint}?responseId=${responseId}`,
-          {
-            headers: {
-              'FredApiKey': this.config.apiKey,
-            },
-          }
+          { headers }
         );
 
         // 202 means still processing
