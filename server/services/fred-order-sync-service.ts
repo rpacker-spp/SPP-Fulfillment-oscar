@@ -21,8 +21,67 @@ export class FredOrderSyncService {
 
   async initialize(): Promise<void> {
     const settings = await storage.getFredSyncSettings();
-    if (settings && settings.fredApiKey) {
+    // fromSettings checks both env vars and database, so we just need settings object
+    if (settings) {
       this.apiClient = FredApiClient.fromSettings(settings);
+    }
+  }
+
+  /**
+   * Generate Fred POS payload for an order (for preview/testing)
+   */
+  async generateFredPayload(orderId: string): Promise<{
+    success: boolean;
+    payload?: any;
+    unmappedSkus?: string[];
+    error?: string;
+  }> {
+    try {
+      // Get the order from database
+      const order = await storage.getOrderByBigCommerceId(orderId);
+      if (!order) {
+        throw new Error(`Order ${orderId} not found in database`);
+      }
+
+      // Transform order items and check for SKU mappings
+      const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
+
+      // If there are unmapped SKUs, return them
+      if (unmappedSkus.length > 0) {
+        return {
+          success: false,
+          unmappedSkus,
+          error: 'Order has unmapped SKUs'
+        };
+      }
+
+      // Calculate totals
+      const subtotal = transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0);
+      const totalTax = transformedLines.reduce((sum, line) => sum + line.tax, 0);
+      const total = subtotal + totalTax;
+
+      // Prepare the POS sale data
+      const saleData = {
+        referenceNumber: `BC-${orderId}`,
+        comment: `BigCommerce Order #${orderId}`,
+        lines: transformedLines,
+        tenders: [{
+          tender: 'ECOM',
+          value: total
+        }]
+      };
+
+      return {
+        success: true,
+        payload: saleData
+      };
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      return {
+        success: false,
+        error: errorMessage
+      };
     }
   }
 
@@ -99,7 +158,7 @@ export class FredOrderSyncService {
       const syncLog = await storage.createFredOrderSyncLog({
         bigcommerceOrderId: orderId,
         syncStatus: 'pending',
-        requestPayload: saleData,
+        requestPayload: saleData as Record<string, any>,
         dryRun,
         environment: await this.getEnvironment()
       });
@@ -140,7 +199,7 @@ export class FredOrderSyncService {
         await storage.updateFredOrderSyncLog(syncLog.id, {
           syncStatus: 'success',
           fredTransactionNumber: transactionNumber,
-          responsePayload: response,
+          responsePayload: response as Record<string, any>,
           syncedAt: new Date()
         });
 
@@ -269,8 +328,8 @@ export class FredOrderSyncService {
     };
 
     // Get orders with the specified statuses
-    const orders = await storage.searchOrders({ limit: 100 });
-    const eligibleOrders = orders.filter(order => 
+    const orders = await storage.getAllOrders();
+    const eligibleOrders = orders.filter((order: any) => 
       statuses.includes(order.orderStatus || '')
     );
 

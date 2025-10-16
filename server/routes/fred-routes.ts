@@ -477,6 +477,18 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
   }
 });
 
+// Get Fred payload preview for an order (for testing/debugging)
+router.get('/admin/fred/order-payload/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const result = await fredOrderSyncService.generateFredPayload(orderId);
+    res.json(result);
+  } catch (error) {
+    console.error('Error generating Fred payload:', error);
+    res.status(500).json({ error: 'Failed to generate Fred payload' });
+  }
+});
+
 // Bulk manual sync orders (bypasses time restrictions)
 router.post('/admin/fred/bulk-sync', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

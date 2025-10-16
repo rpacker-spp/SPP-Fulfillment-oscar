@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import {
   RefreshCw,
@@ -33,7 +34,9 @@ import {
   Eye,
   Edit3,
   MapPin,
-  Send
+  Send,
+  Copy,
+  Code
 } from "lucide-react";
 
 interface FredSettings {
@@ -1001,6 +1004,7 @@ export default function FredIntegration() {
 function OrdersForFredSync() {
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [payloadPreview, setPayloadPreview] = useState<{ orderId: string; payload: any } | null>(null);
   const { toast } = useToast();
 
   const { data: ordersData, isLoading, refetch } = useQuery({
@@ -1042,6 +1046,39 @@ function OrdersForFredSync() {
       });
     }
   });
+
+  const fetchPayload = async (orderId: string) => {
+    try {
+      const response = await fetch(`/api/admin/fred/order-payload/${orderId}`);
+      if (!response.ok) throw new Error("Failed to fetch payload");
+      const result = await response.json();
+      if (result.success && result.payload) {
+        setPayloadPreview({ orderId, payload: result.payload });
+      } else {
+        toast({
+          title: "Payload Error",
+          description: result.error || "Failed to generate payload",
+          variant: "destructive"
+        });
+      }
+    } catch (error) {
+      toast({
+        title: "Error",
+        description: "Failed to fetch Fred payload",
+        variant: "destructive"
+      });
+    }
+  };
+
+  const copyPayload = () => {
+    if (payloadPreview?.payload) {
+      navigator.clipboard.writeText(JSON.stringify(payloadPreview.payload, null, 2));
+      toast({
+        title: "Copied!",
+        description: "Fred payload copied to clipboard"
+      });
+    }
+  };
 
   const handleSelectAll = () => {
     if (selectedOrders.length === ordersData?.orders.length) {
@@ -1152,7 +1189,7 @@ function OrdersForFredSync() {
                     className="w-4 h-4"
                     data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
                   />
-                  <div className="flex-1 grid grid-cols-4 gap-4">
+                  <div className="flex-1 grid grid-cols-5 gap-4">
                     <div>
                       <div className="font-medium">#{order.bigcommerceOrderId}</div>
                       <div className="text-sm text-muted-foreground">{order.customerName}</div>
@@ -1174,6 +1211,17 @@ function OrdersForFredSync() {
                     <div className="text-sm text-muted-foreground">
                       {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
                     </div>
+                    <div className="flex justify-end">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => fetchPayload(order.bigcommerceOrderId)}
+                        data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
+                      >
+                        <Code className="w-4 h-4 mr-1" />
+                        View Payload
+                      </Button>
+                    </div>
                   </div>
                 </div>
               ))}
@@ -1190,6 +1238,36 @@ function OrdersForFredSync() {
           </div>
         )}
       </CardContent>
+
+      {/* Fred Payload Preview Dialog */}
+      <Dialog open={!!payloadPreview} onOpenChange={() => setPayloadPreview(null)}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-auto">
+          <DialogHeader>
+            <DialogTitle>Fred POS Payload - Order #{payloadPreview?.orderId}</DialogTitle>
+            <DialogDescription>
+              This is the JSON payload that will be sent to Fred POS for this order
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="flex justify-end">
+              <Button
+                onClick={copyPayload}
+                variant="outline"
+                size="sm"
+                data-testid="button-copy-payload"
+              >
+                <Copy className="w-4 h-4 mr-2" />
+                Copy to Clipboard
+              </Button>
+            </div>
+            <div className="bg-muted p-4 rounded-lg overflow-auto">
+              <pre className="text-sm">
+                {JSON.stringify(payloadPreview?.payload, null, 2)}
+              </pre>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
