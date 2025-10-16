@@ -30,7 +30,7 @@ export class FredOrderSyncService {
   /**
    * Generate Fred POS payload for an order (for preview/testing)
    */
-  async generateFredPayload(orderId: string): Promise<{
+  async generateFredPayload(orderId: string, testMode: boolean = false): Promise<{
     success: boolean;
     payload?: any;
     unmappedSkus?: string[];
@@ -44,7 +44,9 @@ export class FredOrderSyncService {
       }
 
       // Transform order items and check for SKU mappings
-      const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
+      const { transformedLines, unmappedSkus } = testMode 
+        ? await this.transformOrderItemsTestMode(order.items)
+        : await this.transformOrderItems(order.items);
 
       // Add shipping as a line item with SKU "webshipping" - Always 10% GST
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
@@ -62,8 +64,8 @@ export class FredOrderSyncService {
         });
       }
 
-      // If there are unmapped SKUs, return them
-      if (unmappedSkus.length > 0) {
+      // If there are unmapped SKUs and not in test mode, return them
+      if (unmappedSkus.length > 0 && !testMode) {
         return {
           success: false,
           unmappedSkus,
@@ -318,6 +320,64 @@ export class FredOrderSyncService {
         tax: taxAmount,
         scriptNumber: fredItem.scriptNumber || undefined
       });
+    }
+
+    return { transformedLines, unmappedSkus };
+  }
+
+  /**
+   * Transform order items in TEST MODE - creates mock Fred items for all SKUs
+   */
+  private async transformOrderItemsTestMode(items: any[]): Promise<{
+    transformedLines: Array<{
+      hqId?: number;
+      barcode?: string;
+      qty: number;
+      price: number;
+      tax: number;
+      scriptNumber?: number;
+    }>;
+    unmappedSkus: string[];
+  }> {
+    const transformedLines = [];
+    const unmappedSkus: string[] = [];
+
+    for (const item of items) {
+      const sku = item.sku;
+      
+      // Try to get actual mapping first
+      const mapping = await storage.getFredSkuMapping(sku);
+      const fredItem = mapping?.fredItemId ? await storage.getFredItemById(mapping.fredItemId) : null;
+      
+      // Calculate tax from BigCommerce data
+      const totalIncTax = parseFloat(item.total_inc_tax || 0);
+      const totalExTax = parseFloat(item.total_ex_tax || 0);
+      const itemTax = totalIncTax - totalExTax;
+      const priceExTax = totalExTax / item.quantity;
+      const taxPerUnit = itemTax / item.quantity;
+
+      if (!mapping || !fredItem) {
+        // Track unmapped SKU
+        unmappedSkus.push(sku);
+        
+        // Create mock Fred item for testing
+        transformedLines.push({
+          barcode: sku, // Use BigCommerce SKU as barcode in test mode
+          qty: item.quantity,
+          price: priceExTax,
+          tax: taxPerUnit
+        });
+      } else {
+        // Use actual mapped item
+        transformedLines.push({
+          hqId: fredItem.hqId || undefined,
+          barcode: mapping.fredBarcode || fredItem.barcode || sku,
+          qty: item.quantity,
+          price: priceExTax,
+          tax: taxPerUnit,
+          scriptNumber: fredItem.scriptNumber || undefined
+        });
+      }
     }
 
     return { transformedLines, unmappedSkus };

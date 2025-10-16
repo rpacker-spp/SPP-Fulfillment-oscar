@@ -1057,13 +1057,23 @@ function OrdersForFredSync() {
     }
   });
 
-  const fetchPayload = async (orderId: string) => {
+  const fetchPayload = async (orderId: string, testMode: boolean = false) => {
     try {
-      const response = await fetch(`/api/admin/fred/order-payload/${orderId}`);
+      const url = testMode 
+        ? `/api/admin/fred/order-payload/${orderId}?testMode=true`
+        : `/api/admin/fred/order-payload/${orderId}`;
+      const response = await fetch(url);
       if (!response.ok) throw new Error("Failed to fetch payload");
       const result = await response.json();
-      if (result.success && result.payload) {
+      if (result.payload) {
         setPayloadPreview({ orderId, payload: result.payload });
+        if (result.unmappedSkus && result.unmappedSkus.length > 0 && testMode) {
+          toast({
+            title: "Test Mode Active",
+            description: `Showing mock payload. ${result.unmappedSkus.length} SKUs are unmapped.`,
+            variant: "default"
+          });
+        }
       } else {
         toast({
           title: "Payload Error",
@@ -1224,13 +1234,25 @@ function OrdersForFredSync() {
                         <div className="text-sm text-muted-foreground">
                           {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
                         </div>
-                        <div className="flex justify-end">
+                        <div className="flex justify-end gap-2">
                           <Button
                             variant="outline"
                             size="sm"
                             onClick={(e) => {
                               e.stopPropagation();
-                              fetchPayload(order.bigcommerceOrderId);
+                              fetchPayload(order.bigcommerceOrderId, true);
+                            }}
+                            data-testid={`button-test-payload-${order.bigcommerceOrderId}`}
+                          >
+                            <Code className="w-4 h-4 mr-1" />
+                            Test Payload
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              fetchPayload(order.bigcommerceOrderId, false);
                             }}
                             data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
                           >

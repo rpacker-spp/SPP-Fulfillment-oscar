@@ -481,7 +481,8 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
 router.get('/admin/fred/order-payload/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
     const { orderId } = req.params;
-    const result = await fredOrderSyncService.generateFredPayload(orderId);
+    const { testMode } = req.query; // Add test mode parameter
+    const result = await fredOrderSyncService.generateFredPayload(orderId, testMode === 'true');
     res.json(result);
   } catch (error) {
     console.error('Error generating Fred payload:', error);
