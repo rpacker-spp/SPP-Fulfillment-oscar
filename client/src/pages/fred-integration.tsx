@@ -997,6 +997,14 @@ export default function FredIntegration() {
           <OrdersForFredSync />
         </TabsContent>
 
+        <TabsContent value="stock" className="mt-6">
+          <FredStockMonitor />
+        </TabsContent>
+
+        <TabsContent value="logs" className="mt-6">
+          <FredSyncLogs />
+        </TabsContent>
+
       </Tabs>
     </div>
   );
@@ -1402,6 +1410,203 @@ function OrdersForFredSync() {
           </div>
         </DialogContent>
       </Dialog>
+    </Card>
+  );
+}
+
+// Fred Stock Monitor Component
+function FredStockMonitor() {
+  const { data: stockData, isLoading } = useQuery({
+    queryKey: ["/api/admin/fred/stock/low"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/fred/stock/low?threshold=10");
+      if (!response.ok) throw new Error("Failed to fetch stock data");
+      return response.json();
+    }
+  });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Stock Monitoring</CardTitle>
+        <CardDescription>
+          Monitor low stock items from Fred POS
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="text-center py-8">Loading stock data...</div>
+        ) : stockData && stockData.length > 0 ? (
+          <div className="space-y-2">
+            <div className="overflow-x-auto">
+              <table className="w-full">
+                <thead className="border-b">
+                  <tr>
+                    <th className="px-4 py-2 text-left text-sm font-medium">Item ID</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium">SKU</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium">Stock Level</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium">Last Updated</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y">
+                  {stockData.map((item: any) => (
+                    <tr key={item.id} className="hover:bg-muted/50">
+                      <td className="px-4 py-2 text-sm">{item.itemId}</td>
+                      <td className="px-4 py-2 text-sm font-mono">{item.sku || "-"}</td>
+                      <td className="px-4 py-2 text-sm">{item.itemName}</td>
+                      <td className="px-4 py-2 text-sm">
+                        <Badge variant={parseFloat(item.stockOnHand || "0") > 5 ? "default" : "destructive"}>
+                          {item.stockOnHand || "0"}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-2 text-sm text-muted-foreground">
+                        {item.lastUpdated ? new Date(item.lastUpdated).toLocaleDateString('en-GB') : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No low stock items</p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+// Fred Sync Logs Component
+function FredSyncLogs() {
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  
+  const { data: logsData, isLoading } = useQuery({
+    queryKey: ["/api/admin/fred/order-sync-logs", statusFilter],
+    queryFn: async () => {
+      const params = new URLSearchParams({ limit: "100" });
+      if (statusFilter !== "all") {
+        params.append("status", statusFilter);
+      }
+      const response = await fetch(`/api/admin/fred/order-sync-logs?${params}`);
+      if (!response.ok) throw new Error("Failed to fetch logs");
+      return response.json();
+    }
+  });
+
+  const getStatusIcon = (status: string) => {
+    switch (status) {
+      case "success":
+        return <CheckCircle2 className="w-4 h-4 text-green-500" />;
+      case "failed":
+        return <XCircle className="w-4 h-4 text-red-500" />;
+      case "manual_review":
+        return <AlertTriangle className="w-4 h-4 text-orange-500" />;
+      case "pending":
+        return <Clock className="w-4 h-4 text-yellow-500" />;
+      default:
+        return <Info className="w-4 h-4 text-gray-500" />;
+    }
+  };
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex justify-between items-center">
+          <div>
+            <CardTitle>Fred Sync Logs</CardTitle>
+            <CardDescription>
+              View order sync attempts and status
+            </CardDescription>
+          </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Filter by status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Logs</SelectItem>
+              <SelectItem value="success">Success</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="manual_review">Manual Review</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <div className="text-center py-8">Loading logs...</div>
+        ) : logsData && logsData.length > 0 ? (
+          <div className="space-y-3">
+            {logsData.map((log: any) => (
+              <div 
+                key={log.id} 
+                className="border rounded-lg p-4 hover:bg-muted/50"
+                data-testid={`log-${log.id}`}
+              >
+                <div className="flex items-start justify-between">
+                  <div className="flex items-start gap-3 flex-1">
+                    <div className="mt-1">
+                      {getStatusIcon(log.syncStatus)}
+                    </div>
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <h4 className="font-semibold">Order #{log.bigcommerceOrderId}</h4>
+                        <Badge variant={
+                          log.syncStatus === "success" ? "default" :
+                          log.syncStatus === "failed" ? "destructive" :
+                          log.syncStatus === "manual_review" ? "secondary" :
+                          "outline"
+                        }>
+                          {log.syncStatus}
+                        </Badge>
+                      </div>
+                      
+                      {log.fredTransactionNumber && (
+                        <p className="text-sm text-muted-foreground mt-1">
+                          Fred Transaction: {log.fredTransactionNumber}
+                        </p>
+                      )}
+                      
+                      {log.errorMessage && (
+                        <div className="mt-2 p-2 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded">
+                          <p className="text-sm text-red-600 dark:text-red-400">{log.errorMessage}</p>
+                        </div>
+                      )}
+                      
+                      {log.unmappedSkus && log.unmappedSkus.length > 0 && (
+                        <div className="mt-2">
+                          <p className="text-sm font-medium">Unmapped SKUs:</p>
+                          <div className="flex flex-wrap gap-1 mt-1">
+                            {log.unmappedSkus.map((sku: string, idx: number) => (
+                              <Badge key={idx} variant="outline" className="font-mono text-xs">
+                                {sku}
+                              </Badge>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  
+                  <div className="text-right text-sm text-muted-foreground">
+                    <div>{new Date(log.createdAt).toLocaleDateString('en-GB')}</div>
+                    <div>{new Date(log.createdAt).toLocaleTimeString('en-GB')}</div>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="text-center py-12">
+            <Activity className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No sync logs found</p>
+          </div>
+        )}
+      </CardContent>
     </Card>
   );
 }
