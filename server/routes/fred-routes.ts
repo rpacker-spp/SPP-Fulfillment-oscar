@@ -59,6 +59,13 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
   try {
     // If using environment variables (secrets), clear database API key for security
     const settingsToUpdate = { ...req.body };
+    
+    // Remove auto-generated fields that shouldn't be updated
+    delete settingsToUpdate.id;
+    delete settingsToUpdate.createdAt;
+    delete settingsToUpdate.updatedAt;
+    delete settingsToUpdate.usingSecrets; // Frontend-only flag
+    
     if (process.env.FRED_API_KEY) {
       console.log('🔐 Fred settings: API key stored in Replit Secrets, clearing from database');
       delete settingsToUpdate.fredApiKey; // Don't store in DB when using secrets
