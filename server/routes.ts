@@ -15624,14 +15624,10 @@ ${urls}`
   // Initiate an outbound call via CloudTalk
   app.post('/api/cloudtalk/call', isAuthenticated, async (req, res) => {
     try {
-      const { phoneNumber, orderId, notes, agentId } = req.body;
+      const { phoneNumber, orderId, notes } = req.body;
       
       if (!phoneNumber) {
         return res.status(400).json({ error: 'Phone number is required' });
-      }
-      
-      if (!agentId) {
-        return res.status(400).json({ error: 'Agent ID is required' });
       }
       
       const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
@@ -15641,6 +15637,12 @@ ${urls}`
       if (!client) {
         return res.status(503).json({ error: 'CloudTalk not configured' });
       }
+
+      // Get default agent automatically
+      const agentInfo = await client.getDefaultAgent();
+      if (!agentInfo) {
+        return res.status(503).json({ error: 'No CloudTalk agent available' });
+      }
       
       const normalizedPhone = normalizePhoneNumber(phoneNumber);
       const user = req.user as any;
@@ -15648,7 +15650,7 @@ ${urls}`
       
       // Initiate call through CloudTalk API
       const result = await client.initiateCall({
-        agent_id: agentId,
+        agent_id: agentInfo.agentId,
         callee_number: normalizedPhone
       });
       
@@ -15661,7 +15663,7 @@ ${urls}`
         direction: 'outbound',
         agentName,
         notes,
-        cloudtalkCallId: `agent_${agentId}_${Date.now()}`
+        cloudtalkCallId: `agent_${agentInfo.agentId}_${Date.now()}`
       });
       
       console.log(`📞 Initiated call to ${normalizedPhone} by ${agentName}`);
@@ -15684,14 +15686,10 @@ ${urls}`
   // Send an SMS via CloudTalk
   app.post('/api/cloudtalk/sms', isAuthenticated, async (req, res) => {
     try {
-      const { phoneNumber, message, orderId, sender } = req.body;
+      const { phoneNumber, message, orderId } = req.body;
       
       if (!phoneNumber || !message) {
         return res.status(400).json({ error: 'Phone number and message are required' });
-      }
-      
-      if (!sender) {
-        return res.status(400).json({ error: 'Sender number is required' });
       }
       
       const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
@@ -15700,6 +15698,12 @@ ${urls}`
       const client = await CloudTalkApiClient.initialize();
       if (!client) {
         return res.status(503).json({ error: 'CloudTalk not configured' });
+      }
+
+      // Get default agent automatically (to get phone number for sender)
+      const agentInfo = await client.getDefaultAgent();
+      if (!agentInfo) {
+        return res.status(503).json({ error: 'No CloudTalk agent available' });
       }
       
       const normalizedPhone = normalizePhoneNumber(phoneNumber);
@@ -15710,7 +15714,7 @@ ${urls}`
       const result = await client.sendSMS({
         recipient: normalizedPhone,
         message: message,
-        sender: sender
+        sender: agentInfo.phoneNumber
       });
       
       // Record the interaction

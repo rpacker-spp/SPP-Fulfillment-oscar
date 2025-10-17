@@ -154,6 +154,50 @@ export class CloudTalkApiClient {
   }
 
   /**
+   * Get list of agents
+   */
+  async getAgents(): Promise<any[]> {
+    const response = await this.makeRequest<any>('GET', '/agents/index.json');
+    return response.data || [];
+  }
+
+  /**
+   * Get list of numbers
+   */
+  async getNumbers(): Promise<any[]> {
+    const response = await this.makeRequest<any>('GET', '/numbers/index.json');
+    return response.data || [];
+  }
+
+  /**
+   * Get first agent's ID and default number
+   */
+  async getDefaultAgent(): Promise<{ agentId: string; phoneNumber: string } | null> {
+    try {
+      const agents = await this.getAgents();
+      if (agents.length === 0) {
+        console.warn('⚠️ No CloudTalk agents found');
+        return null;
+      }
+
+      const firstAgent = agents[0].Agent;
+      const agentId = firstAgent.id;
+      const phoneNumber = firstAgent.default_number || firstAgent.associated_numbers?.[0];
+
+      if (!phoneNumber) {
+        console.warn('⚠️ No phone number found for agent', agentId);
+        return null;
+      }
+
+      console.log(`✅ Using CloudTalk agent ${agentId} with number ${phoneNumber}`);
+      return { agentId, phoneNumber };
+    } catch (error) {
+      console.error('Error fetching CloudTalk agent:', error);
+      return null;
+    }
+  }
+
+  /**
    * Create a new contact in CloudTalk
    */
   async createContact(contact: CloudTalkContact): Promise<{ id: string }> {
@@ -338,22 +382,6 @@ export class CloudTalkApiClient {
     const endpoint = `/sms/index.json${queryString ? `?${queryString}` : ''}`;
 
     return this.makeRequest('GET', endpoint, undefined);
-  }
-
-  /**
-   * Get list of agents
-   */
-  async getAgents(): Promise<any[]> {
-    const result = await this.makeRequest<{ data: any[] }>('GET', '/agents/index.json', undefined);
-    return result.data || [];
-  }
-
-  /**
-   * Get available phone numbers
-   */
-  async getNumbers(): Promise<any[]> {
-    const result = await this.makeRequest<{ data: any[] }>('GET', '/numbers/index.json', undefined);
-    return result.data || [];
   }
 
   /**
