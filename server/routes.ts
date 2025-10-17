@@ -9406,6 +9406,17 @@ Date Calculation Details:
         return res.status(400).json({ message: "No email address found for this quote" });
       }
 
+      // Email validation helper
+      const isValidEmail = (email: string): boolean => {
+        const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+        return emailRegex.test(email);
+      };
+
+      // Validate recipient email
+      if (!isValidEmail(recipientEmail)) {
+        return res.status(400).json({ message: `Invalid recipient email address: ${recipientEmail}` });
+      }
+
       // Prepare email configuration according to BigCommerce B2B API specification
       const requestBody: any = {
         quoteId: id,
@@ -9415,9 +9426,18 @@ Date Calculation Details:
         emailLang
       };
 
-      // Add CC email if provided
+      // Add CC email if provided - handle comma-separated emails
       if (ccEmail) {
-        requestBody.ccTo = [ccEmail.trim()];
+        const ccEmails = ccEmail.split(',').map((e: string) => e.trim()).filter((e: string) => e);
+        const invalidEmails = ccEmails.filter((email: string) => !isValidEmail(email));
+        
+        if (invalidEmails.length > 0) {
+          return res.status(400).json({ 
+            message: `Invalid CC email address(es): ${invalidEmails.join(', ')}` 
+          });
+        }
+        
+        requestBody.ccTo = ccEmails;
       }
 
       console.log("Sending BigCommerce B2B email request:", requestBody);
