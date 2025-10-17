@@ -64,7 +64,7 @@ export class CloudTalkApiClient {
 
   constructor(config: CloudTalkConfig) {
     this.config = config;
-    this.apiUrl = config.apiUrl || 'https://my.cloudtalk.io/api';
+    this.apiUrl = config.apiUrl || 'https://api.cloudtalk.io/api';
   }
 
   /**
@@ -263,7 +263,7 @@ export class CloudTalkApiClient {
     console.log('📞 Initiating CloudTalk call to:', params.number);
     
     const payload: any = {
-      number: params.number
+      recipient: params.number
     };
 
     if (params.contact_id) {
@@ -286,8 +286,8 @@ export class CloudTalkApiClient {
     console.log('💬 Sending CloudTalk SMS to:', params.contact_phone_number);
     
     const payload: any = {
-      contact_phone_number: params.contact_phone_number,
-      message: params.message
+      recipient: params.contact_phone_number,
+      text: params.message
     };
 
     if (params.from_number) {
