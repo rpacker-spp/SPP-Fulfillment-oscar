@@ -128,6 +128,15 @@ import {
   type InsertFredManualReviewQueue,
   fredPurchaseOrders,
   type FredPurchaseOrder,
+  cloudtalkContacts,
+  type CloudTalkContact,
+  type InsertCloudTalkContact,
+  cloudtalkInteractions,
+  type CloudTalkInteraction,
+  type InsertCloudTalkInteraction,
+  cloudtalkSettings,
+  type CloudTalkSettings,
+  type InsertCloudTalkSettings,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -429,6 +438,21 @@ export interface IStorage {
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
   getFredPurchaseOrderById(purchaseOrderId: number): Promise<FredPurchaseOrder | undefined>;
   getFredPurchaseOrdersBySupplierId(supplierId: number): Promise<FredPurchaseOrder[]>;
+  
+  // CloudTalk integration
+  createCloudTalkContact(contact: InsertCloudTalkContact): Promise<CloudTalkContact>;
+  updateCloudTalkContact(id: number, updates: Partial<InsertCloudTalkContact>): Promise<CloudTalkContact>;
+  getCloudTalkContactByCloudTalkId(cloudtalkContactId: string): Promise<CloudTalkContact | undefined>;
+  getCloudTalkContactByPhone(phoneNumber: string): Promise<CloudTalkContact | undefined>;
+  getCloudTalkContactByEmail(email: string): Promise<CloudTalkContact | undefined>;
+  
+  createCloudTalkInteraction(interaction: InsertCloudTalkInteraction): Promise<CloudTalkInteraction>;
+  getCloudTalkInteractionsByOrderId(orderId: string): Promise<CloudTalkInteraction[]>;
+  getCloudTalkInteractionsByPhone(phoneNumber: string): Promise<CloudTalkInteraction[]>;
+  getCloudTalkInteractionsCount(phoneNumber: string): Promise<number>;
+  
+  getCloudTalkSetting(key: string): Promise<CloudTalkSettings | undefined>;
+  setCloudTalkSetting(key: string, value: any, description?: string): Promise<CloudTalkSettings>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3017,6 +3041,123 @@ export class DatabaseStorage implements IStorage {
       .from(fredPurchaseOrders)
       .where(eq(fredPurchaseOrders.supplierId, supplierId))
       .orderBy(desc(fredPurchaseOrders.createdDate));
+  }
+  
+  // CloudTalk integration methods
+  async createCloudTalkContact(contact: InsertCloudTalkContact): Promise<CloudTalkContact> {
+    const [newContact] = await db
+      .insert(cloudtalkContacts)
+      .values(contact)
+      .returning();
+    return newContact;
+  }
+
+  async updateCloudTalkContact(id: number, updates: Partial<InsertCloudTalkContact>): Promise<CloudTalkContact> {
+    const [updated] = await db
+      .update(cloudtalkContacts)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(cloudtalkContacts.id, id))
+      .returning();
+    return updated;
+  }
+
+  async getCloudTalkContactByCloudTalkId(cloudtalkContactId: string): Promise<CloudTalkContact | undefined> {
+    const [contact] = await db
+      .select()
+      .from(cloudtalkContacts)
+      .where(eq(cloudtalkContacts.cloudtalkContactId, cloudtalkContactId))
+      .limit(1);
+    return contact;
+  }
+
+  async getCloudTalkContactByPhone(phoneNumber: string): Promise<CloudTalkContact | undefined> {
+    const [contact] = await db
+      .select()
+      .from(cloudtalkContacts)
+      .where(eq(cloudtalkContacts.customerPhone, phoneNumber))
+      .limit(1);
+    return contact;
+  }
+
+  async getCloudTalkContactByEmail(email: string): Promise<CloudTalkContact | undefined> {
+    if (!email) return undefined;
+    const [contact] = await db
+      .select()
+      .from(cloudtalkContacts)
+      .where(eq(cloudtalkContacts.customerEmail, email))
+      .limit(1);
+    return contact;
+  }
+
+  async createCloudTalkInteraction(interaction: InsertCloudTalkInteraction): Promise<CloudTalkInteraction> {
+    const [newInteraction] = await db
+      .insert(cloudtalkInteractions)
+      .values(interaction)
+      .returning();
+    return newInteraction;
+  }
+
+  async getCloudTalkInteractionsByOrderId(orderId: string): Promise<CloudTalkInteraction[]> {
+    return db
+      .select()
+      .from(cloudtalkInteractions)
+      .where(eq(cloudtalkInteractions.bigcommerceOrderId, orderId))
+      .orderBy(desc(cloudtalkInteractions.createdAt));
+  }
+
+  async getCloudTalkInteractionsByPhone(phoneNumber: string): Promise<CloudTalkInteraction[]> {
+    return db
+      .select()
+      .from(cloudtalkInteractions)
+      .where(eq(cloudtalkInteractions.phoneNumber, phoneNumber))
+      .orderBy(desc(cloudtalkInteractions.createdAt));
+  }
+
+  async getCloudTalkInteractionsCount(phoneNumber: string): Promise<number> {
+    const result = await db
+      .select({ count: sql<number>`cast(count(*) as integer)` })
+      .from(cloudtalkInteractions)
+      .where(eq(cloudtalkInteractions.phoneNumber, phoneNumber));
+    return result[0]?.count || 0;
+  }
+
+  async getCloudTalkSetting(key: string): Promise<CloudTalkSettings | undefined> {
+    const [setting] = await db
+      .select()
+      .from(cloudtalkSettings)
+      .where(eq(cloudtalkSettings.key, key))
+      .limit(1);
+    return setting;
+  }
+
+  async setCloudTalkSetting(key: string, value: any, description?: string): Promise<CloudTalkSettings> {
+    const existing = await this.getCloudTalkSetting(key);
+    
+    if (existing) {
+      const [updated] = await db
+        .update(cloudtalkSettings)
+        .set({
+          value,
+          description,
+          updatedAt: new Date()
+        })
+        .where(eq(cloudtalkSettings.key, key))
+        .returning();
+      return updated;
+    }
+    
+    const [newSetting] = await db
+      .insert(cloudtalkSettings)
+      .values({
+        key,
+        value,
+        description
+      })
+      .returning();
+    return newSetting;
   }
 }
 

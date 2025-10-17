@@ -1759,6 +1759,92 @@ export const fredPurchaseOrders = pgTable("fred_purchase_orders", {
   createdAt: timestamp("created_at").defaultNow().notNull()
 });
 
+// CloudTalk Integration Tables
+
+// CloudTalk contacts mapping (links customer data to CloudTalk contact IDs)
+export const cloudtalkContacts = pgTable("cloudtalk_contacts", {
+  id: serial("id").primaryKey(),
+  cloudtalkContactId: text("cloudtalk_contact_id").notNull().unique(),
+  
+  // Customer identification
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone").notNull(),
+  customerName: text("customer_name").notNull(),
+  customerCompany: text("customer_company"),
+  
+  // Latest order information (cached for quick display in CloudTalk)
+  latestOrderNumber: text("latest_order_number"),
+  latestOrderDate: timestamp("latest_order_date"),
+  latestOrderTotal: numeric("latest_order_total"),
+  totalOrders: integer("total_orders").default(0),
+  
+  // Sync metadata
+  lastSyncedAt: timestamp("last_synced_at").defaultNow().notNull(),
+  syncStatus: text("sync_status").default("synced"), // 'synced', 'pending', 'error'
+  syncError: text("sync_error"),
+  
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+}, (table) => ({
+  phoneIdx: index("cloudtalk_contacts_phone_idx").on(table.customerPhone),
+  emailIdx: index("cloudtalk_contacts_email_idx").on(table.customerEmail)
+}));
+
+// CloudTalk interactions log (calls and SMS linked to orders)
+export const cloudtalkInteractions = pgTable("cloudtalk_interactions", {
+  id: serial("id").primaryKey(),
+  
+  // CloudTalk reference
+  cloudtalkCallId: text("cloudtalk_call_id"), // For calls
+  cloudtalkMessageId: text("cloudtalk_message_id"), // For SMS
+  cloudtalkContactId: text("cloudtalk_contact_id"),
+  
+  // Interaction details
+  interactionType: text("interaction_type").notNull(), // 'call', 'sms'
+  direction: text("direction").notNull(), // 'inbound', 'outbound'
+  phoneNumber: text("phone_number").notNull(),
+  
+  // Call-specific fields
+  duration: integer("duration"), // in seconds
+  status: text("status"), // 'completed', 'missed', 'busy', 'no-answer', etc.
+  recordingUrl: text("recording_url"),
+  
+  // SMS-specific fields
+  messageContent: text("message_content"),
+  
+  // Agent information
+  agentId: text("agent_id"),
+  agentName: text("agent_name"),
+  agentEmail: text("agent_email"),
+  
+  // Order association
+  bigcommerceOrderId: text("bigcommerce_order_id"),
+  orderNumber: text("order_number"),
+  
+  // Notes and tags
+  notes: text("notes"),
+  tags: text("tags").array(),
+  
+  // Timestamps
+  startedAt: timestamp("started_at"),
+  endedAt: timestamp("ended_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdIdx: index("cloudtalk_interactions_order_id_idx").on(table.bigcommerceOrderId),
+  phoneIdx: index("cloudtalk_interactions_phone_idx").on(table.phoneNumber),
+  typeIdx: index("cloudtalk_interactions_type_idx").on(table.interactionType),
+  createdAtIdx: index("cloudtalk_interactions_created_at_idx").on(table.createdAt)
+}));
+
+// CloudTalk settings (API credentials and configuration)
+export const cloudtalkSettings = pgTable("cloudtalk_settings", {
+  id: serial("id").primaryKey(),
+  key: text("key").notNull().unique(),
+  value: jsonb("value"),
+  description: text("description"),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
 // Add Fred types
 export type FredSyncSettings = typeof fredSyncSettings.$inferSelect;
 export type FredSyncStatus = typeof fredSyncStatus.$inferSelect;
@@ -1802,3 +1888,28 @@ export const insertFredManualReviewQueueSchema = createInsertSchema(fredManualRe
   updatedAt: true
 });
 export type InsertFredManualReviewQueue = z.infer<typeof insertFredManualReviewQueueSchema>;
+
+// CloudTalk types
+export type CloudTalkContact = typeof cloudtalkContacts.$inferSelect;
+export type CloudTalkInteraction = typeof cloudtalkInteractions.$inferSelect;
+export type CloudTalkSettings = typeof cloudtalkSettings.$inferSelect;
+
+// CloudTalk insert schemas
+export const insertCloudTalkContactSchema = createInsertSchema(cloudtalkContacts).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertCloudTalkContact = z.infer<typeof insertCloudTalkContactSchema>;
+
+export const insertCloudTalkInteractionSchema = createInsertSchema(cloudtalkInteractions).omit({
+  id: true,
+  createdAt: true
+});
+export type InsertCloudTalkInteraction = z.infer<typeof insertCloudTalkInteractionSchema>;
+
+export const insertCloudTalkSettingsSchema = createInsertSchema(cloudtalkSettings).omit({
+  id: true,
+  updatedAt: true
+});
+export type InsertCloudTalkSettings = z.infer<typeof insertCloudTalkSettingsSchema>;
