@@ -15755,6 +15755,67 @@ ${urls}`
     }
   });
   
+  // Get CloudTalk settings
+  app.get('/api/cloudtalk/settings', isAuthenticated, async (req, res) => {
+    try {
+      const settings = await storage.getCloudTalkSettings();
+      
+      // Don't expose actual secrets in the response
+      res.json({
+        id: settings?.id,
+        defaultCallerId: settings?.defaultCallerId,
+        webhookSecret: settings?.webhookSecret,
+        // Only indicate if credentials are set, don't send the actual values
+        hasAccessKeyId: !!settings?.accessKeyId || !!process.env.CLOUDTALK_ACCESS_KEY_ID,
+        hasAccessKeySecret: !!settings?.accessKeySecret || !!process.env.CLOUDTALK_ACCESS_KEY_SECRET
+      });
+      
+    } catch (error: any) {
+      console.error('Error fetching CloudTalk settings:', error);
+      res.status(500).json({ 
+        error: 'Failed to fetch settings',
+        message: error.message
+      });
+    }
+  });
+  
+  // Update CloudTalk settings
+  app.post('/api/cloudtalk/settings', isAuthenticated, async (req, res) => {
+    try {
+      const { accessKeyId, accessKeySecret, defaultCallerId } = req.body;
+      
+      const updates: any = {};
+      
+      if (accessKeyId !== undefined) {
+        updates.accessKeyId = accessKeyId.trim() || null;
+      }
+      
+      if (accessKeySecret !== undefined) {
+        updates.accessKeySecret = accessKeySecret.trim() || null;
+      }
+      
+      if (defaultCallerId !== undefined) {
+        updates.defaultCallerId = defaultCallerId.trim() || null;
+      }
+      
+      await storage.updateCloudTalkSettings(updates);
+      
+      console.log('⚙️ CloudTalk settings updated');
+      
+      res.json({ 
+        success: true,
+        message: 'Settings updated successfully'
+      });
+      
+    } catch (error: any) {
+      console.error('Error updating CloudTalk settings:', error);
+      res.status(500).json({ 
+        error: 'Failed to update settings',
+        message: error.message
+      });
+    }
+  });
+  
   // Webhook handler for incoming CloudTalk events (calls, SMS, etc.)
   app.post('/api/cloudtalk/webhook', async (req, res) => {
     try {

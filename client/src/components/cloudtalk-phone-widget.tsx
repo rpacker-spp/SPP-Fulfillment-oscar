@@ -11,6 +11,7 @@ import {
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useQuery } from "@tanstack/react-query";
+import { CloudTalkHistoryModal } from "@/components/cloudtalk-history-modal";
 
 interface PhoneNumberWidgetProps {
   phoneNumber: string;
@@ -29,6 +30,7 @@ export function PhoneNumberWidget({
 }: PhoneNumberWidgetProps) {
   const [isCallPending, setIsCallPending] = useState(false);
   const [isSmsPending, setIsSmsPending] = useState(false);
+  const [historyModalOpen, setHistoryModalOpen] = useState(false);
   const { toast } = useToast();
 
   // Fetch interaction count for this phone number
@@ -151,21 +153,25 @@ export function PhoneNumberWidget({
     if (onHistoryClick) {
       onHistoryClick();
     } else {
-      toast({
-        title: "Communication History",
-        description: `${interactionCount} interaction${interactionCount !== 1 ? 's' : ''} found`,
-      });
+      setHistoryModalOpen(true);
     }
   };
 
   if (!phoneNumber) return null;
 
   return (
-    <div 
-      className={`flex items-center gap-2 ${compact ? 'text-sm' : ''}`}
-      data-testid="cloudtalk-phone-widget"
-    >
-      <TooltipProvider>
+    <>
+      <CloudTalkHistoryModal 
+        phoneNumber={phoneNumber}
+        open={historyModalOpen}
+        onOpenChange={setHistoryModalOpen}
+      />
+      
+      <div 
+        className={`flex items-center gap-2 ${compact ? 'text-sm' : ''}`}
+        data-testid="cloudtalk-phone-widget"
+      >
+        <TooltipProvider>
         {/* Phone number display */}
         <span className="font-mono text-muted-foreground">
           {phoneNumber}
@@ -246,5 +252,6 @@ export function PhoneNumberWidget({
         )}
       </TooltipProvider>
     </div>
+    </>
   );
 }
