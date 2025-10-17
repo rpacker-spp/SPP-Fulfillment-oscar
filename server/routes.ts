@@ -15617,6 +15617,260 @@ ${urls}`
     }
   });
 
+  // ========================================
+  // CloudTalk Integration Routes
+  // ========================================
+  
+  // Initiate an outbound call via CloudTalk
+  app.post('/api/cloudtalk/call', isAuthenticated, async (req, res) => {
+    try {
+      const { phoneNumber, orderId, notes } = req.body;
+      
+      if (!phoneNumber) {
+        return res.status(400).json({ error: 'Phone number is required' });
+      }
+      
+      const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
+      const { normalizePhoneNumber } = await import('./services/cloudtalk-sync');
+      
+      const client = await CloudTalkApiClient.initialize();
+      if (!client) {
+        return res.status(503).json({ error: 'CloudTalk not configured' });
+      }
+      
+      const normalizedPhone = normalizePhoneNumber(phoneNumber);
+      const user = req.user as any;
+      const agentName = user?.username || 'Unknown Agent';
+      
+      // Initiate call through CloudTalk API
+      const call = await client.makeCall(normalizedPhone);
+      
+      // Record the interaction
+      const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
+      await recordCloudTalkInteraction({
+        orderId: orderId || undefined,
+        phoneNumber: normalizedPhone,
+        interactionType: 'call',
+        direction: 'outbound',
+        agentName,
+        notes,
+        cloudtalkCallId: call.id
+      });
+      
+      console.log(`📞 Initiated call to ${normalizedPhone} by ${agentName}`);
+      
+      res.json({ 
+        success: true, 
+        callId: call.id,
+        phoneNumber: normalizedPhone
+      });
+      
+    } catch (error: any) {
+      console.error('Error initiating CloudTalk call:', error);
+      res.status(500).json({ 
+        error: 'Failed to initiate call',
+        message: error.message
+      });
+    }
+  });
+  
+  // Send an SMS via CloudTalk
+  app.post('/api/cloudtalk/sms', isAuthenticated, async (req, res) => {
+    try {
+      const { phoneNumber, message, orderId } = req.body;
+      
+      if (!phoneNumber || !message) {
+        return res.status(400).json({ error: 'Phone number and message are required' });
+      }
+      
+      const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
+      const { normalizePhoneNumber } = await import('./services/cloudtalk-sync');
+      
+      const client = await CloudTalkApiClient.initialize();
+      if (!client) {
+        return res.status(503).json({ error: 'CloudTalk not configured' });
+      }
+      
+      const normalizedPhone = normalizePhoneNumber(phoneNumber);
+      const user = req.user as any;
+      const agentName = user?.username || 'Unknown Agent';
+      
+      // Send SMS through CloudTalk API
+      const sms = await client.sendSMS(normalizedPhone, message);
+      
+      // Record the interaction
+      const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
+      await recordCloudTalkInteraction({
+        orderId: orderId || undefined,
+        phoneNumber: normalizedPhone,
+        interactionType: 'sms',
+        direction: 'outbound',
+        agentName,
+        notes: message,
+        cloudtalkMessageId: sms.id
+      });
+      
+      console.log(`💬 Sent SMS to ${normalizedPhone} by ${agentName}`);
+      
+      res.json({ 
+        success: true, 
+        messageId: sms.id,
+        phoneNumber: normalizedPhone
+      });
+      
+    } catch (error: any) {
+      console.error('Error sending CloudTalk SMS:', error);
+      res.status(500).json({ 
+        error: 'Failed to send SMS',
+        message: error.message
+      });
+    }
+  });
+  
+  // Get interaction history for a phone number or order
+  app.get('/api/cloudtalk/interactions/:identifier', isAuthenticated, async (req, res) => {
+    try {
+      const { identifier } = req.params;
+      const { type } = req.query; // 'order' or 'phone'
+      
+      let interactions;
+      
+      if (type === 'order') {
+        interactions = await storage.getCloudTalkInteractionsByOrderId(identifier);
+      } else {
+        // Default to phone number lookup
+        const { normalizePhoneNumber } = await import('./services/cloudtalk-sync');
+        const normalizedPhone = normalizePhoneNumber(identifier);
+        interactions = await storage.getCloudTalkInteractionsByPhone(normalizedPhone);
+      }
+      
+      res.json({ interactions });
+      
+    } catch (error: any) {
+      console.error('Error fetching CloudTalk interactions:', error);
+      res.status(500).json({ 
+        error: 'Failed to fetch interactions',
+        message: error.message
+      });
+    }
+  });
+  
+  // Webhook handler for incoming CloudTalk events (calls, SMS, etc.)
+  app.post('/api/cloudtalk/webhook', async (req, res) => {
+    try {
+      const event = req.body;
+      
+      console.log('📞 CloudTalk webhook received:', event.type || event.event);
+      
+      // Respond immediately to acknowledge receipt
+      res.status(200).json({ received: true });
+      
+      // Process the webhook asynchronously
+      processCloudTalkWebhook(event).catch(err => {
+        console.error('Error processing CloudTalk webhook:', err);
+      });
+      
+    } catch (error: any) {
+      console.error('Error handling CloudTalk webhook:', error);
+      res.status(500).json({ error: 'Webhook processing failed' });
+    }
+  });
+  
+  // Async function to process CloudTalk webhooks
+  async function processCloudTalkWebhook(event: any) {
+    try {
+      const eventType = event.type || event.event;
+      
+      // Handle different webhook event types
+      switch (eventType) {
+        case 'call.ended':
+        case 'call_ended':
+          await handleCallEndedEvent(event);
+          break;
+        case 'sms.received':
+        case 'sms_received':
+          await handleSMSReceivedEvent(event);
+          break;
+        case 'call.missed':
+        case 'call_missed':
+          await handleCallMissedEvent(event);
+          break;
+        default:
+          console.log(`⚠️ Unhandled CloudTalk event type: ${eventType}`);
+      }
+      
+    } catch (error) {
+      console.error('Error in CloudTalk webhook processor:', error);
+    }
+  }
+  
+  // Handle call ended events
+  async function handleCallEndedEvent(event: any) {
+    const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
+    
+    const phoneNumber = event.phone_number || event.customer_phone;
+    const callId = event.call_id || event.id;
+    const duration = event.duration;
+    const direction = event.direction; // 'inbound' or 'outbound'
+    const agentName = event.agent_name || event.agent?.name;
+    const recordingUrl = event.recording_url || event.recording;
+    
+    if (phoneNumber) {
+      await recordCloudTalkInteraction({
+        phoneNumber,
+        interactionType: 'call',
+        direction: direction || 'inbound',
+        duration,
+        agentName,
+        recordingUrl,
+        cloudtalkCallId: callId
+      });
+      
+      console.log(`✅ Recorded call ended: ${phoneNumber} (${duration}s)`);
+    }
+  }
+  
+  // Handle incoming SMS events
+  async function handleSMSReceivedEvent(event: any) {
+    const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
+    
+    const phoneNumber = event.phone_number || event.from;
+    const messageId = event.message_id || event.id;
+    const message = event.message || event.text;
+    
+    if (phoneNumber) {
+      await recordCloudTalkInteraction({
+        phoneNumber,
+        interactionType: 'sms',
+        direction: 'inbound',
+        notes: message,
+        cloudtalkMessageId: messageId
+      });
+      
+      console.log(`✅ Recorded incoming SMS from ${phoneNumber}`);
+    }
+  }
+  
+  // Handle missed call events
+  async function handleCallMissedEvent(event: any) {
+    const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
+    
+    const phoneNumber = event.phone_number || event.customer_phone;
+    const callId = event.call_id || event.id;
+    
+    if (phoneNumber) {
+      await recordCloudTalkInteraction({
+        phoneNumber,
+        interactionType: 'call',
+        direction: 'inbound',
+        notes: 'Missed call',
+        cloudtalkCallId: callId
+      });
+      
+      console.log(`📞 Recorded missed call from ${phoneNumber}`);
+    }
+  }
+
   // Register Fred POS integration routes
   app.use('/api', fredRoutes);
 

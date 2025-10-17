@@ -40,6 +40,7 @@ Preferred communication style: Simple, everyday language.
 - **Invoice Automation System**: Webhook-based PDF invoice generation using Puppeteer, backup sweep service, SendGrid integration for email delivery, and PDF storage.
 - **Fast Movers Analytics**: Sales volume tracking and product ranking system with preset filters and A4 print formatting.
 - **Refund System**: Individual item and full order refund processing.
+- **CloudTalk Integration**: Telephony integration with automatic contact sync from BigCommerce orders, enabling customer service agents to see caller information and order details during calls. Features: click-to-call, SMS messaging, communication history tracking, webhook-based interaction logging, E.164 phone normalization (Australian +61), and HTTP Basic Auth (CLOUDTALK_ACCESS_KEY_ID + CLOUDTALK_ACCESS_KEY_SECRET in Replit Secrets with database fallback).
 - **Observability**: `/api/version`, `/api/health`, `/api/health/pdf` endpoints.
 
 ### Design Principles
@@ -67,3 +68,4 @@ Preferred communication style: Simple, everyday language.
 - **Recharts**: Charting library.
 - **Google Places API**: B2B address autocomplete fallback.
 - **Puppeteer**: Headless Chrome for PDF generation.
+- **CloudTalk API**: Cloud telephony platform for click-to-call, SMS, and communication tracking.
