@@ -15643,7 +15643,10 @@ ${urls}`
       const agentName = user?.username || 'Unknown Agent';
       
       // Initiate call through CloudTalk API
-      const call = await client.makeCall(normalizedPhone);
+      const call = await client.initiateCall({
+        number: normalizedPhone,
+        note: notes
+      });
       
       // Record the interaction
       const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
@@ -15654,14 +15657,14 @@ ${urls}`
         direction: 'outbound',
         agentName,
         notes,
-        cloudtalkCallId: call.id
+        cloudtalkCallId: call.call_id
       });
       
       console.log(`📞 Initiated call to ${normalizedPhone} by ${agentName}`);
       
       res.json({ 
         success: true, 
-        callId: call.id,
+        callId: call.call_id,
         phoneNumber: normalizedPhone
       });
       
@@ -15696,7 +15699,10 @@ ${urls}`
       const agentName = user?.username || 'Unknown Agent';
       
       // Send SMS through CloudTalk API
-      const sms = await client.sendSMS(normalizedPhone, message);
+      const sms = await client.sendSMS({
+        contact_phone_number: normalizedPhone,
+        message: message
+      });
       
       // Record the interaction
       const { recordCloudTalkInteraction } = await import('./services/cloudtalk-sync');
@@ -15707,14 +15713,14 @@ ${urls}`
         direction: 'outbound',
         agentName,
         notes: message,
-        cloudtalkMessageId: sms.id
+        cloudtalkMessageId: sms.message_id
       });
       
       console.log(`💬 Sent SMS to ${normalizedPhone} by ${agentName}`);
       
       res.json({ 
         success: true, 
-        messageId: sms.id,
+        messageId: sms.message_id,
         phoneNumber: normalizedPhone
       });
       
