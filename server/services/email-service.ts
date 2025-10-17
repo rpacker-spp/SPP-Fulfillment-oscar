@@ -33,8 +33,13 @@ export async function sendEmail(params: {
       throw new Error(`Invalid recipient email address: ${to}`);
     }
     
-    if (cc && !isValidEmail(cc)) {
-      throw new Error(`Invalid CC email address: ${cc}`);
+    // Validate CC emails (can be comma-separated)
+    if (cc) {
+      const ccEmails = cc.split(',').map(e => e.trim()).filter(e => e);
+      const invalidEmails = ccEmails.filter(email => !isValidEmail(email));
+      if (invalidEmails.length > 0) {
+        throw new Error(`Invalid CC email address(es): ${invalidEmails.join(', ')}`);
+      }
     }
 
     const msg: any = {

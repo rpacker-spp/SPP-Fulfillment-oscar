@@ -141,12 +141,17 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
       throw new Error(`Invalid recipient email address: ${toEmail}`);
     }
     
-    if (ccEmail && !isValidEmail(ccEmail)) {
-      throw new Error(`Invalid CC email address: ${ccEmail}`);
+    // Validate CC emails (can be comma-separated)
+    if (ccEmail) {
+      const ccEmails = ccEmail.split(',').map(e => e.trim()).filter(e => e);
+      const invalidEmails = ccEmails.filter(email => !isValidEmail(email));
+      if (invalidEmails.length > 0) {
+        throw new Error(`Invalid CC email address(es): ${invalidEmails.join(', ')}`);
+      }
     }
     // Get custom email template from settings
     const templateSetting = await storage.getInvoiceSetting('email_template');
-    const emailTemplate = templateSetting?.value || DEFAULT_EMAIL_TEMPLATE;
+    const emailTemplate = (typeof templateSetting?.value === 'string' ? templateSetting.value : null) || DEFAULT_EMAIL_TEMPLATE;
     
     // Extract variables for template substitution
     const variables = extractTemplateVariables(orderData, orderId);
