@@ -15624,10 +15624,14 @@ ${urls}`
   // Initiate an outbound call via CloudTalk
   app.post('/api/cloudtalk/call', isAuthenticated, async (req, res) => {
     try {
-      const { phoneNumber, orderId, notes } = req.body;
+      const { phoneNumber, orderId, notes, agentId } = req.body;
       
       if (!phoneNumber) {
         return res.status(400).json({ error: 'Phone number is required' });
+      }
+      
+      if (!agentId) {
+        return res.status(400).json({ error: 'Agent ID is required' });
       }
       
       const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
@@ -15643,9 +15647,9 @@ ${urls}`
       const agentName = user?.username || 'Unknown Agent';
       
       // Initiate call through CloudTalk API
-      const call = await client.initiateCall({
-        number: normalizedPhone,
-        note: notes
+      const result = await client.initiateCall({
+        agent_id: agentId,
+        callee_number: normalizedPhone
       });
       
       // Record the interaction
@@ -15657,14 +15661,14 @@ ${urls}`
         direction: 'outbound',
         agentName,
         notes,
-        cloudtalkCallId: call.call_id
+        cloudtalkCallId: `agent_${agentId}_${Date.now()}`
       });
       
       console.log(`📞 Initiated call to ${normalizedPhone} by ${agentName}`);
       
       res.json({ 
         success: true, 
-        callId: call.call_id,
+        status: result.status,
         phoneNumber: normalizedPhone
       });
       
@@ -15680,10 +15684,14 @@ ${urls}`
   // Send an SMS via CloudTalk
   app.post('/api/cloudtalk/sms', isAuthenticated, async (req, res) => {
     try {
-      const { phoneNumber, message, orderId } = req.body;
+      const { phoneNumber, message, orderId, sender } = req.body;
       
       if (!phoneNumber || !message) {
         return res.status(400).json({ error: 'Phone number and message are required' });
+      }
+      
+      if (!sender) {
+        return res.status(400).json({ error: 'Sender number is required' });
       }
       
       const { CloudTalkApiClient } = await import('./services/cloudtalk-client');
@@ -15699,9 +15707,10 @@ ${urls}`
       const agentName = user?.username || 'Unknown Agent';
       
       // Send SMS through CloudTalk API
-      const sms = await client.sendSMS({
-        contact_phone_number: normalizedPhone,
-        message: message
+      const result = await client.sendSMS({
+        recipient: normalizedPhone,
+        message: message,
+        sender: sender
       });
       
       // Record the interaction
@@ -15713,7 +15722,7 @@ ${urls}`
         direction: 'outbound',
         agentName,
         notes: message,
-        cloudtalkMessageId: sms.message_id
+        cloudtalkMessageId: result.success ? `sms_${Date.now()}` : undefined
       });
       
       console.log(`💬 Sent SMS to ${normalizedPhone} by ${agentName}`);

@@ -25,16 +25,15 @@ interface CloudTalkContact {
 }
 
 interface CloudTalkCallInitiate {
-  number: string;
-  contact_id?: string;
-  agent_id?: string;
-  note?: string;
+  agent_id: string;
+  callee_number: string;
 }
 
 interface CloudTalkSMS {
-  contact_phone_number: string;
+  recipient: string;
   message: string;
-  from_number?: string;
+  sender: string;
+  country_code?: string;
 }
 
 interface CloudTalkCallRecord {
@@ -64,7 +63,7 @@ export class CloudTalkApiClient {
 
   constructor(config: CloudTalkConfig) {
     this.config = config;
-    this.apiUrl = config.apiUrl || 'https://api.cloudtalk.io/api';
+    this.apiUrl = config.apiUrl || 'https://my.cloudtalk.io/api';
   }
 
   /**
@@ -259,40 +258,32 @@ export class CloudTalkApiClient {
   /**
    * Initiate an outbound call
    */
-  async initiateCall(params: CloudTalkCallInitiate): Promise<{ call_id: string }> {
-    console.log('📞 Initiating CloudTalk call to:', params.number);
+  async initiateCall(params: CloudTalkCallInitiate): Promise<{ status: number }> {
+    console.log('📞 Initiating CloudTalk call to:', params.callee_number, 'via agent:', params.agent_id);
     
-    const payload: any = {
-      recipient: params.number
+    const payload = {
+      agent_id: parseInt(params.agent_id),
+      callee_number: params.callee_number
     };
 
-    if (params.contact_id) {
-      payload.contact_id = params.contact_id;
-    }
-    if (params.agent_id) {
-      payload.agent_id = params.agent_id;
-    }
-    if (params.note) {
-      payload.note = params.note;
-    }
-
     console.log('📤 Call Payload:', JSON.stringify(payload, null, 2));
-    return this.makeRequest('POST', '/calls/initiate.json', payload);
+    return this.makeRequest('POST', '/calls/create.json', payload);
   }
 
   /**
    * Send an SMS message
    */
-  async sendSMS(params: CloudTalkSMS): Promise<{ message_id: string }> {
-    console.log('💬 Sending CloudTalk SMS to:', params.contact_phone_number);
+  async sendSMS(params: CloudTalkSMS): Promise<{ success: boolean; data: any }> {
+    console.log('💬 Sending CloudTalk SMS to:', params.recipient);
     
     const payload: any = {
-      recipient: params.contact_phone_number,
-      text: params.message
+      recipient: params.recipient,
+      message: params.message,
+      sender: params.sender
     };
 
-    if (params.from_number) {
-      payload.from_number = params.from_number;
+    if (params.country_code) {
+      payload.country_code = params.country_code;
     }
 
     console.log('📤 SMS Payload:', JSON.stringify(payload, null, 2));

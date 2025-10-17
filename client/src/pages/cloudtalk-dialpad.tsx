@@ -41,9 +41,10 @@ export default function CloudTalkDialpad() {
   });
 
   const callMutation = useMutation({
-    mutationFn: async (phone: string) => {
+    mutationFn: async ({ phone, agentId }: { phone: string; agentId: string }) => {
       const response = await apiRequest("POST", "/api/cloudtalk/call", {
         phoneNumber: phone,
+        agentId,
         notes: "Call initiated from dialpad"
       });
       return response.json();
@@ -74,10 +75,11 @@ export default function CloudTalkDialpad() {
   });
 
   const smsMutation = useMutation({
-    mutationFn: async ({ phone, message }: { phone: string; message: string }) => {
+    mutationFn: async ({ phone, message, sender }: { phone: string; message: string; sender: string }) => {
       const response = await apiRequest("POST", "/api/cloudtalk/sms", {
         phoneNumber: phone,
-        message
+        message,
+        sender
       });
       return response.json();
     },
@@ -126,7 +128,18 @@ export default function CloudTalkDialpad() {
       });
       return;
     }
-    callMutation.mutate(phoneNumber);
+    
+    const agentId = window.prompt("Enter CloudTalk Agent ID:", "");
+    if (!agentId || agentId.trim() === "") {
+      toast({
+        title: "Agent ID Required",
+        description: "Please provide a CloudTalk Agent ID",
+        variant: "destructive",
+      });
+      return;
+    }
+    
+    callMutation.mutate({ phone: phoneNumber, agentId: agentId.trim() });
   };
 
   const handleSms = () => {
@@ -139,12 +152,22 @@ export default function CloudTalkDialpad() {
       return;
     }
     
+    const sender = window.prompt("Enter CloudTalk Sender Number (e.g., +61...):", "");
+    if (!sender || sender.trim() === "") {
+      toast({
+        title: "Sender Required",
+        description: "Please provide a CloudTalk sender number",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     const message = window.prompt(`Send SMS to ${phoneNumber}:`, "");
     if (!message || message.trim() === "") {
       return;
     }
     
-    smsMutation.mutate({ phone: phoneNumber, message: message.trim() });
+    smsMutation.mutate({ phone: phoneNumber, message: message.trim(), sender: sender.trim() });
   };
 
   const handleQuickDial = (phone: string) => {
