@@ -14786,6 +14786,17 @@ ${urls}`
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
       
+      // Sync customer data to CloudTalk (async, non-blocking)
+      // This runs in the background and won't affect invoice processing
+      try {
+        const { syncOrderToCloudTalk } = await import('./services/cloudtalk-sync');
+        syncOrderToCloudTalk(order).catch(err => {
+          console.error('⚠️ CloudTalk sync failed (non-critical):', err.message);
+        });
+      } catch (error) {
+        console.error('⚠️ Could not import CloudTalk sync service:', error);
+      }
+      
       // CRITICAL EARLY CHECK: Has invoice already been sent for this order?
       // This prevents race conditions from multiple near-simultaneous webhooks
       const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
