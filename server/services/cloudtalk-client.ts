@@ -276,6 +276,7 @@ export class CloudTalkApiClient {
       payload.note = params.note;
     }
 
+    console.log('📤 Call Payload:', JSON.stringify(payload, null, 2));
     return this.makeRequest('POST', '/calls/initiate.json', payload);
   }
 
@@ -294,6 +295,7 @@ export class CloudTalkApiClient {
       payload.from_number = params.from_number;
     }
 
+    console.log('📤 SMS Payload:', JSON.stringify(payload, null, 2));
     return this.makeRequest('POST', '/sms/send.json', payload);
   }
 
