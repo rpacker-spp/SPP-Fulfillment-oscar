@@ -450,6 +450,7 @@ export interface IStorage {
   getCloudTalkInteractionsByOrderId(orderId: string): Promise<CloudTalkInteraction[]>;
   getCloudTalkInteractionsByPhone(phoneNumber: string): Promise<CloudTalkInteraction[]>;
   getCloudTalkInteractionsCount(phoneNumber: string): Promise<number>;
+  getRecentCloudTalkInteractions(limit: number): Promise<CloudTalkInteraction[]>;
   
   getCloudTalkSetting(key: string): Promise<CloudTalkSettings | undefined>;
   setCloudTalkSetting(key: string, value: any, description?: string): Promise<CloudTalkSettings>;
@@ -3122,6 +3123,14 @@ export class DatabaseStorage implements IStorage {
       .from(cloudtalkInteractions)
       .where(eq(cloudtalkInteractions.phoneNumber, phoneNumber));
     return result[0]?.count || 0;
+  }
+
+  async getRecentCloudTalkInteractions(limit: number): Promise<CloudTalkInteraction[]> {
+    return db
+      .select()
+      .from(cloudtalkInteractions)
+      .orderBy(desc(cloudtalkInteractions.createdAt))
+      .limit(limit);
   }
 
   async getCloudTalkSetting(key: string): Promise<CloudTalkSettings | undefined> {

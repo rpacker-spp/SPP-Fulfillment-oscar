@@ -15727,6 +15727,23 @@ ${urls}`
     }
   });
   
+  // Get recent CloudTalk interactions (all contacts)
+  app.get('/api/cloudtalk/recent-interactions', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 20;
+      const interactions = await storage.getRecentCloudTalkInteractions(limit);
+      
+      res.json({ interactions });
+      
+    } catch (error: any) {
+      console.error('Error fetching recent CloudTalk interactions:', error);
+      res.status(500).json({ 
+        error: 'Failed to fetch recent interactions',
+        message: error.message
+      });
+    }
+  });
+  
   // Get interaction history for a phone number or order
   app.get('/api/cloudtalk/interactions/:identifier', isAuthenticated, async (req, res) => {
     try {
