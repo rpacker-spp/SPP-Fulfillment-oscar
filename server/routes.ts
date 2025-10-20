@@ -15968,6 +15968,231 @@ ${urls}`
     }
   }
 
+  // ========================================
+  // FRED POS Reconciliation Routes
+  // ========================================
+
+  // Perform reconciliation between BigCommerce and CSV data
+  app.post('/api/fred-reconciliation/run', isAuthenticated, async (req, res) => {
+    try {
+      const { dateRangeStart, dateRangeEnd, csvData, csvFileName } = req.body;
+      
+      if (!dateRangeStart || !dateRangeEnd || !csvData) {
+        return res.status(400).json({ error: 'Missing required fields' });
+      }
+
+      const user = req.user as any;
+      const performedBy = user?.username || user?.email || 'Unknown';
+
+      // Parse CSV data to extract order IDs and totals
+      const csvOrders = parseFredCsvData(csvData);
+
+      // Fetch BigCommerce orders in date range with Shipped/Complete status
+      const bcOrders = await storage.getOrdersByDateRangeAndStatus(
+        new Date(dateRangeStart),
+        new Date(dateRangeEnd),
+        ['Shipped', 'Completed']
+      );
+
+      // Perform reconciliation
+      const reconciliationResults = performReconciliation(bcOrders, csvOrders);
+
+      // Save reconciliation run
+      const runData = {
+        dateRangeStart: new Date(dateRangeStart),
+        dateRangeEnd: new Date(dateRangeEnd),
+        csvFileName: csvFileName || 'upload.csv',
+        totalOrdersInBigCommerce: bcOrders.length,
+        totalOrdersInCsv: csvOrders.length,
+        matchedCount: reconciliationResults.matched.length,
+        mismatchedCount: reconciliationResults.mismatched.length,
+        missingInCsvCount: reconciliationResults.missingInCsv.length,
+        missingInBigCommerceCount: reconciliationResults.missingInBigCommerce.length,
+        performedBy,
+        status: 'completed' as const
+      };
+
+      const run = await storage.createFredReconciliationRun(runData);
+
+      // Save individual results
+      const allResults = [
+        ...reconciliationResults.matched.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'matched', flaggedForReview: false })),
+        ...reconciliationResults.mismatched.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'total_mismatch', flaggedForReview: true })),
+        ...reconciliationResults.missingInCsv.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'missing_in_csv', flaggedForReview: true })),
+        ...reconciliationResults.missingInBigCommerce.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'missing_in_bigcommerce', flaggedForReview: false }))
+      ];
+
+      await storage.createFredReconciliationResults(allResults);
+
+      console.log(`✅ Reconciliation completed: ${run.id} (${allResults.length} results)`);
+
+      res.json({
+        success: true,
+        runId: run.id,
+        summary: {
+          totalOrdersInBigCommerce: runData.totalOrdersInBigCommerce,
+          totalOrdersInCsv: runData.totalOrdersInCsv,
+          matched: runData.matchedCount,
+          mismatched: runData.mismatchedCount,
+          missingInCsv: runData.missingInCsvCount,
+          missingInBigCommerce: runData.missingInBigCommerceCount
+        }
+      });
+
+    } catch (error: any) {
+      console.error('Error performing FRED reconciliation:', error);
+      res.status(500).json({ error: 'Failed to perform reconciliation', message: error.message });
+    }
+  });
+
+  // Get reconciliation run details
+  app.get('/api/fred-reconciliation/runs/:runId', isAuthenticated, async (req, res) => {
+    try {
+      const runId = parseInt(req.params.runId);
+      const run = await storage.getFredReconciliationRun(runId);
+      const results = await storage.getFredReconciliationResults(runId);
+
+      if (!run) {
+        return res.status(404).json({ error: 'Run not found' });
+      }
+
+      res.json({ run, results });
+    } catch (error: any) {
+      console.error('Error fetching reconciliation run:', error);
+      res.status(500).json({ error: 'Failed to fetch run details', message: error.message });
+    }
+  });
+
+  // Get all reconciliation runs (with pagination)
+  app.get('/api/fred-reconciliation/runs', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 50;
+      const offset = parseInt(req.query.offset as string) || 0;
+
+      const runs = await storage.getFredReconciliationRuns(limit, offset);
+
+      res.json({ runs });
+    } catch (error: any) {
+      console.error('Error fetching reconciliation runs:', error);
+      res.status(500).json({ error: 'Failed to fetch runs', message: error.message });
+    }
+  });
+
+  // Helper function to parse CSV data
+  function parseFredCsvData(csvText: string): Map<string, number> {
+    const orders = new Map<string, number>();
+    const lines = csvText.split('\n');
+
+    for (const line of lines) {
+      // Match pattern: Item Comments:Big#460859,,,1,$45.50,$6.36,$15.00,$18.09,$69.95
+      const match = line.match(/Item Comments:Big#(\d+),.*?,([^,]+)$/);
+      if (match) {
+        const orderId = match[1];
+        const extRetailStr = match[2].replace(/[,$"]/g, '').trim();
+        const extRetail = parseFloat(extRetailStr);
+        
+        if (!isNaN(extRetail)) {
+          orders.set(orderId, extRetail);
+        }
+      }
+    }
+
+    return orders;
+  }
+
+  // Helper function to perform reconciliation logic
+  function performReconciliation(bcOrders: any[], csvOrders: Map<string, number>) {
+    const matched: any[] = [];
+    const mismatched: any[] = [];
+    const missingInCsv: any[] = [];
+    const processedOrderIds = new Set<string>();
+
+    // Check each BigCommerce order
+    for (const order of bcOrders) {
+      const orderId = order.bigcommerceOrderId;
+      processedOrderIds.add(orderId);
+
+      const csvExtRetail = csvOrders.get(orderId);
+
+      // Calculate BigCommerce total (order total + shipping)
+      const bcTotal = parseFloat(order.totalIncTax || 0);
+      const shippingCost = parseFloat(order.shippingCostIncTax || 0);
+
+      const orderDetails = {
+        items: order.items.map((item: any) => ({
+          sku: item.sku,
+          name: item.name,
+          quantity: item.quantity,
+          priceExTax: parseFloat(item.base_price || 0),
+          priceIncTax: parseFloat(item.price_inc_tax || 0)
+        })),
+        customerName: order.customerName,
+        customerEmail: order.customerEmail,
+        orderStatus: order.orderStatus,
+        dateCreated: order.dateCreated
+      };
+
+      if (!csvExtRetail) {
+        // Order missing in CSV
+        missingInCsv.push({
+          bigcommerceOrderId: orderId,
+          orderTotal: bcTotal,
+          shippingCost: shippingCost,
+          csvExtRetail: null,
+          discrepancyAmount: null,
+          orderDetails
+        });
+      } else {
+        // Compare totals (allow 0.01 tolerance for rounding)
+        const diff = Math.abs(bcTotal - csvExtRetail);
+        
+        if (diff <= 0.01) {
+          // Match
+          matched.push({
+            bigcommerceOrderId: orderId,
+            orderTotal: bcTotal,
+            shippingCost: shippingCost,
+            csvExtRetail: csvExtRetail,
+            discrepancyAmount: 0,
+            orderDetails
+          });
+        } else {
+          // Mismatch
+          mismatched.push({
+            bigcommerceOrderId: orderId,
+            orderTotal: bcTotal,
+            shippingCost: shippingCost,
+            csvExtRetail: csvExtRetail,
+            discrepancyAmount: bcTotal - csvExtRetail,
+            orderDetails
+          });
+        }
+      }
+    }
+
+    // Check for orders in CSV but not in BigCommerce
+    const missingInBigCommerce: any[] = [];
+    for (const [orderId, extRetail] of csvOrders.entries()) {
+      if (!processedOrderIds.has(orderId)) {
+        missingInBigCommerce.push({
+          bigcommerceOrderId: orderId,
+          orderTotal: null,
+          shippingCost: null,
+          csvExtRetail: extRetail,
+          discrepancyAmount: null,
+          orderDetails: { items: [] }
+        });
+      }
+    }
+
+    return {
+      matched,
+      mismatched,
+      missingInCsv,
+      missingInBigCommerce
+    };
+  }
+
   // Register Fred POS integration routes
   app.use('/api', fredRoutes);
 

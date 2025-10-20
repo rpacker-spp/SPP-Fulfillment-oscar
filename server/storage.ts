@@ -137,6 +137,12 @@ import {
   cloudtalkSettings,
   type CloudTalkSettings,
   type InsertCloudTalkSettings,
+  fredReconciliationRuns,
+  fredReconciliationResults,
+  type FredReconciliationRun,
+  type FredReconciliationResult,
+  type InsertFredReconciliationRun,
+  type InsertFredReconciliationResult,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -454,6 +460,14 @@ export interface IStorage {
   
   getCloudTalkSetting(key: string): Promise<CloudTalkSettings | undefined>;
   setCloudTalkSetting(key: string, value: any, description?: string): Promise<CloudTalkSettings>;
+  
+  // FRED POS Reconciliation
+  createFredReconciliationRun(run: InsertFredReconciliationRun): Promise<FredReconciliationRun>;
+  getFredReconciliationRun(id: number): Promise<FredReconciliationRun | undefined>;
+  getFredReconciliationRuns(limit?: number, offset?: number): Promise<FredReconciliationRun[]>;
+  createFredReconciliationResults(results: InsertFredReconciliationResult[]): Promise<void>;
+  getFredReconciliationResults(runId: number): Promise<FredReconciliationResult[]>;
+  getOrdersByDateRangeAndStatus(startDate: Date, endDate: Date, statuses: string[]): Promise<Order[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3167,6 +3181,60 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return newSetting;
+  }
+
+  // FRED POS Reconciliation methods
+  async createFredReconciliationRun(run: InsertFredReconciliationRun): Promise<FredReconciliationRun> {
+    const [newRun] = await db
+      .insert(fredReconciliationRuns)
+      .values(run)
+      .returning();
+    return newRun;
+  }
+
+  async getFredReconciliationRun(id: number): Promise<FredReconciliationRun | undefined> {
+    const [run] = await db
+      .select()
+      .from(fredReconciliationRuns)
+      .where(eq(fredReconciliationRuns.id, id))
+      .limit(1);
+    return run;
+  }
+
+  async getFredReconciliationRuns(limit: number = 50, offset: number = 0): Promise<FredReconciliationRun[]> {
+    return db
+      .select()
+      .from(fredReconciliationRuns)
+      .orderBy(desc(fredReconciliationRuns.createdAt))
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async createFredReconciliationResults(results: InsertFredReconciliationResult[]): Promise<void> {
+    if (results.length === 0) return;
+    await db.insert(fredReconciliationResults).values(results);
+  }
+
+  async getFredReconciliationResults(runId: number): Promise<FredReconciliationResult[]> {
+    return db
+      .select()
+      .from(fredReconciliationResults)
+      .where(eq(fredReconciliationResults.runId, runId))
+      .orderBy(desc(fredReconciliationResults.flaggedForReview), fredReconciliationResults.bigcommerceOrderId);
+  }
+
+  async getOrdersByDateRangeAndStatus(startDate: Date, endDate: Date, statuses: string[]): Promise<Order[]> {
+    return db
+      .select()
+      .from(orders)
+      .where(
+        and(
+          gte(orders.dateCreated, startDate),
+          lte(orders.dateCreated, endDate),
+          inArray(orders.orderStatus, statuses)
+        )
+      )
+      .orderBy(orders.dateCreated);
   }
 }
 
