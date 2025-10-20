@@ -29,6 +29,7 @@ interface ReconciliationResult {
   orderDetails: {
     customerName: string;
     orderStatus: string;
+    dateCreated?: string;
     items?: any[];
   } | null;
 }
@@ -63,6 +64,11 @@ export default function FredReconciliation() {
   const [csvFile, setCsvFile] = useState<File | null>(null);
   const [csvData, setCsvData] = useState("");
   const [currentRunId, setCurrentRunId] = useState<number | null>(null);
+  
+  // Results filtering
+  const [filterStartDate, setFilterStartDate] = useState("");
+  const [filterEndDate, setFilterEndDate] = useState("");
+  const [showOnlyMissingInCsv, setShowOnlyMissingInCsv] = useState(true); // Default to showing only BC orders not in CSV
 
   // Calculate date ranges
   const getDateRange = () => {
@@ -217,8 +223,31 @@ export default function FredReconciliation() {
     });
   };
 
-  const flaggedResults = runDetails?.results?.filter((r: any) => r.flaggedForReview) || [];
-  const matchedResults = runDetails?.results?.filter((r: any) => !r.flaggedForReview) || [];
+  // Filter results based on user filters
+  const filteredResults = runDetails?.results?.filter((r: ReconciliationResult) => {
+    // Filter by discrepancy type if enabled
+    if (showOnlyMissingInCsv && r.discrepancyType !== 'missing_in_csv') {
+      return false;
+    }
+    
+    // Date filtering (if filter dates are set)
+    if (filterStartDate && filterEndDate && r.orderDetails?.dateCreated) {
+      const orderDate = new Date(r.orderDetails.dateCreated);
+      const filterStart = new Date(filterStartDate);
+      filterStart.setHours(0, 0, 0, 0);
+      const filterEnd = new Date(filterEndDate);
+      filterEnd.setHours(23, 59, 59, 999);
+      
+      if (orderDate < filterStart || orderDate > filterEnd) {
+        return false;
+      }
+    }
+    
+    return true;
+  }) || [];
+
+  const flaggedResults = filteredResults.filter((r) => r.flaggedForReview);
+  const matchedResults = filteredResults.filter((r) => !r.flaggedForReview);
 
   return (
     <div className="container mx-auto p-6 max-w-7xl">
@@ -369,6 +398,69 @@ export default function FredReconciliation() {
           </Card>
         )}
       </div>
+
+      {/* Results Filtering */}
+      {runDetails?.run && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle>Filter Results</CardTitle>
+            <CardDescription>
+              Filter displayed reconciliation results ({filteredResults.length} of {runDetails.results.length} total)
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex items-center space-x-2">
+              <input
+                type="checkbox"
+                id="show-missing-in-csv"
+                checked={showOnlyMissingInCsv}
+                onChange={(e) => setShowOnlyMissingInCsv(e.target.checked)}
+                className="h-4 w-4 rounded border-gray-300"
+              />
+              <Label htmlFor="show-missing-in-csv" className="cursor-pointer">
+                Show only BigCommerce orders NOT in CSV ({runDetails.results.filter(r => r.discrepancyType === 'missing_in_csv').length} orders)
+              </Label>
+            </div>
+            
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="filter-start-date">Filter by Order Date (Start)</Label>
+                <Input
+                  id="filter-start-date"
+                  type="date"
+                  value={filterStartDate}
+                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  data-testid="input-filter-start-date"
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="filter-end-date">Filter by Order Date (End)</Label>
+                <Input
+                  id="filter-end-date"
+                  type="date"
+                  value={filterEndDate}
+                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  data-testid="input-filter-end-date"
+                />
+              </div>
+            </div>
+            
+            {(filterStartDate || filterEndDate || showOnlyMissingInCsv) && (
+              <Button
+                onClick={() => {
+                  setFilterStartDate("");
+                  setFilterEndDate("");
+                  setShowOnlyMissingInCsv(false);
+                }}
+                variant="outline"
+                size="sm"
+              >
+                Clear All Filters
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {/* Results Display */}
       {runDetails?.run && flaggedResults.length > 0 && (
