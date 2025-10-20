@@ -15972,6 +15972,85 @@ ${urls}`
   // FRED POS Reconciliation Routes
   // ========================================
 
+  // Helper function to fetch orders directly from BigCommerce API
+  async function fetchOrdersFromBigCommerceAPI(
+    startDate: Date,
+    endDate: Date,
+    statuses: string[]
+  ): Promise<any[]> {
+    const config = await storage.getBigCommerceConfig();
+    if (!config) {
+      throw new Error('BigCommerce configuration not found');
+    }
+
+    // Map status names to BigCommerce status IDs
+    // 9 = Shipped, 10 = Completed
+    const statusMap: Record<string, number> = {
+      'Shipped': 9,
+      'Completed': 10
+    };
+    const statusIds = statuses.map(s => statusMap[s]).filter(Boolean);
+
+    const allOrders: any[] = [];
+    let page = 1;
+    let hasMore = true;
+
+    console.log(`🔍 Fetching orders from BigCommerce API (${startDate.toISOString()} to ${endDate.toISOString()})`);
+
+    while (hasMore && page < 100) { // Max 100 pages to prevent infinite loops
+      try {
+        const params = new URLSearchParams({
+          limit: '250',
+          page: page.toString(),
+          min_date_created: startDate.toISOString(),
+          max_date_created: endDate.toISOString(),
+        });
+
+        // Add status filter if provided
+        if (statusIds.length > 0) {
+          statusIds.forEach(id => params.append('status_id', id.toString()));
+        }
+
+        const response = await fetch(
+          `https://api.bigcommerce.com/stores/${config.storeHash}/v2/orders?${params}`,
+          {
+            headers: {
+              'X-Auth-Token': config.accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+        }
+
+        const orders = await response.json();
+        
+        if (!Array.isArray(orders) || orders.length === 0) {
+          hasMore = false;
+          break;
+        }
+
+        allOrders.push(...orders);
+        console.log(`📄 Page ${page}: fetched ${orders.length} orders (total: ${allOrders.length})`);
+
+        if (orders.length < 250) {
+          hasMore = false;
+        } else {
+          page++;
+        }
+      } catch (error) {
+        console.error(`Error fetching page ${page}:`, error);
+        throw error;
+      }
+    }
+
+    console.log(`✅ Total orders fetched from BigCommerce: ${allOrders.length}`);
+    return allOrders;
+  }
+
   // Perform reconciliation between BigCommerce and CSV data
   app.post('/api/fred-reconciliation/run', isAuthenticated, async (req, res) => {
     try {
@@ -15988,12 +16067,31 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
-      // Fetch BigCommerce orders in date range with Shipped/Complete status
-      const bcOrders = await storage.getOrdersByDateRangeAndStatus(
+      // Fetch BigCommerce orders directly from API (not local database)
+      const bcApiOrders = await fetchOrdersFromBigCommerceAPI(
         new Date(dateRangeStart),
         new Date(dateRangeEnd),
         ['Shipped', 'Completed']
       );
+
+      // Transform API orders to match our expected format
+      const bcOrders = bcApiOrders.map((order: any) => ({
+        bigcommerceOrderId: order.id.toString(),
+        totalIncTax: order.total_inc_tax,
+        shippingCostIncTax: order.shipping_cost_inc_tax,
+        items: (order.products || []).map((p: any) => ({
+          sku: p.sku,
+          name: p.name,
+          quantity: p.quantity,
+          base_price: p.base_price,
+          price_inc_tax: p.price_inc_tax
+        })),
+        customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
+        customerEmail: order.billing_address?.email || '',
+        orderStatus: order.status,
+        dateCreated: order.date_created
+      }));
+      
       console.log(`📦 Found ${bcOrders.length} BigCommerce orders`);
 
       // Perform reconciliation
