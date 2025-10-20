@@ -140,20 +140,12 @@ export default function FredReconciliation() {
       }
 
       const { start, end } = getDateRange();
-      
-      // Build status IDs array based on checkboxes
-      const statusIds: number[] = [];
-      if (filterShipped) statusIds.push(2); // 2 = Shipped
-      if (filterCompleted) statusIds.push(10); // 10 = Completed
-      if (filterAwaitingShipment) statusIds.push(9); // 9 = Awaiting Shipment
-      if (filterAwaitingFulfillment) statusIds.push(11); // 11 = Awaiting Fulfillment
 
       const response = await apiRequest("POST", "/api/fred-reconciliation/run", {
         dateRangeStart: start.toISOString(),
         dateRangeEnd: end.toISOString(),
         csvData,
-        csvFileName: csvFile?.name || "upload.csv",
-        statusIds,
+        csvFileName: csvFile?.name || "upload.csv"
       });
 
       return response.json();
@@ -260,21 +252,21 @@ export default function FredReconciliation() {
     if (!filterMissingInCsv && r.discrepancyType === 'missing_in_csv') return false;
     if (!filterMissingInBc && r.discrepancyType === 'missing_in_bigcommerce') return false;
     
-    // Status filtering (Shipped/Completed)
-    // Only filter OUT orders if their specific status is unchecked
-    const orderStatus = r.orderDetails?.orderStatus?.toLowerCase() || '';
-    
-    // Hide shipped orders if Shipped is unchecked
-    if (!filterShipped && orderStatus === 'shipped') {
-      return false;
+    // Status filtering by status ID (applied after fetching ALL orders)
+    const orderStatusId = r.orderDetails?.orderStatusId;
+    if (orderStatusId !== undefined) {
+      // Filter based on selected statuses
+      const allowedStatuses = [];
+      if (filterAwaitingFulfillment) allowedStatuses.push(11);
+      if (filterAwaitingShipment) allowedStatuses.push(9);
+      if (filterShipped) allowedStatuses.push(2);
+      if (filterCompleted) allowedStatuses.push(10);
+      
+      // If none selected, show all
+      if (allowedStatuses.length > 0 && !allowedStatuses.includes(orderStatusId)) {
+        return false;
+      }
     }
-    
-    // Hide completed orders if Completed is unchecked
-    if (!filterCompleted && orderStatus === 'completed') {
-      return false;
-    }
-    
-    // Show all other statuses (awaiting_shipment, refunded, etc.) regardless of checkboxes
     
     // Date filtering (if filter dates are set)
     if (filterStartDate && filterEndDate && r.orderDetails?.dateCreated) {
@@ -470,7 +462,7 @@ export default function FredReconciliation() {
               </div>
               
               <div className="space-y-2">
-                <Label className="text-sm font-medium">Order Status (filters BEFORE fetching from BigCommerce):</Label>
+                <Label className="text-sm font-medium">Order Status (filter results after fetching):</Label>
                 <div className="grid grid-cols-2 gap-3">
                   <div className="flex items-center space-x-2">
                     <input
