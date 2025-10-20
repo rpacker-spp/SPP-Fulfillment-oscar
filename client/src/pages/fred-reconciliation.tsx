@@ -16,6 +16,45 @@ import {
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+interface ReconciliationResult {
+  id: number;
+  runId: number;
+  bigcommerceOrderId: string;
+  orderTotal: string;
+  shippingCost: string;
+  csvExtRetail: string;
+  discrepancyType: string;
+  discrepancyAmount: string | null;
+  flaggedForReview: boolean;
+  orderDetails: {
+    customerName: string;
+    orderStatus: string;
+    items?: any[];
+  } | null;
+}
+
+interface ReconciliationRun {
+  id: number;
+  runDate: string;
+  dateRangeStart: string;
+  dateRangeEnd: string;
+  csvFileName: string;
+  totalOrdersInBigCommerce: number;
+  totalOrdersInCsv: number;
+  matchedCount: number;
+  mismatchedCount: number;
+  missingInCsvCount: number;
+  missingInBigCommerceCount: number;
+  performedBy: string;
+  status: string;
+  createdAt: string;
+}
+
+interface RunDetails {
+  run: ReconciliationRun;
+  results: ReconciliationResult[];
+}
+
 export default function FredReconciliation() {
   const { toast } = useToast();
   const [dateRange, setDateRange] = useState<"last30" | "lastMonth" | "custom">("last30");
@@ -112,7 +151,7 @@ export default function FredReconciliation() {
   });
 
   // Fetch reconciliation run details
-  const { data: runDetails } = useQuery({
+  const { data: runDetails } = useQuery<RunDetails>({
     queryKey: [`/api/fred-reconciliation/runs/${currentRunId}`],
     enabled: !!currentRunId,
   });
@@ -144,7 +183,7 @@ export default function FredReconciliation() {
       "Item Count",
     ];
 
-    const rows = flaggedResults.map((result: any) => [
+    const rows = flaggedResults.map((result: ReconciliationResult) => [
       result.bigcommerceOrderId,
       result.discrepancyType.replace(/_/g, " ").toUpperCase(),
       result.orderTotal || "N/A",
@@ -158,7 +197,7 @@ export default function FredReconciliation() {
 
     const csvContent = [
       headers.join(","),
-      ...rows.map((row) => row.join(",")),
+      ...rows.map((row: any[]) => row.join(",")),
     ].join("\n");
 
     // Download CSV
