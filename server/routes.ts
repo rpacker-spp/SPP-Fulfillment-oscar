@@ -15998,16 +15998,21 @@ ${urls}`
     let page = 1;
     let hasMore = true;
 
-    console.log(`🔍 Fetching orders from BigCommerce API (${startDate.toISOString()} to ${endDate.toISOString()})`);
+    // BigCommerce API doesn't support min_date_shipped/max_date_shipped filters
+    // So we need to fetch a wider date range and filter client-side by date_shipped
+    // Use min_date_created with a 6-month lookback to ensure we get all shipped orders
+    const wideStartDate = new Date(startDate);
+    wideStartDate.setMonth(wideStartDate.getMonth() - 6);
+
+    console.log(`🔍 Fetching orders from BigCommerce API (created after ${wideStartDate.toISOString()}, filtering shipped ${startDate.toISOString()} to ${endDate.toISOString()})`);
 
     while (hasMore && page < 100) { // Max 100 pages to prevent infinite loops
       try {
         const params = new URLSearchParams({
           limit: '250',
           page: page.toString(),
-          // Use date_modified to catch orders that changed status in this range
-          min_date_modified: startDate.toISOString(),
-          max_date_modified: endDate.toISOString(),
+          // Fetch orders created in the last 6 months (wider range)
+          min_date_created: wideStartDate.toISOString(),
         });
 
         // Add status filter if provided
@@ -16015,8 +16020,10 @@ ${urls}`
           statusIds.forEach(id => params.append('status_id', id.toString()));
         }
         
-        // Debug: log the actual API URL
-        console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
+        // Debug: log the actual API URL (first page only to avoid log spam)
+        if (page === 1) {
+          console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
+        }
 
         const response = await fetch(
           `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`,
@@ -16055,7 +16062,18 @@ ${urls}`
     }
 
     console.log(`✅ Total orders fetched from BigCommerce: ${allOrders.length}`);
-    return allOrders;
+    
+    // Filter by date_shipped client-side (BigCommerce API doesn't support date_shipped filters)
+    const filteredOrders = allOrders.filter(order => {
+      if (!order.date_shipped) {
+        return false; // Exclude orders without ship date
+      }
+      const shipDate = new Date(order.date_shipped);
+      return shipDate >= startDate && shipDate <= endDate;
+    });
+    
+    console.log(`📅 Filtered to ${filteredOrders.length} orders shipped between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    return filteredOrders;
   }
 
   // Perform reconciliation between BigCommerce and CSV data
