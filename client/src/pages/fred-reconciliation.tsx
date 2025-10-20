@@ -72,6 +72,12 @@ export default function FredReconciliation() {
   const [showOnlyMissingInCsv, setShowOnlyMissingInCsv] = useState(true); // Default to showing only BC orders not in CSV
   const [filterShipped, setFilterShipped] = useState(true); // Default: show Shipped
   const [filterCompleted, setFilterCompleted] = useState(true); // Default: show Completed
+  
+  // Mismatch type filters
+  const [filterMatched, setFilterMatched] = useState(true);
+  const [filterTotalMismatch, setFilterTotalMismatch] = useState(true);
+  const [filterMissingInCsv, setFilterMissingInCsv] = useState(true);
+  const [filterMissingInBc, setFilterMissingInBc] = useState(true);
 
   // Calculate date ranges
   const getDateRange = () => {
@@ -132,12 +138,18 @@ export default function FredReconciliation() {
       }
 
       const { start, end } = getDateRange();
+      
+      // Build status IDs array based on checkboxes
+      const statusIds: number[] = [];
+      if (filterShipped) statusIds.push(2); // 2 = Shipped
+      if (filterCompleted) statusIds.push(10); // 10 = Completed
 
       const response = await apiRequest("POST", "/api/fred-reconciliation/run", {
         dateRangeStart: start.toISOString(),
         dateRangeEnd: end.toISOString(),
         csvData,
         csvFileName: csvFile?.name || "upload.csv",
+        statusIds,
       });
 
       return response.json();
@@ -169,12 +181,13 @@ export default function FredReconciliation() {
   const exportFlaggedOrders = () => {
     if (!runDetails?.results) return;
 
-    const flaggedResults = runDetails.results.filter((r: any) => r.flaggedForReview);
+    // Export only filtered results that are flagged
+    const resultsToExport = filteredResults.filter((r: any) => r.flaggedForReview);
 
-    if (flaggedResults.length === 0) {
+    if (resultsToExport.length === 0) {
       toast({
         title: "No Flagged Orders",
-        description: "There are no orders flagged for manual review",
+        description: "There are no flagged orders matching your current filters",
       });
       return;
     }
@@ -189,10 +202,12 @@ export default function FredReconciliation() {
       "Discrepancy Amount",
       "Customer Name",
       "Order Status",
+      "BC Date Created",
+      "CSV Transaction Date",
       "Item Count",
     ];
 
-    const rows = flaggedResults.map((result: ReconciliationResult) => [
+    const rows = resultsToExport.map((result: ReconciliationResult) => [
       result.bigcommerceOrderId,
       result.discrepancyType.replace(/_/g, " ").toUpperCase(),
       result.orderTotal || "N/A",
@@ -201,6 +216,8 @@ export default function FredReconciliation() {
       result.discrepancyAmount || "N/A",
       result.orderDetails?.customerName || "N/A",
       result.orderDetails?.orderStatus || "N/A",
+      result.orderDetails?.dateCreated ? new Date(result.orderDetails.dateCreated).toLocaleDateString() : "N/A",
+      result.orderDetails?.csvTransactionDate || "N/A",
       result.orderDetails?.items?.length || 0,
     ]);
 
@@ -222,16 +239,22 @@ export default function FredReconciliation() {
 
     toast({
       title: "Export Complete",
-      description: `Exported ${flaggedResults.length} flagged orders`,
+      description: `Exported ${resultsToExport.length} filtered flagged orders`,
     });
   };
 
   // Filter results based on user filters
   const filteredResults = runDetails?.results?.filter((r: ReconciliationResult) => {
-    // Filter by discrepancy type if enabled
+    // Legacy filter for backwards compatibility
     if (showOnlyMissingInCsv && r.discrepancyType !== 'missing_in_csv') {
       return false;
     }
+    
+    // Mismatch type filtering
+    if (!filterMatched && r.discrepancyType === 'matched') return false;
+    if (!filterTotalMismatch && r.discrepancyType === 'total_mismatch') return false;
+    if (!filterMissingInCsv && r.discrepancyType === 'missing_in_csv') return false;
+    if (!filterMissingInBc && r.discrepancyType === 'missing_in_bigcommerce') return false;
     
     // Status filtering (Shipped/Completed)
     // Only filter OUT orders if their specific status is unchecked
@@ -469,6 +492,60 @@ export default function FredReconciliation() {
                   </Label>
                 </div>
               </div>
+              
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Mismatch Types:</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-matched"
+                      checked={filterMatched}
+                      onChange={(e) => setFilterMatched(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-matched" className="cursor-pointer font-normal">
+                      ✓ Matched ({runDetails.results.filter(r => r.discrepancyType === 'matched').length})
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-total-mismatch"
+                      checked={filterTotalMismatch}
+                      onChange={(e) => setFilterTotalMismatch(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-total-mismatch" className="cursor-pointer font-normal">
+                      ⚠ Total Mismatch ({runDetails.results.filter(r => r.discrepancyType === 'total_mismatch').length})
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-missing-csv"
+                      checked={filterMissingInCsv}
+                      onChange={(e) => setFilterMissingInCsv(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-missing-csv" className="cursor-pointer font-normal">
+                      ❌ Missing in CSV ({runDetails.results.filter(r => r.discrepancyType === 'missing_in_csv').length})
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-missing-bc"
+                      checked={filterMissingInBc}
+                      onChange={(e) => setFilterMissingInBc(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-missing-bc" className="cursor-pointer font-normal">
+                      📋 CSV Only ({runDetails.results.filter(r => r.discrepancyType === 'missing_in_bigcommerce').length})
+                    </Label>
+                  </div>
+                </div>
+              </div>
             </div>
             
             <div className="grid grid-cols-2 gap-4">
@@ -494,7 +571,7 @@ export default function FredReconciliation() {
               </div>
             </div>
             
-            {(filterStartDate || filterEndDate || !showOnlyMissingInCsv || !filterShipped || !filterCompleted) && (
+            {(filterStartDate || filterEndDate || !showOnlyMissingInCsv || !filterShipped || !filterCompleted || !filterMatched || !filterTotalMismatch || !filterMissingInCsv || !filterMissingInBc) && (
               <Button
                 onClick={() => {
                   setFilterStartDate("");
@@ -502,6 +579,10 @@ export default function FredReconciliation() {
                   setShowOnlyMissingInCsv(true);
                   setFilterShipped(true);
                   setFilterCompleted(true);
+                  setFilterMatched(true);
+                  setFilterTotalMismatch(true);
+                  setFilterMissingInCsv(true);
+                  setFilterMissingInBc(true);
                 }}
                 variant="outline"
                 size="sm"
@@ -535,14 +616,20 @@ export default function FredReconciliation() {
                         <span className="font-mono font-semibold">
                           Order #{result.bigcommerceOrderId}
                         </span>
-                        <span className="text-sm text-muted-foreground">
-                          {result.discrepancyType === "missing_in_csv" && "Missing in CSV"}
-                          {result.discrepancyType === "total_mismatch" && "Total Mismatch"}
-                        </span>
+                        {result.discrepancyType === "missing_in_csv" && (
+                          <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-700 rounded">
+                            ❌ Missing in CSV
+                          </span>
+                        )}
+                        {result.discrepancyType === "total_mismatch" && (
+                          <span className="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-700 rounded">
+                            ⚠ Total Mismatch
+                          </span>
+                        )}
                       </div>
                       <div className="flex items-center gap-4 text-sm">
                         <span>BC: ${parseFloat(result.orderTotal || 0).toFixed(2)}</span>
-                        <span>CSV: ${parseFloat(result.csvExtRetail || 0).toFixed(2)}</span>
+                        <span>CSV: {result.csvExtRetail && parseFloat(result.csvExtRetail) > 0 ? `$${parseFloat(result.csvExtRetail).toFixed(2)}` : 'N/A'}</span>
                         {result.discrepancyAmount && (
                           <span className="text-red-600 font-semibold">
                             Δ ${Math.abs(parseFloat(result.discrepancyAmount)).toFixed(2)}
@@ -661,6 +748,9 @@ export default function FredReconciliation() {
                       <div className="flex items-center gap-3">
                         <Package className="h-4 w-4 text-green-500" />
                         <span className="font-medium">Order #{result.bigcommerceOrderId}</span>
+                        <span className="px-2 py-1 text-xs font-medium bg-green-100 text-green-700 rounded">
+                          ✓ Matched
+                        </span>
                         <span className="text-sm text-gray-500">
                           {result.orderDetails?.customerName || "N/A"}
                         </span>
@@ -697,7 +787,7 @@ export default function FredReconciliation() {
                         <div className="flex items-center justify-between mt-1">
                           <span className="text-gray-700 text-sm">FRED CSV Total:</span>
                           <span className="text-lg font-semibold text-green-600">
-                            ${parseFloat(result.csvExtRetail || 0).toFixed(2)}
+                            {result.csvExtRetail && parseFloat(result.csvExtRetail) > 0 ? `$${parseFloat(result.csvExtRetail).toFixed(2)}` : 'N/A'}
                           </span>
                         </div>
                       </div>

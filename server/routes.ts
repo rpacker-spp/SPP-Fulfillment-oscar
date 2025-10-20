@@ -15976,7 +15976,8 @@ ${urls}`
   // See: https://developer.bigcommerce.com/docs/rest-management/orders#get-all-orders
   async function fetchOrdersByDateRange(
     startDate: Date,
-    endDate: Date
+    endDate: Date,
+    statusIds: number[] = []
   ): Promise<any[]> {
     const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
     const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
@@ -15990,7 +15991,8 @@ ${urls}`
     const maxOrders = 3000; // Limit to 3000 orders to prevent excessive API calls
     const limit = 250; // BigCommerce API max per page
 
-    console.log(`🔍 Fetching orders created between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    const statusFilter = statusIds.length > 0 ? ` with status [${statusIds.join(', ')}]` : '';
+    console.log(`🔍 Fetching orders created between ${startDate.toISOString()} and ${endDate.toISOString()}${statusFilter}`);
 
     while (allOrders.length < maxOrders) {
       try {
@@ -16001,6 +16003,13 @@ ${urls}`
           max_date_created: endDate.toISOString(),
           sort: 'date_created:desc'
         });
+        
+        // Add status_id filter if provided (e.g., 2 for Shipped, 10 for Completed)
+        if (statusIds.length > 0) {
+          statusIds.forEach(statusId => {
+            params.append('status_id', statusId.toString());
+          });
+        }
         
         if (page === 1) {
           console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
@@ -16056,7 +16065,7 @@ ${urls}`
   // Perform reconciliation between BigCommerce and CSV data
   app.post('/api/fred-reconciliation/run', isAuthenticated, async (req, res) => {
     try {
-      const { dateRangeStart, dateRangeEnd, csvData, csvFileName } = req.body;
+      const { dateRangeStart, dateRangeEnd, csvData, csvFileName, statusIds } = req.body;
       
       if (!dateRangeStart || !dateRangeEnd || !csvData) {
         return res.status(400).json({ error: 'Missing required fields' });
@@ -16069,10 +16078,12 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
-      // Fetch BigCommerce orders by date range (created date)
+      // Fetch BigCommerce orders by date range and status (created date)
+      // statusIds: [2] = Shipped, [10] = Completed, [2, 10] = Both
       const bcApiOrders = await fetchOrdersByDateRange(
         new Date(dateRangeStart),
-        new Date(dateRangeEnd)
+        new Date(dateRangeEnd),
+        statusIds || [2, 10] // Default to Shipped and Completed
       );
 
       // Helper function to fetch products for a single order
