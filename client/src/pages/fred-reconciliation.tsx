@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { AlertCircle, CheckCircle, Upload, Download, FileText, Calendar } from "lucide-react";
+import { AlertCircle, CheckCircle, Upload, Download, FileText, Calendar, Package, DollarSign, ExternalLink } from "lucide-react";
 import {
   Accordion,
   AccordionContent,
@@ -29,17 +29,24 @@ export default function FredReconciliation() {
   const getDateRange = () => {
     const now = new Date();
     let start: Date;
-    let end: Date = now;
+    let end: Date;
 
     if (dateRange === "last30") {
       start = new Date(now);
       start.setDate(start.getDate() - 30);
+      start.setHours(0, 0, 0, 0); // Start of day
+      end = new Date(now);
+      end.setHours(23, 59, 59, 999); // End of day
     } else if (dateRange === "lastMonth") {
       start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      start.setHours(0, 0, 0, 0); // Start of day
       end = new Date(now.getFullYear(), now.getMonth(), 0);
+      end.setHours(23, 59, 59, 999); // End of day
     } else {
       start = new Date(startDate);
+      start.setHours(0, 0, 0, 0); // Start of day
       end = new Date(endDate);
+      end.setHours(23, 59, 59, 999); // End of day
     }
 
     return { start, end };
