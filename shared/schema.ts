@@ -1913,3 +1913,66 @@ export const insertCloudTalkSettingsSchema = createInsertSchema(cloudtalkSetting
   updatedAt: true
 });
 export type InsertCloudTalkSettings = z.infer<typeof insertCloudTalkSettingsSchema>;
+
+// FRED POS Reconciliation Tables
+export const fredReconciliationRuns = pgTable("fred_reconciliation_runs", {
+  id: serial("id").primaryKey(),
+  runDate: timestamp("run_date").defaultNow().notNull(),
+  dateRangeStart: timestamp("date_range_start").notNull(),
+  dateRangeEnd: timestamp("date_range_end").notNull(),
+  csvFileName: text("csv_file_name"),
+  totalOrdersInBigCommerce: integer("total_orders_in_bigcommerce").notNull(),
+  totalOrdersInCsv: integer("total_orders_in_csv").notNull(),
+  matchedCount: integer("matched_count").notNull(),
+  mismatchedCount: integer("mismatched_count").notNull(),
+  missingInCsvCount: integer("missing_in_csv_count").notNull(),
+  missingInBigCommerceCount: integer("missing_in_bigcommerce_count").notNull(),
+  performedBy: text("performed_by"),
+  status: text("status").notNull().default("completed"), // completed, in_progress, failed
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+
+export const fredReconciliationResults = pgTable("fred_reconciliation_results", {
+  id: serial("id").primaryKey(),
+  runId: integer("run_id").notNull().references(() => fredReconciliationRuns.id),
+  bigcommerceOrderId: text("bigcommerce_order_id").notNull(),
+  orderTotal: numeric("order_total"),
+  shippingCost: numeric("shipping_cost"),
+  csvExtRetail: numeric("csv_ext_retail"),
+  discrepancyType: text("discrepancy_type").notNull(), // missing_in_csv, missing_in_bigcommerce, total_mismatch, matched
+  discrepancyAmount: numeric("discrepancy_amount"),
+  orderDetails: jsonb("order_details").$type<{
+    items: Array<{
+      sku: string;
+      name: string;
+      quantity: number;
+      priceExTax: number;
+      priceIncTax: number;
+    }>;
+    customerName?: string;
+    customerEmail?: string;
+    orderStatus?: string;
+    dateCreated?: string;
+  }>(),
+  flaggedForReview: boolean("flagged_for_review").default(false).notNull(),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+});
+
+// Insert schemas for FRED reconciliation
+export const insertFredReconciliationRunSchema = createInsertSchema(fredReconciliationRuns).omit({
+  id: true,
+  createdAt: true
+});
+export type InsertFredReconciliationRun = z.infer<typeof insertFredReconciliationRunSchema>;
+
+export const insertFredReconciliationResultSchema = createInsertSchema(fredReconciliationResults).omit({
+  id: true,
+  createdAt: true
+});
+export type InsertFredReconciliationResult = z.infer<typeof insertFredReconciliationResultSchema>;
+
+// Select types
+export type FredReconciliationRun = typeof fredReconciliationRuns.$inferSelect;
+export type FredReconciliationResult = typeof fredReconciliationResults.$inferSelect;
