@@ -16003,7 +16003,7 @@ ${urls}`
         dateRangeEnd: new Date(dateRangeEnd),
         csvFileName: csvFileName || 'upload.csv',
         totalOrdersInBigCommerce: bcOrders.length,
-        totalOrdersInCsv: csvOrders.length,
+        totalOrdersInCsv: csvOrders.size,
         matchedCount: reconciliationResults.matched.length,
         mismatchedCount: reconciliationResults.mismatched.length,
         missingInCsvCount: reconciliationResults.missingInCsv.length,
