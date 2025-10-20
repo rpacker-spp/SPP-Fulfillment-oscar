@@ -3212,7 +3212,13 @@ export class DatabaseStorage implements IStorage {
 
   async createFredReconciliationResults(results: InsertFredReconciliationResult[]): Promise<void> {
     if (results.length === 0) return;
-    await db.insert(fredReconciliationResults).values(results);
+    
+    // Batch inserts to avoid "Maximum call stack size exceeded" with large datasets
+    const BATCH_SIZE = 500;
+    for (let i = 0; i < results.length; i += BATCH_SIZE) {
+      const batch = results.slice(i, i + BATCH_SIZE);
+      await db.insert(fredReconciliationResults).values(batch);
+    }
   }
 
   async getFredReconciliationResults(runId: number): Promise<FredReconciliationResult[]> {
