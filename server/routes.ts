@@ -15976,8 +15976,7 @@ ${urls}`
   // See: https://developer.bigcommerce.com/docs/rest-management/orders#get-all-orders
   async function fetchOrdersByDateRange(
     startDate: Date,
-    endDate: Date,
-    statusIds: number[] = []
+    endDate: Date
   ): Promise<any[]> {
     const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
     const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
@@ -15988,11 +15987,10 @@ ${urls}`
 
     const allOrders: any[] = [];
     let page = 1;
-    const maxOrders = 3000; // Limit to 3000 orders to prevent excessive API calls
+    const maxOrders = 5000; // Fetch up to 5000 orders
     const limit = 250; // BigCommerce API max per page
 
-    const statusFilter = statusIds.length > 0 ? ` with status [${statusIds.join(', ')}]` : '';
-    console.log(`🔍 Fetching orders created between ${startDate.toISOString()} and ${endDate.toISOString()}${statusFilter}`);
+    console.log(`🔍 Fetching ALL orders created between ${startDate.toISOString()} and ${endDate.toISOString()} (no status filter)`);
 
     while (allOrders.length < maxOrders) {
       try {
@@ -16003,13 +16001,6 @@ ${urls}`
           max_date_created: endDate.toISOString(),
           sort: 'date_created:desc'
         });
-        
-        // Add status_id filter if provided (e.g., 2 for Shipped, 10 for Completed)
-        if (statusIds.length > 0) {
-          statusIds.forEach(statusId => {
-            params.append('status_id', statusId.toString());
-          });
-        }
         
         if (page === 1) {
           console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
@@ -16090,22 +16081,13 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
-      // DEBUG: First check total orders without status filter
-      console.log(`🔍 DEBUG: Fetching ALL orders in date range (no status filter)...`);
-      const allOrdersDebug = await fetchOrdersByDateRange(
-        new Date(dateRangeStart),
-        new Date(dateRangeEnd),
-        [] // No status filter
-      );
-      console.log(`📊 DEBUG: Total orders (all statuses): ${allOrdersDebug.length}`);
-      
-      // Fetch BigCommerce orders by date range and status (created date)
-      // statusIds: [2] = Shipped, [10] = Completed, [9] = Awaiting Shipment, [11] = Awaiting Fulfillment
+      // Fetch ALL BigCommerce orders by date range (no status filter - we filter client-side)
       const bcApiOrders = await fetchOrdersByDateRange(
         new Date(dateRangeStart),
-        new Date(dateRangeEnd),
-        statusIds || [2, 9, 10, 11] // Default to most common paid order statuses
+        new Date(dateRangeEnd)
       );
+      
+      console.log(`📊 Total orders fetched from BigCommerce: ${bcApiOrders.length}`);
 
       // Helper function to fetch products for a single order
       async function fetchOrderProducts(orderId: string): Promise<any[]> {
@@ -16164,6 +16146,7 @@ ${urls}`
               customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
               customerEmail: order.billing_address?.email || '',
               orderStatus: order.status,
+              orderStatusId: order.status_id, // Add status ID for frontend filtering
               dateCreated: order.date_created
             };
           })
@@ -16325,7 +16308,8 @@ ${urls}`
         })),
         customerName: order.customerName,
         customerEmail: order.customerEmail,
-        orderStatus: order.orderStatus,
+        orderStatus: order.orderStatus, // Status name (e.g., "Shipped", "Completed")
+        orderStatusId: order.orderStatusId, // Status ID for filtering
         dateCreated: order.dateCreated
       };
 
