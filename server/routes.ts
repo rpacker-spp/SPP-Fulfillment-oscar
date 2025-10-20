@@ -15978,9 +15978,11 @@ ${urls}`
     endDate: Date,
     statuses: string[]
   ): Promise<any[]> {
-    const config = await storage.getBigCommerceConfig();
-    if (!config) {
-      throw new Error('BigCommerce configuration not found');
+    const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+    const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+    
+    if (!storeHash || !accessToken) {
+      throw new Error('BigCommerce credentials not configured');
     }
 
     // Map status names to BigCommerce status IDs
@@ -16012,10 +16014,10 @@ ${urls}`
         }
 
         const response = await fetch(
-          `https://api.bigcommerce.com/stores/${config.storeHash}/v2/orders?${params}`,
+          `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`,
           {
             headers: {
-              'X-Auth-Token': config.accessToken,
+              'X-Auth-Token': accessToken,
               'Content-Type': 'application/json',
               'Accept': 'application/json'
             }
