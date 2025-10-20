@@ -27,6 +27,7 @@ interface ReconciliationResult {
   discrepancyAmount: string | null;
   flaggedForReview: boolean;
   orderDetails: {
+    csvTransactionDate?: string;
     customerName: string;
     orderStatus: string;
     dateCreated?: string;
@@ -69,6 +70,8 @@ export default function FredReconciliation() {
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [showOnlyMissingInCsv, setShowOnlyMissingInCsv] = useState(true); // Default to showing only BC orders not in CSV
+  const [filterShipped, setFilterShipped] = useState(true); // Default: show Shipped
+  const [filterCompleted, setFilterCompleted] = useState(true); // Default: show Completed
 
   // Calculate date ranges
   const getDateRange = () => {
@@ -229,6 +232,22 @@ export default function FredReconciliation() {
     if (showOnlyMissingInCsv && r.discrepancyType !== 'missing_in_csv') {
       return false;
     }
+    
+    // Status filtering (Shipped/Completed)
+    // Only filter OUT orders if their specific status is unchecked
+    const orderStatus = r.orderDetails?.orderStatus?.toLowerCase() || '';
+    
+    // Hide shipped orders if Shipped is unchecked
+    if (!filterShipped && orderStatus === 'shipped') {
+      return false;
+    }
+    
+    // Hide completed orders if Completed is unchecked
+    if (!filterCompleted && orderStatus === 'completed') {
+      return false;
+    }
+    
+    // Show all other statuses (awaiting_shipment, refunded, etc.) regardless of checkboxes
     
     // Date filtering (if filter dates are set)
     if (filterStartDate && filterEndDate && r.orderDetails?.dateCreated) {
@@ -409,17 +428,47 @@ export default function FredReconciliation() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex items-center space-x-2">
-              <input
-                type="checkbox"
-                id="show-missing-in-csv"
-                checked={showOnlyMissingInCsv}
-                onChange={(e) => setShowOnlyMissingInCsv(e.target.checked)}
-                className="h-4 w-4 rounded border-gray-300"
-              />
-              <Label htmlFor="show-missing-in-csv" className="cursor-pointer">
-                Show only BigCommerce orders NOT in CSV ({runDetails.results.filter(r => r.discrepancyType === 'missing_in_csv').length} orders)
-              </Label>
+            <div className="space-y-3">
+              <div className="flex items-center space-x-2">
+                <input
+                  type="checkbox"
+                  id="show-missing-in-csv"
+                  checked={showOnlyMissingInCsv}
+                  onChange={(e) => setShowOnlyMissingInCsv(e.target.checked)}
+                  className="h-4 w-4 rounded border-gray-300"
+                />
+                <Label htmlFor="show-missing-in-csv" className="cursor-pointer">
+                  Show only BigCommerce orders NOT in CSV ({runDetails.results.filter(r => r.discrepancyType === 'missing_in_csv').length} orders)
+                </Label>
+              </div>
+              
+              <div className="flex items-center gap-6">
+                <Label className="text-sm font-medium">Order Status:</Label>
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="checkbox"
+                    id="filter-shipped"
+                    checked={filterShipped}
+                    onChange={(e) => setFilterShipped(e.target.checked)}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <Label htmlFor="filter-shipped" className="cursor-pointer font-normal">
+                    Shipped
+                  </Label>
+                </div>
+                <div className="flex items-center space-x-2">
+                  <input
+                    type="checkbox"
+                    id="filter-completed"
+                    checked={filterCompleted}
+                    onChange={(e) => setFilterCompleted(e.target.checked)}
+                    className="h-4 w-4 rounded border-gray-300"
+                  />
+                  <Label htmlFor="filter-completed" className="cursor-pointer font-normal">
+                    Completed
+                  </Label>
+                </div>
+              </div>
             </div>
             
             <div className="grid grid-cols-2 gap-4">
@@ -445,17 +494,19 @@ export default function FredReconciliation() {
               </div>
             </div>
             
-            {(filterStartDate || filterEndDate || showOnlyMissingInCsv) && (
+            {(filterStartDate || filterEndDate || !showOnlyMissingInCsv || !filterShipped || !filterCompleted) && (
               <Button
                 onClick={() => {
                   setFilterStartDate("");
                   setFilterEndDate("");
-                  setShowOnlyMissingInCsv(false);
+                  setShowOnlyMissingInCsv(true);
+                  setFilterShipped(true);
+                  setFilterCompleted(true);
                 }}
                 variant="outline"
                 size="sm"
               >
-                Clear All Filters
+                Reset to Default Filters
               </Button>
             )}
           </CardContent>
@@ -512,6 +563,18 @@ export default function FredReconciliation() {
                           <span className="text-muted-foreground">Status:</span>{" "}
                           {result.orderDetails?.orderStatus || "N/A"}
                         </div>
+                        {result.orderDetails?.dateCreated && (
+                          <div>
+                            <span className="text-muted-foreground">BC Created:</span>{" "}
+                            {new Date(result.orderDetails.dateCreated).toLocaleDateString()}
+                          </div>
+                        )}
+                        {result.orderDetails?.csvTransactionDate && (
+                          <div>
+                            <span className="text-muted-foreground">CSV Trans Date:</span>{" "}
+                            {result.orderDetails.csvTransactionDate}
+                          </div>
+                        )}
                       </div>
 
                       {/* Items Table */}
@@ -646,6 +709,18 @@ export default function FredReconciliation() {
                         <span className="text-gray-600">Status:</span>
                         <p className="font-medium">{result.orderDetails?.orderStatus || "N/A"}</p>
                       </div>
+                      {result.orderDetails?.dateCreated && (
+                        <div>
+                          <span className="text-gray-600">BC Created:</span>
+                          <p className="font-medium">{new Date(result.orderDetails.dateCreated).toLocaleDateString()}</p>
+                        </div>
+                      )}
+                      {result.orderDetails?.csvTransactionDate && (
+                        <div>
+                          <span className="text-gray-600">CSV Trans Date:</span>
+                          <p className="font-medium">{result.orderDetails.csvTransactionDate}</p>
+                        </div>
+                      )}
                       <div>
                         <span className="text-gray-600">Shipping:</span>
                         <p className="font-medium">${parseFloat(result.shippingCost || 0).toFixed(2)}</p>

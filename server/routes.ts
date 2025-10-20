@@ -16069,29 +16069,78 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
-      // Fetch BigCommerce orders by date range (modified date)
+      // Fetch BigCommerce orders by date range (created date)
       const bcApiOrders = await fetchOrdersByDateRange(
         new Date(dateRangeStart),
         new Date(dateRangeEnd)
       );
 
-      // Transform API orders to match our expected format
-      // Note: V2 Orders API doesn't include products in the main response
-      // Products would need to be fetched separately via /v2/orders/{id}/products
-      // For reconciliation purposes, we only need order totals, not product details
-      const bcOrders = bcApiOrders.map((order: any) => ({
-        bigcommerceOrderId: order.id.toString(),
-        totalIncTax: order.total_inc_tax,
-        shippingCostIncTax: order.shipping_cost_inc_tax,
-        items: [], // Products not included in V2 orders endpoint
-        itemsTotal: order.items_total || 0, // Number of items (count only)
-        customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
-        customerEmail: order.billing_address?.email || '',
-        orderStatus: order.status,
-        dateCreated: order.date_created
-      }));
+      // Helper function to fetch products for a single order
+      async function fetchOrderProducts(orderId: string): Promise<any[]> {
+        const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+        const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+        
+        try {
+          const response = await fetch(
+            `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/products`,
+            {
+              headers: {
+                'X-Auth-Token': accessToken!,
+                'Content-Type': 'application/json',
+                'Accept': 'application/json'
+              }
+            }
+          );
+
+          if (!response.ok) {
+            console.error(`Failed to fetch products for order ${orderId}: ${response.status}`);
+            return [];
+          }
+
+          return await response.json();
+        } catch (error) {
+          console.error(`Error fetching products for order ${orderId}:`, error);
+          return [];
+        }
+      }
+
+      // Transform API orders and fetch products for each (with concurrency limit)
+      console.log(`📦 Found ${bcApiOrders.length} BigCommerce orders, fetching product details...`);
       
-      console.log(`📦 Found ${bcOrders.length} BigCommerce orders`);
+      // Process orders in batches to avoid API rate limiting
+      const BATCH_SIZE = 20; // Process 20 orders at a time
+      const bcOrders: any[] = [];
+      
+      for (let i = 0; i < bcApiOrders.length; i += BATCH_SIZE) {
+        const batch = bcApiOrders.slice(i, i + BATCH_SIZE);
+        const batchResults = await Promise.all(
+          batch.map(async (order: any) => {
+            const products = await fetchOrderProducts(order.id.toString());
+            
+            return {
+              bigcommerceOrderId: order.id.toString(),
+              totalIncTax: order.total_inc_tax,
+              shippingCostIncTax: order.shipping_cost_inc_tax,
+              items: products.map((product: any) => ({
+                sku: product.sku || '',
+                name: product.name || '',
+                quantity: product.quantity || 0,
+                priceExTax: parseFloat(product.base_price || 0),
+                priceIncTax: parseFloat(product.price_inc_tax || 0)
+              })),
+              itemsTotal: products.length,
+              customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
+              customerEmail: order.billing_address?.email || '',
+              orderStatus: order.status,
+              dateCreated: order.date_created
+            };
+          })
+        );
+        bcOrders.push(...batchResults);
+        console.log(`📦 Processed ${bcOrders.length}/${bcApiOrders.length} orders...`);
+      }
+      
+      console.log(`✅ Fetched product details for ${bcOrders.length} orders`);
 
       // Perform reconciliation
       const reconciliationResults = performReconciliation(bcOrders, csvOrders);
@@ -16178,8 +16227,8 @@ ${urls}`
   });
 
   // Helper function to parse CSV data
-  function parseFredCsvData(csvText: string): Map<string, number> {
-    const orders = new Map<string, number>();
+  function parseFredCsvData(csvText: string): Map<string, { extRetail: number, transactionDate: string }> {
+    const orders = new Map<string, { extRetail: number, transactionDate: string }>();
     const lines = csvText.split('\n');
 
     for (const line of lines) {
@@ -16188,6 +16237,10 @@ ${urls}`
       const orderIdMatch = line.match(/Item Comments:Big#(\d+)/);
       if (orderIdMatch) {
         const orderId = orderIdMatch[1];
+        
+        // Extract transaction date from first column (e.g., "20/09/2025" or "20/09/2025 12:00 PM")
+        const transactionDateMatch = line.match(/^"?(\d{1,2}\/\d{1,2}\/\d{4})/);
+        const transactionDate = transactionDateMatch ? transactionDateMatch[1] : '';
         
         // Extract the last value (Ext Retail) - handle both quoted and unquoted values
         // Match either a quoted value or an unquoted value at the end of the line
@@ -16200,7 +16253,7 @@ ${urls}`
           const extRetail = parseFloat(extRetailStr);
           
           if (!isNaN(extRetail)) {
-            orders.set(orderId, extRetail);
+            orders.set(orderId, { extRetail, transactionDate });
           }
         }
       }
@@ -16210,7 +16263,7 @@ ${urls}`
   }
 
   // Helper function to perform reconciliation logic
-  function performReconciliation(bcOrders: any[], csvOrders: Map<string, number>) {
+  function performReconciliation(bcOrders: any[], csvOrders: Map<string, { extRetail: number, transactionDate: string }>) {
     const matched: any[] = [];
     const mismatched: any[] = [];
     const missingInCsv: any[] = [];
@@ -16221,19 +16274,22 @@ ${urls}`
       const orderId = order.bigcommerceOrderId;
       processedOrderIds.add(orderId);
 
-      const csvExtRetail = csvOrders.get(orderId);
+      const csvData = csvOrders.get(orderId);
+      const csvExtRetail = csvData?.extRetail;
+      const csvTransactionDate = csvData?.transactionDate || '';
 
       // Calculate BigCommerce total (order total + shipping)
       const bcTotal = parseFloat(order.totalIncTax || 0);
       const shippingCost = parseFloat(order.shippingCostIncTax || 0);
 
       const orderDetails = {
+        csvTransactionDate, // Include CSV transaction date
         items: order.items.map((item: any) => ({
           sku: item.sku,
           name: item.name,
           quantity: item.quantity,
-          priceExTax: parseFloat(item.base_price || 0),
-          priceIncTax: parseFloat(item.price_inc_tax || 0)
+          priceExTax: item.priceExTax || 0,
+          priceIncTax: item.priceIncTax || 0
         })),
         customerName: order.customerName,
         customerEmail: order.customerEmail,
@@ -16281,15 +16337,22 @@ ${urls}`
 
     // Check for orders in CSV but not in BigCommerce
     const missingInBigCommerce: any[] = [];
-    for (const [orderId, extRetail] of csvOrders.entries()) {
+    for (const [orderId, csvData] of csvOrders.entries()) {
       if (!processedOrderIds.has(orderId)) {
         missingInBigCommerce.push({
           bigcommerceOrderId: orderId,
           orderTotal: null,
           shippingCost: null,
-          csvExtRetail: extRetail,
+          csvExtRetail: csvData.extRetail,
           discrepancyAmount: null,
-          orderDetails: { items: [] }
+          orderDetails: {
+            csvTransactionDate: csvData.transactionDate,
+            items: [],
+            customerName: '',
+            customerEmail: '',
+            orderStatus: '',
+            dateCreated: ''
+          }
         });
       }
     }
