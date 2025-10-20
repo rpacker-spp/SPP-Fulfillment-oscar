@@ -16064,15 +16064,25 @@ ${urls}`
     console.log(`✅ Total orders fetched from BigCommerce: ${allOrders.length}`);
     
     // Filter by date_shipped client-side (BigCommerce API doesn't support date_shipped filters)
+    // For orders without date_shipped, use date_modified as fallback
     const filteredOrders = allOrders.filter(order => {
-      if (!order.date_shipped) {
-        return false; // Exclude orders without ship date
+      let relevantDate: Date;
+      
+      if (order.date_shipped) {
+        relevantDate = new Date(order.date_shipped);
+      } else if (order.date_modified) {
+        // Fallback to date_modified for Completed orders without ship date
+        relevantDate = new Date(order.date_modified);
+      } else {
+        // Last resort: use date_created
+        relevantDate = new Date(order.date_created);
       }
-      const shipDate = new Date(order.date_shipped);
-      return shipDate >= startDate && shipDate <= endDate;
+      
+      return relevantDate >= startDate && relevantDate <= endDate;
     });
     
-    console.log(`📅 Filtered to ${filteredOrders.length} orders shipped between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    console.log(`📅 Filtered to ${filteredOrders.length} orders (shipped/modified) between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    console.log(`📊 Breakdown: ${allOrders.filter(o => o.date_shipped).length} with ship date, ${allOrders.filter(o => !o.date_shipped).length} without`);
     return filteredOrders;
   }
 

@@ -325,7 +325,7 @@ export default function FredReconciliation() {
       </div>
 
       {/* Results Display */}
-      {runDetails && flaggedResults.length > 0 && (
+      {runDetails?.run && flaggedResults.length > 0 && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -437,7 +437,7 @@ export default function FredReconciliation() {
       )}
 
       {/* Matched Orders (Collapsed by default) */}
-      {runDetails && matchedResults.length > 0 && (
+      {runDetails?.run && matchedResults.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -449,12 +449,47 @@ export default function FredReconciliation() {
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Alert>
-              <CheckCircle className="h-4 w-4" />
-              <AlertDescription>
-                All matched orders have been verified. No action required.
-              </AlertDescription>
-            </Alert>
+            <Accordion type="single" collapsible className="w-full">
+              {matchedResults.slice(0, 50).map((result: any, index: number) => (
+                <AccordionItem key={result.id} value={`matched-${index}`}>
+                  <AccordionTrigger data-testid={`accordion-matched-${result.bigcommerceOrderId}`}>
+                    <div className="flex items-center justify-between w-full pr-4">
+                      <div className="flex items-center gap-4">
+                        <CheckCircle className="h-4 w-4 text-green-600" />
+                        <span className="font-mono font-semibold">
+                          Order #{result.bigcommerceOrderId}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4 text-sm">
+                        <span>BC: ${parseFloat(result.orderTotal || 0).toFixed(2)}</span>
+                        <span>CSV: ${parseFloat(result.csvExtRetail || 0).toFixed(2)}</span>
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-2 pt-4 text-sm">
+                      <div>
+                        <span className="text-muted-foreground">Customer:</span>{" "}
+                        {result.orderDetails?.customerName || "N/A"}
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Status:</span>{" "}
+                        {result.orderDetails?.orderStatus || "N/A"}
+                      </div>
+                      <div>
+                        <span className="text-muted-foreground">Shipping:</span>{" "}
+                        ${parseFloat(result.shippingCost || 0).toFixed(2)}
+                      </div>
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+            {matchedResults.length > 50 && (
+              <p className="text-sm text-muted-foreground mt-4">
+                Showing first 50 of {matchedResults.length} matched orders
+              </p>
+            )}
           </CardContent>
         </Card>
       )}
