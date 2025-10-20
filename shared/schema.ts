@@ -1937,6 +1937,13 @@ export const fredReconciliationResults = pgTable("fred_reconciliation_results", 
   id: serial("id").primaryKey(),
   runId: integer("run_id").notNull().references(() => fredReconciliationRuns.id),
   bigcommerceOrderId: text("bigcommerce_order_id").notNull(),
+  // Line-level fields (NEW: for SKU matching)
+  sku: text("sku"),
+  productName: text("product_name"),
+  bcQuantity: integer("bc_quantity"),
+  csvQuantity: integer("csv_quantity"),
+  bcPriceIncTax: numeric("bc_price_inc_tax"),
+  // Legacy order-level fields (kept for backward compatibility)
   orderTotal: numeric("order_total"),
   shippingCost: numeric("shipping_cost"),
   csvExtRetail: numeric("csv_ext_retail"),
@@ -1953,6 +1960,8 @@ export const fredReconciliationResults = pgTable("fred_reconciliation_results", 
     customerName?: string;
     customerEmail?: string;
     orderStatus?: string;
+    orderStatusId?: number;
+    csvTransactionDate?: string;
     dateCreated?: string;
   }>(),
   flaggedForReview: boolean("flagged_for_review").default(false).notNull(),

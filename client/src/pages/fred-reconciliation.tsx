@@ -188,33 +188,37 @@ export default function FredReconciliation() {
       return;
     }
 
-    // Create CSV content
+    // Create CSV content (LINE-BY-LINE format with SKU)
     const headers = [
       "Order ID",
+      "SKU",
+      "Product Name",
       "Discrepancy Type",
-      "BC Total (Inc Tax)",
-      "Shipping Cost",
+      "BC Qty",
+      "CSV Qty",
+      "BC Price (Inc Tax)",
       "CSV Ext Retail",
       "Discrepancy Amount",
       "Customer Name",
       "Order Status",
       "BC Date Created",
       "CSV Transaction Date",
-      "Item Count",
     ];
 
     const rows = resultsToExport.map((result: ReconciliationResult) => [
       result.bigcommerceOrderId,
+      result.sku || "N/A",
+      result.productName || "N/A",
       result.discrepancyType.replace(/_/g, " ").toUpperCase(),
-      result.orderTotal || "N/A",
-      result.shippingCost || "N/A",
-      result.csvExtRetail || "N/A",
+      result.bcQuantity !== null ? result.bcQuantity : "N/A",
+      result.csvQuantity !== null ? result.csvQuantity : "N/A",
+      result.bcPriceIncTax !== null ? result.bcPriceIncTax.toFixed(2) : "N/A",
+      result.csvExtRetail !== null ? result.csvExtRetail.toFixed(2) : "N/A",
       result.discrepancyAmount || "N/A",
       result.orderDetails?.customerName || "N/A",
       result.orderDetails?.orderStatus || "N/A",
       result.orderDetails?.dateCreated ? new Date(result.orderDetails.dateCreated).toLocaleDateString() : "N/A",
       result.orderDetails?.csvTransactionDate || "N/A",
-      result.orderDetails?.items?.length || 0,
     ]);
 
     const csvContent = [
@@ -640,6 +644,12 @@ export default function FredReconciliation() {
                         <span className="font-mono font-semibold">
                           Order #{result.bigcommerceOrderId}
                         </span>
+                        <span className="text-xs font-mono bg-gray-100 px-2 py-1 rounded">
+                          {result.sku}
+                        </span>
+                        <span className="text-sm text-muted-foreground truncate max-w-xs">
+                          {result.productName}
+                        </span>
                         {result.discrepancyType === "missing_in_csv" && (
                           <span className="px-2 py-1 text-xs font-medium bg-red-100 text-red-700 rounded">
                             ❌ Missing in CSV
@@ -647,14 +657,19 @@ export default function FredReconciliation() {
                         )}
                         {result.discrepancyType === "total_mismatch" && (
                           <span className="px-2 py-1 text-xs font-medium bg-yellow-100 text-yellow-700 rounded">
-                            ⚠ Total Mismatch
+                            ⚠ Qty/Price Mismatch
+                          </span>
+                        )}
+                        {result.discrepancyType === "missing_in_bigcommerce" && (
+                          <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded">
+                            📋 CSV Only
                           </span>
                         )}
                       </div>
                       <div className="flex items-center gap-4 text-sm">
-                        <span>BC: ${parseFloat(result.orderTotal || 0).toFixed(2)}</span>
-                        <span>CSV: {result.csvExtRetail && parseFloat(result.csvExtRetail) > 0 ? `$${parseFloat(result.csvExtRetail).toFixed(2)}` : 'N/A'}</span>
-                        {result.discrepancyAmount && (
+                        <span>BC Qty: {result.bcQuantity !== null ? result.bcQuantity : 'N/A'}</span>
+                        <span>CSV Qty: {result.csvQuantity !== null ? result.csvQuantity : 'N/A'}</span>
+                        {result.discrepancyAmount && Math.abs(parseFloat(result.discrepancyAmount)) > 0.01 && (
                           <span className="text-red-600 font-semibold">
                             Δ ${Math.abs(parseFloat(result.discrepancyAmount)).toFixed(2)}
                           </span>
