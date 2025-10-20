@@ -16005,14 +16005,18 @@ ${urls}`
         const params = new URLSearchParams({
           limit: '250',
           page: page.toString(),
-          min_date_created: startDate.toISOString(),
-          max_date_created: endDate.toISOString(),
+          // Use date_modified to catch orders that changed status in this range
+          min_date_modified: startDate.toISOString(),
+          max_date_modified: endDate.toISOString(),
         });
 
         // Add status filter if provided
         if (statusIds.length > 0) {
           statusIds.forEach(id => params.append('status_id', id.toString()));
         }
+        
+        // Debug: log the actual API URL
+        console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
 
         const response = await fetch(
           `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`,
