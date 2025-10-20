@@ -15986,9 +15986,10 @@ ${urls}`
     }
 
     // Map status names to BigCommerce status IDs
-    // 9 = Shipped, 10 = Completed
+    // See: https://developer.bigcommerce.com/docs/rest-management/orders/order-status
+    // 2 = Shipped, 10 = Completed
     const statusMap: Record<string, number> = {
-      'Shipped': 9,
+      'Shipped': 2,
       'Completed': 10
     };
     const statusIds = statuses.map(s => statusMap[s]).filter(Boolean);
