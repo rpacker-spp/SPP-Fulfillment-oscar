@@ -70,8 +70,10 @@ export default function FredReconciliation() {
   const [filterStartDate, setFilterStartDate] = useState("");
   const [filterEndDate, setFilterEndDate] = useState("");
   const [showOnlyMissingInCsv, setShowOnlyMissingInCsv] = useState(true); // Default to showing only BC orders not in CSV
-  const [filterShipped, setFilterShipped] = useState(true); // Default: show Shipped
-  const [filterCompleted, setFilterCompleted] = useState(true); // Default: show Completed
+  const [filterShipped, setFilterShipped] = useState(true); // Status 2: Shipped
+  const [filterCompleted, setFilterCompleted] = useState(true); // Status 10: Completed
+  const [filterAwaitingShipment, setFilterAwaitingShipment] = useState(true); // Status 9: Awaiting Shipment
+  const [filterAwaitingFulfillment, setFilterAwaitingFulfillment] = useState(true); // Status 11: Awaiting Fulfillment
   
   // Mismatch type filters
   const [filterMatched, setFilterMatched] = useState(true);
@@ -143,6 +145,8 @@ export default function FredReconciliation() {
       const statusIds: number[] = [];
       if (filterShipped) statusIds.push(2); // 2 = Shipped
       if (filterCompleted) statusIds.push(10); // 10 = Completed
+      if (filterAwaitingShipment) statusIds.push(9); // 9 = Awaiting Shipment
+      if (filterAwaitingFulfillment) statusIds.push(11); // 11 = Awaiting Fulfillment
 
       const response = await apiRequest("POST", "/api/fred-reconciliation/run", {
         dateRangeStart: start.toISOString(),
@@ -465,31 +469,57 @@ export default function FredReconciliation() {
                 </Label>
               </div>
               
-              <div className="flex items-center gap-6">
-                <Label className="text-sm font-medium">Order Status:</Label>
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="checkbox"
-                    id="filter-shipped"
-                    checked={filterShipped}
-                    onChange={(e) => setFilterShipped(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300"
-                  />
-                  <Label htmlFor="filter-shipped" className="cursor-pointer font-normal">
-                    Shipped
-                  </Label>
-                </div>
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="checkbox"
-                    id="filter-completed"
-                    checked={filterCompleted}
-                    onChange={(e) => setFilterCompleted(e.target.checked)}
-                    className="h-4 w-4 rounded border-gray-300"
-                  />
-                  <Label htmlFor="filter-completed" className="cursor-pointer font-normal">
-                    Completed
-                  </Label>
+              <div className="space-y-2">
+                <Label className="text-sm font-medium">Order Status (filters BEFORE fetching from BigCommerce):</Label>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-awaiting-fulfillment"
+                      checked={filterAwaitingFulfillment}
+                      onChange={(e) => setFilterAwaitingFulfillment(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-awaiting-fulfillment" className="cursor-pointer font-normal">
+                      Awaiting Fulfillment (11)
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-awaiting-shipment"
+                      checked={filterAwaitingShipment}
+                      onChange={(e) => setFilterAwaitingShipment(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-awaiting-shipment" className="cursor-pointer font-normal">
+                      Awaiting Shipment (9)
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-shipped"
+                      checked={filterShipped}
+                      onChange={(e) => setFilterShipped(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-shipped" className="cursor-pointer font-normal">
+                      Shipped (2)
+                    </Label>
+                  </div>
+                  <div className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      id="filter-completed"
+                      checked={filterCompleted}
+                      onChange={(e) => setFilterCompleted(e.target.checked)}
+                      className="h-4 w-4 rounded border-gray-300"
+                    />
+                    <Label htmlFor="filter-completed" className="cursor-pointer font-normal">
+                      Completed (10)
+                    </Label>
+                  </div>
                 </div>
               </div>
               
@@ -571,7 +601,7 @@ export default function FredReconciliation() {
               </div>
             </div>
             
-            {(filterStartDate || filterEndDate || !showOnlyMissingInCsv || !filterShipped || !filterCompleted || !filterMatched || !filterTotalMismatch || !filterMissingInCsv || !filterMissingInBc) && (
+            {(filterStartDate || filterEndDate || !showOnlyMissingInCsv || !filterShipped || !filterCompleted || !filterAwaitingShipment || !filterAwaitingFulfillment || !filterMatched || !filterTotalMismatch || !filterMissingInCsv || !filterMissingInBc) && (
               <Button
                 onClick={() => {
                   setFilterStartDate("");
@@ -579,6 +609,8 @@ export default function FredReconciliation() {
                   setShowOnlyMissingInCsv(true);
                   setFilterShipped(true);
                   setFilterCompleted(true);
+                  setFilterAwaitingShipment(true);
+                  setFilterAwaitingFulfillment(true);
                   setFilterMatched(true);
                   setFilterTotalMismatch(true);
                   setFilterMissingInCsv(true);

@@ -16100,11 +16100,11 @@ ${urls}`
       console.log(`📊 DEBUG: Total orders (all statuses): ${allOrdersDebug.length}`);
       
       // Fetch BigCommerce orders by date range and status (created date)
-      // statusIds: [2] = Shipped, [10] = Completed, [2, 10] = Both
+      // statusIds: [2] = Shipped, [10] = Completed, [9] = Awaiting Shipment, [11] = Awaiting Fulfillment
       const bcApiOrders = await fetchOrdersByDateRange(
         new Date(dateRangeStart),
         new Date(dateRangeEnd),
-        statusIds || [2, 10] // Default to Shipped and Completed
+        statusIds || [2, 9, 10, 11] // Default to most common paid order statuses
       );
 
       // Helper function to fetch products for a single order
