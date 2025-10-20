@@ -16077,9 +16077,9 @@ ${urls}`
       const user = req.user as any;
       const performedBy = user?.username || user?.email || 'Unknown';
 
-      // Parse CSV data to extract order IDs and totals
-      const csvOrders = parseFredCsvData(csvData);
-      console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
+      // Parse CSV data to extract line items (order ID + SKU + quantity + price)
+      const csvLineItems = parseFredCsvData(csvData);
+      console.log(`📊 CSV Parser extracted ${csvLineItems.length} line items from CSV`);
 
       // Fetch ALL BigCommerce orders by date range (no status filter - we filter client-side)
       const bcApiOrders = await fetchOrdersByDateRange(
@@ -16157,37 +16157,43 @@ ${urls}`
       
       console.log(`✅ Fetched product details for ${bcOrders.length} orders`);
 
-      // Perform reconciliation
-      const reconciliationResults = performReconciliation(bcOrders, csvOrders);
+      // Perform LINE-BY-LINE reconciliation (requires both order ID AND SKU to match)
+      const allResults = performReconciliation(bcOrders, csvLineItems);
+
+      // Count unique orders (not line items) for summary
+      const uniqueBcOrderIds = new Set(bcOrders.map(o => o.bigcommerceOrderId));
+      const uniqueCsvOrderIds = new Set(csvLineItems.map(item => item.orderId));
+
+      // Calculate counts by discrepancy type
+      const matchedCount = allResults.filter(r => r.discrepancyType === 'matched').length;
+      const mismatchedCount = allResults.filter(r => r.discrepancyType === 'total_mismatch').length;
+      const missingInCsvCount = allResults.filter(r => r.discrepancyType === 'missing_in_csv').length;
+      const missingInBigCommerceCount = allResults.filter(r => r.discrepancyType === 'missing_in_bigcommerce').length;
 
       // Save reconciliation run
       const runData = {
         dateRangeStart: new Date(dateRangeStart),
         dateRangeEnd: new Date(dateRangeEnd),
         csvFileName: csvFileName || 'upload.csv',
-        totalOrdersInBigCommerce: bcOrders.length,
-        totalOrdersInCsv: csvOrders.size,
-        matchedCount: reconciliationResults.matched.length,
-        mismatchedCount: reconciliationResults.mismatched.length,
-        missingInCsvCount: reconciliationResults.missingInCsv.length,
-        missingInBigCommerceCount: reconciliationResults.missingInBigCommerce.length,
+        totalOrdersInBigCommerce: uniqueBcOrderIds.size,
+        totalOrdersInCsv: uniqueCsvOrderIds.size,
+        matchedCount,
+        mismatchedCount,
+        missingInCsvCount,
+        missingInBigCommerceCount,
         performedBy,
         status: 'completed' as const
       };
 
       const run = await storage.createFredReconciliationRun(runData);
 
-      // Save individual results
-      const allResults = [
-        ...reconciliationResults.matched.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'matched', flaggedForReview: false })),
-        ...reconciliationResults.mismatched.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'total_mismatch', flaggedForReview: true })),
-        ...reconciliationResults.missingInCsv.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'missing_in_csv', flaggedForReview: true })),
-        ...reconciliationResults.missingInBigCommerce.map((r: any) => ({ ...r, runId: run.id, discrepancyType: 'missing_in_bigcommerce', flaggedForReview: false }))
-      ];
+      // Add runId to each result
+      const resultsWithRunId = allResults.map(r => ({ ...r, runId: run.id }));
+      await storage.createFredReconciliationResults(resultsWithRunId);
 
-      await storage.createFredReconciliationResults(allResults);
-
-      console.log(`✅ Reconciliation completed: ${run.id} (${allResults.length} results)`);
+      console.log(`✅ LINE-BY-LINE Reconciliation completed: ${run.id} (${allResults.length} line items processed)`);
+      console.log(`   Orders: BC=${uniqueBcOrderIds.size}, CSV=${uniqueCsvOrderIds.size}`);
+      console.log(`   Line Items: ✓${matchedCount} ⚠${mismatchedCount} ❌${missingInCsvCount} 📋${missingInBigCommerceCount}`);
 
       res.json({
         success: true,
@@ -16195,10 +16201,10 @@ ${urls}`
         summary: {
           totalOrdersInBigCommerce: runData.totalOrdersInBigCommerce,
           totalOrdersInCsv: runData.totalOrdersInCsv,
-          matched: runData.matchedCount,
-          mismatched: runData.mismatchedCount,
-          missingInCsv: runData.missingInCsvCount,
-          missingInBigCommerce: runData.missingInBigCommerceCount
+          matched: matchedCount,
+          mismatched: mismatchedCount,
+          missingInCsv: missingInCsvCount,
+          missingInBigCommerce: missingInBigCommerceCount
         }
       });
 
@@ -16241,64 +16247,74 @@ ${urls}`
     }
   });
 
-  // Helper function to parse CSV data
-  function parseFredCsvData(csvText: string): Map<string, { extRetail: number, transactionDate: string }> {
-    const orders = new Map<string, { extRetail: number, transactionDate: string }>();
+  // Helper function to parse CSV data - extracts individual line items
+  function parseFredCsvData(csvText: string): { orderId: string; sku: string; quantity: number; extRetail: number; transactionDate: string; productName: string }[] {
+    const lineItems: { orderId: string; sku: string; quantity: number; extRetail: number; transactionDate: string; productName: string }[] = [];
     const lines = csvText.split('\n');
 
     for (const line of lines) {
-      // Match pattern: Item Comments:Big#460859,,,1,$45.50,$6.36,$15.00,$18.09,$69.95
-      // Or with quotes: Item Comments:Big#469717,,,1,$410.51,$0.00,$25.00,$769.49,"$1,180.00"
-      const orderIdMatch = line.match(/Item Comments:Big#(\d+)/);
-      if (orderIdMatch) {
-        const orderId = orderIdMatch[1];
+      // Match pattern: Item Comments:Big#483503
+      const orderIdMatch = line.match(/Big#(\d+)/);
+      if (!orderIdMatch) continue;
+      
+      const orderId = orderIdMatch[1];
+      
+      // Split CSV line by commas (handle quoted values)
+      const columns = line.match(/(".*?"|[^",\s]+)(?=\s*,|\s*$)/g) || [];
+      
+      // CSV columns: Transaction Date, Transaction, Item Code, Item Comments, Sale Description, Qty Sold, Ext Cost Ex, Ext Retail, Gov Recov, Tax, Disc $, Profit, Sales Ex
+      // Index:          0                1            2          3               4                  5         6            7           8         9    10      11      12
+      
+      if (columns.length >= 8) {
+        const transactionDate = columns[0]?.replace(/"/g, '').trim() || '';
+        const sku = columns[2]?.replace(/"/g, '').trim() || '';
+        const productName = columns[4]?.replace(/"/g, '').trim() || '';
+        const quantityStr = columns[5]?.replace(/"/g, '').trim() || '0';
+        const extRetailStr = columns[7]?.replace(/[,$"]/g, '').trim() || '0';
         
-        // Extract transaction date from first column (e.g., "20/09/2025" or "20/09/2025 12:00 PM")
-        const transactionDateMatch = line.match(/^"?(\d{1,2}\/\d{1,2}\/\d{4})/);
-        const transactionDate = transactionDateMatch ? transactionDateMatch[1] : '';
+        const quantity = parseInt(quantityStr) || 0;
+        const extRetail = parseFloat(extRetailStr) || 0;
         
-        // Extract the last value (Ext Retail) - handle both quoted and unquoted values
-        // Match either a quoted value or an unquoted value at the end of the line
-        const extRetailMatch = line.match(/,("([^"]+)"|([^,]+))$/);
-        if (extRetailMatch) {
-          // Group 2 is quoted value content, Group 3 is unquoted value
-          const extRetailStr = (extRetailMatch[2] || extRetailMatch[3])
-            .replace(/[,$]/g, '')  // Remove commas and dollar signs
-            .trim();
-          const extRetail = parseFloat(extRetailStr);
-          
-          if (!isNaN(extRetail)) {
-            orders.set(orderId, { extRetail, transactionDate });
-          }
+        // Only add valid line items (ignore WebShipping and header rows)
+        if (sku && sku !== 'Item Code' && orderId && quantity > 0) {
+          lineItems.push({
+            orderId,
+            sku,
+            quantity,
+            extRetail,
+            transactionDate,
+            productName
+          });
         }
       }
     }
 
-    return orders;
+    console.log(`📊 CSV Parser extracted ${lineItems.length} line items from CSV`);
+    return lineItems;
   }
 
-  // Helper function to perform reconciliation logic
-  function performReconciliation(bcOrders: any[], csvOrders: Map<string, { extRetail: number, transactionDate: string }>) {
-    const matched: any[] = [];
-    const mismatched: any[] = [];
-    const missingInCsv: any[] = [];
-    const processedOrderIds = new Set<string>();
+  // Helper function to perform LINE-BY-LINE reconciliation logic (requires BOTH order ID and SKU to match)
+  function performReconciliation(bcOrders: any[], csvLineItems: { orderId: string; sku: string; quantity: number; extRetail: number; transactionDate: string; productName: string }[]) {
+    const results: any[] = [];
+    const processedBcItems = new Set<string>(); // Track BC items (orderId-sku)
+    const processedCsvItems = new Set<string>(); // Track CSV items (orderId-sku)
 
-    // Check each BigCommerce order
+    // Create lookup maps for faster matching
+    const csvByOrderAndSku = new Map<string, typeof csvLineItems[0][]>();
+    for (const csvItem of csvLineItems) {
+      const key = `${csvItem.orderId}-${csvItem.sku}`;
+      if (!csvByOrderAndSku.has(key)) {
+        csvByOrderAndSku.set(key, []);
+      }
+      csvByOrderAndSku.get(key)!.push(csvItem);
+    }
+
+    // Match BigCommerce line items against CSV line items
     for (const order of bcOrders) {
       const orderId = order.bigcommerceOrderId;
-      processedOrderIds.add(orderId);
-
-      const csvData = csvOrders.get(orderId);
-      const csvExtRetail = csvData?.extRetail;
-      const csvTransactionDate = csvData?.transactionDate || '';
-
-      // Calculate BigCommerce total (order total + shipping)
-      const bcTotal = parseFloat(order.totalIncTax || 0);
-      const shippingCost = parseFloat(order.shippingCostIncTax || 0);
-
+      
       const orderDetails = {
-        csvTransactionDate, // Include CSV transaction date
+        csvTransactionDate: '', // Will be set from matched CSV item
         items: order.items.map((item: any) => ({
           sku: item.sku,
           name: item.name,
@@ -16308,77 +16324,127 @@ ${urls}`
         })),
         customerName: order.customerName,
         customerEmail: order.customerEmail,
-        orderStatus: order.orderStatus, // Status name (e.g., "Shipped", "Completed")
-        orderStatusId: order.orderStatusId, // Status ID for filtering
+        orderStatus: order.orderStatus,
+        orderStatusId: order.orderStatusId,
         dateCreated: order.dateCreated
       };
 
-      if (!csvExtRetail) {
-        // Order missing in CSV
-        missingInCsv.push({
-          bigcommerceOrderId: orderId,
-          orderTotal: bcTotal,
-          shippingCost: shippingCost,
-          csvExtRetail: null,
-          discrepancyAmount: null,
-          orderDetails
-        });
-      } else {
-        // Compare totals (allow 0.01 tolerance for rounding)
-        const diff = Math.abs(bcTotal - csvExtRetail);
+      // Process each line item in the BigCommerce order
+      for (const bcItem of order.items) {
+        const sku = bcItem.sku;
+        const key = `${orderId}-${sku}`;
+        processedBcItems.add(key);
+
+        const csvMatches = csvByOrderAndSku.get(key) || [];
         
-        if (diff <= 0.01) {
-          // Match
-          matched.push({
+        if (csvMatches.length === 0) {
+          // BC line item not found in CSV (missing in CSV)
+          results.push({
             bigcommerceOrderId: orderId,
-            orderTotal: bcTotal,
-            shippingCost: shippingCost,
-            csvExtRetail: csvExtRetail,
-            discrepancyAmount: 0,
-            orderDetails
+            sku: sku,
+            productName: bcItem.name,
+            bcQuantity: bcItem.quantity,
+            csvQuantity: null,
+            bcPriceIncTax: bcItem.priceIncTax,
+            csvExtRetail: null,
+            discrepancyType: 'missing_in_csv',
+            discrepancyAmount: null,
+            flaggedForReview: true,
+            orderDetails: {
+              ...orderDetails,
+              csvTransactionDate: ''
+            }
           });
         } else {
-          // Mismatch
-          mismatched.push({
-            bigcommerceOrderId: orderId,
-            orderTotal: bcTotal,
-            shippingCost: shippingCost,
-            csvExtRetail: csvExtRetail,
-            discrepancyAmount: bcTotal - csvExtRetail,
-            orderDetails
-          });
+          // Found CSV match(es) - sum quantities and prices for this SKU
+          const csvTotalQty = csvMatches.reduce((sum, csv) => sum + csv.quantity, 0);
+          const csvTotalPrice = csvMatches.reduce((sum, csv) => sum + csv.extRetail, 0);
+          const csvTransactionDate = csvMatches[0].transactionDate;
+          
+          // Mark CSV items as processed
+          csvMatches.forEach(() => processedCsvItems.add(key));
+          
+          // Compare quantities and prices
+          const qtyMatch = bcItem.quantity === csvTotalQty;
+          const priceMatch = Math.abs((bcItem.priceIncTax * bcItem.quantity) - csvTotalPrice) <= 0.01;
+          
+          if (qtyMatch && priceMatch) {
+            // Perfect match
+            results.push({
+              bigcommerceOrderId: orderId,
+              sku: sku,
+              productName: bcItem.name,
+              bcQuantity: bcItem.quantity,
+              csvQuantity: csvTotalQty,
+              bcPriceIncTax: bcItem.priceIncTax * bcItem.quantity,
+              csvExtRetail: csvTotalPrice,
+              discrepancyType: 'matched',
+              discrepancyAmount: 0,
+              flaggedForReview: false,
+              orderDetails: {
+                ...orderDetails,
+                csvTransactionDate
+              }
+            });
+          } else {
+            // Mismatch in quantity or price
+            results.push({
+              bigcommerceOrderId: orderId,
+              sku: sku,
+              productName: bcItem.name,
+              bcQuantity: bcItem.quantity,
+              csvQuantity: csvTotalQty,
+              bcPriceIncTax: bcItem.priceIncTax * bcItem.quantity,
+              csvExtRetail: csvTotalPrice,
+              discrepancyType: 'total_mismatch',
+              discrepancyAmount: (bcItem.priceIncTax * bcItem.quantity) - csvTotalPrice,
+              flaggedForReview: true,
+              orderDetails: {
+                ...orderDetails,
+                csvTransactionDate
+              }
+            });
+          }
         }
       }
     }
 
-    // Check for orders in CSV but not in BigCommerce
-    const missingInBigCommerce: any[] = [];
-    for (const [orderId, csvData] of csvOrders.entries()) {
-      if (!processedOrderIds.has(orderId)) {
-        missingInBigCommerce.push({
-          bigcommerceOrderId: orderId,
-          orderTotal: null,
-          shippingCost: null,
-          csvExtRetail: csvData.extRetail,
+    // Find CSV line items that don't exist in BigCommerce
+    for (const csvItem of csvLineItems) {
+      const key = `${csvItem.orderId}-${csvItem.sku}`;
+      if (!processedBcItems.has(key)) {
+        results.push({
+          bigcommerceOrderId: csvItem.orderId,
+          sku: csvItem.sku,
+          productName: csvItem.productName,
+          bcQuantity: null,
+          csvQuantity: csvItem.quantity,
+          bcPriceIncTax: null,
+          csvExtRetail: csvItem.extRetail,
+          discrepancyType: 'missing_in_bigcommerce',
           discrepancyAmount: null,
+          flaggedForReview: true,
           orderDetails: {
-            csvTransactionDate: csvData.transactionDate,
+            csvTransactionDate: csvItem.transactionDate,
             items: [],
             customerName: '',
             customerEmail: '',
             orderStatus: '',
+            orderStatusId: undefined,
             dateCreated: ''
           }
         });
       }
     }
 
-    return {
-      matched,
-      mismatched,
-      missingInCsv,
-      missingInBigCommerce
-    };
+    console.log(`📊 Reconciliation complete: ${results.length} line items processed`);
+    const matched = results.filter(r => r.discrepancyType === 'matched').length;
+    const mismatched = results.filter(r => r.discrepancyType === 'total_mismatch').length;
+    const missingInCsv = results.filter(r => r.discrepancyType === 'missing_in_csv').length;
+    const missingInBc = results.filter(r => r.discrepancyType === 'missing_in_bigcommerce').length;
+    console.log(`   ✓ Matched: ${matched}, ⚠ Mismatch: ${mismatched}, ❌ Missing in CSV: ${missingInCsv}, 📋 Missing in BC: ${missingInBc}`);
+
+    return results;
   }
 
   // Register Fred POS integration routes
