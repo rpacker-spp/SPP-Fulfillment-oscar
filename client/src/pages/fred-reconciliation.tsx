@@ -113,7 +113,7 @@ export default function FredReconciliation() {
 
   // Fetch reconciliation run details
   const { data: runDetails } = useQuery({
-    queryKey: ["/api/fred-reconciliation/runs", currentRunId],
+    queryKey: [`/api/fred-reconciliation/runs/${currentRunId}`],
     enabled: !!currentRunId,
   });
 
