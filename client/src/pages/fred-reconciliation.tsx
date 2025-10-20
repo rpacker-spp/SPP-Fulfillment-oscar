@@ -270,7 +270,7 @@ export default function FredReconciliation() {
         </Card>
 
         {/* Summary Card */}
-        {runDetails && (
+        {runDetails?.run && (
           <Card>
             <CardHeader>
               <CardTitle>Reconciliation Summary</CardTitle>
