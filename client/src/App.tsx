@@ -46,6 +46,7 @@ import B2BAutoSettings from "@/pages/b2b-auto-settings";
 import FastMovers from "@/pages/fast-movers";
 import { BackupAdminPage } from "@/pages/backup-admin";
 import FredIntegration from "@/pages/fred-integration";
+import FredReconciliation from "@/pages/fred-reconciliation";
 import CloudTalkSettings from "@/pages/cloudtalk-settings";
 import CloudTalkDialpad from "@/pages/cloudtalk-dialpad";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
@@ -183,6 +184,9 @@ function Router() {
       </Route>
       <Route path="/admin/fred-integration">
         <ProtectedRoute><FredIntegration /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/fred-reconciliation">
+        <ProtectedRoute><FredReconciliation /></ProtectedRoute>
       </Route>
       <Route path="/admin/cloudtalk-settings">
         <ProtectedRoute><CloudTalkSettings /></ProtectedRoute>

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp, ShoppingCart, Phone } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp, ShoppingCart, Phone, Calculator } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -77,6 +77,13 @@ export default function AdminTools() {
       icon: ShoppingCart,
       href: "/admin/fred-integration",
       color: "text-red-600"
+    },
+    {
+      title: "FRED POS Reconciliation",
+      description: "Reconcile BigCommerce orders (Shipped/Complete) with FRED POS transactions from CSV exports to identify discrepancies",
+      icon: Calculator,
+      href: "/admin/fred-reconciliation",
+      color: "text-amber-600"
     },
     {
       title: "CloudTalk Dialpad",

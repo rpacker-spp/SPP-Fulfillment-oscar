@@ -1,0 +1,463 @@
+import { useState } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { AlertCircle, CheckCircle, Upload, Download, FileText, Calendar } from "lucide-react";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+
+export default function FredReconciliation() {
+  const { toast } = useToast();
+  const [dateRange, setDateRange] = useState<"last30" | "lastMonth" | "custom">("last30");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [csvFile, setCsvFile] = useState<File | null>(null);
+  const [csvData, setCsvData] = useState("");
+  const [currentRunId, setCurrentRunId] = useState<number | null>(null);
+
+  // Calculate date ranges
+  const getDateRange = () => {
+    const now = new Date();
+    let start: Date;
+    let end: Date = now;
+
+    if (dateRange === "last30") {
+      start = new Date(now);
+      start.setDate(start.getDate() - 30);
+    } else if (dateRange === "lastMonth") {
+      start = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+      end = new Date(now.getFullYear(), now.getMonth(), 0);
+    } else {
+      start = new Date(startDate);
+      end = new Date(endDate);
+    }
+
+    return { start, end };
+  };
+
+  // Handle CSV file upload
+  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.name.endsWith('.csv')) {
+      toast({
+        title: "Invalid File",
+        description: "Please upload a CSV file",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setCsvFile(file);
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const text = event.target?.result as string;
+      setCsvData(text);
+    };
+    reader.readAsText(file);
+  };
+
+  // Run reconciliation mutation
+  const reconcileMutation = useMutation({
+    mutationFn: async () => {
+      if (!csvData) {
+        throw new Error("Please upload a CSV file");
+      }
+
+      const { start, end } = getDateRange();
+
+      const response = await apiRequest("POST", "/api/fred-reconciliation/run", {
+        dateRangeStart: start.toISOString(),
+        dateRangeEnd: end.toISOString(),
+        csvData,
+        csvFileName: csvFile?.name || "upload.csv",
+      });
+
+      return response.json();
+    },
+    onSuccess: (data) => {
+      setCurrentRunId(data.runId);
+      toast({
+        title: "Reconciliation Complete",
+        description: `Matched: ${data.summary.matched}, Mismatched: ${data.summary.mismatched}, Missing: ${data.summary.missingInCsv}`,
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/fred-reconciliation/runs"] });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Reconciliation Failed",
+        description: error.message || "An error occurred",
+        variant: "destructive",
+      });
+    },
+  });
+
+  // Fetch reconciliation run details
+  const { data: runDetails } = useQuery({
+    queryKey: ["/api/fred-reconciliation/runs", currentRunId],
+    enabled: !!currentRunId,
+  });
+
+  // Export flagged orders to CSV
+  const exportFlaggedOrders = () => {
+    if (!runDetails?.results) return;
+
+    const flaggedResults = runDetails.results.filter((r: any) => r.flaggedForReview);
+
+    if (flaggedResults.length === 0) {
+      toast({
+        title: "No Flagged Orders",
+        description: "There are no orders flagged for manual review",
+      });
+      return;
+    }
+
+    // Create CSV content
+    const headers = [
+      "Order ID",
+      "Discrepancy Type",
+      "BC Total (Inc Tax)",
+      "Shipping Cost",
+      "CSV Ext Retail",
+      "Discrepancy Amount",
+      "Customer Name",
+      "Order Status",
+      "Item Count",
+    ];
+
+    const rows = flaggedResults.map((result: any) => [
+      result.bigcommerceOrderId,
+      result.discrepancyType.replace(/_/g, " ").toUpperCase(),
+      result.orderTotal || "N/A",
+      result.shippingCost || "N/A",
+      result.csvExtRetail || "N/A",
+      result.discrepancyAmount || "N/A",
+      result.orderDetails?.customerName || "N/A",
+      result.orderDetails?.orderStatus || "N/A",
+      result.orderDetails?.items?.length || 0,
+    ]);
+
+    const csvContent = [
+      headers.join(","),
+      ...rows.map((row) => row.join(",")),
+    ].join("\n");
+
+    // Download CSV
+    const blob = new Blob([csvContent], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `flagged-orders-${currentRunId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+
+    toast({
+      title: "Export Complete",
+      description: `Exported ${flaggedResults.length} flagged orders`,
+    });
+  };
+
+  const flaggedResults = runDetails?.results?.filter((r: any) => r.flaggedForReview) || [];
+  const matchedResults = runDetails?.results?.filter((r: any) => !r.flaggedForReview) || [];
+
+  return (
+    <div className="container mx-auto p-6 max-w-7xl">
+      <div className="mb-6">
+        <h1 className="text-3xl font-bold mb-2">FRED POS Reconciliation</h1>
+        <p className="text-muted-foreground">
+          Reconcile BigCommerce orders with FRED POS transactions
+        </p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2 mb-6">
+        {/* Configuration Card */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Setup Reconciliation</CardTitle>
+            <CardDescription>
+              Select date range and upload FRED POS CSV export
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="date-range">Date Range</Label>
+              <Select value={dateRange} onValueChange={(value: any) => setDateRange(value)}>
+                <SelectTrigger id="date-range" data-testid="select-date-range">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="last30">Last 30 Days</SelectItem>
+                  <SelectItem value="lastMonth">Last Month</SelectItem>
+                  <SelectItem value="custom">Custom Range</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {dateRange === "custom" && (
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-2">
+                  <Label htmlFor="start-date">Start Date</Label>
+                  <Input
+                    id="start-date"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    data-testid="input-start-date"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="end-date">End Date</Label>
+                  <Input
+                    id="end-date"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    data-testid="input-end-date"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <Label htmlFor="csv-upload">Upload FRED POS CSV</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="csv-upload"
+                  type="file"
+                  accept=".csv"
+                  onChange={handleFileUpload}
+                  data-testid="input-csv-file"
+                />
+                {csvFile && (
+                  <div className="flex items-center text-sm text-muted-foreground">
+                    <FileText className="h-4 w-4 mr-1" />
+                    {csvFile.name}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <Button
+              onClick={() => reconcileMutation.mutate()}
+              disabled={!csvData || reconcileMutation.isPending}
+              className="w-full"
+              data-testid="button-run-reconciliation"
+            >
+              {reconcileMutation.isPending ? (
+                "Running Reconciliation..."
+              ) : (
+                <>
+                  <Upload className="mr-2 h-4 w-4" />
+                  Run Reconciliation
+                </>
+              )}
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Summary Card */}
+        {runDetails && (
+          <Card>
+            <CardHeader>
+              <CardTitle>Reconciliation Summary</CardTitle>
+              <CardDescription>
+                Run #{currentRunId} - {new Date(runDetails.run.createdAt).toLocaleString()}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">BigCommerce Orders</p>
+                  <p className="text-2xl font-bold">{runDetails.run.totalOrdersInBigCommerce}</p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-sm text-muted-foreground">CSV Orders</p>
+                  <p className="text-2xl font-bold">{runDetails.run.totalOrdersInCsv}</p>
+                </div>
+                <div className="space-y-1 flex items-center gap-2">
+                  <CheckCircle className="h-4 w-4 text-green-600" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Matched</p>
+                    <p className="text-xl font-bold text-green-600">
+                      {runDetails.run.matchedCount}
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-1 flex items-center gap-2">
+                  <AlertCircle className="h-4 w-4 text-red-600" />
+                  <div>
+                    <p className="text-sm text-muted-foreground">Needs Review</p>
+                    <p className="text-xl font-bold text-red-600">
+                      {runDetails.run.mismatchedCount + runDetails.run.missingInCsvCount}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              {flaggedResults.length > 0 && (
+                <Button
+                  onClick={exportFlaggedOrders}
+                  variant="outline"
+                  className="w-full"
+                  data-testid="button-export-flagged"
+                >
+                  <Download className="mr-2 h-4 w-4" />
+                  Export Flagged Orders ({flaggedResults.length})
+                </Button>
+              )}
+            </CardContent>
+          </Card>
+        )}
+      </div>
+
+      {/* Results Display */}
+      {runDetails && flaggedResults.length > 0 && (
+        <Card className="mb-6">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-red-600" />
+              Flagged Orders - Manual Review Required
+            </CardTitle>
+            <CardDescription>
+              These orders require manual verification ({flaggedResults.length} total)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Accordion type="single" collapsible className="w-full">
+              {flaggedResults.map((result: any, index: number) => (
+                <AccordionItem key={result.id} value={`item-${index}`}>
+                  <AccordionTrigger data-testid={`accordion-order-${result.bigcommerceOrderId}`}>
+                    <div className="flex items-center justify-between w-full pr-4">
+                      <div className="flex items-center gap-4">
+                        <span className="font-mono font-semibold">
+                          Order #{result.bigcommerceOrderId}
+                        </span>
+                        <span className="text-sm text-muted-foreground">
+                          {result.discrepancyType === "missing_in_csv" && "Missing in CSV"}
+                          {result.discrepancyType === "total_mismatch" && "Total Mismatch"}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-4 text-sm">
+                        <span>BC: ${parseFloat(result.orderTotal || 0).toFixed(2)}</span>
+                        <span>CSV: ${parseFloat(result.csvExtRetail || 0).toFixed(2)}</span>
+                        {result.discrepancyAmount && (
+                          <span className="text-red-600 font-semibold">
+                            Δ ${Math.abs(parseFloat(result.discrepancyAmount)).toFixed(2)}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </AccordionTrigger>
+                  <AccordionContent>
+                    <div className="space-y-4 pt-4">
+                      {/* Order Info */}
+                      <div className="grid grid-cols-2 gap-4 text-sm">
+                        <div>
+                          <span className="text-muted-foreground">Customer:</span>{" "}
+                          {result.orderDetails?.customerName || "N/A"}
+                        </div>
+                        <div>
+                          <span className="text-muted-foreground">Status:</span>{" "}
+                          {result.orderDetails?.orderStatus || "N/A"}
+                        </div>
+                      </div>
+
+                      {/* Items Table */}
+                      {result.orderDetails?.items && result.orderDetails.items.length > 0 && (
+                        <div className="border rounded-lg overflow-hidden">
+                          <table className="w-full text-sm">
+                            <thead className="bg-muted">
+                              <tr>
+                                <th className="text-left p-2">SKU</th>
+                                <th className="text-left p-2">Description</th>
+                                <th className="text-right p-2">Qty</th>
+                                <th className="text-right p-2">Price (Ex Tax)</th>
+                                <th className="text-right p-2">Price (Inc Tax)</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {result.orderDetails.items.map((item: any, itemIndex: number) => (
+                                <tr key={itemIndex} className="border-t">
+                                  <td className="p-2 font-mono text-xs">{item.sku}</td>
+                                  <td className="p-2">{item.name}</td>
+                                  <td className="p-2 text-right">{item.quantity}</td>
+                                  <td className="p-2 text-right">
+                                    ${parseFloat(item.priceExTax || 0).toFixed(2)}
+                                  </td>
+                                  <td className="p-2 text-right">
+                                    ${parseFloat(item.priceIncTax || 0).toFixed(2)}
+                                  </td>
+                                </tr>
+                              ))}
+                              {/* Shipping Row */}
+                              <tr className="border-t bg-muted/50">
+                                <td colSpan={3} className="p-2 font-semibold">
+                                  Shipping
+                                </td>
+                                <td className="p-2 text-right"></td>
+                                <td className="p-2 text-right font-semibold">
+                                  ${parseFloat(result.shippingCost || 0).toFixed(2)}
+                                </td>
+                              </tr>
+                              {/* Total Row */}
+                              <tr className="border-t bg-muted">
+                                <td colSpan={3} className="p-2 font-bold">
+                                  Order Total
+                                </td>
+                                <td className="p-2 text-right"></td>
+                                <td className="p-2 text-right font-bold">
+                                  ${parseFloat(result.orderTotal || 0).toFixed(2)}
+                                </td>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      )}
+                    </div>
+                  </AccordionContent>
+                </AccordionItem>
+              ))}
+            </Accordion>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Matched Orders (Collapsed by default) */}
+      {runDetails && matchedResults.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <CheckCircle className="h-5 w-5 text-green-600" />
+              Matched Orders
+            </CardTitle>
+            <CardDescription>
+              Orders that matched successfully ({matchedResults.length} total)
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Alert>
+              <CheckCircle className="h-4 w-4" />
+              <AlertDescription>
+                All matched orders have been verified. No action required.
+              </AlertDescription>
+            </Alert>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
+}
