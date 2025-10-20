@@ -15986,6 +15986,7 @@ ${urls}`
 
       // Parse CSV data to extract order IDs and totals
       const csvOrders = parseFredCsvData(csvData);
+      console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
       // Fetch BigCommerce orders in date range with Shipped/Complete status
       const bcOrders = await storage.getOrdersByDateRangeAndStatus(
@@ -15993,6 +15994,7 @@ ${urls}`
         new Date(dateRangeEnd),
         ['Shipped', 'Completed']
       );
+      console.log(`📦 Found ${bcOrders.length} BigCommerce orders`);
 
       // Perform reconciliation
       const reconciliationResults = performReconciliation(bcOrders, csvOrders);
@@ -16085,14 +16087,24 @@ ${urls}`
 
     for (const line of lines) {
       // Match pattern: Item Comments:Big#460859,,,1,$45.50,$6.36,$15.00,$18.09,$69.95
-      const match = line.match(/Item Comments:Big#(\d+),.*?,([^,]+)$/);
-      if (match) {
-        const orderId = match[1];
-        const extRetailStr = match[2].replace(/[,$"]/g, '').trim();
-        const extRetail = parseFloat(extRetailStr);
+      // Or with quotes: Item Comments:Big#469717,,,1,$410.51,$0.00,$25.00,$769.49,"$1,180.00"
+      const orderIdMatch = line.match(/Item Comments:Big#(\d+)/);
+      if (orderIdMatch) {
+        const orderId = orderIdMatch[1];
         
-        if (!isNaN(extRetail)) {
-          orders.set(orderId, extRetail);
+        // Extract the last value (Ext Retail) - handle both quoted and unquoted values
+        // Match either a quoted value or an unquoted value at the end of the line
+        const extRetailMatch = line.match(/,("([^"]+)"|([^,]+))$/);
+        if (extRetailMatch) {
+          // Group 2 is quoted value content, Group 3 is unquoted value
+          const extRetailStr = (extRetailMatch[2] || extRetailMatch[3])
+            .replace(/[,$]/g, '')  // Remove commas and dollar signs
+            .trim();
+          const extRetail = parseFloat(extRetailStr);
+          
+          if (!isNaN(extRetail)) {
+            orders.set(orderId, extRetail);
+          }
         }
       }
     }
