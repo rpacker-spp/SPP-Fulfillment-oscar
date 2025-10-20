@@ -15990,16 +15990,16 @@ ${urls}`
     const maxOrders = 3000; // Limit to 3000 orders to prevent excessive API calls
     const limit = 250; // BigCommerce API max per page
 
-    console.log(`🔍 Fetching orders modified between ${startDate.toISOString()} and ${endDate.toISOString()}`);
+    console.log(`🔍 Fetching orders created between ${startDate.toISOString()} and ${endDate.toISOString()}`);
 
     while (allOrders.length < maxOrders) {
       try {
         const params = new URLSearchParams({
           limit: limit.toString(),
           page: page.toString(),
-          min_date_modified: startDate.toISOString(),
-          max_date_modified: endDate.toISOString(),
-          sort: 'date_modified:desc'
+          min_date_created: startDate.toISOString(),
+          max_date_created: endDate.toISOString(),
+          sort: 'date_created:desc'
         });
         
         if (page === 1) {
