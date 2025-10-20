@@ -16077,17 +16077,15 @@ ${urls}`
       );
 
       // Transform API orders to match our expected format
+      // Note: V2 Orders API doesn't include products in the main response
+      // Products would need to be fetched separately via /v2/orders/{id}/products
+      // For reconciliation purposes, we only need order totals, not product details
       const bcOrders = bcApiOrders.map((order: any) => ({
         bigcommerceOrderId: order.id.toString(),
         totalIncTax: order.total_inc_tax,
         shippingCostIncTax: order.shipping_cost_inc_tax,
-        items: (order.products || []).map((p: any) => ({
-          sku: p.sku,
-          name: p.name,
-          quantity: p.quantity,
-          base_price: p.base_price,
-          price_inc_tax: p.price_inc_tax
-        })),
+        items: [], // Products not included in V2 orders endpoint
+        itemsTotal: order.items_total || 0, // Number of items (count only)
         customerName: `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim(),
         customerEmail: order.billing_address?.email || '',
         orderStatus: order.status,
