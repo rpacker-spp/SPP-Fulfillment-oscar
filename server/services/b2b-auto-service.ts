@@ -485,14 +485,54 @@ export class B2BAutomationService {
 
   /**
    * Send notification email for manual intervention required
+   * Only sends email once - checks if notification was already sent for this quote
    */
   private async sendManualInterventionNotification(
     quotePayload: QuotePayload, 
     reason: string
   ): Promise<void> {
     try {
+      // Check if we've already sent a manual intervention notification for this quote
+      const existingLogs = await this.storage.getB2bAutomationLogsByQuoteId(quotePayload.id);
+      const alreadyNotified = existingLogs?.some(log => 
+        log.status === 'manual_required' && log.notificationSent === true
+      );
+      
+      if (alreadyNotified) {
+        console.log(`⏭️ Manual intervention notification already sent for quote ${quotePayload.bcQuoteId || quotePayload.id}, skipping duplicate email`);
+        return;
+      }
+      
       const settings = await this.storage.getB2bAutomationSettings();
       const notificationEmail = settings?.notificationEmail || 'quotes@superpharmacyplus.com.au';
+      
+      // Fetch full quote details from BigCommerce API to get accurate data
+      let quoteDetails = quotePayload;
+      try {
+        const response = await fetch(
+          `https://api.bigcommerce.com/stores/${this.storeHash}/v3/quotes/${quotePayload.id}`,
+          {
+            headers: {
+              'X-Auth-Token': this.b2bAccessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            }
+          }
+        );
+        
+        if (response.ok) {
+          const data = await response.json();
+          quoteDetails = {
+            ...quotePayload,
+            bcQuoteId: data.data?.custom_id || quotePayload.bcQuoteId,
+            customerName: data.data?.customer?.name || quotePayload.customerName,
+            customerEmail: data.data?.customer?.email || quotePayload.customerEmail,
+            totalAmount: data.data?.grand_total?.value || quotePayload.totalAmount
+          };
+        }
+      } catch (error) {
+        console.error('Failed to fetch full quote details, using payload data:', error);
+      }
       
       const emailContent = `
         <h2>Manual Intervention Required for B2B Quote</h2>
@@ -500,21 +540,22 @@ export class B2BAutomationService {
         
         <h3>Quote Details:</h3>
         <ul>
-          <li><strong>Quote ID:</strong> ${quotePayload.bcQuoteId || quotePayload.id}</li>
-          <li><strong>Customer:</strong> ${quotePayload.customerName || 'Unknown'}</li>
-          <li><strong>Email:</strong> ${quotePayload.customerEmail}</li>
-          <li><strong>Total Amount:</strong> $${quotePayload.totalAmount || 'N/A'}</li>
+          <li><strong>Quote ID:</strong> ${quoteDetails.bcQuoteId || quoteDetails.id}</li>
+          <li><strong>Customer:</strong> ${quoteDetails.customerName || 'Unknown'}</li>
+          <li><strong>Email:</strong> ${quoteDetails.customerEmail || 'N/A'}</li>
+          <li><strong>Total Amount:</strong> $${quoteDetails.totalAmount ? Number(quoteDetails.totalAmount).toFixed(2) : 'N/A'}</li>
         </ul>
         
         <h3>Reason:</h3>
         <p>${reason}</p>
         
         <p>Please log into BigCommerce B2B Admin to manually select a shipping method and process this quote.</p>
+        <p><strong>Note:</strong> This is a one-time notification. You will not receive additional emails for this quote.</p>
       `;
       
       await sendEmail({
         to: notificationEmail,
-        subject: `Manual Shipping Required - Quote ${quotePayload.bcQuoteId || quotePayload.id}`,
+        subject: `Manual Shipping Required - Quote ${quoteDetails.bcQuoteId || quoteDetails.id}`,
         html: emailContent,
       });
       
