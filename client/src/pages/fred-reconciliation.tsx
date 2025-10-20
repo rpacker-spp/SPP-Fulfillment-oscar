@@ -436,60 +436,87 @@ export default function FredReconciliation() {
         </Card>
       )}
 
-      {/* Matched Orders (Collapsed by default) */}
+      {/* Matched Orders - Show ALL orders in full accordion */}
       {runDetails?.run && matchedResults.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <CheckCircle className="h-5 w-5 text-green-600" />
-              Matched Orders
+              Matched Orders ({matchedResults.length})
             </CardTitle>
             <CardDescription>
-              Orders that matched successfully ({matchedResults.length} total)
+              Orders that matched successfully between BigCommerce and FRED POS
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Accordion type="single" collapsible className="w-full">
-              {matchedResults.slice(0, 50).map((result: any, index: number) => (
+            <Accordion type="single" collapsible className="w-full border rounded-lg">
+              {matchedResults.map((result: any, index: number) => (
                 <AccordionItem key={result.id} value={`matched-${index}`}>
-                  <AccordionTrigger data-testid={`accordion-matched-${result.bigcommerceOrderId}`}>
+                  <AccordionTrigger 
+                    data-testid={`accordion-matched-${result.bigcommerceOrderId}`}
+                    className="px-4 hover:no-underline"
+                  >
                     <div className="flex items-center justify-between w-full pr-4">
-                      <div className="flex items-center gap-4">
-                        <CheckCircle className="h-4 w-4 text-green-600" />
-                        <span className="font-mono font-semibold">
-                          Order #{result.bigcommerceOrderId}
+                      <div className="flex items-center gap-3">
+                        <Package className="h-4 w-4 text-green-500" />
+                        <span className="font-medium">Order #{result.bigcommerceOrderId}</span>
+                        <span className="text-sm text-gray-500">
+                          {result.orderDetails?.customerName || "N/A"}
                         </span>
                       </div>
-                      <div className="flex items-center gap-4 text-sm">
-                        <span>BC: ${parseFloat(result.orderTotal || 0).toFixed(2)}</span>
-                        <span>CSV: ${parseFloat(result.csvExtRetail || 0).toFixed(2)}</span>
+                      <div className="flex items-center gap-3">
+                        <div className="flex items-center gap-1 bg-green-100 px-2 py-1 rounded">
+                          <DollarSign className="h-4 w-4 text-green-700" />
+                          <span className="font-bold text-green-700">
+                            ${parseFloat(result.orderTotal || 0).toFixed(2)}
+                          </span>
+                        </div>
+                        <a
+                          href={`https://store-${process.env.BC_STORE_HASH || 'js3ghti4c3'}.mybigcommerce.com/manage/orders/${result.bigcommerceOrderId}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-blue-600 hover:underline flex items-center gap-1"
+                        >
+                          View in BC
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
                       </div>
                     </div>
                   </AccordionTrigger>
-                  <AccordionContent>
-                    <div className="space-y-2 pt-4 text-sm">
-                      <div>
-                        <span className="text-muted-foreground">Customer:</span>{" "}
-                        {result.orderDetails?.customerName || "N/A"}
+                  <AccordionContent className="px-4">
+                    <div className="grid grid-cols-2 md:grid-cols-3 gap-4 text-sm mb-4">
+                      <div className="col-span-2 md:col-span-3 p-3 bg-green-50 rounded mb-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-gray-700 font-medium">BigCommerce Total:</span>
+                          <span className="text-xl font-bold text-green-700">
+                            ${parseFloat(result.orderTotal || 0).toFixed(2)}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between mt-1">
+                          <span className="text-gray-700 text-sm">FRED CSV Total:</span>
+                          <span className="text-lg font-semibold text-green-600">
+                            ${parseFloat(result.csvExtRetail || 0).toFixed(2)}
+                          </span>
+                        </div>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Status:</span>{" "}
-                        {result.orderDetails?.orderStatus || "N/A"}
+                        <span className="text-gray-600">Customer:</span>
+                        <p className="font-medium">{result.orderDetails?.customerName || "N/A"}</p>
                       </div>
                       <div>
-                        <span className="text-muted-foreground">Shipping:</span>{" "}
-                        ${parseFloat(result.shippingCost || 0).toFixed(2)}
+                        <span className="text-gray-600">Status:</span>
+                        <p className="font-medium">{result.orderDetails?.orderStatus || "N/A"}</p>
+                      </div>
+                      <div>
+                        <span className="text-gray-600">Shipping:</span>
+                        <p className="font-medium">${parseFloat(result.shippingCost || 0).toFixed(2)}</p>
                       </div>
                     </div>
                   </AccordionContent>
                 </AccordionItem>
               ))}
             </Accordion>
-            {matchedResults.length > 50 && (
-              <p className="text-sm text-muted-foreground mt-4">
-                Showing first 50 of {matchedResults.length} matched orders
-              </p>
-            )}
           </CardContent>
         </Card>
       )}

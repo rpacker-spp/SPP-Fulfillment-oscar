@@ -15972,12 +15972,8 @@ ${urls}`
   // FRED POS Reconciliation Routes
   // ========================================
 
-  // Helper function to fetch orders directly from BigCommerce API
-  async function fetchOrdersFromBigCommerceAPI(
-    startDate: Date,
-    endDate: Date,
-    statuses: string[]
-  ): Promise<any[]> {
+  // Helper function to fetch specific orders by IDs from BigCommerce API
+  async function fetchOrdersByIds(orderIds: string[]): Promise<any[]> {
     const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
     const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
     
@@ -15985,39 +15981,24 @@ ${urls}`
       throw new Error('BigCommerce credentials not configured');
     }
 
-    // Map status names to BigCommerce status IDs
-    // See: https://developer.bigcommerce.com/docs/rest-management/orders/order-status
-    // 2 = Shipped, 10 = Completed
-    const statusMap: Record<string, number> = {
-      'Shipped': 2,
-      'Completed': 10
-    };
-    const statusIds = statuses.map(s => statusMap[s]).filter(Boolean);
-
+    console.log(`🔍 Fetching ${orderIds.length} orders by ID from BigCommerce API`);
     const allOrders: any[] = [];
-    let page = 1;
-    let hasMore = true;
-
-    console.log(`🔍 Fetching orders from BigCommerce API modified between ${startDate.toISOString()} and ${endDate.toISOString()}`);
-
-    while (hasMore && page < 100) { // Max 100 pages to prevent infinite loops
+    const batchSize = 250; // BigCommerce API max limit
+    
+    // Process order IDs in batches
+    for (let i = 0; i < orderIds.length; i += batchSize) {
+      const batch = orderIds.slice(i, i + batchSize);
+      const batchNum = Math.floor(i / batchSize) + 1;
+      const totalBatches = Math.ceil(orderIds.length / batchSize);
+      
       try {
         const params = new URLSearchParams({
           limit: '250',
-          page: page.toString(),
-          // Use date_modified to find orders shipped/completed in this date range
-          min_date_modified: startDate.toISOString(),
-          max_date_modified: endDate.toISOString(),
+          'id:in': batch.join(',') // Fetch multiple orders by ID
         });
-
-        // Add status filter if provided (2 = Shipped, 10 = Completed)
-        if (statusIds.length > 0) {
-          statusIds.forEach(id => params.append('status_id', id.toString()));
-        }
         
-        // Debug: log the actual API URL (first page only to avoid log spam)
-        if (page === 1) {
-          console.log(`🔗 API URL: https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
+        if (batchNum === 1) {
+          console.log(`🔗 API URL (batch 1): https://api.bigcommerce.com/stores/${storeHash}/v2/orders?${params}`);
         }
 
         const response = await fetch(
@@ -16037,29 +16018,19 @@ ${urls}`
 
         const orders = await response.json();
         
-        if (!Array.isArray(orders) || orders.length === 0) {
-          hasMore = false;
-          break;
-        }
-
-        allOrders.push(...orders);
-        console.log(`📄 Page ${page}: fetched ${orders.length} orders (total: ${allOrders.length})`);
-
-        if (orders.length < 250) {
-          hasMore = false;
+        if (Array.isArray(orders) && orders.length > 0) {
+          allOrders.push(...orders);
+          console.log(`📄 Batch ${batchNum}/${totalBatches}: fetched ${orders.length} orders (total: ${allOrders.length})`);
         } else {
-          page++;
+          console.log(`📄 Batch ${batchNum}/${totalBatches}: no orders found`);
         }
       } catch (error) {
-        console.error(`Error fetching page ${page}:`, error);
-        throw error;
+        console.error(`Error fetching batch ${batchNum}:`, error);
+        // Continue with other batches even if one fails
       }
     }
 
-    console.log(`✅ Total orders fetched from BigCommerce: ${allOrders.length}`);
-    console.log(`📊 Status breakdown: Shipped (status=2) and Completed (status=10) modified in date range`);
-    
-    // No client-side filtering needed - API already filtered by date_modified and status_id
+    console.log(`✅ Total orders fetched from BigCommerce: ${allOrders.length} out of ${orderIds.length} requested`);
     return allOrders;
   }
 
@@ -16079,12 +16050,12 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
-      // Fetch BigCommerce orders directly from API (not local database)
-      const bcApiOrders = await fetchOrdersFromBigCommerceAPI(
-        new Date(dateRangeStart),
-        new Date(dateRangeEnd),
-        ['Shipped', 'Completed']
-      );
+      // Extract order IDs from CSV
+      const csvOrderIds = Array.from(csvOrders.keys());
+      console.log(`📋 Extracted ${csvOrderIds.length} unique order IDs from CSV`);
+
+      // Fetch those specific orders from BigCommerce API by ID
+      const bcApiOrders = await fetchOrdersByIds(csvOrderIds);
 
       // Transform API orders to match our expected format
       // Note: V2 Orders API doesn't include products in the main response
