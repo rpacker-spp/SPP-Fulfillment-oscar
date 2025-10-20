@@ -16039,6 +16039,18 @@ ${urls}`
 
         allOrders.push(...orders);
         console.log(`📄 Page ${page}: fetched ${orders.length} orders (total: ${allOrders.length})`);
+        
+        // Debug: Log status breakdown for first page
+        if (page === 1 && orders.length > 0) {
+          const statusBreakdown = orders.reduce((acc: any, order: any) => {
+            const statusId = order.status_id;
+            const statusName = order.status || 'Unknown';
+            const key = `${statusId} (${statusName})`;
+            acc[key] = (acc[key] || 0) + 1;
+            return acc;
+          }, {});
+          console.log(`📊 Status breakdown on page 1:`, statusBreakdown);
+        }
 
         // If we got fewer orders than the limit, we've reached the end
         if (orders.length < limit) {
@@ -16078,6 +16090,15 @@ ${urls}`
       const csvOrders = parseFredCsvData(csvData);
       console.log(`📊 CSV Parser returned Map with ${csvOrders.size} orders`);
 
+      // DEBUG: First check total orders without status filter
+      console.log(`🔍 DEBUG: Fetching ALL orders in date range (no status filter)...`);
+      const allOrdersDebug = await fetchOrdersByDateRange(
+        new Date(dateRangeStart),
+        new Date(dateRangeEnd),
+        [] // No status filter
+      );
+      console.log(`📊 DEBUG: Total orders (all statuses): ${allOrdersDebug.length}`);
+      
       // Fetch BigCommerce orders by date range and status (created date)
       // statusIds: [2] = Shipped, [10] = Completed, [2, 10] = Both
       const bcApiOrders = await fetchOrdersByDateRange(
