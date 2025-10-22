@@ -57,6 +57,16 @@ export function EmailConfirmationModal({
   const [attachPdf, setAttachPdf] = useState(true);
   const [language, setLanguage] = useState("en");
 
+  // Reset form fields when modal closes
+  useEffect(() => {
+    if (!isOpen) {
+      setCcAddress("");
+      setTemplate("Database with checkout button");
+      setAttachPdf(true);
+      setLanguage("en");
+    }
+  }, [isOpen]);
+
   // Debug: Log the quoteInfo when modal opens
   useEffect(() => {
     if (isOpen) {
