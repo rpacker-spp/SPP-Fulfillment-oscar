@@ -9626,12 +9626,13 @@ Date Calculation Details:
           console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
         }
 
-        // 📋 LOGGING: Log variant option details from frontend (for debugging only - not sent to API)
+        // 📊 VARIANT OPTIONS LOGGING: BigCommerce stores variant details via variantId
+        // When the quote is retrieved, BigCommerce returns the complete variant information
         if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
-          console.log(`📊 Product ${product.sku} variant options (display only - implied by variantId ${productData.variantId}):`, 
+          console.log(`📊 Product ${product.sku} has ${product.b2bProductData.option_values.length} variant options (implied by variantId ${productData.variantId}):`, 
             JSON.stringify(product.b2bProductData.option_values.map((opt: any) => ({
-              name: opt.option_display_name,
-              value: opt.label
+              option_name: opt.option_display_name,
+              option_value: opt.label
             })), null, 2)
           );
         }
