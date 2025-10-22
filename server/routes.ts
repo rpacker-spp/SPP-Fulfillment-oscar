@@ -9613,44 +9613,12 @@ Date Calculation Details:
           })
         };
 
-        // 🎯 CRITICAL FIX: Include variant options with proper B2B API structure
-        // First, check if options are provided from frontend (new structure)
-        if (product.options && product.options.length > 0) {
-          console.log(`🔧 Product ${product.sku} has variant options from frontend:`, product.options);
-          productData.options = product.options;
-        }
-        // Fallback to b2bProductData for backward compatibility
-        else if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
-          console.log(`🔧 Product ${product.sku} has variants from b2bProductData - converting to B2B API format:`, product.b2bProductData.option_values);
-          productData.options = product.b2bProductData.option_values.map((opt: any) => ({
-            optionId: opt.option_id,
-            optionName: opt.option_display_name,  // ✅ Fixed: Using optionName instead of optionDisplayName
-            optionLabel: opt.label,
-            optionValue: opt.id  // ✅ Fixed: Using optionValue instead of optionValueId
-          }));
-        }
-        // If no options but has variant ID, try to fetch them by SKU
-        else if (productData.variantId && productData.variantId !== 0) {
-          console.log(`🔍 Product ${product.sku} has variantId ${productData.variantId} but no options - fetching by SKU...`);
-          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: variantOptions } = await fetchVariantOptionsBySku(product.sku);
-          if (variantOptions.length > 0) {
-            // ✅ Map to correct B2B API format
-            productData.options = variantOptions.map((opt: any) => ({
-              optionId: opt.option_id,
-              optionName: opt.option_display_name,
-              optionLabel: opt.label,
-              optionValue: opt.id
-            }));
-            console.log(`✅ Fetched ${variantOptions.length} options for variant SKU ${product.sku}`);
-          } else {
-            console.log(`ℹ️ No options found for SKU ${product.sku} - might be a simple product`);
-          }
-        }
-
-        // 🆕 NEW: Include modifier selections if this product has them
+        // 🆕 MODIFIERS: Include modifier selections (customizations) if this product has them
+        // Note: For VARIANT products, the variantId already implies all options (size, color, etc.)
+        // Modifiers are separate customizations like text fields, checkboxes, dropdowns
         const modifierSelections = product.option_selections || product.b2bProductData?._modifier_selections;
         if (modifierSelections && modifierSelections.length > 0) {
-          console.log(`🎨 Product ${product.sku} has modifiers - including option selections:`, modifierSelections);
+          console.log(`🎨 Product ${product.sku} has ${modifierSelections.length} modifiers - including option selections:`, JSON.stringify(modifierSelections, null, 2));
           productData.option_selections = modifierSelections.map((selection: any) => ({
             option_id: parseInt(selection.option_id),
             option_value: selection.option_value
@@ -9658,24 +9626,27 @@ Date Calculation Details:
           console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
         }
 
-        // 📋 VARIANT + MODIFIER DEBUGGING: Log what we're sending to B2B API
+        // 📋 LOGGING: Log variant option details from frontend (for debugging only - not sent to API)
+        if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
+          console.log(`📊 Product ${product.sku} variant options (display only - implied by variantId ${productData.variantId}):`, 
+            JSON.stringify(product.b2bProductData.option_values.map((opt: any) => ({
+              name: opt.option_display_name,
+              value: opt.label
+            })), null, 2)
+          );
+        }
+
+        // 📋 DEBUGGING: Log what we're sending to B2B API
         const debugInfo = {
           productId: productData.productId,
           variantId: productData.variantId,
           sku: productData.sku,
-          hasOptions: !!productData.options,
-          optionCount: productData.options?.length || 0,
-          optionDetails: productData.options || 'none',
           hasModifiers: !!productData.option_selections,
           modifierCount: productData.option_selections?.length || 0,
-          modifierSelections: productData.option_selections || 'none'
+          modifierSelections: productData.option_selections || 'none',
+          note: productData.variantId ? 'Variant options implied by variantId' : 'Simple product or custom item'
         };
-        console.log(`📤 Final product data for B2B API (${product.sku}):`, debugInfo);
-        
-        // 🚨 VALIDATION: Ensure variant products have their options preserved
-        if (productData.variantId && productData.variantId !== 0 && (!productData.options || productData.options.length === 0)) {
-          console.warn(`⚠️  WARNING: Product ${product.sku} has variantId ${productData.variantId} but no option values! This may cause undefined variant selections.`);
-        }
+        console.log(`📤 Final product data for B2B API (${product.sku}):`, JSON.stringify(debugInfo, null, 2));
 
         return productData;
       }));
