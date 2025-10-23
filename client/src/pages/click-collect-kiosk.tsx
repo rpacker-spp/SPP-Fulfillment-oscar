@@ -107,12 +107,13 @@ export default function ClickCollectKiosk() {
 
   // Mark as collected mutation
   const collectOrderMutation = useMutation({
-    mutationFn: async ({ orderId, signatureData }: { orderId: number; signatureData?: SignatureData }) => {
+    mutationFn: async ({ orderId, signatureData, collectedByEmail }: { orderId: number; signatureData?: SignatureData; collectedByEmail?: string }) => {
       // Update order status
       await apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, {
         status: 'collected',
         isDownstairs,
         collectedAt: new Date().toISOString(),
+        collectedByEmail: collectedByEmail || null,
       });
 
       // Save signature if provided
@@ -174,6 +175,7 @@ export default function ClickCollectKiosk() {
     collectOrderMutation.mutate({
       orderId: selectedOrder.id,
       signatureData,
+      collectedByEmail: 'kiosk',
     });
   };
 

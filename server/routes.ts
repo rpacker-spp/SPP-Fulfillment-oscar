@@ -16519,33 +16519,52 @@ ${urls}`
       const updates = req.body;
       const currentUserEmail = req.user?.email || 'unknown';
 
-      const order = await storage.updateClickCollectOrder(parseInt(id), updates);
-
-      if (!order) {
+      // Get original order for logging
+      const originalOrder = await storage.getClickCollectOrder(parseInt(id));
+      if (!originalOrder) {
         return res.status(404).json({ message: 'Order not found' });
       }
 
+      const order = await storage.updateClickCollectOrder(parseInt(id), updates);
+
+      if (!order) {
+        return res.status(404).json({ message: 'Order not found after update' });
+      }
+
       // Create activity log for status changes
-      if (updates.status) {
+      if (updates.status && updates.status !== originalOrder.status) {
         await storage.createClickCollectActivity({
           orderId: parseInt(id),
           action: 'status_updated',
           performedByEmail: currentUserEmail,
           details: {
-            oldStatus: order.status,
+            previousStatus: originalOrder.status,
             newStatus: updates.status,
           },
         });
       }
 
       // Create activity log for downstairs flag changes
-      if (updates.isDownstairs !== undefined) {
+      if (updates.isDownstairs !== undefined && updates.isDownstairs !== originalOrder.isDownstairs) {
         await storage.createClickCollectActivity({
           orderId: parseInt(id),
           action: 'downstairs_flag_updated',
           performedByEmail: currentUserEmail,
           details: {
-            isDownstairs: updates.isDownstairs,
+            previousStatus: originalOrder.isDownstairs ? 'downstairs' : 'upstairs',
+            newStatus: updates.isDownstairs ? 'downstairs' : 'upstairs',
+          },
+        });
+      }
+
+      // Create activity log for collection
+      if (updates.collectedAt) {
+        await storage.createClickCollectActivity({
+          orderId: parseInt(id),
+          action: 'order_collected',
+          performedByEmail: currentUserEmail,
+          details: {
+            collectorDetails: currentUserEmail,
           },
         });
       }
@@ -16640,6 +16659,42 @@ ${urls}`
     } catch (error) {
       console.error('Error fetching Click & Collect signature:', error);
       res.status(500).json({ message: 'Failed to fetch signature' });
+    }
+  });
+
+  // Send manual SMS for Click & Collect order
+  app.post('/api/click-collect/send-sms', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId, message } = req.body;
+      const currentUserEmail = req.user?.email || 'unknown';
+      
+      // Validate inputs
+      if (!orderId || typeof orderId !== 'number') {
+        return res.status(400).json({ message: 'Valid order ID required' });
+      }
+
+      if (!message || typeof message !== 'string' || message.trim().length === 0) {
+        return res.status(400).json({ message: 'Valid message required' });
+      }
+
+      if (message.length > 1000) {
+        return res.status(400).json({ message: 'Message too long (max 1000 characters)' });
+      }
+
+      // Sanitize message (basic XSS prevention)
+      const sanitizedMessage = message.trim();
+
+      const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      const result = await clickCollectSMSService.sendManualSMS(orderId, sanitizedMessage, currentUserEmail);
+
+      if (result.success) {
+        res.json({ success: true, message: 'SMS sent successfully' });
+      } else {
+        res.status(500).json({ success: false, message: result.message || 'Failed to send SMS' });
+      }
+    } catch (error) {
+      console.error('Error sending Click & Collect SMS:', error);
+      res.status(500).json({ message: 'Failed to send SMS' });
     }
   });
 

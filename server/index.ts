@@ -118,6 +118,15 @@ app.use((req, res, next) => {
     console.error('❌ Failed to initialize webhook manager:', error);
   }
 
+  // Initialize Click & Collect scheduler
+  try {
+    const { clickCollectScheduler } = await import('./services/click-collect-scheduler');
+    clickCollectScheduler.start();
+    console.log('✅ Click & Collect scheduler initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Click & Collect scheduler:', error);
+  }
+
   const server = await registerRoutes(app);
 
   // Start delayed order processor
