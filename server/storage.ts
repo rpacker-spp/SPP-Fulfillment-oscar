@@ -495,6 +495,7 @@ export interface IStorage {
   // Click & Collect activity operations
   createClickCollectActivity(activity: InsertClickCollectActivity): Promise<ClickCollectActivity>;
   getClickCollectActivities(orderId: number): Promise<ClickCollectActivity[]>;
+  getClickCollectActivitiesByOrderId(orderId: number): Promise<ClickCollectActivity[]>;
   
   // Click & Collect SMS template operations
   getClickCollectSmsTemplates(): Promise<ClickCollectSmsTemplate[]>;
@@ -3367,6 +3368,10 @@ export class DatabaseStorage implements IStorage {
       .from(clickCollectActivities)
       .where(eq(clickCollectActivities.orderId, orderId))
       .orderBy(desc(clickCollectActivities.timestamp));
+  }
+  
+  async getClickCollectActivitiesByOrderId(orderId: number): Promise<ClickCollectActivity[]> {
+    return this.getClickCollectActivities(orderId);
   }
   
   // Click & Collect SMS template operations
