@@ -12,12 +12,17 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import {
   Table,
@@ -28,28 +33,26 @@ import {
   TableRow,
 } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import {
-  Search,
   Package,
   Clock,
   CheckCircle2,
-  XCircle,
   MessageSquare,
   Phone,
   Mail,
   MapPin,
   Calendar,
   User,
-  FileSignature,
   ChevronDown,
-  ChevronUp,
   RefreshCw,
   Monitor,
   Settings,
+  DollarSign,
+  ShoppingCart,
+  AlertCircle,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
@@ -71,13 +74,18 @@ interface ClickCollectOrder {
   updatedAt: string;
 }
 
-interface Activity {
+interface OrderDetails {
   id: number;
-  orderId: number;
-  action: string;
-  performedByEmail: string;
-  performedAt: string;
-  details: any;
+  total_inc_tax: string;
+  items_total: number;
+  products: Array<{
+    id: number;
+    name: string;
+    quantity: number;
+    base_price: string;
+    total_inc_tax: string;
+    sku: string;
+  }>;
 }
 
 const statusColors: Record<string, string> = {
@@ -85,7 +93,6 @@ const statusColors: Record<string, string> = {
   ready_for_collection: 'bg-green-500',
   collected: 'bg-gray-500',
   overdue: 'bg-red-500',
-  reminder_sent: 'bg-yellow-500',
 };
 
 const statusLabels: Record<string, string> = {
@@ -93,16 +100,14 @@ const statusLabels: Record<string, string> = {
   ready_for_collection: 'Ready for Collection',
   collected: 'Collected',
   overdue: 'Overdue',
-  reminder_sent: 'Reminder Sent',
 };
 
 export default function ClickCollectManagement() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [expandedOrder, setExpandedOrder] = useState<number | null>(null);
-  const [selectedOrder, setSelectedOrder] = useState<ClickCollectOrder | null>(null);
-  const [showUpdateDialog, setShowUpdateDialog] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [showStatusDialog, setShowStatusDialog] = useState(false);
   const [showNoteDialog, setShowNoteDialog] = useState(false);
   const [newNote, setNewNote] = useState('');
   const [newStatus, setNewStatus] = useState('');
@@ -113,10 +118,12 @@ export default function ClickCollectManagement() {
     queryKey: ['/api/click-collect/orders'],
   });
 
-  // Fetch activities for selected order
-  const { data: activities = [] } = useQuery<Activity[]>({
-    queryKey: ['/api/click-collect/activities', selectedOrder?.id],
-    enabled: !!selectedOrder,
+  // Fetch order details from BigCommerce
+  const { data: orderDetailsMap = {}, isLoading: isLoadingDetails, error: detailsError } = useQuery<Record<string, OrderDetails>>({
+    queryKey: ['/api/click-collect/order-details'],
+    enabled: orders.length > 0,
+    staleTime: 5 * 60 * 1000, // Cache for 5 minutes
+    retry: 2,
   });
 
   // Update order mutation
@@ -127,37 +134,12 @@ export default function ClickCollectManagement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
       toast({ title: 'Order updated successfully' });
-      setShowUpdateDialog(false);
-      setSelectedOrder(null);
+      setShowStatusDialog(false);
+      setSelectedOrderId(null);
     },
     onError: (error: any) => {
       toast({
         title: 'Failed to update order',
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
-  // Add note mutation
-  const addNoteMutation = useMutation({
-    mutationFn: async ({ orderId, note }: { orderId: number; note: string }) => {
-      return apiRequest('POST', '/api/click-collect/activities', {
-        orderId,
-        action: 'note_added',
-        performedByEmail: 'current-user@example.com', // Will be replaced by backend
-        details: { noteContent: note },
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/activities'] });
-      toast({ title: 'Note added successfully' });
-      setShowNoteDialog(false);
-      setNewNote('');
-    },
-    onError: (error: any) => {
-      toast({
-        title: 'Failed to add note',
         description: error.message,
         variant: 'destructive',
       });
@@ -175,49 +157,27 @@ export default function ClickCollectManagement() {
     },
   });
 
-  // Filter orders
-  const filteredOrders = orders.filter((order) => {
+  // Separate orders by status
+  const ordersToFulfill = orders.filter((order) => order.status === 'order_confirmed');
+  const otherOrders = orders.filter((order) => order.status !== 'order_confirmed');
+
+  // Filter other orders
+  const filteredOtherOrders = otherOrders.filter((order) => {
     const matchesSearch =
       order.orderNumber.toLowerCase().includes(searchTerm.toLowerCase()) ||
       order.customerName.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      order.customerPhone.toLowerCase().includes(searchTerm.toLowerCase());
+      order.customerPhone?.toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesStatus = statusFilter === 'all' || order.status === statusFilter;
 
     return matchesSearch && matchesStatus;
   });
 
-  const handleUpdateOrder = () => {
-    if (!selectedOrder) return;
-
+  const handleUpdateStatus = (order: ClickCollectOrder, newStatus: string) => {
     updateOrderMutation.mutate({
-      orderId: selectedOrder.id,
-      data: {
-        status: newStatus,
-        isDownstairs: downstairsFlag,
-      },
+      orderId: order.id,
+      data: { status: newStatus },
     });
-  };
-
-  const handleAddNote = () => {
-    if (!selectedOrder || !newNote.trim()) return;
-
-    addNoteMutation.mutate({
-      orderId: selectedOrder.id,
-      note: newNote,
-    });
-  };
-
-  const openUpdateDialog = (order: ClickCollectOrder) => {
-    setSelectedOrder(order);
-    setNewStatus(order.status);
-    setDownstairsFlag(order.isDownstairs);
-    setShowUpdateDialog(true);
-  };
-
-  const openNoteDialog = (order: ClickCollectOrder) => {
-    setSelectedOrder(order);
-    setShowNoteDialog(true);
   };
 
   if (isLoading) {
@@ -256,21 +216,199 @@ export default function ClickCollectManagement() {
         </div>
       </div>
 
-      {/* Filters and Search */}
+      {/* Section 1: Orders to Fulfill (order_confirmed status) */}
       <Card className="mb-6">
+        <CardHeader className="bg-blue-50 dark:bg-blue-950">
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="text-xl flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-blue-600" />
+                Orders Awaiting Fulfillment
+              </CardTitle>
+              <CardDescription>Orders confirmed and waiting to be picked</CardDescription>
+            </div>
+            <Badge className="bg-blue-600 text-white text-lg px-4 py-2">
+              {ordersToFulfill.length} orders
+            </Badge>
+          </div>
+        </CardHeader>
         <CardContent className="pt-6">
-          <div className="flex flex-col md:flex-row gap-4">
+          {ordersToFulfill.length === 0 ? (
+            <div className="text-center py-12 text-gray-500">
+              <CheckCircle2 className="h-12 w-12 mx-auto mb-4 opacity-50 text-green-500" />
+              <p className="font-semibold">All orders fulfilled!</p>
+              <p className="text-sm mt-2">No orders currently awaiting pickup</p>
+            </div>
+          ) : (
+            <Accordion type="single" collapsible className="w-full">
+              {ordersToFulfill.map((order) => {
+                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
+                return (
+                  <AccordionItem key={order.id} value={`order-${order.id}`} className="border rounded-lg mb-3 px-4">
+                    <AccordionTrigger className="hover:no-underline">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="flex items-center gap-4">
+                          <div className="text-left">
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-lg">#{order.orderNumber}</span>
+                              {order.isDownstairs && (
+                                <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                                  <MapPin className="h-3 w-3 mr-1" />
+                                  Downstairs
+                                </Badge>
+                              )}
+                            </div>
+                            <div className="text-sm text-gray-600 mt-1">{order.customerName}</div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-6">
+                          <div className="text-right">
+                            <div className="text-sm text-gray-500 flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                            </div>
+                            {orderDetails && (
+                              <div className="text-lg font-bold text-green-600 flex items-center gap-1 mt-1">
+                                <DollarSign className="h-4 w-4" />
+                                {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-4 pt-4">
+                        {/* Customer Information */}
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-900 rounded-lg">
+                          <div className="flex items-center gap-2">
+                            <User className="h-4 w-4 text-gray-500" />
+                            <div>
+                              <div className="text-xs text-gray-500">Customer</div>
+                              <div className="font-medium">{order.customerName}</div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Phone className="h-4 w-4 text-gray-500" />
+                            <div>
+                              <div className="text-xs text-gray-500">Phone</div>
+                              <div className="font-medium">{order.customerPhone || 'N/A'}</div>
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Mail className="h-4 w-4 text-gray-500" />
+                            <div>
+                              <div className="text-xs text-gray-500">Email</div>
+                              <div className="font-medium text-sm truncate">{order.customerEmail || 'N/A'}</div>
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Order Items */}
+                        {isLoadingDetails ? (
+                          <div className="flex items-center justify-center py-8 text-gray-500">
+                            <RefreshCw className="h-5 w-5 animate-spin mr-2" />
+                            Loading order details...
+                          </div>
+                        ) : detailsError ? (
+                          <div className="flex items-center justify-center py-8 text-amber-600 bg-amber-50 dark:bg-amber-950 rounded-lg">
+                            <AlertCircle className="h-5 w-5 mr-2" />
+                            Unable to load order items. Please refresh to try again.
+                          </div>
+                        ) : orderDetails && orderDetails.products ? (
+                          <div>
+                            <h4 className="font-semibold mb-2 flex items-center gap-2">
+                              <ShoppingCart className="h-4 w-4" />
+                              Order Items ({orderDetails.products.length})
+                            </h4>
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>Product</TableHead>
+                                  <TableHead>SKU</TableHead>
+                                  <TableHead className="text-right">Qty</TableHead>
+                                  <TableHead className="text-right">Price</TableHead>
+                                  <TableHead className="text-right">Total</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {orderDetails.products.map((product) => (
+                                  <TableRow key={product.id}>
+                                    <TableCell className="font-medium">{product.name}</TableCell>
+                                    <TableCell className="text-sm text-gray-600">{product.sku}</TableCell>
+                                    <TableCell className="text-right">{product.quantity}</TableCell>
+                                    <TableCell className="text-right">${parseFloat(product.base_price).toFixed(2)}</TableCell>
+                                    <TableCell className="text-right font-semibold">${parseFloat(product.total_inc_tax).toFixed(2)}</TableCell>
+                                  </TableRow>
+                                ))}
+                                <TableRow>
+                                  <TableCell colSpan={4} className="text-right font-bold">Total:</TableCell>
+                                  <TableCell className="text-right font-bold text-lg text-green-600">
+                                    ${parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                                  </TableCell>
+                                </TableRow>
+                              </TableBody>
+                            </Table>
+                          </div>
+                        ) : (
+                          <div className="text-sm text-gray-500 py-4">
+                            No order items available
+                          </div>
+                        )}
+
+                        {/* Actions */}
+                        <div className="flex gap-2 pt-4 border-t">
+                          <Button
+                            variant="default"
+                            size="sm"
+                            onClick={() => handleUpdateStatus(order, 'ready_for_collection')}
+                            className="bg-green-600 hover:bg-green-700"
+                            data-testid={`button-mark-ready-${order.id}`}
+                          >
+                            <CheckCircle2 className="h-4 w-4 mr-2" />
+                            Mark Ready for Collection
+                          </Button>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => {
+                              toggleDownstairsMutation.mutate({
+                                orderId: order.id,
+                                isDownstairs: !order.isDownstairs,
+                              });
+                            }}
+                            data-testid={`button-toggle-downstairs-${order.id}`}
+                          >
+                            <MapPin className="h-4 w-4 mr-2" />
+                            {order.isDownstairs ? 'Move Upstairs' : 'Move Downstairs'}
+                          </Button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Section 2: Other Orders (with filters) */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Other Orders ({otherOrders.length})</CardTitle>
+          <CardDescription>Orders ready for collection, collected, or overdue</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {/* Filters */}
+          <div className="flex flex-col md:flex-row gap-4 mb-6">
             <div className="flex-1">
-              <div className="relative">
-                <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-                <Input
-                  placeholder="Search by order number, customer name, or phone..."
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  className="pl-10"
-                  data-testid="input-search-orders"
-                />
-              </div>
+              <Input
+                placeholder="Search by order number, name, or phone..."
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                data-testid="input-search-orders"
+              />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-full md:w-48" data-testid="select-status-filter">
@@ -278,269 +416,97 @@ export default function ClickCollectManagement() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                <SelectItem value="order_confirmed">Order Confirmed</SelectItem>
                 <SelectItem value="ready_for_collection">Ready for Collection</SelectItem>
                 <SelectItem value="collected">Collected</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
               </SelectContent>
             </Select>
-            <Button
-              variant="outline"
-              onClick={() => refetch()}
-              data-testid="button-refresh"
-            >
+            <Button variant="outline" onClick={() => refetch()} data-testid="button-refresh">
               <RefreshCw className="h-4 w-4 mr-2" />
               Refresh
             </Button>
           </div>
 
-          <div className="mt-4 flex items-center gap-4 text-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-3 h-3 rounded-full bg-blue-500"></div>
-              <span>Order Confirmed ({orders.filter(o => o.status === 'order_confirmed').length})</span>
-            </div>
+          {/* Status Summary */}
+          <div className="mb-4 flex items-center gap-4 text-sm">
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-green-500"></div>
-              <span>Ready ({orders.filter(o => o.status === 'ready_for_collection').length})</span>
+              <span>Ready ({otherOrders.filter(o => o.status === 'ready_for_collection').length})</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-red-500"></div>
-              <span>Overdue ({orders.filter(o => o.status === 'overdue').length})</span>
+              <span>Overdue ({otherOrders.filter(o => o.status === 'overdue').length})</span>
             </div>
             <div className="flex items-center gap-2">
               <div className="w-3 h-3 rounded-full bg-gray-500"></div>
-              <span>Collected ({orders.filter(o => o.status === 'collected').length})</span>
+              <span>Collected ({otherOrders.filter(o => o.status === 'collected').length})</span>
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      {/* Orders List */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Orders ({filteredOrders.length})</CardTitle>
-          <CardDescription>View and manage Click & Collect orders</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {filteredOrders.length === 0 ? (
+          {/* Orders List */}
+          {filteredOtherOrders.length === 0 ? (
             <div className="text-center py-12 text-gray-500">
               <Package className="h-12 w-12 mx-auto mb-4 opacity-50" />
               <p>No orders found</p>
             </div>
           ) : (
-            <div className="space-y-4">
-              {filteredOrders.map((order) => (
-                <Card key={order.id} className="border-l-4" style={{ borderLeftColor: statusColors[order.status] || '#6b7280' }}>
-                  <CardContent className="p-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-2">
-                          <h3 className="font-semibold text-lg">Order #{order.orderNumber}</h3>
-                          <Badge className={statusColors[order.status]}>
-                            {statusLabels[order.status] || order.status}
-                          </Badge>
-                          {order.isDownstairs && (
-                            <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-                              <MapPin className="h-3 w-3 mr-1" />
-                              Downstairs
+            <div className="space-y-3">
+              {filteredOtherOrders.map((order) => {
+                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
+                return (
+                  <Card key={order.id} className="border-l-4" style={{ borderLeftColor: statusColors[order.status] || '#6b7280' }}>
+                    <CardContent className="p-4">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-2">
+                            <h3 className="font-semibold text-lg">Order #{order.orderNumber}</h3>
+                            <Badge className={statusColors[order.status]}>
+                              {statusLabels[order.status] || order.status}
                             </Badge>
-                          )}
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
-                          <div className="flex items-center gap-2 text-gray-600">
-                            <User className="h-4 w-4" />
-                            <span>{order.customerName}</span>
+                            {order.isDownstairs && (
+                              <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                                <MapPin className="h-3 w-3 mr-1" />
+                                Downstairs
+                              </Badge>
+                            )}
                           </div>
-                          <div className="flex items-center gap-2 text-gray-600">
-                            <Phone className="h-4 w-4" />
-                            <span>{order.customerPhone || 'N/A'}</span>
-                          </div>
-                          <div className="flex items-center gap-2 text-gray-600">
-                            <Mail className="h-4 w-4" />
-                            <span className="truncate">{order.customerEmail || 'N/A'}</span>
-                          </div>
-                        </div>
 
-                        <div className="mt-2 flex items-center gap-4 text-xs text-gray-500">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            Created {format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}
-                          </span>
-                          {order.collectedAt && (
-                            <span className="flex items-center gap-1">
-                              <CheckCircle2 className="h-3 w-3" />
-                              Collected {format(new Date(order.collectedAt), 'dd/MM/yyyy HH:mm')}
-                            </span>
-                          )}
-                          {order.remindersSent > 0 && (
-                            <span className="flex items-center gap-1">
-                              <MessageSquare className="h-3 w-3" />
-                              {order.remindersSent} reminder{order.remindersSent !== 1 ? 's' : ''} sent
-                            </span>
-                          )}
-                        </div>
-
-                        {expandedOrder === order.id && (
-                          <div className="mt-4 pt-4 border-t">
-                            <h4 className="font-semibold mb-2 text-sm">Activity Log</h4>
-                            {activities.length === 0 ? (
-                              <p className="text-sm text-gray-500">No activities recorded</p>
-                            ) : (
-                              <div className="space-y-2">
-                                {activities.map((activity) => (
-                                  <div key={activity.id} className="text-sm bg-gray-50 p-2 rounded">
-                                    <div className="flex items-center justify-between">
-                                      <span className="font-medium">{activity.action.replace(/_/g, ' ').toUpperCase()}</span>
-                                      <span className="text-xs text-gray-500">
-                                        {format(new Date(activity.performedAt), 'dd/MM/yyyy HH:mm')}
-                                      </span>
-                                    </div>
-                                    <div className="text-gray-600 mt-1">
-                                      By: {activity.performedByEmail}
-                                      {activity.details?.noteContent && (
-                                        <p className="mt-1 italic">{activity.details.noteContent}</p>
-                                      )}
-                                    </div>
-                                  </div>
-                                ))}
+                          <div className="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <User className="h-4 w-4" />
+                              <span>{order.customerName}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Phone className="h-4 w-4" />
+                              <span>{order.customerPhone || 'N/A'}</span>
+                            </div>
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Calendar className="h-4 w-4" />
+                              <span>{format(new Date(order.createdAt), 'dd/MM/yyyy')}</span>
+                            </div>
+                            {orderDetails && (
+                              <div className="flex items-center gap-2 text-green-600 font-semibold">
+                                <DollarSign className="h-4 w-4" />
+                                <span>${parseFloat(orderDetails.total_inc_tax).toFixed(2)}</span>
                               </div>
                             )}
                           </div>
-                        )}
-                      </div>
 
-                      <div className="flex flex-col gap-2 ml-4">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openUpdateDialog(order)}
-                          data-testid={`button-update-${order.id}`}
-                        >
-                          Update Status
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => openNoteDialog(order)}
-                          data-testid={`button-add-note-${order.id}`}
-                        >
-                          <MessageSquare className="h-4 w-4 mr-1" />
-                          Add Note
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          onClick={() => setExpandedOrder(expandedOrder === order.id ? null : order.id)}
-                          data-testid={`button-toggle-details-${order.id}`}
-                        >
-                          {expandedOrder === order.id ? (
-                            <>
-                              <ChevronUp className="h-4 w-4 mr-1" />
-                              Hide
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="h-4 w-4 mr-1" />
-                              Details
-                            </>
+                          {order.collectedAt && (
+                            <div className="mt-2 text-xs text-gray-500">
+                              Collected {format(new Date(order.collectedAt), 'dd/MM/yyyy HH:mm')}
+                            </div>
                           )}
-                        </Button>
+                        </div>
                       </div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           )}
         </CardContent>
       </Card>
-
-      {/* Update Order Dialog */}
-      <Dialog open={showUpdateDialog} onOpenChange={setShowUpdateDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Update Order #{selectedOrder?.orderNumber}</DialogTitle>
-            <DialogDescription>
-              Update the status and other details for this Click & Collect order
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <div>
-              <Label>Status</Label>
-              <Select value={newStatus} onValueChange={setNewStatus}>
-                <SelectTrigger data-testid="select-new-status">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="order_confirmed">Order Confirmed</SelectItem>
-                  <SelectItem value="ready_for_collection">Ready for Collection</SelectItem>
-                  <SelectItem value="collected">Collected</SelectItem>
-                  <SelectItem value="overdue">Overdue</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex items-center space-x-2">
-              <Checkbox
-                id="downstairs"
-                checked={downstairsFlag}
-                onCheckedChange={(checked) => setDownstairsFlag(checked as boolean)}
-                data-testid="checkbox-downstairs"
-              />
-              <Label htmlFor="downstairs" className="cursor-pointer">
-                Mark as Downstairs location
-              </Label>
-            </div>
-
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowUpdateDialog(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleUpdateOrder}
-                disabled={updateOrderMutation.isPending}
-                data-testid="button-confirm-update"
-              >
-                {updateOrderMutation.isPending ? 'Updating...' : 'Update Order'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Add Note Dialog */}
-      <Dialog open={showNoteDialog} onOpenChange={setShowNoteDialog}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Note - Order #{selectedOrder?.orderNumber}</DialogTitle>
-            <DialogDescription>
-              Add a note or comment about this order
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-4">
-            <Textarea
-              placeholder="Enter your note here..."
-              value={newNote}
-              onChange={(e) => setNewNote(e.target.value)}
-              rows={4}
-              data-testid="textarea-note"
-            />
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" onClick={() => setShowNoteDialog(false)}>
-                Cancel
-              </Button>
-              <Button
-                onClick={handleAddNote}
-                disabled={addNoteMutation.isPending || !newNote.trim()}
-                data-testid="button-submit-note"
-              >
-                {addNoteMutation.isPending ? 'Adding...' : 'Add Note'}
-              </Button>
-            </div>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

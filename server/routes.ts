@@ -16495,6 +16495,36 @@ ${urls}`
     }
   });
 
+  // Get BigCommerce order details for Click & Collect orders
+  app.get('/api/click-collect/order-details', isAuthenticated, async (req, res) => {
+    try {
+      const orders = await storage.getAllClickCollectOrders();
+      const orderDetailsMap: Record<string, any> = {};
+
+      // Fetch order details from BigCommerce for each order
+      for (const order of orders) {
+        try {
+          const bcOrder = await bigCommerceApi.getOrder(order.bigcommerceOrderId);
+          if (bcOrder) {
+            orderDetailsMap[order.bigcommerceOrderId] = {
+              id: bcOrder.id,
+              total_inc_tax: bcOrder.total_inc_tax,
+              items_total: bcOrder.items_total,
+              products: bcOrder.products || [],
+            };
+          }
+        } catch (error) {
+          console.error(`Error fetching order ${order.bigcommerceOrderId}:`, error);
+        }
+      }
+
+      res.json(orderDetailsMap);
+    } catch (error) {
+      console.error('Error fetching Click & Collect order details:', error);
+      res.status(500).json({ message: 'Failed to fetch order details' });
+    }
+  });
+
   // Get single Click & Collect order
   app.get('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
     try {

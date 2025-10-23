@@ -486,6 +486,7 @@ export interface IStorage {
   
   // Click & Collect operations
   getClickCollectOrders(status?: string): Promise<ClickCollectOrder[]>;
+  getAllClickCollectOrders(): Promise<ClickCollectOrder[]>;
   getClickCollectOrder(id: number): Promise<ClickCollectOrder | undefined>;
   getClickCollectOrderByBigCommerceId(bigcommerceOrderId: string): Promise<ClickCollectOrder | undefined>;
   createClickCollectOrder(order: InsertClickCollectOrder): Promise<ClickCollectOrder>;
@@ -516,6 +517,7 @@ export interface IStorage {
   // Click & Collect signature operations
   createClickCollectSignature(signature: InsertClickCollectSignature): Promise<ClickCollectSignature>;
   getClickCollectSignature(orderId: number): Promise<ClickCollectSignature | undefined>;
+  getClickCollectSignatureByOrderId(orderId: number): Promise<ClickCollectSignature | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3303,6 +3305,10 @@ export class DatabaseStorage implements IStorage {
     return query.orderBy(desc(clickCollectOrders.createdAt));
   }
   
+  async getAllClickCollectOrders(): Promise<ClickCollectOrder[]> {
+    return this.getClickCollectOrders();
+  }
+  
   async getClickCollectOrder(id: number): Promise<ClickCollectOrder | undefined> {
     const [order] = await db
       .select()
@@ -3477,6 +3483,10 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(clickCollectSignatures.signedAt))
       .limit(1);
     return signature;
+  }
+  
+  async getClickCollectSignatureByOrderId(orderId: number): Promise<ClickCollectSignature | undefined> {
+    return this.getClickCollectSignature(orderId);
   }
 }
 
