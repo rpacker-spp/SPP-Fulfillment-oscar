@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useAuth } from "@/hooks/useAuth";
 import { useQuery } from "@tanstack/react-query";
 import SupermanLogo from "@/components/superman-logo";
-import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut, Bot, Database, Phone, Settings } from "lucide-react";
+import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package, History, ShoppingCart, TrendingUp, Bug, BarChart3, Calendar, User, Shield, LogOut, Bot, Database, Phone, Settings, Store } from "lucide-react";
 
 export function HeaderNavigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -33,6 +33,7 @@ export function HeaderNavigation() {
     { href: '/pick-lists', icon: ClipboardList, label: 'Pick List' },
     { href: '/partial-orders', icon: Clock, label: 'Partials' },
     { href: '/b2b-quotes', icon: FileText, label: 'B2B Quotes' },
+    { href: '/click-collect', icon: Store, label: 'Click & Collect' },
   ];
 
   const menuItems = [

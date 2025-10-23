@@ -16480,6 +16480,169 @@ ${urls}`
   // Register Fred POS integration routes
   app.use('/api', fredRoutes);
 
+  // ================================
+  // CLICK & COLLECT ENDPOINTS
+  // ================================
+
+  // Get all Click & Collect orders
+  app.get('/api/click-collect/orders', isAuthenticated, async (req, res) => {
+    try {
+      const orders = await storage.getAllClickCollectOrders();
+      res.json(orders);
+    } catch (error) {
+      console.error('Error fetching Click & Collect orders:', error);
+      res.status(500).json({ message: 'Failed to fetch orders' });
+    }
+  });
+
+  // Get single Click & Collect order
+  app.get('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const order = await storage.getClickCollectOrderById(parseInt(id));
+      
+      if (!order) {
+        return res.status(404).json({ message: 'Order not found' });
+      }
+      
+      res.json(order);
+    } catch (error) {
+      console.error('Error fetching Click & Collect order:', error);
+      res.status(500).json({ message: 'Failed to fetch order' });
+    }
+  });
+
+  // Update Click & Collect order
+  app.patch('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const currentUserEmail = req.user?.email || 'unknown';
+
+      const order = await storage.updateClickCollectOrder(parseInt(id), updates);
+
+      if (!order) {
+        return res.status(404).json({ message: 'Order not found' });
+      }
+
+      // Create activity log for status changes
+      if (updates.status) {
+        await storage.createClickCollectActivity({
+          orderId: parseInt(id),
+          action: 'status_updated',
+          performedByEmail: currentUserEmail,
+          details: {
+            oldStatus: order.status,
+            newStatus: updates.status,
+          },
+        });
+      }
+
+      // Create activity log for downstairs flag changes
+      if (updates.isDownstairs !== undefined) {
+        await storage.createClickCollectActivity({
+          orderId: parseInt(id),
+          action: 'downstairs_flag_updated',
+          performedByEmail: currentUserEmail,
+          details: {
+            isDownstairs: updates.isDownstairs,
+          },
+        });
+      }
+
+      res.json(order);
+    } catch (error) {
+      console.error('Error updating Click & Collect order:', error);
+      res.status(500).json({ message: 'Failed to update order' });
+    }
+  });
+
+  // Get activities for a Click & Collect order
+  app.get('/api/click-collect/activities/:orderId', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const activities = await storage.getClickCollectActivitiesByOrderId(parseInt(orderId));
+      res.json(activities);
+    } catch (error) {
+      console.error('Error fetching Click & Collect activities:', error);
+      res.status(500).json({ message: 'Failed to fetch activities' });
+    }
+  });
+
+  // Create Click & Collect activity
+  app.post('/api/click-collect/activities', isAuthenticated, async (req, res) => {
+    try {
+      const activityData = req.body;
+      const currentUserEmail = req.user?.email || 'unknown';
+
+      // Override performedByEmail with current user
+      const activity = await storage.createClickCollectActivity({
+        ...activityData,
+        performedByEmail: currentUserEmail,
+      });
+
+      res.json(activity);
+    } catch (error) {
+      console.error('Error creating Click & Collect activity:', error);
+      res.status(500).json({ message: 'Failed to create activity' });
+    }
+  });
+
+  // Search Click & Collect orders
+  app.get('/api/click-collect/search', isAuthenticated, async (req, res) => {
+    try {
+      const { q } = req.query;
+      
+      if (!q || typeof q !== 'string') {
+        return res.status(400).json({ message: 'Search query required' });
+      }
+
+      const orders = await storage.searchClickCollectOrders(q);
+      res.json(orders);
+    } catch (error) {
+      console.error('Error searching Click & Collect orders:', error);
+      res.status(500).json({ message: 'Failed to search orders' });
+    }
+  });
+
+  // Save Click & Collect signature
+  app.post('/api/click-collect/signatures', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId, signatureBase64 } = req.body;
+      
+      if (!orderId || !signatureBase64) {
+        return res.status(400).json({ message: 'Order ID and signature required' });
+      }
+
+      const signature = await storage.createClickCollectSignature({
+        orderId,
+        signatureBase64,
+      });
+
+      res.json(signature);
+    } catch (error) {
+      console.error('Error saving Click & Collect signature:', error);
+      res.status(500).json({ message: 'Failed to save signature' });
+    }
+  });
+
+  // Get Click & Collect signature for an order
+  app.get('/api/click-collect/signatures/:orderId', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const signature = await storage.getClickCollectSignatureByOrderId(parseInt(orderId));
+      
+      if (!signature) {
+        return res.status(404).json({ message: 'Signature not found' });
+      }
+      
+      res.json(signature);
+    } catch (error) {
+      console.error('Error fetching Click & Collect signature:', error);
+      res.status(500).json({ message: 'Failed to fetch signature' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
