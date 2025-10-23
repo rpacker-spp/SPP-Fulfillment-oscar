@@ -48,8 +48,11 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  Monitor,
+  Settings,
 } from 'lucide-react';
 import { format } from 'date-fns';
+import { Link } from 'wouter';
 
 interface ClickCollectOrder {
   id: number;
@@ -229,12 +232,28 @@ export default function ClickCollectManagement() {
 
   return (
     <div className="container mx-auto p-6">
-      <div className="mb-6">
-        <h1 className="text-3xl font-bold flex items-center gap-2">
-          <Package className="h-8 w-8 text-blue-600" />
-          Click & Collect Management
-        </h1>
-        <p className="text-gray-600 mt-2">Manage in-store pickup orders</p>
+      <div className="mb-6 flex items-start justify-between">
+        <div>
+          <h1 className="text-3xl font-bold flex items-center gap-2">
+            <Package className="h-8 w-8 text-blue-600" />
+            Click & Collect Management
+          </h1>
+          <p className="text-gray-600 mt-2">Manage in-store pickup orders</p>
+        </div>
+        <div className="flex gap-2">
+          <Link href="/click-collect-kiosk">
+            <Button variant="outline" data-testid="button-view-kiosk">
+              <Monitor className="h-4 w-4 mr-2" />
+              View Kiosk Mode
+            </Button>
+          </Link>
+          <Link href="/click-collect-settings">
+            <Button variant="outline" data-testid="button-settings">
+              <Settings className="h-4 w-4 mr-2" />
+              SMS Settings
+            </Button>
+          </Link>
+        </div>
       </div>
 
       {/* Filters and Search */}

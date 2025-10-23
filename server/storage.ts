@@ -498,10 +498,14 @@ export interface IStorage {
   
   // Click & Collect SMS template operations
   getClickCollectSmsTemplates(): Promise<ClickCollectSmsTemplate[]>;
+  getAllClickCollectSMSTemplates(): Promise<ClickCollectSmsTemplate[]>;
   getClickCollectSmsTemplate(id: number): Promise<ClickCollectSmsTemplate | undefined>;
   createClickCollectSmsTemplate(template: InsertClickCollectSmsTemplate): Promise<ClickCollectSmsTemplate>;
+  createClickCollectSMSTemplate(template: InsertClickCollectSmsTemplate): Promise<ClickCollectSmsTemplate>;
   updateClickCollectSmsTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate>;
+  updateClickCollectSMSTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate>;
   deleteClickCollectSmsTemplate(id: number): Promise<void>;
+  deleteClickCollectSMSTemplate(id: number): Promise<void>;
   
   // Click & Collect SMS log operations
   createClickCollectSmsLog(log: InsertClickCollectSmsLog): Promise<ClickCollectSmsLog>;
@@ -3374,6 +3378,13 @@ export class DatabaseStorage implements IStorage {
       .orderBy(clickCollectSmsTemplates.triggerDay);
   }
   
+  async getAllClickCollectSMSTemplates(): Promise<ClickCollectSmsTemplate[]> {
+    return db
+      .select()
+      .from(clickCollectSmsTemplates)
+      .orderBy(clickCollectSmsTemplates.triggerDay);
+  }
+  
   async getClickCollectSmsTemplate(id: number): Promise<ClickCollectSmsTemplate | undefined> {
     const [template] = await db
       .select()
@@ -3390,6 +3401,10 @@ export class DatabaseStorage implements IStorage {
     return newTemplate;
   }
   
+  async createClickCollectSMSTemplate(template: InsertClickCollectSmsTemplate): Promise<ClickCollectSmsTemplate> {
+    return this.createClickCollectSmsTemplate(template);
+  }
+  
   async updateClickCollectSmsTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate> {
     const [updatedTemplate] = await db
       .update(clickCollectSmsTemplates)
@@ -3402,8 +3417,16 @@ export class DatabaseStorage implements IStorage {
     return updatedTemplate;
   }
   
+  async updateClickCollectSMSTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate> {
+    return this.updateClickCollectSmsTemplate(id, updates);
+  }
+  
   async deleteClickCollectSmsTemplate(id: number): Promise<void> {
     await db.delete(clickCollectSmsTemplates).where(eq(clickCollectSmsTemplates.id, id));
+  }
+  
+  async deleteClickCollectSMSTemplate(id: number): Promise<void> {
+    return this.deleteClickCollectSmsTemplate(id);
   }
   
   // Click & Collect SMS log operations

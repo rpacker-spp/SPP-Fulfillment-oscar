@@ -16662,6 +16662,59 @@ ${urls}`
     }
   });
 
+  // Get all SMS templates
+  app.get('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
+    try {
+      const templates = await storage.getAllClickCollectSMSTemplates();
+      res.json(templates);
+    } catch (error) {
+      console.error('Error fetching SMS templates:', error);
+      res.status(500).json({ message: 'Failed to fetch SMS templates' });
+    }
+  });
+
+  // Create SMS template
+  app.post('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
+    try {
+      const templateData = req.body;
+      const template = await storage.createClickCollectSMSTemplate(templateData);
+      res.json(template);
+    } catch (error) {
+      console.error('Error creating SMS template:', error);
+      res.status(500).json({ message: 'Failed to create SMS template' });
+    }
+  });
+
+  // Update SMS template
+  app.patch('/api/click-collect/sms-templates/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const updates = req.body;
+      const template = await storage.updateClickCollectSMSTemplate(parseInt(id), updates);
+      
+      if (!template) {
+        return res.status(404).json({ message: 'Template not found' });
+      }
+      
+      res.json(template);
+    } catch (error) {
+      console.error('Error updating SMS template:', error);
+      res.status(500).json({ message: 'Failed to update SMS template' });
+    }
+  });
+
+  // Delete SMS template
+  app.delete('/api/click-collect/sms-templates/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      await storage.deleteClickCollectSMSTemplate(parseInt(id));
+      res.json({ success: true });
+    } catch (error) {
+      console.error('Error deleting SMS template:', error);
+      res.status(500).json({ message: 'Failed to delete SMS template' });
+    }
+  });
+
   // Send manual SMS for Click & Collect order
   app.post('/api/click-collect/send-sms', isAuthenticated, async (req, res) => {
     try {
