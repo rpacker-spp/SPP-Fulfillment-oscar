@@ -143,6 +143,21 @@ import {
   type FredReconciliationResult,
   type InsertFredReconciliationRun,
   type InsertFredReconciliationResult,
+  clickCollectOrders,
+  type ClickCollectOrder,
+  type InsertClickCollectOrder,
+  clickCollectActivities,
+  type ClickCollectActivity,
+  type InsertClickCollectActivity,
+  clickCollectSmsTemplates,
+  type ClickCollectSmsTemplate,
+  type InsertClickCollectSmsTemplate,
+  clickCollectSmsLog,
+  type ClickCollectSmsLog,
+  type InsertClickCollectSmsLog,
+  clickCollectSignatures,
+  type ClickCollectSignature,
+  type InsertClickCollectSignature,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -468,6 +483,34 @@ export interface IStorage {
   createFredReconciliationResults(results: InsertFredReconciliationResult[]): Promise<void>;
   getFredReconciliationResults(runId: number): Promise<FredReconciliationResult[]>;
   getOrdersByDateRangeAndStatus(startDate: Date, endDate: Date, statuses: string[]): Promise<Order[]>;
+  
+  // Click & Collect operations
+  getClickCollectOrders(status?: string): Promise<ClickCollectOrder[]>;
+  getClickCollectOrder(id: number): Promise<ClickCollectOrder | undefined>;
+  getClickCollectOrderByBigCommerceId(bigcommerceOrderId: string): Promise<ClickCollectOrder | undefined>;
+  createClickCollectOrder(order: InsertClickCollectOrder): Promise<ClickCollectOrder>;
+  updateClickCollectOrder(id: number, updates: Partial<InsertClickCollectOrder>): Promise<ClickCollectOrder>;
+  searchClickCollectOrders(query: string): Promise<ClickCollectOrder[]>;
+  
+  // Click & Collect activity operations
+  createClickCollectActivity(activity: InsertClickCollectActivity): Promise<ClickCollectActivity>;
+  getClickCollectActivities(orderId: number): Promise<ClickCollectActivity[]>;
+  
+  // Click & Collect SMS template operations
+  getClickCollectSmsTemplates(): Promise<ClickCollectSmsTemplate[]>;
+  getClickCollectSmsTemplate(id: number): Promise<ClickCollectSmsTemplate | undefined>;
+  createClickCollectSmsTemplate(template: InsertClickCollectSmsTemplate): Promise<ClickCollectSmsTemplate>;
+  updateClickCollectSmsTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate>;
+  deleteClickCollectSmsTemplate(id: number): Promise<void>;
+  
+  // Click & Collect SMS log operations
+  createClickCollectSmsLog(log: InsertClickCollectSmsLog): Promise<ClickCollectSmsLog>;
+  getClickCollectSmsLogs(orderId: number): Promise<ClickCollectSmsLog[]>;
+  updateClickCollectSmsLog(id: number, updates: Partial<InsertClickCollectSmsLog>): Promise<ClickCollectSmsLog>;
+  
+  // Click & Collect signature operations
+  createClickCollectSignature(signature: InsertClickCollectSignature): Promise<ClickCollectSignature>;
+  getClickCollectSignature(orderId: number): Promise<ClickCollectSignature | undefined>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3241,6 +3284,171 @@ export class DatabaseStorage implements IStorage {
         )
       )
       .orderBy(orders.dateCreated);
+  }
+  
+  // Click & Collect operations
+  async getClickCollectOrders(status?: string): Promise<ClickCollectOrder[]> {
+    const query = db.select().from(clickCollectOrders);
+    
+    if (status) {
+      return query.where(eq(clickCollectOrders.status, status))
+        .orderBy(desc(clickCollectOrders.createdAt));
+    }
+    
+    return query.orderBy(desc(clickCollectOrders.createdAt));
+  }
+  
+  async getClickCollectOrder(id: number): Promise<ClickCollectOrder | undefined> {
+    const [order] = await db
+      .select()
+      .from(clickCollectOrders)
+      .where(eq(clickCollectOrders.id, id));
+    return order;
+  }
+  
+  async getClickCollectOrderByBigCommerceId(bigcommerceOrderId: string): Promise<ClickCollectOrder | undefined> {
+    const [order] = await db
+      .select()
+      .from(clickCollectOrders)
+      .where(eq(clickCollectOrders.bigcommerceOrderId, bigcommerceOrderId));
+    return order;
+  }
+  
+  async createClickCollectOrder(order: InsertClickCollectOrder): Promise<ClickCollectOrder> {
+    const [newOrder] = await db
+      .insert(clickCollectOrders)
+      .values(order)
+      .returning();
+    return newOrder;
+  }
+  
+  async updateClickCollectOrder(id: number, updates: Partial<InsertClickCollectOrder>): Promise<ClickCollectOrder> {
+    const [updatedOrder] = await db
+      .update(clickCollectOrders)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(clickCollectOrders.id, id))
+      .returning();
+    return updatedOrder;
+  }
+  
+  async searchClickCollectOrders(query: string): Promise<ClickCollectOrder[]> {
+    return db
+      .select()
+      .from(clickCollectOrders)
+      .where(
+        or(
+          ilike(clickCollectOrders.orderNumber, `%${query}%`),
+          ilike(clickCollectOrders.customerName, `%${query}%`),
+          ilike(clickCollectOrders.customerPhone, `%${query}%`)
+        )
+      )
+      .orderBy(desc(clickCollectOrders.createdAt));
+  }
+  
+  // Click & Collect activity operations
+  async createClickCollectActivity(activity: InsertClickCollectActivity): Promise<ClickCollectActivity> {
+    const [newActivity] = await db
+      .insert(clickCollectActivities)
+      .values(activity)
+      .returning();
+    return newActivity;
+  }
+  
+  async getClickCollectActivities(orderId: number): Promise<ClickCollectActivity[]> {
+    return db
+      .select()
+      .from(clickCollectActivities)
+      .where(eq(clickCollectActivities.orderId, orderId))
+      .orderBy(desc(clickCollectActivities.timestamp));
+  }
+  
+  // Click & Collect SMS template operations
+  async getClickCollectSmsTemplates(): Promise<ClickCollectSmsTemplate[]> {
+    return db
+      .select()
+      .from(clickCollectSmsTemplates)
+      .where(eq(clickCollectSmsTemplates.isActive, true))
+      .orderBy(clickCollectSmsTemplates.triggerDay);
+  }
+  
+  async getClickCollectSmsTemplate(id: number): Promise<ClickCollectSmsTemplate | undefined> {
+    const [template] = await db
+      .select()
+      .from(clickCollectSmsTemplates)
+      .where(eq(clickCollectSmsTemplates.id, id));
+    return template;
+  }
+  
+  async createClickCollectSmsTemplate(template: InsertClickCollectSmsTemplate): Promise<ClickCollectSmsTemplate> {
+    const [newTemplate] = await db
+      .insert(clickCollectSmsTemplates)
+      .values(template)
+      .returning();
+    return newTemplate;
+  }
+  
+  async updateClickCollectSmsTemplate(id: number, updates: Partial<InsertClickCollectSmsTemplate>): Promise<ClickCollectSmsTemplate> {
+    const [updatedTemplate] = await db
+      .update(clickCollectSmsTemplates)
+      .set({
+        ...updates,
+        updatedAt: new Date()
+      })
+      .where(eq(clickCollectSmsTemplates.id, id))
+      .returning();
+    return updatedTemplate;
+  }
+  
+  async deleteClickCollectSmsTemplate(id: number): Promise<void> {
+    await db.delete(clickCollectSmsTemplates).where(eq(clickCollectSmsTemplates.id, id));
+  }
+  
+  // Click & Collect SMS log operations
+  async createClickCollectSmsLog(log: InsertClickCollectSmsLog): Promise<ClickCollectSmsLog> {
+    const [newLog] = await db
+      .insert(clickCollectSmsLog)
+      .values(log)
+      .returning();
+    return newLog;
+  }
+  
+  async getClickCollectSmsLogs(orderId: number): Promise<ClickCollectSmsLog[]> {
+    return db
+      .select()
+      .from(clickCollectSmsLog)
+      .where(eq(clickCollectSmsLog.orderId, orderId))
+      .orderBy(desc(clickCollectSmsLog.sentAt));
+  }
+  
+  async updateClickCollectSmsLog(id: number, updates: Partial<InsertClickCollectSmsLog>): Promise<ClickCollectSmsLog> {
+    const [updatedLog] = await db
+      .update(clickCollectSmsLog)
+      .set(updates)
+      .where(eq(clickCollectSmsLog.id, id))
+      .returning();
+    return updatedLog;
+  }
+  
+  // Click & Collect signature operations
+  async createClickCollectSignature(signature: InsertClickCollectSignature): Promise<ClickCollectSignature> {
+    const [newSignature] = await db
+      .insert(clickCollectSignatures)
+      .values(signature)
+      .returning();
+    return newSignature;
+  }
+  
+  async getClickCollectSignature(orderId: number): Promise<ClickCollectSignature | undefined> {
+    const [signature] = await db
+      .select()
+      .from(clickCollectSignatures)
+      .where(eq(clickCollectSignatures.orderId, orderId))
+      .orderBy(desc(clickCollectSignatures.signedAt))
+      .limit(1);
+    return signature;
   }
 }
 

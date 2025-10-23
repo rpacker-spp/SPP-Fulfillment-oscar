@@ -1985,3 +1985,125 @@ export type InsertFredReconciliationResult = z.infer<typeof insertFredReconcilia
 // Select types
 export type FredReconciliationRun = typeof fredReconciliationRuns.$inferSelect;
 export type FredReconciliationResult = typeof fredReconciliationResults.$inferSelect;
+
+// Click & Collect Tables
+export const clickCollectOrders = pgTable("click_collect_orders", {
+  id: serial("id").primaryKey(),
+  bigcommerceOrderId: text("bigcommerce_order_id").notNull().unique(),
+  orderNumber: text("order_number").notNull(),
+  customerName: text("customer_name").notNull(),
+  customerEmail: text("customer_email"),
+  customerPhone: text("customer_phone"),
+  shippingMethod: text("shipping_method").notNull(),
+  status: text("status").notNull().default("order_confirmed"), // order_confirmed, delayed, ready_for_collection, overdue, refunded, collected
+  isDownstairs: boolean("is_downstairs").default(false),
+  collectorName: text("collector_name"), // Person who collected (may differ from customer)
+  collectorIdVerified: boolean("collector_id_verified").default(false),
+  collectorEmployeeInitials: text("collector_employee_initials"),
+  collectedAt: timestamp("collected_at"),
+  readyForCollectionAt: timestamp("ready_for_collection_at"),
+  lastReminderSentAt: timestamp("last_reminder_sent_at"),
+  remindersSent: integer("reminders_sent").default(0),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+export const clickCollectActivities = pgTable("click_collect_activities", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => clickCollectOrders.id),
+  action: text("action").notNull(), // status_change, sms_sent, note_added, collection_completed, etc.
+  performedBy: integer("performed_by").references(() => authorizedUsers.id),
+  performedByEmail: text("performed_by_email"),
+  details: jsonb("details").$type<{
+    previousStatus?: string;
+    newStatus?: string;
+    smsTemplate?: string;
+    smsContent?: string;
+    noteContent?: string;
+    collectorDetails?: {
+      name: string;
+      idVerified: boolean;
+      employeeInitials: string;
+    };
+  }>(),
+  timestamp: timestamp("timestamp").defaultNow().notNull()
+});
+
+export const clickCollectSmsTemplates = pgTable("click_collect_sms_templates", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  triggerDay: integer("trigger_day").notNull(), // 0, 5, 10, 28
+  content: text("content").notNull(), // Template with variables like {{customerName}}, {{orderNumber}}
+  isActive: boolean("is_active").default(true),
+  createdBy: integer("created_by").references(() => authorizedUsers.id),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+export const clickCollectSmsLog = pgTable("click_collect_sms_log", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => clickCollectOrders.id),
+  templateId: integer("template_id").references(() => clickCollectSmsTemplates.id),
+  phoneNumber: text("phone_number").notNull(),
+  message: text("message").notNull(),
+  provider: text("provider").notNull(), // cloudtalk or sendgrid
+  status: text("status").notNull().default("pending"), // pending, sent, delivered, failed
+  providerResponse: jsonb("provider_response"),
+  sentBy: integer("sent_by").references(() => authorizedUsers.id),
+  sentAt: timestamp("sent_at").defaultNow().notNull(),
+  deliveredAt: timestamp("delivered_at"),
+  failedAt: timestamp("failed_at"),
+  errorMessage: text("error_message")
+});
+
+export const clickCollectSignatures = pgTable("click_collect_signatures", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => clickCollectOrders.id),
+  signature: text("signature").notNull(), // Base64 encoded signature image
+  signedBy: text("signed_by").notNull(), // Name of person who signed
+  signedAt: timestamp("signed_at").defaultNow().notNull(),
+  declaration: text("declaration"), // The declaration text shown when signing
+  ipAddress: text("ip_address"),
+  userAgent: text("user_agent")
+});
+
+// Click & Collect Insert Schemas
+export const insertClickCollectOrderSchema = createInsertSchema(clickCollectOrders).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertClickCollectOrder = z.infer<typeof insertClickCollectOrderSchema>;
+
+export const insertClickCollectActivitySchema = createInsertSchema(clickCollectActivities).omit({
+  id: true,
+  timestamp: true
+});
+export type InsertClickCollectActivity = z.infer<typeof insertClickCollectActivitySchema>;
+
+export const insertClickCollectSmsTemplateSchema = createInsertSchema(clickCollectSmsTemplates).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertClickCollectSmsTemplate = z.infer<typeof insertClickCollectSmsTemplateSchema>;
+
+export const insertClickCollectSmsLogSchema = createInsertSchema(clickCollectSmsLog).omit({
+  id: true,
+  sentAt: true
+});
+export type InsertClickCollectSmsLog = z.infer<typeof insertClickCollectSmsLogSchema>;
+
+export const insertClickCollectSignatureSchema = createInsertSchema(clickCollectSignatures).omit({
+  id: true,
+  signedAt: true
+});
+export type InsertClickCollectSignature = z.infer<typeof insertClickCollectSignatureSchema>;
+
+// Click & Collect Select Types  
+export type ClickCollectOrder = typeof clickCollectOrders.$inferSelect;
+export type ClickCollectActivity = typeof clickCollectActivities.$inferSelect;
+export type ClickCollectSmsTemplate = typeof clickCollectSmsTemplates.$inferSelect;
+export type ClickCollectSmsLog = typeof clickCollectSmsLog.$inferSelect;
+export type ClickCollectSignature = typeof clickCollectSignatures.$inferSelect;
