@@ -14769,6 +14769,64 @@ ${urls}`
         console.error('⚠️ Could not import CloudTalk sync service:', error);
       }
       
+      // 🏪 Click & Collect Detection: Check if this is a Ship to Store/Click and Collect order
+      try {
+        const shippingMethod = order.shipping_method || order.shipping_address_list?.[0]?.shipping_method || '';
+        const isClickCollect = /ship\s*to\s*store|click\s*and\s*collect|click\s*&\s*collect/i.test(shippingMethod);
+        
+        if (isClickCollect) {
+          const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
+          const isValidStatus = !excludedStatuses.includes(order.status);
+          
+          if (isValidStatus && eventType === 'created') {
+            console.log(`🏪 Click & Collect order detected: ${orderId} - ${shippingMethod}`);
+            
+            // Check if Click & Collect record already exists
+            const existingCCOrder = await storage.getClickCollectOrderByBigCommerceId(orderId);
+            
+            if (!existingCCOrder) {
+              // Extract customer information
+              const customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
+              const customerEmail = order.billing_address?.email || order.customer_email || '';
+              const customerPhone = order.shipping_address_list?.[0]?.phone || order.billing_address?.phone || '';
+              
+              // Create Click & Collect order record
+              const ccOrder = await storage.createClickCollectOrder({
+                bigcommerceOrderId: orderId,
+                orderNumber: order.id?.toString() || orderId,
+                customerName,
+                customerEmail,
+                customerPhone,
+                shippingMethod,
+                status: 'order_confirmed',
+                isDownstairs: false,
+                remindersSent: 0
+              });
+              
+              // Create activity log
+              await storage.createClickCollectActivity({
+                orderId: ccOrder.id,
+                action: 'order_created',
+                performedByEmail: 'system',
+                details: {
+                  newStatus: 'order_confirmed',
+                  noteContent: `Order created via BigCommerce webhook with shipping method: ${shippingMethod}`
+                }
+              });
+              
+              console.log(`✅ Click & Collect order ${orderId} created with ID ${ccOrder.id}`);
+            } else {
+              console.log(`ℹ️ Click & Collect record already exists for order ${orderId}`);
+            }
+          } else if (!isValidStatus) {
+            console.log(`⏭️ Skipping Click & Collect creation for order ${orderId} - invalid status: ${order.status}`);
+          }
+        }
+      } catch (ccError) {
+        // Non-critical error - log but don't block invoice processing
+        console.error('⚠️ Click & Collect detection failed (non-critical):', ccError);
+      }
+      
       // CRITICAL EARLY CHECK: Has invoice already been sent for this order?
       // This prevents race conditions from multiple near-simultaneous webhooks
       const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
