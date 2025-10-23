@@ -1,0 +1,40 @@
+I want to build a new function for the app called "Click and Collect"
+
+This feature is designed to take all orders that are placed with the shipping method "Ship to Store%" and when a webhook for order created (and status is not incomplete / refunded) is received.
+
+This app builds on top of everything else and should be additive (don't change any other settings). 
+Please utilise the regular bigcommerce API credentials and review Bigcommerce documentation for the correct endpoints.
+
+Create 2 different sections for this order.
+The first is the management tool / view. This will allow the online team to check order details, confirm that it has been packed, and set the status as ready for collection.
+
+The second view will be a 'collection" view for the physical store to be able to look up orders when the customer comes to collect them, obtain a signature, confirm ID has been sighted and document the person's name who is collecting the order (if different from the name on the order). They will not be able to change any order details or statuses other than mark the item "collected"
+
+Workflow:
+When an order is created in bigcommerce and progresses to the status "Order Confirmed" (not refunded / incomplete) which has the shipping method "Click and Collect" or "Ship To Store" (or a variation of those), then please show that order in both views in a "Click and Collect Order Confirmed" status. During this time, the staff will collect the stock for the order, pack it and deliver it to the pharmacy. This order status should be stored locally (not in bigcommerce) and also be included as an entry in the log for the order.
+
+If the order is delayed in its fulfillment, then in the management view, the user can select from a variety of templates to SMS the customers's mobile number (Shipping_phone) so that they are made aware of the delay. This should automatically pull the content from the order (Order Number, first name etc to make it more personalised. This should also show the click and collect order status of "Click and Collect Delayed" locally. This view should also show information from the regular order details section, indicating how many items for the order have been scanned etc. The main difference is that the order has already had a record created at the time when the webhook was sent.
+
+Then, when an order is delivered to the collection site, the "management" view will click a button to update the status that it is now "Ready for Collection".
+This will trigger another SMS to be sent to the customer to state that the item is ready for collection, and will be the first of multiple SMS messages until collected.
+At this point, the user in the management console also needs the ability to create a flag for this order to note if it is "Downstairs" in a bulky storage area.
+
+If the order is not picked up, the customer should receive an SMS again on day 5/10 and 28 notifying them that their item is ready for collection.
+
+There should also be a section for notes so that the customer service agent can note when they have physically called the person. Please make it possible to click their phone number and easily call their number using cloudtalk.
+If the order is ready for collection for >56 days, then please automatically update the status to "Overdue" at which stage the order will be refunded. 
+If the order is refunded on bigcommerce, then please update the status as "Refunded" on the click and collect portal.
+
+
+However, if / when the customer comes to pick up their order. The shop assistant at the store needs to be able to look up their order number and name on the "Collection" view, Confirm the name of the person picking the item up (prefil with the name of the person who is the shipping address, but make it able to be overridden (and saved) to a third party for collection.
+Tick box to confirm that ID has been sighted
+Input box for employees initials
+Signature Input pad (this will eventually be used on an ipad on its own which has a declaration for the purchaser to read and sign.
+It should also automatically record the time as part of the log for actions taken. In this case, the staff initials will be attached to that entry as well as the signature and the name of the person picking it up.
+
+ The view for the collection should take up the whole screen and will be the only accessible feature of the app for a particular login (store@superpharmacyplus.com.au) It will be viewed on a small tablet or phone.
+
+When it is collected. Please update the status to "Collected"
+Eventually it should also trigger an email review to send, but in the meantime, it should send an SMS confirming that the order has been collected and requesting a review from the customer for a google review. 
+
+Please plan this updated feature, clarify any understanding that you are unsure about and then present a complete and comprehensive plan for approval before building.
