@@ -97,7 +97,7 @@ interface Activity {
   action: string;
   performedByEmail: string;
   details: any;
-  createdAt: string;
+  timestamp: string;
 }
 
 const statusColors: Record<string, string> = {
@@ -759,7 +759,7 @@ export default function ClickCollectManagement() {
                           {getActivityDescription()}
                         </div>
                         <div className="text-xs text-gray-500 mt-2">
-                          {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.createdAt), 'dd/MM/yyyy h:mm a')}
+                          {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.timestamp), 'dd/MM/yyyy h:mm a')}
                         </div>
                       </div>
                     </div>
