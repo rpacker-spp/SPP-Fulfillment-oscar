@@ -14771,7 +14771,8 @@ ${urls}`
       
       // 🏪 Click & Collect Detection: Check if this is a Ship to Store/Click and Collect order
       try {
-        const shippingMethod = order.shipping_method || order.shipping_address_list?.[0]?.shipping_method || '';
+        // fetchBigCommerceOrder adds shipping_addresses array after fetching from separate endpoint
+        const shippingMethod = order.shipping_addresses?.[0]?.shipping_method || '';
         const isClickCollect = /ship\s*to\s*store|click\s*and\s*collect|click\s*&\s*collect/i.test(shippingMethod);
         
         if (isClickCollect) {
@@ -14788,7 +14789,7 @@ ${urls}`
               // Extract customer information
               const customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
               const customerEmail = order.billing_address?.email || order.customer_email || '';
-              const customerPhone = order.shipping_address_list?.[0]?.phone || order.billing_address?.phone || '';
+              const customerPhone = order.shipping_addresses?.[0]?.phone || order.billing_address?.phone || '';
               
               // Create Click & Collect order record
               const ccOrder = await storage.createClickCollectOrder({

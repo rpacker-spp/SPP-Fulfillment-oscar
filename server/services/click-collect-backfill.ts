@@ -64,8 +64,26 @@ export async function backfillClickCollectOrders(startDate?: string) {
           continue;
         }
 
+        // Fetch shipping addresses separately (v2 API only returns URL reference, not actual data)
+        let shippingMethod = '';
+        try {
+          const shippingUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipping_addresses`;
+          const shippingResponse = await fetch(shippingUrl, {
+            headers: {
+              'X-Auth-Token': ACCESS_TOKEN,
+              'Accept': 'application/json',
+            },
+          });
+          
+          if (shippingResponse.ok) {
+            const shippingAddresses = await shippingResponse.json();
+            shippingMethod = shippingAddresses[0]?.shipping_method || '';
+          }
+        } catch (error) {
+          console.error(`⚠️ Failed to fetch shipping addresses for order ${order.id}:`, error);
+        }
+
         // Check if this is a Click & Collect order
-        const shippingMethod = order.shipping_addresses?.[0]?.shipping_method || '';
         const isClickCollect = /ship\s*to\s*store|click\s*and\s*collect|click\s*&\s*collect/i.test(shippingMethod);
 
         if (isClickCollect) {
