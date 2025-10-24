@@ -452,34 +452,6 @@ export default function ClickCollectKiosk() {
                 </Label>
               </div>
 
-              {/* Disclaimer */}
-              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
-                <p className="text-sm font-medium text-amber-900 mb-2">Important Notice:</p>
-                <p className="text-xs text-amber-800">
-                  By confirming this collection, you acknowledge that you have verified the customer's identity 
-                  and that the order items match the order details. Customers collecting on behalf of others 
-                  must provide valid identification. All collections are logged for security purposes.
-                </p>
-              </div>
-
-              {/* Staff Initials */}
-              <div>
-                <Label htmlFor="staff-initials" className="text-base font-medium mb-2 block">
-                  Staff Initials <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="staff-initials"
-                  placeholder="Enter your initials (required)..."
-                  value={staffInitials}
-                  onChange={(e) => setStaffInitials(e.target.value.toUpperCase())}
-                  maxLength={4}
-                  className="uppercase"
-                  data-testid="input-staff-initials"
-                  required
-                />
-                <p className="text-xs text-gray-500 mt-1">Your initials are required to process this collection</p>
-              </div>
-
               {/* Signature Pad */}
               <div>
                 <Label className="text-base font-medium mb-2 block">Customer Signature (Optional)</Label>
@@ -510,6 +482,29 @@ export default function ClickCollectKiosk() {
                   <XCircle className="h-4 w-4 mr-2" />
                   Clear Signature
                 </Button>
+              </div>
+
+              {/* Disclaimer */}
+              <div className="text-xs text-gray-600 italic">
+                By signing above, I confirm that I have authority to collect this order and accept responsibility for the items.
+              </div>
+
+              {/* Staff Initials */}
+              <div>
+                <Label htmlFor="staff-initials" className="text-base font-medium mb-2 block">
+                  Staff Initials <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="staff-initials"
+                  placeholder="Enter your initials (required)..."
+                  value={staffInitials}
+                  onChange={(e) => setStaffInitials(e.target.value.toUpperCase())}
+                  maxLength={4}
+                  className="uppercase"
+                  data-testid="input-staff-initials"
+                  required
+                />
+                <p className="text-xs text-gray-500 mt-1">Your initials are required to process this collection</p>
               </div>
 
               {/* Action Buttons */}
