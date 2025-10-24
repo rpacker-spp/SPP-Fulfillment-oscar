@@ -16512,6 +16512,9 @@ ${urls}`
               total_inc_tax: bcOrder.total_inc_tax,
               items_total: bcOrder.items_total,
               products: bcOrder.products || [],
+              status_id: bcOrder.status_id,
+              status: bcOrder.status,
+              payment_method: bcOrder.payment_method,
             };
           }
         } catch (error) {
@@ -16604,6 +16607,68 @@ ${urls}`
     } catch (error) {
       console.error('Error updating Click & Collect order:', error);
       res.status(500).json({ message: 'Failed to update order' });
+    }
+  });
+
+  // Bulk update Click & Collect orders
+  app.post('/api/click-collect/orders/bulk-update', isAuthenticated, async (req, res) => {
+    try {
+      const { orderIds, updates } = req.body;
+      const currentUserEmail = req.user?.email || 'unknown';
+
+      if (!orderIds || !Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ message: 'Order IDs array required' });
+      }
+
+      if (!updates || typeof updates !== 'object') {
+        return res.status(400).json({ message: 'Updates object required' });
+      }
+
+      const updatedOrders = [];
+      for (const id of orderIds) {
+        const originalOrder = await storage.getClickCollectOrder(parseInt(id));
+        if (originalOrder) {
+          const order = await storage.updateClickCollectOrder(parseInt(id), updates);
+          updatedOrders.push(order);
+
+          // Log status changes
+          if (updates.status && updates.status !== originalOrder.status) {
+            await storage.createClickCollectActivity({
+              orderId: parseInt(id),
+              action: 'status_updated',
+              performedByEmail: currentUserEmail,
+              details: {
+                previousStatus: originalOrder.status,
+                newStatus: updates.status,
+                bulk: true,
+              },
+            });
+          }
+
+          // Log downstairs flag changes
+          if (updates.isDownstairs !== undefined && updates.isDownstairs !== originalOrder.isDownstairs) {
+            await storage.createClickCollectActivity({
+              orderId: parseInt(id),
+              action: 'downstairs_flag_updated',
+              performedByEmail: currentUserEmail,
+              details: {
+                previousStatus: originalOrder.isDownstairs ? 'downstairs' : 'upstairs',
+                newStatus: updates.isDownstairs ? 'downstairs' : 'upstairs',
+                bulk: true,
+              },
+            });
+          }
+        }
+      }
+
+      res.json({ 
+        success: true, 
+        updatedCount: updatedOrders.length,
+        message: `${updatedOrders.length} order(s) updated successfully` 
+      });
+    } catch (error) {
+      console.error('Error bulk updating Click & Collect orders:', error);
+      res.status(500).json({ message: 'Failed to bulk update orders' });
     }
   });
 
