@@ -19,6 +19,7 @@ interface ClickCollectOrder {
   isDownstairs: boolean | null;
   remindersSent: number | null;
   createdAt: Date;
+  readyForCollectionAt?: Date | null;
 }
 
 export class ClickCollectSMSService {
@@ -179,36 +180,51 @@ export class ClickCollectSMSService {
         return;
       }
 
-      // Get all orders that are not collected
+      // Get all orders that are ready_for_collection or overdue (not collected, cancelled)
       const orders = await storage.getClickCollectOrders();
       const activeOrders = orders.filter(
-        (o: ClickCollectOrder) => o.status !== 'collected' && o.customerPhone
+        (o: ClickCollectOrder) => 
+          (o.status === 'ready_for_collection' || o.status === 'overdue') && 
+          o.customerPhone
       );
 
       console.log(`📋 Found ${activeOrders.length} active orders to check`);
 
       for (const order of activeOrders) {
-        const daysSinceCreated = Math.floor(
-          (Date.now() - new Date(order.createdAt).getTime()) / (1000 * 60 * 60 * 24)
+        // Calculate days since order became ready for collection
+        // If readyForCollectionAt is not set, skip this order (Day 0 should have been sent immediately)
+        const orderData = await storage.getClickCollectOrder(order.id);
+        if (!orderData?.readyForCollectionAt) {
+          console.log(`⏭️ Skipping order ${order.orderNumber} - no readyForCollectionAt timestamp`);
+          continue;
+        }
+
+        const daysSinceReady = Math.floor(
+          (Date.now() - new Date(orderData.readyForCollectionAt).getTime()) / (1000 * 60 * 60 * 24)
         );
 
-        // Find templates that should trigger for this order
+        // Find templates that should trigger for this order (skip day 0 - sent immediately)
         for (const template of templates) {
+          // Skip day 0 template - it's sent immediately when status changes
+          if (template.triggerDay === 0) {
+            continue;
+          }
+
           const shouldSend = 
-            template.triggerDay === daysSinceCreated &&
+            template.triggerDay === daysSinceReady &&
             (order.remindersSent || 0) < 4; // Max 4 reminders per order
 
           if (shouldSend) {
             console.log(
-              `📤 Sending ${template.name} to order ${order.orderNumber} (${daysSinceCreated} days old)`
+              `📤 Sending ${template.name} to order ${order.orderNumber} (${daysSinceReady} days since ready)`
             );
 
             await this.sendOrderReminder(order as any, template);
           }
         }
 
-        // Mark as overdue if > 28 days and not collected
-        if (daysSinceCreated > 28 && order.status !== 'overdue') {
+        // Mark as overdue if > 28 days since ready and not collected
+        if (daysSinceReady > 28 && order.status !== 'overdue') {
           await storage.updateClickCollectOrder(order.id, {
             status: 'overdue',
           });
@@ -218,7 +234,7 @@ export class ClickCollectSMSService {
             action: 'marked_overdue',
             performedByEmail: 'system',
             details: {
-              noteContent: `Order marked as overdue after ${daysSinceCreated} days`,
+              noteContent: `Order marked as overdue after ${daysSinceReady} days since ready for collection`,
             },
           });
 

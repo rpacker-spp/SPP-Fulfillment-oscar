@@ -16577,6 +16577,28 @@ ${urls}`
             newStatus: updates.status,
           },
         });
+
+        // Send immediate "ready for collection" SMS when status changes to ready_for_collection
+        if (updates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
+          // Set readyForCollectionAt timestamp
+          await storage.updateClickCollectOrder(parseInt(id), {
+            readyForCollectionAt: new Date(),
+          });
+
+          // Send immediate SMS notification
+          try {
+            const { clickCollectSMSService } = await import('./services/click-collect-sms');
+            const templates = await storage.getClickCollectSmsTemplates();
+            const day0Template = templates.find(t => t.triggerDay === 0 && t.isActive);
+
+            if (day0Template && order.customerPhone) {
+              console.log(`📤 Sending immediate "Ready for Collection" SMS to order ${order.orderNumber}`);
+              await clickCollectSMSService.sendOrderReminder(order as any, day0Template);
+            }
+          } catch (error) {
+            console.error('❌ Error sending immediate ready-for-collection SMS:', error);
+          }
+        }
       }
 
       // Create activity log for downstairs flag changes
@@ -16644,6 +16666,28 @@ ${urls}`
                 bulk: true,
               },
             });
+
+            // Send immediate "ready for collection" SMS when status changes to ready_for_collection
+            if (updates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
+              // Set readyForCollectionAt timestamp
+              await storage.updateClickCollectOrder(parseInt(id), {
+                readyForCollectionAt: new Date(),
+              });
+
+              // Send immediate SMS notification
+              try {
+                const { clickCollectSMSService } = await import('./services/click-collect-sms');
+                const templates = await storage.getClickCollectSmsTemplates();
+                const day0Template = templates.find(t => t.triggerDay === 0 && t.isActive);
+
+                if (day0Template && order.customerPhone) {
+                  console.log(`📤 Sending immediate "Ready for Collection" SMS to order ${order.orderNumber}`);
+                  await clickCollectSMSService.sendOrderReminder(order as any, day0Template);
+                }
+              } catch (error) {
+                console.error('❌ Error sending immediate ready-for-collection SMS:', error);
+              }
+            }
           }
 
           // Log downstairs flag changes
