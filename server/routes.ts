@@ -16502,19 +16502,20 @@ ${urls}`
       const orders = await storage.getAllClickCollectOrders();
       const orderDetailsMap: Record<string, any> = {};
 
-      // Fetch order details from BigCommerce for each order
+      // Fetch order details from local storage for each order
       for (const order of orders) {
         try {
-          const bcOrder = await bigCommerceApi.getOrder(order.bigcommerceOrderId);
-          if (bcOrder) {
+          // Try to get from local storage first
+          const localOrder = await storage.getOrderByBigCommerceId(order.bigcommerceOrderId);
+          if (localOrder && localOrder.items) {
             orderDetailsMap[order.bigcommerceOrderId] = {
-              id: bcOrder.id,
-              total_inc_tax: bcOrder.total_inc_tax,
-              items_total: bcOrder.items_total,
-              products: bcOrder.products || [],
-              status_id: bcOrder.status_id,
-              status: bcOrder.status,
-              payment_method: bcOrder.payment_method,
+              id: parseInt(order.bigcommerceOrderId),
+              total_inc_tax: localOrder.totalIncTax || '0',
+              items_total: localOrder.items?.length || 0,
+              products: localOrder.items || [],
+              status_id: localOrder.statusId || 0,
+              status: localOrder.orderStatus || 'Unknown',
+              payment_method: localOrder.paymentMethod || 'N/A',
             };
           }
         } catch (error) {
