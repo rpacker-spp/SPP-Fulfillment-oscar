@@ -421,17 +421,14 @@ export default function ClickCollectKiosk() {
       {/* Collection Dialog */}
       <Dialog open={showCollectionDialog} onOpenChange={setShowCollectionDialog}>
         <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="text-xl">Collect Order #{selectedOrder?.orderNumber}</DialogTitle>
-            <DialogDescription className="text-sm">
-              Verify details and complete collection
-            </DialogDescription>
+          <DialogHeader className="pb-2">
+            <DialogTitle className="text-lg">Collect Order #{selectedOrder?.orderNumber}</DialogTitle>
           </DialogHeader>
 
           {selectedOrder && (
-            <div className="space-y-4">
-              {/* Customer Details - Compact Grid */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-gray-50 rounded-lg text-sm">
+            <div className="space-y-3">
+              {/* Customer Details - Compact */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 bg-gray-50 rounded text-sm">
                 <div className="flex items-center gap-2">
                   <User className="h-4 w-4 text-gray-600 flex-shrink-0" />
                   <div>
@@ -440,33 +437,26 @@ export default function ClickCollectKiosk() {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Phone className="h-4 w-4 text-gray-600 flex-shrink-0" />
-                  <div>
-                    <div className="text-xs text-gray-500">Phone</div>
-                    <div className="font-medium">{selectedOrder.customerPhone || 'N/A'}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 sm:col-span-2">
                   <Mail className="h-4 w-4 text-gray-600 flex-shrink-0" />
                   <div className="min-w-0">
                     <div className="text-xs text-gray-500">Email</div>
-                    <div className="font-medium truncate">{selectedOrder.customerEmail || 'N/A'}</div>
+                    <div className="font-medium text-xs truncate">{selectedOrder.customerEmail || 'N/A'}</div>
                   </div>
                 </div>
               </div>
 
               {/* Order Items */}
               {orderDetailsMap[selectedOrder.bigcommerceOrderId]?.products && (
-                <div className="border rounded-lg overflow-hidden">
-                  <div className="bg-gray-100 px-3 py-2 text-sm font-medium">
+                <div className="border rounded overflow-hidden">
+                  <div className="bg-gray-100 px-2 py-1 text-xs font-medium">
                     Order Items ({orderDetailsMap[selectedOrder.bigcommerceOrderId].products.length})
                   </div>
-                  <div className="divide-y max-h-48 overflow-y-auto">
+                  <div className="divide-y max-h-40 overflow-y-auto">
                     {orderDetailsMap[selectedOrder.bigcommerceOrderId].products.map((product) => (
-                      <div key={product.id} className="p-3 grid grid-cols-[1fr,auto,auto] gap-2 text-sm">
+                      <div key={product.id} className="p-2 grid grid-cols-[1fr,auto,auto] gap-2 text-xs">
                         <div className="min-w-0">
                           <div className="font-medium truncate">{product.name}</div>
-                          <div className="text-xs text-gray-500">SKU: {product.sku}</div>
+                          <div className="text-gray-500">SKU: {product.sku}</div>
                         </div>
                         <div className="text-right text-gray-600">
                           Qty: {product.quantity}
@@ -477,7 +467,7 @@ export default function ClickCollectKiosk() {
                       </div>
                     ))}
                   </div>
-                  <div className="bg-gray-50 px-3 py-2 flex justify-between items-center font-bold border-t">
+                  <div className="bg-gray-50 px-2 py-1 flex justify-between items-center text-sm font-bold border-t">
                     <span>Total:</span>
                     <span className="text-green-600">
                       ${parseFloat(orderDetailsMap[selectedOrder.bigcommerceOrderId].total_inc_tax).toFixed(2)}
@@ -487,7 +477,7 @@ export default function ClickCollectKiosk() {
               )}
 
               {/* Compact Form Fields */}
-              <div className="space-y-3">
+              <div className="space-y-2">
                 {/* Alternate Collector */}
                 <div>
                   <Label htmlFor="alternate-collector" className="text-sm font-medium">
@@ -519,12 +509,12 @@ export default function ClickCollectKiosk() {
 
                 {/* Signature Pad */}
                 <div>
-                  <Label className="text-sm font-medium">Customer Signature (Optional)</Label>
-                  <div className="border-2 border-gray-300 rounded p-1 bg-white mt-1">
+                  <Label className="text-xs font-medium">Customer Signature (Optional)</Label>
+                  <div className="border border-gray-300 rounded p-1 bg-white mt-1">
                     <canvas
                       ref={canvasRef}
                       width={600}
-                      height={150}
+                      height={120}
                       onMouseDown={startDrawing}
                       onMouseMove={draw}
                       onMouseUp={stopDrawing}
@@ -533,25 +523,22 @@ export default function ClickCollectKiosk() {
                       onTouchMove={draw}
                       onTouchEnd={stopDrawing}
                       className="border border-gray-200 rounded cursor-crosshair w-full touch-none"
-                      style={{ touchAction: 'none', maxHeight: '150px' }}
+                      style={{ touchAction: 'none', maxHeight: '120px' }}
                       data-testid="canvas-signature"
                     />
                   </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={clearSignature}
-                    className="mt-1"
-                    data-testid="button-clear-signature"
-                  >
-                    <XCircle className="h-3 w-3 mr-1" />
-                    Clear
-                  </Button>
-                </div>
-
-                {/* Disclaimer */}
-                <div className="text-xs text-gray-600 italic px-2 py-1">
-                  By signing above, I confirm that I have authority to collect this order and accept responsibility for the items.
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-xs text-gray-600 italic">I have authority to collect this order</span>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={clearSignature}
+                      data-testid="button-clear-signature"
+                    >
+                      <XCircle className="h-3 w-3 mr-1" />
+                      Clear
+                    </Button>
+                  </div>
                 </div>
 
                 {/* Staff Initials */}
@@ -573,7 +560,7 @@ export default function ClickCollectKiosk() {
               </div>
 
               {/* Action Buttons - Sticky at bottom on mobile */}
-              <div className="flex flex-col sm:flex-row justify-end gap-2 pt-3 border-t sticky bottom-0 bg-white pb-2">
+              <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t sticky bottom-0 bg-white pb-2">
                 <Button
                   variant="outline"
                   onClick={() => setShowCollectionDialog(false)}
