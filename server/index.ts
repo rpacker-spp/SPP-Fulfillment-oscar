@@ -127,6 +127,15 @@ app.use((req, res, next) => {
     console.error('❌ Failed to initialize Click & Collect scheduler:', error);
   }
 
+  // Initialize Click & Collect poller (10-minute interval backup for webhooks)
+  try {
+    const { clickCollectPoller } = await import('./services/click-collect-poller');
+    clickCollectPoller.start();
+    console.log('✅ Click & Collect poller initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Click & Collect poller:', error);
+  }
+
   const server = await registerRoutes(app);
 
   // Start delayed order processor

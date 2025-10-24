@@ -16745,6 +16745,45 @@ ${urls}`
     }
   });
 
+  // Get SMS enabled setting
+  app.get('/api/click-collect/sms-enabled', isAuthenticated, async (req, res) => {
+    try {
+      const setting = await storage.getInvoiceSetting('click_collect_sms_enabled');
+      // Default to enabled if no setting exists (undefined or null)
+      const enabled = !setting || setting?.value === true || setting?.value === 'true' || setting?.value === '"true"';
+      res.json({ enabled });
+    } catch (error) {
+      console.error('Error fetching SMS enabled setting:', error);
+      res.status(500).json({ message: 'Failed to fetch SMS settings' });
+    }
+  });
+
+  // Update SMS enabled setting
+  app.post('/api/click-collect/sms-enabled', isAuthenticated, async (req, res) => {
+    try {
+      const { enabled } = req.body;
+      await storage.setInvoiceSetting('click_collect_sms_enabled', enabled);
+      console.log(`📱 Click & Collect SMS ${enabled ? 'enabled' : 'disabled'} by ${req.user?.email || 'unknown'}`);
+      res.json({ success: true, enabled });
+    } catch (error) {
+      console.error('Error updating SMS enabled setting:', error);
+      res.status(500).json({ message: 'Failed to update SMS settings' });
+    }
+  });
+
+  // Backfill Click & Collect orders from BigCommerce
+  app.post('/api/click-collect/backfill', isAuthenticated, async (req, res) => {
+    try {
+      const { startDate } = req.body;
+      const { backfillClickCollectOrders } = await import('./services/click-collect-backfill');
+      const result = await backfillClickCollectOrders(startDate);
+      res.json(result);
+    } catch (error) {
+      console.error('Error backfilling Click & Collect orders:', error);
+      res.status(500).json({ message: 'Failed to backfill orders' });
+    }
+  });
+
   // Send manual SMS for Click & Collect order
   app.post('/api/click-collect/send-sms', isAuthenticated, async (req, res) => {
     try {

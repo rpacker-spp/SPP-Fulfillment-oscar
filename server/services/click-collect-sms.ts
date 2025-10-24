@@ -162,6 +162,15 @@ export class ClickCollectSMSService {
     console.log('📱 Processing Click & Collect SMS reminders...');
 
     try {
+      // Check if SMS is globally enabled (default to enabled if no setting exists)
+      const smsEnabledSetting = await storage.getInvoiceSetting('click_collect_sms_enabled');
+      const smsEnabled = !smsEnabledSetting || smsEnabledSetting?.value === true || smsEnabledSetting?.value === 'true' || smsEnabledSetting?.value === '"true"';
+      
+      if (!smsEnabled) {
+        console.log('⏸️  Click & Collect SMS disabled by admin - skipping automated reminders');
+        return;
+      }
+
       // Get all active templates
       const templates = await storage.getClickCollectSmsTemplates();
       

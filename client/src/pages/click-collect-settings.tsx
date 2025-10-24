@@ -43,6 +43,12 @@ export default function ClickCollectSettings() {
     queryKey: ['/api/click-collect/sms-templates'],
   });
 
+  // Fetch SMS enabled setting
+  const { data: smsEnabledSetting, isLoading: isLoadingSettings } = useQuery({
+    queryKey: ['/api/click-collect/sms-enabled'],
+    select: (data: any) => data?.enabled ?? true,
+  });
+
   // Create/update template mutation
   const saveTemplateMutation = useMutation({
     mutationFn: async (data: any) => {
@@ -62,6 +68,26 @@ export default function ClickCollectSettings() {
     onError: (error: any) => {
       toast({
         title: 'Failed to save template',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  // Toggle SMS enabled mutation
+  const toggleSMSMutation = useMutation({
+    mutationFn: async (enabled: boolean) => {
+      return apiRequest('POST', '/api/click-collect/sms-enabled', { enabled });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/sms-enabled'] });
+      toast({
+        title: smsEnabledSetting ? 'SMS notifications disabled' : 'SMS notifications enabled',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to update SMS settings',
         description: error.message,
         variant: 'destructive',
       });
@@ -128,6 +154,43 @@ export default function ClickCollectSettings() {
         </h1>
         <p className="text-gray-600 mt-2">Configure automated SMS reminder templates</p>
       </div>
+
+      {/* Global SMS Toggle */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <MessageSquare className={`h-5 w-5 ${smsEnabledSetting ? 'text-green-600' : 'text-gray-400'}`} />
+              SMS Notifications
+            </span>
+            <div className="flex items-center gap-3">
+              <Label htmlFor="sms-toggle" className="text-sm font-normal cursor-pointer">
+                {smsEnabledSetting ? 'Enabled' : 'Disabled'}
+              </Label>
+              <div
+                className="relative inline-flex h-6 w-11 items-center rounded-full cursor-pointer"
+                style={{
+                  backgroundColor: smsEnabledSetting ? 'hsl(142, 76%, 36%)' : 'hsl(0, 0%, 80%)',
+                }}
+                onClick={() => toggleSMSMutation.mutate(!smsEnabledSetting)}
+                data-testid="switch-sms-enabled"
+              >
+                <span
+                  className="inline-block h-4 w-4 transform rounded-full bg-white transition"
+                  style={{
+                    transform: smsEnabledSetting ? 'translateX(26px)' : 'translateX(4px)',
+                  }}
+                />
+              </div>
+            </div>
+          </CardTitle>
+          <CardDescription>
+            {smsEnabledSetting
+              ? 'All automated SMS reminders are currently active. Toggle off to disable all notifications.'
+              : 'SMS notifications are currently disabled. No automated reminders will be sent.'}
+          </CardDescription>
+        </CardHeader>
+      </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Template Form */}
