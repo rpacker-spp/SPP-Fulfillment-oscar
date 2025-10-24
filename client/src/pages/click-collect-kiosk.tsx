@@ -74,6 +74,8 @@ export default function ClickCollectKiosk() {
   const [showCollectionDialog, setShowCollectionDialog] = useState(false);
   const [isDownstairs, setIsDownstairs] = useState(false);
   const [signature, setSignature] = useState('');
+  const [alternateCollectorName, setAlternateCollectorName] = useState('');
+  const [staffInitials, setStaffInitials] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
 
@@ -133,6 +135,8 @@ export default function ClickCollectKiosk() {
       setSelectedOrder(null);
       setSearchResults([]);
       setSearchTerm('');
+      setAlternateCollectorName('');
+      setStaffInitials('');
       clearSignature();
     },
     onError: (error: any) => {
@@ -159,11 +163,22 @@ export default function ClickCollectKiosk() {
   const openCollectionDialog = (order: ClickCollectOrder) => {
     setSelectedOrder(order);
     setIsDownstairs(order.isDownstairs);
+    setAlternateCollectorName('');
+    setStaffInitials('');
     setShowCollectionDialog(true);
   };
 
   const handleCollectOrder = () => {
     if (!selectedOrder) return;
+
+    if (!staffInitials.trim()) {
+      toast({
+        title: 'Staff initials required',
+        description: 'Please enter your initials to confirm collection',
+        variant: 'destructive',
+      });
+      return;
+    }
 
     const signatureData: SignatureData | undefined = signature
       ? {
@@ -175,7 +190,7 @@ export default function ClickCollectKiosk() {
     collectOrderMutation.mutate({
       orderId: selectedOrder.id,
       signatureData,
-      collectedByEmail: 'kiosk',
+      collectedByEmail: `kiosk-${staffInitials}`,
     });
   };
 
@@ -408,6 +423,21 @@ export default function ClickCollectKiosk() {
                 )}
               </div>
 
+              {/* Alternate Collector Name */}
+              <div>
+                <Label htmlFor="alternate-collector" className="text-base font-medium mb-2 block">
+                  Third Party Collector Name (Optional)
+                </Label>
+                <Input
+                  id="alternate-collector"
+                  placeholder="Enter name if collecting on behalf of customer..."
+                  value={alternateCollectorName}
+                  onChange={(e) => setAlternateCollectorName(e.target.value)}
+                  data-testid="input-alternate-collector"
+                />
+                <p className="text-xs text-gray-500 mt-1">Leave blank if customer is collecting in person</p>
+              </div>
+
               {/* Downstairs Flag */}
               <div className="flex items-center space-x-3 p-4 border rounded-lg">
                 <Checkbox
@@ -420,6 +450,34 @@ export default function ClickCollectKiosk() {
                   <MapPin className="h-5 w-5 text-purple-600" />
                   Mark as Downstairs location
                 </Label>
+              </div>
+
+              {/* Disclaimer */}
+              <div className="bg-amber-50 border border-amber-200 rounded-lg p-4">
+                <p className="text-sm font-medium text-amber-900 mb-2">Important Notice:</p>
+                <p className="text-xs text-amber-800">
+                  By confirming this collection, you acknowledge that you have verified the customer's identity 
+                  and that the order items match the order details. Customers collecting on behalf of others 
+                  must provide valid identification. All collections are logged for security purposes.
+                </p>
+              </div>
+
+              {/* Staff Initials */}
+              <div>
+                <Label htmlFor="staff-initials" className="text-base font-medium mb-2 block">
+                  Staff Initials <span className="text-red-500">*</span>
+                </Label>
+                <Input
+                  id="staff-initials"
+                  placeholder="Enter your initials (required)..."
+                  value={staffInitials}
+                  onChange={(e) => setStaffInitials(e.target.value.toUpperCase())}
+                  maxLength={4}
+                  className="uppercase"
+                  data-testid="input-staff-initials"
+                  required
+                />
+                <p className="text-xs text-gray-500 mt-1">Your initials are required to process this collection</p>
               </div>
 
               {/* Signature Pad */}

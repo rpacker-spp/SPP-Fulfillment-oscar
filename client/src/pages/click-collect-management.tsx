@@ -19,6 +19,13 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import {
   Table,
   TableBody,
   TableCell,
@@ -45,6 +52,7 @@ import {
   Search,
   CreditCard,
   FileText,
+  History,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
@@ -83,6 +91,15 @@ interface OrderDetails {
   }>;
 }
 
+interface Activity {
+  id: number;
+  orderId: number;
+  action: string;
+  performedByEmail: string;
+  details: any;
+  createdAt: string;
+}
+
 const statusColors: Record<string, string> = {
   order_confirmed: 'bg-blue-500',
   ready_for_collection: 'bg-green-500',
@@ -104,6 +121,8 @@ export default function ClickCollectManagement() {
   const [searchTerm3, setSearchTerm3] = useState('');
   const [selectedOrders, setSelectedOrders] = useState<Set<number>>(new Set());
   const [bulkAction, setBulkAction] = useState('');
+  const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
+  const [showLogsDialog, setShowLogsDialog] = useState(false);
 
   // Fetch all Click & Collect orders
   const { data: orders = [], isLoading, refetch } = useQuery<ClickCollectOrder[]>({
@@ -111,11 +130,17 @@ export default function ClickCollectManagement() {
   });
 
   // Fetch order details from BigCommerce
-  const { data: orderDetailsMap = {}, isLoading: isLoadingDetails, error: detailsError } = useQuery<Record<string, OrderDetails>>({
+  const { data: orderDetailsMap = {}, isLoading: isLoadingDetails } = useQuery<Record<string, OrderDetails>>({
     queryKey: ['/api/click-collect/order-details'],
     enabled: orders.length > 0,
     staleTime: 5 * 60 * 1000,
     retry: 2,
+  });
+
+  // Fetch activity logs for selected order
+  const { data: activities = [] } = useQuery<Activity[]>({
+    queryKey: ['/api/click-collect/activities', viewingLogsOrderId],
+    enabled: viewingLogsOrderId !== null,
   });
 
   // Bulk update mutation
@@ -250,6 +275,11 @@ export default function ClickCollectManagement() {
     bulkUpdateMutation.mutate({ orderIds, updates });
   };
 
+  const openLogsDialog = (orderId: number) => {
+    setViewingLogsOrderId(orderId);
+    setShowLogsDialog(true);
+  };
+
   const renderOrderAccordion = (orderList: ClickCollectOrder[], sectionId: string) => {
     if (orderList.length === 0) {
       return (
@@ -268,102 +298,73 @@ export default function ClickCollectManagement() {
           
           return (
             <AccordionItem key={order.id} value={`${sectionId}-${order.id}`} className="border rounded-lg mb-3 px-4">
-              <AccordionTrigger className="hover:no-underline">
+              <AccordionTrigger className="hover:no-underline py-4">
                 <div className="flex items-center justify-between w-full pr-4">
-                  <div className="flex items-center gap-4">
+                  <div className="flex items-center gap-3">
                     <Checkbox
                       checked={isSelected}
                       onCheckedChange={() => toggleSelectOrder(order.id)}
                       onClick={(e) => e.stopPropagation()}
                       data-testid={`checkbox-order-${order.id}`}
                     />
-                    <div className="text-left">
-                      <div className="flex items-center gap-2">
-                        <span className="font-bold text-lg">#{order.orderNumber}</span>
-                        <span className="text-gray-600">-</span>
+                    <div className="text-left space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-base">#{order.orderNumber}</span>
+                        <span className="text-gray-400">-</span>
                         <span className="font-medium text-gray-700">{order.customerName}</span>
+                        <span className="text-gray-400 hidden sm:inline">|</span>
+                        <span className="text-xs text-gray-500 flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                        </span>
                         {order.isDownstairs && (
-                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
                             <MapPin className="h-3 w-3 mr-1" />
                             Downstairs
                           </Badge>
                         )}
                       </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-6">
-                    <div className="text-right">
-                      <div className="text-sm text-gray-500 flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                      <div className="flex items-center gap-2 flex-wrap text-xs text-gray-600">
+                        {orderDetails && (
+                          <>
+                            <span className="flex items-center gap-1">
+                              <FileText className="h-3 w-3" />
+                              BC: {orderDetails.status}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1">
+                              <CreditCard className="h-3 w-3" />
+                              {orderDetails.payment_method}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1">
+                              <Phone className="h-3 w-3" />
+                              {order.customerPhone || 'N/A'}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1">
+                              <Mail className="h-3 w-3" />
+                              {order.customerEmail || 'N/A'}
+                            </span>
+                            <span>•</span>
+                            <span className="flex items-center gap-1 font-semibold text-green-600">
+                              <DollarSign className="h-3 w-3" />
+                              {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                            </span>
+                          </>
+                        )}
                       </div>
-                      {orderDetails && (
-                        <div className="text-lg font-bold text-green-600 flex items-center gap-1 mt-1">
-                          <DollarSign className="h-4 w-4" />
-                          {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
-                        </div>
-                      )}
                     </div>
                   </div>
                 </div>
               </AccordionTrigger>
               <AccordionContent>
                 <div className="space-y-4 pt-4">
-                  {/* Customer Information */}
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 p-4 bg-gray-50 dark:bg-gray-900 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <User className="h-4 w-4 text-gray-500" />
-                      <div>
-                        <div className="text-xs text-gray-500">Customer</div>
-                        <div className="font-medium">{order.customerName}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Phone className="h-4 w-4 text-gray-500" />
-                      <div>
-                        <div className="text-xs text-gray-500">Phone</div>
-                        <div className="font-medium">{order.customerPhone || 'N/A'}</div>
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Mail className="h-4 w-4 text-gray-500" />
-                      <div>
-                        <div className="text-xs text-gray-500">Email</div>
-                        <div className="font-medium text-sm truncate">{order.customerEmail || 'N/A'}</div>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* BigCommerce Order Status and Payment */}
-                  {orderDetails && (
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 bg-blue-50 dark:bg-blue-950 rounded-lg">
-                      <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-blue-600" />
-                        <div>
-                          <div className="text-xs text-gray-500">BigCommerce Status</div>
-                          <div className="font-medium">{orderDetails.status || 'N/A'}</div>
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <CreditCard className="h-4 w-4 text-blue-600" />
-                        <div>
-                          <div className="text-xs text-gray-500">Payment Method</div>
-                          <div className="font-medium">{orderDetails.payment_method || 'N/A'}</div>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-
                   {/* Order Items */}
                   {isLoadingDetails ? (
                     <div className="flex items-center justify-center py-8 text-gray-500">
                       <RefreshCw className="h-5 w-5 animate-spin mr-2" />
                       Loading order details...
-                    </div>
-                  ) : detailsError ? (
-                    <div className="flex items-center justify-center py-8 text-amber-600 bg-amber-50 dark:bg-amber-950 rounded-lg">
-                      <AlertCircle className="h-5 w-5 mr-2" />
-                      Unable to load order items. Please refresh to try again.
                     </div>
                   ) : orderDetails && orderDetails.products ? (
                     <div>
@@ -445,6 +446,15 @@ export default function ClickCollectManagement() {
                     >
                       <MapPin className="h-4 w-4 mr-2" />
                       {order.isDownstairs ? 'Move Upstairs' : 'Move Downstairs'}
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => openLogsDialog(order.id)}
+                      data-testid={`button-view-logs-${order.id}`}
+                    >
+                      <History className="h-4 w-4 mr-2" />
+                      View Logs
                     </Button>
                   </div>
                 </div>
@@ -690,6 +700,41 @@ export default function ClickCollectManagement() {
           {renderOrderAccordion(filteredCompletedOrders, 'section3')}
         </CardContent>
       </Card>
+
+      {/* Logs Dialog */}
+      <Dialog open={showLogsDialog} onOpenChange={setShowLogsDialog}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Activity Logs</DialogTitle>
+            <DialogDescription>View all actions performed on this order</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            {activities.length === 0 ? (
+              <p className="text-gray-500 text-center py-8">No activity logs found</p>
+            ) : (
+              activities.map((activity) => (
+                <Card key={activity.id} className="p-4">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <div className="font-medium text-sm text-gray-700 capitalize">
+                        {activity.action.replace(/_/g, ' ')}
+                      </div>
+                      <div className="text-xs text-gray-500 mt-1">
+                        By: {activity.performedByEmail} • {format(new Date(activity.createdAt), 'dd/MM/yyyy HH:mm:ss')}
+                      </div>
+                      {activity.details && (
+                        <pre className="mt-2 text-xs bg-gray-50 p-2 rounded overflow-auto">
+                          {JSON.stringify(activity.details, null, 2)}
+                        </pre>
+                      )}
+                    </div>
+                  </div>
+                </Card>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
