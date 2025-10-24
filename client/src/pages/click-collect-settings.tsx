@@ -15,7 +15,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
-import { Settings, MessageSquare, ArrowLeft, Save } from 'lucide-react';
+import { Settings, MessageSquare, ArrowLeft, Save, Download } from 'lucide-react';
 import { Link } from 'wouter';
 
 interface SMSTemplate {
