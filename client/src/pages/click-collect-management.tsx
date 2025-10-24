@@ -359,7 +359,7 @@ export default function ClickCollectManagement() {
                 </div>
               </AccordionTrigger>
               <AccordionContent>
-                <div className="space-y-4 pt-4">
+                <div className="space-y-2 pt-2">
                   {/* Order Items */}
                   {isLoadingDetails ? (
                     <div className="flex items-center justify-center py-8 text-gray-500">
@@ -368,10 +368,6 @@ export default function ClickCollectManagement() {
                     </div>
                   ) : orderDetails && orderDetails.products ? (
                     <div>
-                      <h4 className="font-semibold mb-2 flex items-center gap-2">
-                        <ShoppingCart className="h-4 w-4" />
-                        Order Items ({orderDetails.products.length})
-                      </h4>
                       <Table>
                         <TableHeader>
                           <TableRow>
@@ -408,7 +404,7 @@ export default function ClickCollectManagement() {
                   )}
 
                   {/* Actions */}
-                  <div className="flex gap-2 pt-4 border-t">
+                  <div className="flex gap-2 pt-2 border-t">
                     {order.status === 'order_confirmed' && (
                       <Button
                         variant="default"
