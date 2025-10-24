@@ -47,6 +47,20 @@ interface ClickCollectOrder {
   updatedAt: string;
 }
 
+interface OrderDetails {
+  id: number;
+  total_inc_tax: string;
+  items_total: number;
+  products: Array<{
+    id: number;
+    name: string;
+    quantity: number;
+    base_price: string;
+    total_inc_tax: string;
+    sku: string;
+  }>;
+}
+
 interface SignatureData {
   orderId: number;
   signatureBase64: string;
@@ -78,6 +92,13 @@ export default function ClickCollectKiosk() {
   const [staffInitials, setStaffInitials] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
+
+  // Fetch order details for selected order
+  const { data: orderDetailsMap = {} } = useQuery<Record<string, OrderDetails>>({
+    queryKey: ['/api/click-collect/order-details'],
+    enabled: searchResults.length > 0,
+    staleTime: 5 * 60 * 1000,
+  });
 
   // Search mutation
   const searchMutation = useMutation({
@@ -399,137 +420,181 @@ export default function ClickCollectKiosk() {
 
       {/* Collection Dialog */}
       <Dialog open={showCollectionDialog} onOpenChange={setShowCollectionDialog}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="text-2xl">Collect Order #{selectedOrder?.orderNumber}</DialogTitle>
-            <DialogDescription>
-              Confirm collection details and capture customer signature
+            <DialogTitle className="text-xl">Collect Order #{selectedOrder?.orderNumber}</DialogTitle>
+            <DialogDescription className="text-sm">
+              Verify details and complete collection
             </DialogDescription>
           </DialogHeader>
 
           {selectedOrder && (
-            <div className="space-y-6">
-              {/* Customer Details */}
-              <div className="bg-gray-50 p-4 rounded-lg space-y-2">
+            <div className="space-y-4">
+              {/* Customer Details - Compact Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 bg-gray-50 rounded-lg text-sm">
                 <div className="flex items-center gap-2">
-                  <User className="h-5 w-5 text-gray-600" />
-                  <span className="font-medium">{selectedOrder.customerName}</span>
-                </div>
-                {selectedOrder.customerPhone && (
-                  <div className="flex items-center gap-2 text-sm text-gray-600">
-                    <Phone className="h-4 w-4" />
-                    <span>{selectedOrder.customerPhone}</span>
+                  <User className="h-4 w-4 text-gray-600 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs text-gray-500">Customer</div>
+                    <div className="font-medium">{selectedOrder.customerName}</div>
                   </div>
-                )}
+                </div>
+                <div className="flex items-center gap-2">
+                  <Phone className="h-4 w-4 text-gray-600 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs text-gray-500">Phone</div>
+                    <div className="font-medium">{selectedOrder.customerPhone || 'N/A'}</div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 sm:col-span-2">
+                  <Mail className="h-4 w-4 text-gray-600 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <div className="text-xs text-gray-500">Email</div>
+                    <div className="font-medium truncate">{selectedOrder.customerEmail || 'N/A'}</div>
+                  </div>
+                </div>
               </div>
 
-              {/* Alternate Collector Name */}
-              <div>
-                <Label htmlFor="alternate-collector" className="text-base font-medium mb-2 block">
-                  Third Party Collector Name (Optional)
-                </Label>
-                <Input
-                  id="alternate-collector"
-                  placeholder="Enter name if collecting on behalf of customer..."
-                  value={alternateCollectorName}
-                  onChange={(e) => setAlternateCollectorName(e.target.value)}
-                  data-testid="input-alternate-collector"
-                />
-                <p className="text-xs text-gray-500 mt-1">Leave blank if customer is collecting in person</p>
-              </div>
+              {/* Order Items */}
+              {orderDetailsMap[selectedOrder.bigcommerceOrderId]?.products && (
+                <div className="border rounded-lg overflow-hidden">
+                  <div className="bg-gray-100 px-3 py-2 text-sm font-medium">
+                    Order Items ({orderDetailsMap[selectedOrder.bigcommerceOrderId].products.length})
+                  </div>
+                  <div className="divide-y max-h-48 overflow-y-auto">
+                    {orderDetailsMap[selectedOrder.bigcommerceOrderId].products.map((product) => (
+                      <div key={product.id} className="p-3 grid grid-cols-[1fr,auto,auto] gap-2 text-sm">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{product.name}</div>
+                          <div className="text-xs text-gray-500">SKU: {product.sku}</div>
+                        </div>
+                        <div className="text-right text-gray-600">
+                          Qty: {product.quantity}
+                        </div>
+                        <div className="text-right font-medium">
+                          ${parseFloat(product.total_inc_tax).toFixed(2)}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  <div className="bg-gray-50 px-3 py-2 flex justify-between items-center font-bold border-t">
+                    <span>Total:</span>
+                    <span className="text-green-600">
+                      ${parseFloat(orderDetailsMap[selectedOrder.bigcommerceOrderId].total_inc_tax).toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+              )}
 
-              {/* Downstairs Flag */}
-              <div className="flex items-center space-x-3 p-4 border rounded-lg">
-                <Checkbox
-                  id="kiosk-downstairs"
-                  checked={isDownstairs}
-                  onCheckedChange={(checked) => setIsDownstairs(checked as boolean)}
-                  data-testid="checkbox-kiosk-downstairs"
-                />
-                <Label htmlFor="kiosk-downstairs" className="cursor-pointer text-base flex items-center gap-2">
-                  <MapPin className="h-5 w-5 text-purple-600" />
-                  Mark as Downstairs location
-                </Label>
-              </div>
-
-              {/* Signature Pad */}
-              <div>
-                <Label className="text-base font-medium mb-2 block">Customer Signature (Optional)</Label>
-                <div className="border-2 border-gray-300 rounded-lg p-2 bg-white">
-                  <canvas
-                    ref={canvasRef}
-                    width={600}
-                    height={200}
-                    onMouseDown={startDrawing}
-                    onMouseMove={draw}
-                    onMouseUp={stopDrawing}
-                    onMouseLeave={stopDrawing}
-                    onTouchStart={startDrawing}
-                    onTouchMove={draw}
-                    onTouchEnd={stopDrawing}
-                    className="border border-gray-200 rounded cursor-crosshair w-full touch-none"
-                    style={{ touchAction: 'none' }}
-                    data-testid="canvas-signature"
+              {/* Compact Form Fields */}
+              <div className="space-y-3">
+                {/* Alternate Collector */}
+                <div>
+                  <Label htmlFor="alternate-collector" className="text-sm font-medium">
+                    Third Party Collector (Optional)
+                  </Label>
+                  <Input
+                    id="alternate-collector"
+                    placeholder="Leave blank if customer collecting..."
+                    value={alternateCollectorName}
+                    onChange={(e) => setAlternateCollectorName(e.target.value)}
+                    data-testid="input-alternate-collector"
+                    className="mt-1"
                   />
                 </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={clearSignature}
-                  className="mt-2"
-                  data-testid="button-clear-signature"
-                >
-                  <XCircle className="h-4 w-4 mr-2" />
-                  Clear Signature
-                </Button>
+
+                {/* Downstairs Flag */}
+                <div className="flex items-center space-x-2 p-2 border rounded">
+                  <Checkbox
+                    id="kiosk-downstairs"
+                    checked={isDownstairs}
+                    onCheckedChange={(checked) => setIsDownstairs(checked as boolean)}
+                    data-testid="checkbox-kiosk-downstairs"
+                  />
+                  <Label htmlFor="kiosk-downstairs" className="cursor-pointer text-sm flex items-center gap-1">
+                    <MapPin className="h-4 w-4 text-purple-600" />
+                    Downstairs location
+                  </Label>
+                </div>
+
+                {/* Signature Pad */}
+                <div>
+                  <Label className="text-sm font-medium">Customer Signature (Optional)</Label>
+                  <div className="border-2 border-gray-300 rounded p-1 bg-white mt-1">
+                    <canvas
+                      ref={canvasRef}
+                      width={600}
+                      height={150}
+                      onMouseDown={startDrawing}
+                      onMouseMove={draw}
+                      onMouseUp={stopDrawing}
+                      onMouseLeave={stopDrawing}
+                      onTouchStart={startDrawing}
+                      onTouchMove={draw}
+                      onTouchEnd={stopDrawing}
+                      className="border border-gray-200 rounded cursor-crosshair w-full touch-none"
+                      style={{ touchAction: 'none', maxHeight: '150px' }}
+                      data-testid="canvas-signature"
+                    />
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={clearSignature}
+                    className="mt-1"
+                    data-testid="button-clear-signature"
+                  >
+                    <XCircle className="h-3 w-3 mr-1" />
+                    Clear
+                  </Button>
+                </div>
+
+                {/* Disclaimer */}
+                <div className="text-xs text-gray-600 italic px-2 py-1">
+                  By signing above, I confirm that I have authority to collect this order and accept responsibility for the items.
+                </div>
+
+                {/* Staff Initials */}
+                <div>
+                  <Label htmlFor="staff-initials" className="text-sm font-medium">
+                    Staff Initials <span className="text-red-500">*</span>
+                  </Label>
+                  <Input
+                    id="staff-initials"
+                    placeholder="Enter initials..."
+                    value={staffInitials}
+                    onChange={(e) => setStaffInitials(e.target.value.toUpperCase())}
+                    maxLength={4}
+                    className="uppercase mt-1"
+                    data-testid="input-staff-initials"
+                    required
+                  />
+                </div>
               </div>
 
-              {/* Disclaimer */}
-              <div className="text-xs text-gray-600 italic">
-                By signing above, I confirm that I have authority to collect this order and accept responsibility for the items.
-              </div>
-
-              {/* Staff Initials */}
-              <div>
-                <Label htmlFor="staff-initials" className="text-base font-medium mb-2 block">
-                  Staff Initials <span className="text-red-500">*</span>
-                </Label>
-                <Input
-                  id="staff-initials"
-                  placeholder="Enter your initials (required)..."
-                  value={staffInitials}
-                  onChange={(e) => setStaffInitials(e.target.value.toUpperCase())}
-                  maxLength={4}
-                  className="uppercase"
-                  data-testid="input-staff-initials"
-                  required
-                />
-                <p className="text-xs text-gray-500 mt-1">Your initials are required to process this collection</p>
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex justify-end gap-3 pt-4">
+              {/* Action Buttons - Sticky at bottom on mobile */}
+              <div className="flex flex-col sm:flex-row justify-end gap-2 pt-3 border-t sticky bottom-0 bg-white pb-2">
                 <Button
                   variant="outline"
                   onClick={() => setShowCollectionDialog(false)}
-                  size="lg"
+                  className="w-full sm:w-auto"
                 >
                   Cancel
                 </Button>
                 <Button
                   onClick={handleCollectOrder}
                   disabled={collectOrderMutation.isPending}
-                  size="lg"
+                  className="w-full sm:w-auto"
                   data-testid="button-confirm-collection"
                 >
                   {collectOrderMutation.isPending ? (
                     <>
-                      <RefreshCw className="h-5 w-5 mr-2 animate-spin" />
+                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
                       Processing...
                     </>
                   ) : (
                     <>
-                      <CheckCircle2 className="h-5 w-5 mr-2" />
+                      <CheckCircle2 className="h-4 w-4 mr-2" />
                       Confirm Collection
                     </>
                   )}
