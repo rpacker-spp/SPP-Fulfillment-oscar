@@ -708,25 +708,64 @@ export default function ClickCollectManagement() {
             {activities.length === 0 ? (
               <p className="text-gray-500 text-center py-8">No activity logs found</p>
             ) : (
-              activities.map((activity) => (
-                <Card key={activity.id} className="p-4">
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <div className="font-medium text-sm text-gray-700 capitalize">
-                        {activity.action.replace(/_/g, ' ')}
+              activities.map((activity) => {
+                // Format activity details based on action type
+                const getActivityDescription = () => {
+                  const details = activity.details || {};
+                  
+                  switch (activity.action) {
+                    case 'order_created':
+                      return `Order created with status: ${statusLabels[details.newStatus] || details.newStatus}`;
+                    
+                    case 'status_updated':
+                      return `Status changed from "${statusLabels[details.previousStatus] || details.previousStatus}" to "${statusLabels[details.newStatus] || details.newStatus}"`;
+                    
+                    case 'downstairs_flag_updated':
+                      return `Location changed from ${details.previousStatus} to ${details.newStatus}`;
+                    
+                    case 'order_collected':
+                      const collectorInfo = [];
+                      if (details.collectorDetails) collectorInfo.push(`Collector: ${details.collectorDetails}`);
+                      if (details.alternateCollectorName) collectorInfo.push(`Third party: ${details.alternateCollectorName}`);
+                      if (details.staffInitials) collectorInfo.push(`Staff: ${details.staffInitials}`);
+                      if (details.signatureSaved) collectorInfo.push('Signature captured');
+                      return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(', ') : ''}`;
+                    
+                    case 'sms_sent':
+                      return `Automated SMS reminder sent (Template: ${details.smsTemplate || 'N/A'})`;
+                    
+                    case 'manual_sms_sent':
+                      return `Manual SMS sent: "${details.smsContent || 'N/A'}"`;
+                    
+                    case 'manual_sms_failed':
+                      return `Manual SMS failed: ${details.error || 'Unknown error'}`;
+                    
+                    case 'marked_overdue':
+                      return details.noteContent || 'Order marked as overdue';
+                    
+                    default:
+                      return activity.action.replace(/_/g, ' ');
+                  }
+                };
+
+                return (
+                  <Card key={activity.id} className="p-4">
+                    <div className="flex items-start justify-between">
+                      <div className="flex-1">
+                        <div className="font-medium text-sm text-gray-900 capitalize">
+                          {activity.action.replace(/_/g, ' ')}
+                        </div>
+                        <div className="text-sm text-gray-700 mt-1">
+                          {getActivityDescription()}
+                        </div>
+                        <div className="text-xs text-gray-500 mt-2">
+                          {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.createdAt), 'dd/MM/yyyy h:mm a')}
+                        </div>
                       </div>
-                      <div className="text-xs text-gray-500 mt-1">
-                        By: {activity.performedByEmail} • {format(new Date(activity.createdAt), 'dd/MM/yyyy HH:mm:ss')}
-                      </div>
-                      {activity.details && (
-                        <pre className="mt-2 text-xs bg-gray-50 p-2 rounded overflow-auto">
-                          {JSON.stringify(activity.details, null, 2)}
-                        </pre>
-                      )}
                     </div>
-                  </div>
-                </Card>
-              ))
+                  </Card>
+                );
+              })
             )}
           </div>
         </DialogContent>
