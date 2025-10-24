@@ -16807,7 +16807,12 @@ ${urls}`
   app.get('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
     try {
       const templates = await storage.getAllClickCollectSMSTemplates();
-      res.json(templates);
+      // Map triggerDay to dayOffset for frontend compatibility
+      const mappedTemplates = templates.map(t => ({
+        ...t,
+        dayOffset: t.triggerDay,
+      }));
+      res.json(mappedTemplates);
     } catch (error) {
       console.error('Error fetching SMS templates:', error);
       res.status(500).json({ message: 'Failed to fetch SMS templates' });
@@ -16818,8 +16823,18 @@ ${urls}`
   app.post('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
     try {
       const templateData = req.body;
-      const template = await storage.createClickCollectSMSTemplate(templateData);
-      res.json(template);
+      // Map dayOffset to triggerDay for database
+      const dbTemplateData = {
+        ...templateData,
+        triggerDay: templateData.dayOffset ?? templateData.triggerDay,
+      };
+      delete dbTemplateData.dayOffset;
+      
+      const template = await storage.createClickCollectSMSTemplate(dbTemplateData);
+      res.json({
+        ...template,
+        dayOffset: template.triggerDay,
+      });
     } catch (error) {
       console.error('Error creating SMS template:', error);
       res.status(500).json({ message: 'Failed to create SMS template' });
@@ -16831,13 +16846,24 @@ ${urls}`
     try {
       const { id } = req.params;
       const updates = req.body;
-      const template = await storage.updateClickCollectSMSTemplate(parseInt(id), updates);
+      
+      // Map dayOffset to triggerDay for database
+      const dbUpdates = { ...updates };
+      if ('dayOffset' in dbUpdates) {
+        dbUpdates.triggerDay = dbUpdates.dayOffset;
+        delete dbUpdates.dayOffset;
+      }
+      
+      const template = await storage.updateClickCollectSMSTemplate(parseInt(id), dbUpdates);
       
       if (!template) {
         return res.status(404).json({ message: 'Template not found' });
       }
       
-      res.json(template);
+      res.json({
+        ...template,
+        dayOffset: template.triggerDay,
+      });
     } catch (error) {
       console.error('Error updating SMS template:', error);
       res.status(500).json({ message: 'Failed to update SMS template' });

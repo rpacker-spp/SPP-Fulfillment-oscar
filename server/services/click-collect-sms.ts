@@ -126,6 +126,20 @@ export class ClickCollectSMSService {
       return { success: false, message: 'No phone number on file' };
     }
 
+    // CRITICAL: Verify order status before sending SMS
+    // Always check that the order hasn't been collected or cancelled
+    const currentOrder = await storage.getClickCollectOrder(order.id);
+    if (!currentOrder) {
+      console.log(`⏭️ Order ${order.id} not found - skipping SMS`);
+      return { success: false, message: 'Order not found' };
+    }
+
+    // Only send SMS if order is still ready for collection or overdue
+    if (currentOrder.status !== 'ready_for_collection' && currentOrder.status !== 'overdue') {
+      console.log(`⏭️ Order ${order.orderNumber} status is ${currentOrder.status} - skipping SMS`);
+      return { success: false, message: `Order status is ${currentOrder.status} - SMS not sent` };
+    }
+
     const message = this.buildMessageFromTemplate(template.content, order);
 
     const result = await this.sendNotification(

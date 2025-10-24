@@ -254,7 +254,7 @@ export default function ClickCollectSettings() {
           <CardHeader>
             <CardTitle>{editingTemplate ? 'Edit Template' : 'Create New Template'}</CardTitle>
             <CardDescription>
-              SMS templates are sent automatically based on day offset from order creation
+              Day 0 sends immediately when order is ready. Other days count from ready date.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -283,7 +283,7 @@ export default function ClickCollectSettings() {
                   data-testid="input-day-offset"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Number of days after order creation to send this reminder
+                  Day 0 = immediate when ready. Days 5/10/28 = days after order becomes ready
                 </p>
               </div>
 
@@ -299,7 +299,7 @@ export default function ClickCollectSettings() {
                   data-testid="textarea-template-content"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Use placeholders: {'{orderNumber}'}, {'{customerName}'}, {'{shippingMethod}'}
+                  Use placeholders: {'{orderNumber}'}, {'{customerName}'}, {'{location}'}
                 </p>
               </div>
 
