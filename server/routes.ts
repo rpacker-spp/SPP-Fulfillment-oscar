@@ -16597,26 +16597,35 @@ ${urls}`
         return res.status(404).json({ message: 'Order not found' });
       }
 
-      const order = await storage.updateClickCollectOrder(parseInt(id), updates);
+      // Convert timestamp strings to Date objects
+      const sanitizedUpdates = { ...updates };
+      if (sanitizedUpdates.readyForCollectionAt && typeof sanitizedUpdates.readyForCollectionAt === 'string') {
+        sanitizedUpdates.readyForCollectionAt = new Date(sanitizedUpdates.readyForCollectionAt);
+      }
+      if (sanitizedUpdates.collectedAt && typeof sanitizedUpdates.collectedAt === 'string') {
+        sanitizedUpdates.collectedAt = new Date(sanitizedUpdates.collectedAt);
+      }
+
+      const order = await storage.updateClickCollectOrder(parseInt(id), sanitizedUpdates);
 
       if (!order) {
         return res.status(404).json({ message: 'Order not found after update' });
       }
 
       // Create activity log for status changes
-      if (updates.status && updates.status !== originalOrder.status) {
+      if (sanitizedUpdates.status && sanitizedUpdates.status !== originalOrder.status) {
         await storage.createClickCollectActivity({
           orderId: parseInt(id),
           action: 'status_updated',
           performedByEmail: currentUserEmail,
           details: {
             previousStatus: originalOrder.status,
-            newStatus: updates.status,
+            newStatus: sanitizedUpdates.status,
           },
         });
 
         // Send immediate "ready for collection" SMS when status changes to ready_for_collection
-        if (updates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
+        if (sanitizedUpdates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
           // Set readyForCollectionAt timestamp
           await storage.updateClickCollectOrder(parseInt(id), {
             readyForCollectionAt: new Date(),
@@ -16639,20 +16648,20 @@ ${urls}`
       }
 
       // Create activity log for downstairs flag changes
-      if (updates.isDownstairs !== undefined && updates.isDownstairs !== originalOrder.isDownstairs) {
+      if (sanitizedUpdates.isDownstairs !== undefined && sanitizedUpdates.isDownstairs !== originalOrder.isDownstairs) {
         await storage.createClickCollectActivity({
           orderId: parseInt(id),
           action: 'downstairs_flag_updated',
           performedByEmail: currentUserEmail,
           details: {
             previousStatus: originalOrder.isDownstairs ? 'downstairs' : 'upstairs',
-            newStatus: updates.isDownstairs ? 'downstairs' : 'upstairs',
+            newStatus: sanitizedUpdates.isDownstairs ? 'downstairs' : 'upstairs',
           },
         });
       }
 
       // Create activity log for collection
-      if (updates.collectedAt) {
+      if (sanitizedUpdates.collectedAt) {
         await storage.createClickCollectActivity({
           orderId: parseInt(id),
           action: 'order_collected',
@@ -16684,28 +16693,37 @@ ${urls}`
         return res.status(400).json({ message: 'Updates object required' });
       }
 
+      // Convert timestamp strings to Date objects
+      const sanitizedUpdates = { ...updates };
+      if (sanitizedUpdates.readyForCollectionAt && typeof sanitizedUpdates.readyForCollectionAt === 'string') {
+        sanitizedUpdates.readyForCollectionAt = new Date(sanitizedUpdates.readyForCollectionAt);
+      }
+      if (sanitizedUpdates.collectedAt && typeof sanitizedUpdates.collectedAt === 'string') {
+        sanitizedUpdates.collectedAt = new Date(sanitizedUpdates.collectedAt);
+      }
+
       const updatedOrders = [];
       for (const id of orderIds) {
         const originalOrder = await storage.getClickCollectOrder(parseInt(id));
         if (originalOrder) {
-          const order = await storage.updateClickCollectOrder(parseInt(id), updates);
+          const order = await storage.updateClickCollectOrder(parseInt(id), sanitizedUpdates);
           updatedOrders.push(order);
 
           // Log status changes
-          if (updates.status && updates.status !== originalOrder.status) {
+          if (sanitizedUpdates.status && sanitizedUpdates.status !== originalOrder.status) {
             await storage.createClickCollectActivity({
               orderId: parseInt(id),
               action: 'status_updated',
               performedByEmail: currentUserEmail,
               details: {
                 previousStatus: originalOrder.status,
-                newStatus: updates.status,
+                newStatus: sanitizedUpdates.status,
                 bulk: true,
               },
             });
 
             // Send immediate "ready for collection" SMS when status changes to ready_for_collection
-            if (updates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
+            if (sanitizedUpdates.status === 'ready_for_collection' && originalOrder.status !== 'ready_for_collection') {
               // Set readyForCollectionAt timestamp
               await storage.updateClickCollectOrder(parseInt(id), {
                 readyForCollectionAt: new Date(),
@@ -16728,14 +16746,14 @@ ${urls}`
           }
 
           // Log downstairs flag changes
-          if (updates.isDownstairs !== undefined && updates.isDownstairs !== originalOrder.isDownstairs) {
+          if (sanitizedUpdates.isDownstairs !== undefined && sanitizedUpdates.isDownstairs !== originalOrder.isDownstairs) {
             await storage.createClickCollectActivity({
               orderId: parseInt(id),
               action: 'downstairs_flag_updated',
               performedByEmail: currentUserEmail,
               details: {
                 previousStatus: originalOrder.isDownstairs ? 'downstairs' : 'upstairs',
-                newStatus: updates.isDownstairs ? 'downstairs' : 'upstairs',
+                newStatus: sanitizedUpdates.isDownstairs ? 'downstairs' : 'upstairs',
                 bulk: true,
               },
             });
