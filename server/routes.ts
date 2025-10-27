@@ -14778,9 +14778,17 @@ ${urls}`
         if (isClickCollect) {
           const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
           const isValidStatus = !excludedStatuses.includes(order.status);
+          const wasInvalidStatus = previousStatus && excludedStatuses.includes(previousStatus);
           
-          if (isValidStatus && eventType === 'created') {
-            console.log(`🏪 Click & Collect order detected: ${orderId} - ${shippingMethod}`);
+          // Create Click & Collect record on:
+          // 1. Order creation with valid status
+          // 2. Status update from invalid -> valid (e.g., Incomplete -> Awaiting Fulfillment)
+          const shouldCreateCCOrder = 
+            (eventType === 'created' && isValidStatus) ||
+            (eventType === 'statusUpdated' && isValidStatus && wasInvalidStatus);
+          
+          if (shouldCreateCCOrder) {
+            console.log(`🏪 Click & Collect order detected: ${orderId} - ${shippingMethod} (${eventType})`);
             
             // Check if Click & Collect record already exists
             const existingCCOrder = await storage.getClickCollectOrderByBigCommerceId(orderId);
@@ -14811,7 +14819,7 @@ ${urls}`
                 performedByEmail: 'system',
                 details: {
                   newStatus: 'order_confirmed',
-                  noteContent: `Order created via BigCommerce webhook with shipping method: ${shippingMethod}`
+                  noteContent: `Order created via BigCommerce webhook (${eventType}) with shipping method: ${shippingMethod}`
                 }
               });
               
