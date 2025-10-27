@@ -186,7 +186,13 @@ export default function ClickCollectKiosk() {
     setIsDownstairs(order.isDownstairs);
     setAlternateCollectorName('');
     setStaffInitials('');
+    clearSignature();
     setShowCollectionDialog(true);
+  };
+
+  const closeCollectionDialog = () => {
+    setShowCollectionDialog(false);
+    clearSignature();
   };
 
   const handleCollectOrder = () => {
@@ -201,12 +207,19 @@ export default function ClickCollectKiosk() {
       return;
     }
 
-    const signatureData: SignatureData | undefined = signature
-      ? {
-          orderId: selectedOrder.id,
-          signatureBase64: signature,
-        }
-      : undefined;
+    if (!signature) {
+      toast({
+        title: 'Signature required',
+        description: 'Please provide a signature to confirm collection',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const signatureData: SignatureData = {
+      orderId: selectedOrder.id,
+      signatureBase64: signature,
+    };
 
     collectOrderMutation.mutate({
       orderId: selectedOrder.id,
@@ -264,19 +277,21 @@ export default function ClickCollectKiosk() {
     if (!canvas) return { offsetX: 0, offsetY: 0 };
 
     const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
 
     if ('touches' in e) {
       // Touch event
       const touch = e.touches[0];
       return {
-        offsetX: touch.clientX - rect.left,
-        offsetY: touch.clientY - rect.top,
+        offsetX: (touch.clientX - rect.left) * scaleX,
+        offsetY: (touch.clientY - rect.top) * scaleY,
       };
     } else {
       // Mouse event
       return {
-        offsetX: e.nativeEvent.offsetX,
-        offsetY: e.nativeEvent.offsetY,
+        offsetX: (e.clientX - rect.left) * scaleX,
+        offsetY: (e.clientY - rect.top) * scaleY,
       };
     }
   };
@@ -509,7 +524,7 @@ export default function ClickCollectKiosk() {
 
                 {/* Signature Pad */}
                 <div>
-                  <Label className="text-xs font-medium">Customer Signature (Optional)</Label>
+                  <Label className="text-xs font-medium">Customer Signature <span className="text-red-600">*</span></Label>
                   <div className="border border-gray-300 rounded p-1 bg-white mt-1">
                     <canvas
                       ref={canvasRef}
@@ -528,7 +543,9 @@ export default function ClickCollectKiosk() {
                     />
                   </div>
                   <div className="flex items-center justify-between mt-1">
-                    <span className="text-xs text-gray-600 italic">I have authority to collect this order</span>
+                    <span className="text-xs text-gray-600 italic">
+                      By signing above, I confirm that I am the customer or an authorized representative with permission to collect this order on behalf of the customer. I acknowledge receipt of the order items in good condition.
+                    </span>
                     <Button
                       variant="outline"
                       size="sm"
@@ -563,7 +580,7 @@ export default function ClickCollectKiosk() {
               <div className="flex flex-col sm:flex-row justify-end gap-2 pt-2 border-t sticky bottom-0 bg-white pb-2">
                 <Button
                   variant="outline"
-                  onClick={() => setShowCollectionDialog(false)}
+                  onClick={closeCollectionDialog}
                   className="w-full sm:w-auto"
                 >
                   Cancel
