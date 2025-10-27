@@ -16597,14 +16597,20 @@ ${urls}`
         return res.status(404).json({ message: 'Order not found' });
       }
 
-      // Convert timestamp strings to Date objects
-      const sanitizedUpdates = { ...updates };
-      if (sanitizedUpdates.readyForCollectionAt && typeof sanitizedUpdates.readyForCollectionAt === 'string') {
-        sanitizedUpdates.readyForCollectionAt = new Date(sanitizedUpdates.readyForCollectionAt);
-      }
-      if (sanitizedUpdates.collectedAt && typeof sanitizedUpdates.collectedAt === 'string') {
-        sanitizedUpdates.collectedAt = new Date(sanitizedUpdates.collectedAt);
-      }
+      // Convert timestamp strings to Date objects for known timestamp fields
+      const sanitizedUpdates: any = { ...updates };
+      const timestampFields = ['collectedAt', 'readyForCollectionAt', 'lastReminderSentAt'];
+      
+      timestampFields.forEach(field => {
+        if (sanitizedUpdates[field]) {
+          if (typeof sanitizedUpdates[field] === 'string') {
+            sanitizedUpdates[field] = new Date(sanitizedUpdates[field]);
+          } else if (!(sanitizedUpdates[field] instanceof Date)) {
+            // If it's not a string and not a Date, set to null to avoid errors
+            sanitizedUpdates[field] = null;
+          }
+        }
+      });
 
       const order = await storage.updateClickCollectOrder(parseInt(id), sanitizedUpdates);
 
@@ -16693,14 +16699,20 @@ ${urls}`
         return res.status(400).json({ message: 'Updates object required' });
       }
 
-      // Convert timestamp strings to Date objects
-      const sanitizedUpdates = { ...updates };
-      if (sanitizedUpdates.readyForCollectionAt && typeof sanitizedUpdates.readyForCollectionAt === 'string') {
-        sanitizedUpdates.readyForCollectionAt = new Date(sanitizedUpdates.readyForCollectionAt);
-      }
-      if (sanitizedUpdates.collectedAt && typeof sanitizedUpdates.collectedAt === 'string') {
-        sanitizedUpdates.collectedAt = new Date(sanitizedUpdates.collectedAt);
-      }
+      // Convert timestamp strings to Date objects for known timestamp fields
+      const sanitizedUpdates: any = { ...updates };
+      const timestampFields = ['collectedAt', 'readyForCollectionAt', 'lastReminderSentAt'];
+      
+      timestampFields.forEach(field => {
+        if (sanitizedUpdates[field]) {
+          if (typeof sanitizedUpdates[field] === 'string') {
+            sanitizedUpdates[field] = new Date(sanitizedUpdates[field]);
+          } else if (!(sanitizedUpdates[field] instanceof Date)) {
+            // If it's not a string and not a Date, set to null to avoid errors
+            sanitizedUpdates[field] = null;
+          }
+        }
+      });
 
       const updatedOrders = [];
       for (const id of orderIds) {
