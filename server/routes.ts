@@ -16496,6 +16496,32 @@ ${urls}`
   // CLICK & COLLECT ENDPOINTS
   // ================================
 
+  // Get Click & Collect stats for dashboard
+  app.get('/api/click-collect/stats', isAuthenticated, async (req, res) => {
+    try {
+      const orders = await storage.getAllClickCollectOrders();
+      
+      const now = new Date();
+      const twentyEightDaysAgo = new Date(now.getTime() - 28 * 24 * 60 * 60 * 1000);
+      
+      const stats = {
+        total: orders.length,
+        readyForCollection: orders.filter(o => o.status === 'ready_for_collection').length,
+        collected: orders.filter(o => o.status === 'collected').length,
+        overdue: orders.filter(o => 
+          o.status === 'ready_for_collection' && 
+          o.readyForCollectionAt && 
+          new Date(o.readyForCollectionAt) < twentyEightDaysAgo
+        ).length,
+      };
+      
+      res.json(stats);
+    } catch (error) {
+      console.error('Error fetching Click & Collect stats:', error);
+      res.status(500).json({ message: 'Failed to fetch stats' });
+    }
+  });
+
   // Get all Click & Collect orders
   app.get('/api/click-collect/orders', isAuthenticated, async (req, res) => {
     try {

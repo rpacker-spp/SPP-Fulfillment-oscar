@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet, Receipt } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet, Receipt, Store } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
@@ -28,6 +28,18 @@ export default function Home() {
   });
   
   const isAdmin = userProfile?.role === 'admin';
+  
+  // Fetch Click & Collect stats
+  const { data: clickCollectStats } = useQuery<{
+    total: number;
+    readyForCollection: number;
+    collected: number;
+    overdue: number;
+  }>({
+    queryKey: ["/api/click-collect/stats"],
+    enabled: !!user,
+    retry: false,
+  });
   
   // Debug logging
   console.log('DEBUG - User:', user);
@@ -205,6 +217,40 @@ export default function Home() {
                 </CardContent>
               </Card>
             </Link>
+
+            <SlideIn direction="up" delay={600}>
+              <Link href="/click-collect">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-green-500/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <Store className="h-12 w-12 text-green-600 mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Click & Collect
+                      </h3>
+                      <p className="text-secondary/70 text-base mb-3">
+                        Manage in-store pickup orders with signature collection
+                      </p>
+                      {clickCollectStats && (
+                        <div className="flex justify-center gap-4 text-sm">
+                          <div className="flex items-center gap-1">
+                            <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                            <span className="text-green-700 font-medium">{clickCollectStats.readyForCollection || 0} Ready</span>
+                          </div>
+                          {clickCollectStats.overdue > 0 && (
+                            <div className="flex items-center gap-1">
+                              <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                              <span className="text-red-700 font-medium">{clickCollectStats.overdue} Overdue</span>
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
 
             {/* Admin-only sections */}
             {isAdmin && (
@@ -428,6 +474,34 @@ export default function Home() {
                 <p className="text-secondary/70 text-sm flex-1">
                   Generate and manage PDF invoices for BigCommerce orders
                 </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/click-collect">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-green-200 bg-green-50">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <Store className="h-12 w-12 text-green-600 mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-green-900 mb-2">
+                  Click & Collect
+                </h3>
+                <p className="text-green-700 text-sm flex-1 mb-3">
+                  Manage in-store pickup orders with signature collection
+                </p>
+                {clickCollectStats && (
+                  <div className="flex justify-center gap-4 text-xs mt-auto">
+                    <div className="flex items-center gap-1">
+                      <div className="w-2 h-2 bg-green-600 rounded-full"></div>
+                      <span className="text-green-800 font-medium">{clickCollectStats.readyForCollection || 0} Ready</span>
+                    </div>
+                    {clickCollectStats.overdue > 0 && (
+                      <div className="flex items-center gap-1">
+                        <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                        <span className="text-red-700 font-medium">{clickCollectStats.overdue} Overdue</span>
+                      </div>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
           </Link>
