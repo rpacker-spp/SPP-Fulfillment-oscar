@@ -140,6 +140,11 @@ export default function ClickCollectManagement() {
   // Fetch activity logs for selected order
   const { data: activities = [] } = useQuery<Activity[]>({
     queryKey: ['/api/click-collect/activities', viewingLogsOrderId],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/click-collect/activities/${viewingLogsOrderId}`, { signal });
+      if (!response.ok) throw new Error('Failed to fetch activities');
+      return response.json();
+    },
     enabled: viewingLogsOrderId !== null,
   });
 
