@@ -14773,7 +14773,10 @@ ${urls}`
       try {
         // fetchBigCommerceOrder adds shipping_addresses array after fetching from separate endpoint
         const shippingMethod = order.shipping_addresses?.[0]?.shipping_method || '';
+        console.log(`🔍 Checking Click & Collect for order ${orderId}: shipping_method="${shippingMethod}"`);
+        
         const isClickCollect = /ship\s*to\s*store|click\s*and\s*collect|click\s*&\s*collect/i.test(shippingMethod);
+        console.log(`🔍 Click & Collect regex test result: ${isClickCollect}`);
         
         if (isClickCollect) {
           const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
