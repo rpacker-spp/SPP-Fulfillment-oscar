@@ -2021,11 +2021,12 @@ export const clickCollectActivities = pgTable("click_collect_activities", {
     smsTemplate?: string;
     smsContent?: string;
     noteContent?: string;
-    collectorDetails?: {
-      name: string;
-      idVerified: boolean;
-      employeeInitials: string;
-    };
+    collectorName?: string;
+    staffInitials?: string;
+    signatureId?: number;
+    isThirdParty?: boolean;
+    bulk?: boolean;
+    collectorDetails?: string;
   }>(),
   timestamp: timestamp("timestamp").defaultNow().notNull()
 });

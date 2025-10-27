@@ -130,19 +130,36 @@ export default function ClickCollectKiosk() {
 
   // Mark as collected mutation
   const collectOrderMutation = useMutation({
-    mutationFn: async ({ orderId, signatureData, collectedByEmail }: { orderId: number; signatureData?: SignatureData; collectedByEmail?: string }) => {
-      // Update order status
+    mutationFn: async ({ 
+      orderId, 
+      signatureData, 
+      collectedByEmail, 
+      collectorName, 
+      staffInitials 
+    }: { 
+      orderId: number; 
+      signatureData?: SignatureData; 
+      collectedByEmail?: string;
+      collectorName?: string;
+      staffInitials?: string;
+    }) => {
+      // Save signature first if provided
+      let signatureId: number | null = null;
+      if (signatureData) {
+        const savedSignature: any = await apiRequest('POST', '/api/click-collect/signatures', signatureData);
+        signatureId = savedSignature.id;
+      }
+
+      // Update order status with signature ID
       await apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, {
         status: 'collected',
         isDownstairs,
         collectedAt: new Date().toISOString(),
         collectedByEmail: collectedByEmail || null,
+        collectorName: collectorName || null,
+        collectorEmployeeInitials: staffInitials || null,
+        signatureId: signatureId,
       });
-
-      // Save signature if provided
-      if (signatureData) {
-        await apiRequest('POST', '/api/click-collect/signatures', signatureData);
-      }
 
       return true;
     },
@@ -225,6 +242,8 @@ export default function ClickCollectKiosk() {
       orderId: selectedOrder.id,
       signatureData,
       collectedByEmail: `kiosk-${staffInitials}`,
+      collectorName: alternateCollectorName || selectedOrder.customerName,
+      staffInitials: staffInitials,
     });
   };
 

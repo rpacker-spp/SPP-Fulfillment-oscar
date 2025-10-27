@@ -730,11 +730,16 @@ export default function ClickCollectManagement() {
                     
                     case 'order_collected':
                       const collectorInfo = [];
-                      if (details.collectorDetails) collectorInfo.push(`Collector: ${details.collectorDetails}`);
-                      if (details.alternateCollectorName) collectorInfo.push(`Third party: ${details.alternateCollectorName}`);
-                      if (details.staffInitials) collectorInfo.push(`Staff: ${details.staffInitials}`);
-                      if (details.signatureSaved) collectorInfo.push('Signature captured');
-                      return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(', ') : ''}`;
+                      if (details.collectorName) {
+                        collectorInfo.push(`Collected by: ${details.collectorName}${details.isThirdParty ? ' (Third Party)' : ''}`);
+                      }
+                      if (details.staffInitials) {
+                        collectorInfo.push(`Staff: ${details.staffInitials}`);
+                      }
+                      if (details.signatureId) {
+                        collectorInfo.push(`✓ Signature captured (ID: ${details.signatureId})`);
+                      }
+                      return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(' • ') : ''}`;
                     
                     case 'sms_sent':
                       return `Automated SMS reminder sent (Template: ${details.smsTemplate || 'N/A'})`;

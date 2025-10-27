@@ -16673,7 +16673,10 @@ ${urls}`
           action: 'order_collected',
           performedByEmail: currentUserEmail,
           details: {
-            collectorDetails: currentUserEmail,
+            collectorName: sanitizedUpdates.collectorName || order.collectorName || order.customerName,
+            staffInitials: sanitizedUpdates.collectorEmployeeInitials || currentUserEmail,
+            signatureId: sanitizedUpdates.signatureId || null,
+            isThirdParty: sanitizedUpdates.collectorName && sanitizedUpdates.collectorName !== order.customerName,
           },
         });
       }
