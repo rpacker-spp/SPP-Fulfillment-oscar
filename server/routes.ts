@@ -14758,6 +14758,30 @@ ${urls}`
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
       
+      // 🔄 CRITICAL FIX: Update local orders table with latest BigCommerce data
+      // This ensures webhooks keep our cache up-to-date even when delta sync misses updates
+      try {
+        console.log(`🔄 Syncing order ${orderId} to local database (status: ${order.status})`);
+        const existingOrder = await storage.getOrderByBigCommerceId(orderId);
+        
+        if (existingOrder) {
+          // Update existing order with latest status and details
+          await db
+            .update(orders)
+            .set({
+              orderStatus: order.status,
+              lastSyncedAt: new Date(),
+              bigcommerceModifiedAt: order.date_modified ? new Date(order.date_modified) : null
+            })
+            .where(eq(orders.bigcommerceOrderId, orderId));
+          console.log(`✅ Updated local order ${orderId} with status: ${order.status}`);
+        } else {
+          console.log(`ℹ️ Order ${orderId} not in local database - will be picked up by next sync`);
+        }
+      } catch (syncError) {
+        console.error(`⚠️ Failed to sync order ${orderId} to local database (non-critical):`, syncError);
+      }
+      
       // Sync customer data to CloudTalk (async, non-blocking)
       // This runs in the background and won't affect invoice processing
       try {
