@@ -495,7 +495,7 @@ export class B2BAutomationService {
       // Check if we've already sent a manual intervention notification for this quote
       const existingLogs = await this.storage.getB2bAutomationLogsByQuoteId(quotePayload.id);
       const alreadyNotified = existingLogs?.some(log => 
-        log.status === 'manual_required' && log.notificationSent === true
+        (log.status === 'manual_required' || log.status === 'failed') && log.notificationSent === true
       );
       
       if (alreadyNotified) {
