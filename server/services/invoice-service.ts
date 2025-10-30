@@ -499,8 +499,23 @@ export async function sendInvoice(
     // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 7 days (unless manual override)
     if (!manualOverride) {
       try {
-        const order = await storage.getOrderByBigCommerceId(orderId);
-        if (order?.dateCreated) {
+        let order = await storage.getOrderByBigCommerceId(orderId);
+        
+        // If order not in local database, fetch from BigCommerce
+        if (!order) {
+          console.log(`📡 Order ${orderId} not in local database, fetching from BigCommerce for age verification...`);
+          const bcOrder = await fetchBigCommerceOrder(orderId);
+          const orderDate = new Date(bcOrder.date_created);
+          const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
+          
+          if (daysSinceOrder > 7) {
+            console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+            return {
+              success: false,
+              message: `Cannot send invoice for order older than 7 days (${daysSinceOrder} days old)`
+            };
+          }
+        } else if (order.dateCreated) {
           const orderDate = new Date(order.dateCreated);
           const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
           if (daysSinceOrder > 7) {
@@ -584,6 +599,7 @@ export async function sendInvoice(
     try {
       const order = await storage.getOrderByBigCommerceId(orderId);
       let paymentMethod = 'Online Payment'; // Default fallback
+      let bcOrder = null;
       
       console.log(`DEBUG: Fetching order data for ${orderId}:`, {
         orderFound: !!order,
@@ -592,36 +608,80 @@ export async function sendInvoice(
         dateCreated: order?.dateCreated
       });
       
-      // Fetch payment method from BigCommerce API (skip for SHOPIFY orders)
-      if (!orderId.startsWith('SHOPIFY-')) {
-        try {
-          const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-          const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-          
-          if (storeHash && accessToken) {
-            const response = await fetch(
-              `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
-              {
-                headers: {
-                  'X-Auth-Client': process.env.BIGCOMMERCE_CLIENT_ID || '',
-                  'X-Auth-Token': accessToken,
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-                }
-              }
-            );
+      // If order not in local database, fetch from BigCommerce
+      if (!order) {
+        console.log(`📡 Order ${orderId} not in local database, fetching from BigCommerce for email template...`);
+        bcOrder = await fetchBigCommerceOrder(orderId);
+        paymentMethod = bcOrder.payment_method || 'Online Payment';
+        
+        // Create order data from BigCommerce response
+        orderData = {
+          id: orderId,
+          date_created: bcOrder.date_created,
+          status: bcOrder.status || 'Pending',
+          total_inc_tax: bcOrder.total_inc_tax,
+          total_ex_tax: bcOrder.subtotal_ex_tax,
+          subtotal_inc_tax: bcOrder.subtotal_inc_tax,
+          subtotal_ex_tax: bcOrder.subtotal_ex_tax,
+          shipping_cost_inc_tax: bcOrder.shipping_cost_inc_tax,
+          shipping_cost_ex_tax: bcOrder.shipping_cost_ex_tax,
+          total_tax: bcOrder.total_tax,
+          payment_method: paymentMethod,
+          shipping_method: bcOrder.shipping_method || bcOrder.shipping_description,
+          billing_address: {
+            first_name: bcOrder.billing_address.first_name,
+            last_name: bcOrder.billing_address.last_name,
+            company: bcOrder.billing_address.company,
+            email: bcOrder.billing_address.email
+          },
+          shipping_addresses: bcOrder.shipping_addresses?.map(addr => ({
+            first_name: addr.first_name,
+            last_name: addr.last_name,
+            company: addr.company
+          })) || [],
+          shippingFirstName: bcOrder.shipping_addresses?.[0]?.first_name,
+          shippingLastName: bcOrder.shipping_addresses?.[0]?.last_name,
+          shippingCompany: bcOrder.shipping_addresses?.[0]?.company
+        };
+        
+        console.log(`✅ Order data fetched from BigCommerce:`, {
+          hasData: !!orderData,
+          totalIncTax: orderData.total_inc_tax,
+          dateCreated: orderData.date_created,
+          billingFirstName: orderData.billing_address?.first_name,
+          shippingFirstName: orderData.shippingFirstName
+        });
+      } else {
+        // Order found in local database, use it
+        // Fetch payment method from BigCommerce API (skip for SHOPIFY orders)
+        if (!orderId.startsWith('SHOPIFY-')) {
+          try {
+            const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+            const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
             
-            if (response.ok) {
-              const bcOrder = await response.json();
-              paymentMethod = bcOrder.payment_method || 'Online Payment';
+            if (storeHash && accessToken) {
+              const response = await fetch(
+                `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+                {
+                  headers: {
+                    'X-Auth-Client': process.env.BIGCOMMERCE_CLIENT_ID || '',
+                    'X-Auth-Token': accessToken,
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json'
+                  }
+                }
+              );
+              
+              if (response.ok) {
+                const bcOrderTemp = await response.json();
+                paymentMethod = bcOrderTemp.payment_method || 'Online Payment';
+              }
             }
+          } catch (apiError) {
+            console.log('Could not fetch payment method from BigCommerce, using default');
           }
-        } catch (apiError) {
-          console.log('Could not fetch payment method from BigCommerce, using default');
         }
-      }
-      
-      if (order) {
+        
         // Create order data object for email template with full order details
         orderData = {
           id: orderId,
@@ -656,38 +716,25 @@ export async function sendInvoice(
           shippingCompany: order.shippingCompany
         };
         
-        console.log(`DEBUG: Order data constructed:`, {
+        console.log(`DEBUG: Order data constructed from local database:`, {
           hasData: !!orderData,
           totalIncTax: orderData.total_inc_tax,
           dateCreated: orderData.date_created,
           billingFirstName: orderData.billing_address?.first_name,
           shippingFirstName: orderData.shippingFirstName
         });
-      } else {
-        console.log(`DEBUG: No order found for ${orderId}, creating fallback data`);
-        // Create fallback data from invoice if order not found
-        
-        orderData = {
-          id: orderId,
-          date_created: invoice.createdAt?.toISOString(),
-          total_inc_tax: invoice.totals?.grandTotal,
-          payment_method: paymentMethod,
-          billing_address: {
-            first_name: 'Valued',
-            last_name: 'Customer',
-            email: invoice.billingEmail
-          }
-        };
       }
     } catch (error) {
       console.error('Error fetching order data for email template:', error);
-      // Create minimal fallback data
+      // Create minimal fallback data from invoice as last resort
       orderData = {
         id: orderId,
-        payment_method: 'Online Payment',
+        date_created: invoice.createdAt?.toISOString(),
+        total_inc_tax: invoice.totals?.grandTotal,
+        payment_method: invoice.paymentMethod || 'Online Payment',
         billing_address: {
-          first_name: 'Valued',
-          last_name: 'Customer',
+          first_name: invoice.billingDetails?.firstName || 'Valued',
+          last_name: invoice.billingDetails?.lastName || 'Customer',
           email: invoice.billingEmail
         }
       };
