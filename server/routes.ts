@@ -13299,12 +13299,10 @@ ${urls}`
   
   // Create and send invoice for an order
   app.post('/api/invoices/create', isAuthenticated, async (req, res) => {
+    const { orderId: rawOrderId, sendEmail, toEmail, ccEmail } = req.body;
+    const orderId = rawOrderId?.trim();
+    
     try {
-      const { orderId: rawOrderId, sendEmail, toEmail, ccEmail } = req.body;
-      
-      // Trim whitespace and tab characters from order ID
-      const orderId = rawOrderId?.trim();
-      
       if (!orderId) {
         return res.status(400).json({ message: "Order ID is required" });
       }
@@ -13324,7 +13322,7 @@ ${urls}`
         res.json(result);
       }
     } catch (error: any) {
-      console.error(`❌ ERROR creating invoice for order ${orderId}:`, {
+      console.error(`❌ ERROR creating invoice for order ${orderId || 'unknown'}:`, {
         name: error.name,
         message: error.message,
         stack: error.stack?.split('\n').slice(0, 3).join('\n'),
@@ -13336,10 +13334,12 @@ ${urls}`
       let statusCode = 500;
       
       if (error.message?.includes('not found') || error.message?.includes('404')) {
-        userMessage = `Order ${orderId} not found in BigCommerce. It may have been deleted or the order number is incorrect.`;
+        userMessage = orderId 
+          ? `Order ${orderId} not found in BigCommerce. It may have been deleted or the order number is incorrect.`
+          : 'Order not found in BigCommerce';
         statusCode = 404;
       } else if (error.message?.includes('Invalid order ID') || error.message?.includes('400')) {
-        userMessage = `Invalid order ID format: ${orderId}`;
+        userMessage = orderId ? `Invalid order ID format: ${orderId}` : 'Invalid order ID format';
         statusCode = 400;
       } else if (error.message?.includes('Authentication') || error.message?.includes('401') || error.message?.includes('403')) {
         userMessage = 'BigCommerce API authentication failed. Please check API credentials.';
@@ -13356,7 +13356,7 @@ ${urls}`
         success: false,
         message: userMessage, 
         error: error.message,
-        orderId 
+        ...(orderId && { orderId })
       });
     }
   });
