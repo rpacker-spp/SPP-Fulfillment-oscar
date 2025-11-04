@@ -288,7 +288,16 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     // Validate order status - prevent invoice generation for declined/cancelled orders
     // Allow draft creation for "Incomplete" orders when allowDraft=true (for delayed processing)
     const invalidStatuses = ['Declined', 'Cancelled', 'Disputed'];
-    const isBankDeposit = order.payment_method?.toLowerCase().includes('bank') || order.payment_method?.toLowerCase().includes('deposit');
+    
+    // Check for payment methods that allow "Awaiting Payment" status
+    const paymentMethod = order.payment_method?.toLowerCase() || '';
+    const isPayLaterMethod = paymentMethod.includes('bank') || 
+                            paymentMethod.includes('deposit') || 
+                            paymentMethod.includes('cheque') || 
+                            paymentMethod.includes('check') ||
+                            paymentMethod.includes('money order') || 
+                            paymentMethod.includes('purchase order') ||
+                            paymentMethod.includes('po');
     
     if (order.status && invalidStatuses.includes(order.status)) {
       return {
@@ -308,11 +317,11 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       console.log(`📝 Creating draft invoice for incomplete order ${orderId}`);
     }
     
-    // Allow "Awaiting Payment" only for Bank Deposit orders (unless allowDraft)
-    if (order.status === 'Awaiting Payment' && !isBankDeposit && !allowDraft) {
+    // Allow "Awaiting Payment" only for pay-later payment methods (Bank Deposit, Cheque, Money Order, PO)
+    if (order.status === 'Awaiting Payment' && !isPayLaterMethod && !allowDraft) {
       return {
         success: false,
-        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only bank deposit orders awaiting payment can have invoices generated.`
+        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only bank deposit, cheque, money order, or purchase order payments awaiting payment can have invoices generated. Payment method: ${order.payment_method}`
       };
     }
     
