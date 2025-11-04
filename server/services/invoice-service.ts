@@ -285,9 +285,10 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       };
     }
     
-    // Validate order status - prevent invoice generation for declined/cancelled orders
+    // Validate order status - prevent invoice generation for declined/cancelled/pending orders
     // Allow draft creation for "Incomplete" orders when allowDraft=true (for delayed processing)
-    const invalidStatuses = ['Declined', 'Cancelled', 'Disputed'];
+    // Pending orders are not confirmed yet - wait until they move to "Order Confirmed", "Awaiting Shipment", etc.
+    const invalidStatuses = ['Declined', 'Cancelled', 'Disputed', 'Pending'];
     
     // Check for payment methods that allow "Awaiting Payment" status
     const paymentMethod = order.payment_method?.toLowerCase() || '';
