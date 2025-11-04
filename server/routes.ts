@@ -13309,21 +13309,54 @@ ${urls}`
         return res.status(400).json({ message: "Order ID is required" });
       }
       
+      console.log(`📝 Manual invoice creation requested for order ${orderId} by ${req.user?.email}`);
+      console.log(`   - Send email: ${sendEmail}, To: ${toEmail || 'default'}, CC: ${ccEmail || 'none'}`);
+      
       const { createInvoice, sendInvoice } = await import('./services/invoice-service');
       
       if (sendEmail) {
         const result = await sendInvoice(orderId, toEmail, ccEmail, false, req.user?.email, true);
+        console.log(`✅ Invoice send result for order ${orderId}:`, result.success ? 'SUCCESS' : 'FAILED');
         res.json(result);
       } else {
         const result = await createInvoice(orderId);
+        console.log(`✅ Invoice creation result for order ${orderId}:`, result.success ? 'SUCCESS' : 'FAILED');
         res.json(result);
       }
     } catch (error: any) {
-      console.error('Error creating invoice:', error);
-      res.status(500).json({ 
+      console.error(`❌ ERROR creating invoice for order ${orderId}:`, {
+        name: error.name,
+        message: error.message,
+        stack: error.stack?.split('\n').slice(0, 3).join('\n'),
+        user: req.user?.email
+      });
+      
+      // Provide more specific error messages based on common issues
+      let userMessage = "Failed to create invoice";
+      let statusCode = 500;
+      
+      if (error.message?.includes('not found') || error.message?.includes('404')) {
+        userMessage = `Order ${orderId} not found in BigCommerce. It may have been deleted or the order number is incorrect.`;
+        statusCode = 404;
+      } else if (error.message?.includes('Invalid order ID') || error.message?.includes('400')) {
+        userMessage = `Invalid order ID format: ${orderId}`;
+        statusCode = 400;
+      } else if (error.message?.includes('Authentication') || error.message?.includes('401') || error.message?.includes('403')) {
+        userMessage = 'BigCommerce API authentication failed. Please check API credentials.';
+        statusCode = 500;
+      } else if (error.message?.includes('eBay') || error.message?.includes('SHOPIFY')) {
+        userMessage = error.message;
+        statusCode = 400;
+      } else if (error.message?.includes('Cannot generate invoice')) {
+        userMessage = error.message;
+        statusCode = 400;
+      }
+      
+      res.status(statusCode).json({ 
         success: false,
-        message: "Failed to create invoice", 
-        error: error.message 
+        message: userMessage, 
+        error: error.message,
+        orderId 
       });
     }
   });
