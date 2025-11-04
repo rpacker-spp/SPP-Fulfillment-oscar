@@ -384,6 +384,7 @@ export interface IStorage {
   // Invoice history operations
   createInvoiceHistory(history: InsertInvoiceHistory): Promise<InvoiceHistory>;
   getInvoiceHistory(invoiceId: number): Promise<InvoiceHistory[]>;
+  getInvoiceHistoryByOrderId(orderId: string): Promise<InvoiceHistory[]>;
   
   // Invoice settings operations
   getInvoiceSetting(key: string): Promise<InvoiceSettings | undefined>;
@@ -2192,6 +2193,35 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(invoiceHistory)
       .where(eq(invoiceHistory.invoiceId, invoiceId))
+      .orderBy(desc(invoiceHistory.createdAt));
+  }
+  
+  async getInvoiceHistoryByOrderId(orderId: string): Promise<InvoiceHistory[]> {
+    return db
+      .select({
+        id: invoiceHistory.id,
+        invoiceId: invoiceHistory.invoiceId,
+        action: invoiceHistory.action,
+        sentTo: invoiceHistory.sentTo,
+        sentCc: invoiceHistory.sentCc,
+        emailStatus: invoiceHistory.emailStatus,
+        emailError: invoiceHistory.emailError,
+        sendgridMessageId: invoiceHistory.sendgridMessageId,
+        readAt: invoiceHistory.readAt,
+        readCount: invoiceHistory.readCount,
+        lastReadAt: invoiceHistory.lastReadAt,
+        readConfirmed: invoiceHistory.readConfirmed,
+        linksClicked: invoiceHistory.linksClicked,
+        timeSpentReading: invoiceHistory.timeSpentReading,
+        userAgent: invoiceHistory.userAgent,
+        ipAddress: invoiceHistory.ipAddress,
+        notes: invoiceHistory.notes,
+        performedBy: invoiceHistory.performedBy,
+        createdAt: invoiceHistory.createdAt
+      })
+      .from(invoiceHistory)
+      .innerJoin(invoices, eq(invoiceHistory.invoiceId, invoices.id))
+      .where(eq(invoices.orderId, orderId))
       .orderBy(desc(invoiceHistory.createdAt));
   }
   
