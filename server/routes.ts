@@ -14992,21 +14992,29 @@ ${urls}`
       }
       
       // CRITICAL EARLY CHECK: Has invoice already been sent for this order?
-      // This prevents race conditions from multiple near-simultaneous webhooks
+      // This prevents duplicate sends from status updates (e.g., Pending → Awaiting Fulfillment → Shipped → Completed)
+      // Invoice should only send ONCE per order, regardless of status changes
       const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
       if (existingInvoice) {
         const invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
-        const recentSends = invoiceHistory.filter(h => {
-          if (h.action !== 'sent' || !h.createdAt) return false;
-          const thirtyMinutesAgo = new Date(Date.now() - 30 * 60 * 1000);
-          return h.createdAt > thirtyMinutesAgo;
-        });
+        const alreadySent = invoiceHistory.some(h => h.action === 'sent');
         
-        if (recentSends.length > 0) {
-          const lastSend = recentSends[recentSends.length - 1];
-          const minutesAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / 60000);
-          console.log(`🛑 EARLY SKIP: Invoice already sent ${minutesAgo}min ago for order ${orderId} - blocking duplicate webhook`);
+        if (alreadySent) {
+          const lastSend = invoiceHistory.filter(h => h.action === 'sent').sort((a, b) => 
+            (b.createdAt?.getTime() || 0) - (a.createdAt?.getTime() || 0)
+          )[0];
+          
+          if (lastSend?.createdAt) {
+            const daysAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / (24 * 60 * 60 * 1000));
+            const hoursAgo = Math.floor((Date.now() - lastSend.createdAt.getTime()) / (60 * 60 * 1000));
+            const timeAgo = daysAgo > 0 ? `${daysAgo} day(s) ago` : `${hoursAgo} hour(s) ago`;
+            console.log(`🛑 SKIP: Invoice already sent ${timeAgo} for order ${orderId} (status: ${order.status}) - will not resend on status update`);
+          } else {
+            console.log(`🛑 SKIP: Invoice already sent for order ${orderId} (status: ${order.status}) - will not resend on status update`);
+          }
+          
           webhookLog.shouldGenerateInvoice = false;
+          webhookLog.skipReason = 'invoice_already_sent';
           webhookLog.processingTime = Date.now() - startTime;
           await storage.createWebhookLog(webhookLog);
           return;
