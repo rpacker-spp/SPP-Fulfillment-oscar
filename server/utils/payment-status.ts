@@ -3,14 +3,16 @@
 
 export interface PaymentStatusResult {
   isPaid: boolean;
-  paymentStatus: 'paid' | 'unpaid';
+  paymentStatus: 'paid' | 'unpaid' | 'manual';
   displayText: string;
 }
 
 /**
  * Determines payment status based on payment method
- * User requirements: Money Order, Cheque, Check, Bank Deposit, Manual = unpaid
- * All others (Credit Card, PayPal, etc.) = paid
+ * User requirements:
+ * - Money Order, Check/Cheque, Purchase Order/PO, Bank Deposit = unpaid
+ * - "Manual" = show order details only (not marked paid/unpaid)
+ * - All others (Credit Card, PayPal, etc.) = paid
  */
 export function determinePaymentStatus(paymentMethod: string | null | undefined): PaymentStatusResult {
   if (!paymentMethod) {
@@ -23,24 +25,23 @@ export function determinePaymentStatus(paymentMethod: string | null | undefined)
 
   const method = paymentMethod.toLowerCase().trim();
   
+  // Special case: "Manual" shows order details without paid/unpaid status
+  if (method === 'manual') {
+    return {
+      isPaid: false, // Treat as unpaid for sweep logic (require historical check)
+      paymentStatus: 'manual',
+      displayText: 'Manual'
+    };
+  }
+  
   // Define unpaid payment methods as specified by user
   const unpaidMethods = [
     'money order',
     'cheque', 
     'check',
     'bank deposit',
-    'bank transfer', 
-    'manual',
-    'cash on delivery',
-    'cod',
-    'direct deposit',
-    'bank draft',
-    'electronic funds transfer',
-    'eft',
     'purchase order',
-    'approved credit',
-    'credit account',
-    'invoice'
+    'po'
   ];
   
   // Check if payment method matches any unpaid method
@@ -86,7 +87,7 @@ export function isGeat2GoAccount(email: string | null | undefined): boolean {
 export function getPaymentStatusString(
   paymentMethod: string | null | undefined, 
   billingEmail?: string | null
-): 'paid' | 'unpaid' {
+): 'paid' | 'unpaid' | 'manual' {
   // Geat2Go accounts are always UNPAID regardless of payment method
   if (billingEmail && isGeat2GoAccount(billingEmail)) {
     return 'unpaid';
