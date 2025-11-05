@@ -1099,13 +1099,9 @@ SuperPharmacyPlus Team`;
                 <div className="flex justify-center py-8">
                   <Loader2 className="h-8 w-8 animate-spin" />
                 </div>
-              ) : (invoices as any[]).length === 0 ? (
-                <div className="text-center py-8 text-gray-500">
-                  No invoices found. Create your first invoice to get started.
-                </div>
               ) : (
                 <div className="space-y-6">
-                  {/* Search and Filters Section */}
+                  {/* Search and Filters Section - Always Visible */}
                   <div className="p-4 bg-gray-50 border rounded-lg space-y-4">
                     {/* Bulk Actions Toolbar */}
                     <div className="flex justify-between items-center">
@@ -1260,175 +1256,184 @@ SuperPharmacyPlus Team`;
                       </div>
 
                       {/* Results Info and Page Size */}
-                      <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center text-sm text-gray-600">
-                        <span>
-                          Showing {Math.min((currentPage - 1) * pageSize + 1, totalInvoices)} to {Math.min(currentPage * pageSize, totalInvoices)} of {totalInvoices} invoices
-                        </span>
-                        <div className="flex items-center gap-2">
-                          <span>Show:</span>
-                          <Select value={pageSize.toString()} onValueChange={(value) => {
-                            setPageSize(parseInt(value));
-                            setCurrentPage(1);
-                          }}>
-                            <SelectTrigger className="w-20 bg-white">
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              <SelectItem value="10">10</SelectItem>
-                              <SelectItem value="20">20</SelectItem>
-                              <SelectItem value="50">50</SelectItem>
-                              <SelectItem value="100">100</SelectItem>
-                            </SelectContent>
-                          </Select>
+                      {totalInvoices > 0 && (
+                        <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center text-sm text-gray-600">
+                          <span>
+                            Showing {Math.min((currentPage - 1) * pageSize + 1, totalInvoices)} to {Math.min(currentPage * pageSize, totalInvoices)} of {totalInvoices} invoices
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <span>Show:</span>
+                            <Select value={pageSize.toString()} onValueChange={(value) => {
+                              setPageSize(parseInt(value));
+                              setCurrentPage(1);
+                            }}>
+                              <SelectTrigger className="w-20 bg-white">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="10">10</SelectItem>
+                                <SelectItem value="20">20</SelectItem>
+                                <SelectItem value="50">50</SelectItem>
+                                <SelectItem value="100">100</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
                         </div>
-                      </div>
+                      )}
                     </div>
                   </div>
 
-                  {/* Results Table */}
-
-                  <div className="w-full">
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead className="w-8 p-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={toggleSelectAll}
-                              className="p-0 h-auto"
-                            >
-                              {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
-                                <Check className="h-3 w-3" />
-                              ) : (
-                                <div className="h-3 w-3 border rounded-sm" />
-                              )}
-                            </Button>
-                          </TableHead>
-                          <TableHead className="w-20 p-2">Order</TableHead>
-                          <TableHead className="p-2">Customer</TableHead>
-                          <TableHead className="hidden md:table-cell w-20 p-2">Total</TableHead>
-                          <TableHead className="w-16 p-2">Status</TableHead>
-                          <TableHead className="hidden xl:table-cell w-20 p-2">Created</TableHead>
-                          <TableHead className="hidden 2xl:table-cell w-24 p-2">Last Sent</TableHead>
-                          <TableHead className="w-16 p-2">Actions</TableHead>
-                        </TableRow>
-                      </TableHeader>
-                    <TableBody>
-                      {(invoices as any[]).map((invoice: any) => (
-                          <TableRow key={invoice.id}>
-                          <TableCell className="p-2">
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              onClick={() => toggleInvoiceSelection(invoice.id)}
-                              className="p-0 h-auto"
-                            >
-                              {selectedInvoices.includes(invoice.id) ? (
-                                <Check className="h-3 w-3" />
-                              ) : (
-                                <div className="h-3 w-3 border rounded-sm" />
-                              )}
-                            </Button>
-                          </TableCell>
-                          <TableCell className="font-medium p-2">
-                            <div className="text-xs">#{invoice.orderId}</div>
-                          </TableCell>
-                          <TableCell className="p-2">
-                            <div className="min-w-0 max-w-48">
-                              <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
-                              <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
-                            </div>
-                          </TableCell>
-                          <TableCell className="hidden md:table-cell p-2">
-                            <div className="text-sm font-medium">{formatCurrency(invoice.totals?.grandTotal || 0)}</div>
-                          </TableCell>
-                          <TableCell className="p-2">{getStatusBadge(invoice)}</TableCell>
-                          <TableCell className="hidden xl:table-cell p-2">
-                            <div className="text-xs">{format(new Date(invoice.createdAt), 'dd/MM')}</div>
-                          </TableCell>
-                          <TableCell className="hidden 2xl:table-cell p-2">
-                            <div className="text-xs">
-                              {invoice.lastSentAt
-                                ? format(new Date(invoice.lastSentAt), 'dd/MM HH:mm')
-                                : '-'}
-                            </div>
-                          </TableCell>
-                          <TableCell className="p-2">
-                            <InvoiceActions invoice={invoice} />
-                          </TableCell>
-                        </TableRow>
-                      ))}
-                    </TableBody>
-                    </Table>
-                  </div>
-
-                  {/* Pagination Controls */}
-                  {totalPages > 1 && (
-                    <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mt-6 pt-4 border-t">
-                      <div className="text-sm text-gray-600">
-                        Page {currentPage} of {totalPages}
+                  {/* Results Section */}
+                  {(invoices as any[]).length === 0 ? (
+                    <div className="text-center py-8 text-gray-500 border rounded-lg bg-white">
+                      No invoices found{searchTerm ? ' matching your search' : ''}. {!searchTerm && 'Create your first invoice to get started.'}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="w-full">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead className="w-8 p-2">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={toggleSelectAll}
+                                  className="p-0 h-auto"
+                                >
+                                  {selectedInvoices.length === (invoices as any[]).length && (invoices as any[]).length > 0 ? (
+                                    <Check className="h-3 w-3" />
+                                  ) : (
+                                    <div className="h-3 w-3 border rounded-sm" />
+                                  )}
+                                </Button>
+                              </TableHead>
+                              <TableHead className="w-20 p-2">Order</TableHead>
+                              <TableHead className="p-2">Customer</TableHead>
+                              <TableHead className="hidden md:table-cell w-20 p-2">Total</TableHead>
+                              <TableHead className="w-16 p-2">Status</TableHead>
+                              <TableHead className="hidden xl:table-cell w-20 p-2">Created</TableHead>
+                              <TableHead className="hidden 2xl:table-cell w-24 p-2">Last Sent</TableHead>
+                              <TableHead className="w-16 p-2">Actions</TableHead>
+                            </TableRow>
+                          </TableHeader>
+                          <TableBody>
+                            {(invoices as any[]).map((invoice: any) => (
+                              <TableRow key={invoice.id}>
+                                <TableCell className="p-2">
+                                  <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => toggleInvoiceSelection(invoice.id)}
+                                    className="p-0 h-auto"
+                                  >
+                                    {selectedInvoices.includes(invoice.id) ? (
+                                      <Check className="h-3 w-3" />
+                                    ) : (
+                                      <div className="h-3 w-3 border rounded-sm" />
+                                    )}
+                                  </Button>
+                                </TableCell>
+                                <TableCell className="font-medium p-2">
+                                  <div className="text-xs">#{invoice.orderId}</div>
+                                </TableCell>
+                                <TableCell className="p-2">
+                                  <div className="min-w-0 max-w-48">
+                                    <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
+                                    <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
+                                  </div>
+                                </TableCell>
+                                <TableCell className="hidden md:table-cell p-2">
+                                  <div className="text-sm font-medium">{formatCurrency(invoice.totals?.grandTotal || 0)}</div>
+                                </TableCell>
+                                <TableCell className="p-2">{getStatusBadge(invoice)}</TableCell>
+                                <TableCell className="hidden xl:table-cell p-2">
+                                  <div className="text-xs">{format(new Date(invoice.createdAt), 'dd/MM')}</div>
+                                </TableCell>
+                                <TableCell className="hidden 2xl:table-cell p-2">
+                                  <div className="text-xs">
+                                    {invoice.lastSentAt
+                                      ? format(new Date(invoice.lastSentAt), 'dd/MM HH:mm')
+                                      : '-'}
+                                  </div>
+                                </TableCell>
+                                <TableCell className="p-2">
+                                  <InvoiceActions invoice={invoice} />
+                                </TableCell>
+                              </TableRow>
+                            ))}
+                          </TableBody>
+                        </Table>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(1)}
-                          disabled={currentPage === 1}
-                          className="hidden sm:flex"
-                        >
-                          First
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                          disabled={currentPage === 1}
-                        >
-                          <ChevronLeft className="h-4 w-4" />
-                          Previous
-                        </Button>
-                        
-                        {/* Page numbers */}
-                        <div className="flex gap-1">
-                          {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-                            const pageNum = Math.max(1, Math.min(totalPages - 4, currentPage - 2)) + i;
-                            if (pageNum > totalPages) return null;
+
+                      {/* Pagination Controls */}
+                      {totalPages > 1 && (
+                        <div className="flex flex-col sm:flex-row gap-4 items-center justify-between mt-6 pt-4 border-t">
+                          <div className="text-sm text-gray-600">
+                            Page {currentPage} of {totalPages}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setCurrentPage(1)}
+                              disabled={currentPage === 1}
+                              className="hidden sm:flex"
+                            >
+                              First
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
+                              disabled={currentPage === 1}
+                            >
+                              <ChevronLeft className="h-4 w-4" />
+                              Previous
+                            </Button>
                             
-                            return (
-                              <Button
-                                key={pageNum}
-                                variant={pageNum === currentPage ? "default" : "outline"}
-                                size="sm"
-                                onClick={() => setCurrentPage(pageNum)}
-                                className="w-10"
-                              >
-                                {pageNum}
-                              </Button>
-                            );
-                          })}
-                        </div>
+                            {/* Page numbers */}
+                            <div className="flex gap-1">
+                              {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
+                                const pageNum = Math.max(1, Math.min(totalPages - 4, currentPage - 2)) + i;
+                                if (pageNum > totalPages) return null;
+                                
+                                return (
+                                  <Button
+                                    key={pageNum}
+                                    variant={pageNum === currentPage ? "default" : "outline"}
+                                    size="sm"
+                                    onClick={() => setCurrentPage(pageNum)}
+                                    className="w-10"
+                                  >
+                                    {pageNum}
+                                  </Button>
+                                );
+                              })}
+                            </div>
 
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                          disabled={currentPage === totalPages}
-                        >
-                          Next
-                          <ChevronRight className="h-4 w-4" />
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setCurrentPage(totalPages)}
-                          disabled={currentPage === totalPages}
-                          className="hidden sm:flex"
-                        >
-                          Last
-                        </Button>
-                      </div>
-                    </div>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
+                              disabled={currentPage === totalPages}
+                            >
+                              Next
+                              <ChevronRight className="h-4 w-4" />
+                            </Button>
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setCurrentPage(totalPages)}
+                              disabled={currentPage === totalPages}
+                              className="hidden sm:flex"
+                            >
+                              Last
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               )}
