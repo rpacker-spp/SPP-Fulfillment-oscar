@@ -74,11 +74,22 @@ export async function setupAuth(app: Express) {
 
   // Configure Google OAuth Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
+    // Build absolute callback URL for Google OAuth
+    // Use https for Replit domains, http for localhost
+    const isReplit = process.env.REPL_SLUG && process.env.REPL_OWNER;
+    const protocol = isReplit ? 'https' : 'http';
+    const host = isReplit
+      ? `${process.env.REPL_SLUG}.${process.env.REPL_OWNER}.repl.co`
+      : 'localhost:5000';
+    const callbackURL = `${protocol}://${host}/api/auth/google/callback`;
+    
+    console.log(`🔐 Google OAuth callback URL: ${callbackURL}`);
+    
     passport.use(new GoogleStrategy(
       {
         clientID: process.env.GOOGLE_CLIENT_ID,
         clientSecret: process.env.GOOGLE_CLIENT_SECRET,
-        callbackURL: "/api/auth/google/callback"
+        callbackURL: callbackURL
       },
       async (accessToken, refreshToken, profile, done) => {
         try {

@@ -278,7 +278,7 @@ export class InvoiceSweepService {
           
           // Skip eBay orders - they are excluded from invoicing
           const customerEmail = order.customerEmail || order.customer_email;
-          if (customerEmail && customerEmail.toLowerCase().includes('@ebay.com')) {
+          if (customerEmail && customerEmail.toLowerCase().includes('ebay.com')) {
             console.log(`⏭️ Skipping EBAY order ${orderId} - eBay email excluded (${customerEmail})`);
             continue;
           }
