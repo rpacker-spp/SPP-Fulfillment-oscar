@@ -310,23 +310,42 @@ export class InvoiceSweepService {
           if (isGeat2GoAccount(customerEmail)) {
             console.log(`✅ Processing GEAT2GO order ${orderId} - always UNPAID (email: ${customerEmail})`);
           }
-          // 🔧 FIXED: Process completed orders - they need invoices for customer records
+          // 🔧 Process completed orders - they need invoices for customer records
           else if (orderStatus.toLowerCase().includes('completed')) {
             console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
             // Skip payment method checks for completed orders - they always need invoices
           }
-          // 🔧 FIXED: Process Shipped orders - they're always paid (payment completed before shipping)
-          else if (orderStatus.toLowerCase().includes('shipped')) {
-            console.log(`✅ Processing SHIPPED order ${orderId} - payment completed (status: ${orderStatus})`);
-            // Shipped orders are always paid - skip payment method checks
-          }
-          // Process "Awaiting Fulfillment" orders - these are paid and need invoices
-          else if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
-            console.log(`✅ Processing PAID order ${orderId} - awaiting fulfillment (status: ${orderStatus})`);
-          }
-          // Process "Awaiting Shipment" orders - these are paid and ready to ship
-          else if (orderStatus.toLowerCase().includes('awaiting shipment')) {
-            console.log(`✅ Processing PAID order ${orderId} - awaiting shipment (status: ${orderStatus})`);
+          // 🔧 CRITICAL: For Shipped/Awaiting Fulfillment/Awaiting Shipment - check payment method type
+          // Manual payment methods (30-day accounts) might still be awaiting payment even when shipped
+          else if (
+            orderStatus.toLowerCase().includes('shipped') ||
+            orderStatus.toLowerCase().includes('awaiting fulfillment') ||
+            orderStatus.toLowerCase().includes('awaiting shipment')
+          ) {
+            // If paid by Credit Card/PayPal/etc, always process
+            if (isPaymentMethodPaid(paymentMethod)) {
+              console.log(`✅ Processing order ${orderId} - paid method (status: ${orderStatus}, payment: ${paymentMethod})`);
+            }
+            // If manual payment method (Cheque, Money Order, 30-day account), check history
+            else {
+              // Check if order WAS EVER "Awaiting Payment"
+              const isCurrentlyAwaitingPayment = orderStatus.toLowerCase().includes('awaiting payment');
+              let wasEverAwaitingPayment = isCurrentlyAwaitingPayment;
+              
+              if (!isCurrentlyAwaitingPayment) {
+                const { storage } = await import('../storage');
+                const webhookEvents = await storage.getWebhookEventsByOrderId(orderId);
+                wasEverAwaitingPayment = webhookEvents.some(event => 
+                  event.orderStatus?.toLowerCase().includes('awaiting payment')
+                );
+              }
+              
+              if (wasEverAwaitingPayment) {
+                console.log(`⏭️ Skipping order ${orderId} - manual payment method still awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
+                continue;
+              }
+              console.log(`✅ Processing order ${orderId} - manual payment completed (status: ${orderStatus}, payment: ${paymentMethod})`);
+            }
           }
           // Process unpaid orders - check if order WAS EVER "Awaiting Payment" (even briefly)
           // This catches cheque/money order payments that auto-transition from "Awaiting Payment" → "Order Confirmed"
