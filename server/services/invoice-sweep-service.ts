@@ -315,6 +315,11 @@ export class InvoiceSweepService {
             console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
             // Skip payment method checks for completed orders - they always need invoices
           }
+          // 🔧 FIXED: Process Shipped orders - they're always paid (payment completed before shipping)
+          else if (orderStatus.toLowerCase().includes('shipped')) {
+            console.log(`✅ Processing SHIPPED order ${orderId} - payment completed (status: ${orderStatus})`);
+            // Shipped orders are always paid - skip payment method checks
+          }
           // Process "Awaiting Fulfillment" orders - these are paid and need invoices
           else if (orderStatus.toLowerCase().includes('awaiting fulfillment')) {
             console.log(`✅ Processing PAID order ${orderId} - awaiting fulfillment (status: ${orderStatus})`);
@@ -323,13 +328,27 @@ export class InvoiceSweepService {
           else if (orderStatus.toLowerCase().includes('awaiting shipment')) {
             console.log(`✅ Processing PAID order ${orderId} - awaiting shipment (status: ${orderStatus})`);
           }
-          // Process unpaid orders only if "awaiting payment"
+          // Process unpaid orders - check if order WAS EVER "Awaiting Payment" (even briefly)
+          // This catches cheque/money order payments that auto-transition from "Awaiting Payment" → "Order Confirmed"
           else if (!isPaymentMethodPaid(paymentMethod)) {
-            if (!orderStatus.toLowerCase().includes('awaiting payment')) {
-              console.log(`⏭️ Skipping UNPAID order ${orderId} - not awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
+            // Check current status first
+            const isCurrentlyAwaitingPayment = orderStatus.toLowerCase().includes('awaiting payment');
+            
+            // If not currently awaiting payment, check webhook history
+            let wasEverAwaitingPayment = isCurrentlyAwaitingPayment;
+            if (!isCurrentlyAwaitingPayment) {
+              const { storage } = await import('../storage');
+              const webhookEvents = await storage.getWebhookEventsByOrderId(orderId);
+              wasEverAwaitingPayment = webhookEvents.some(event => 
+                event.orderStatus?.toLowerCase().includes('awaiting payment')
+              );
+            }
+            
+            if (!wasEverAwaitingPayment) {
+              console.log(`⏭️ Skipping UNPAID order ${orderId} - never awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
               continue;
             }
-            console.log(`✅ Processing UNPAID order ${orderId} - awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
+            console.log(`✅ Processing UNPAID order ${orderId} - was awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
           }
           // Process other paid orders
           else {

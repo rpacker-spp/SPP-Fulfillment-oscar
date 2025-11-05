@@ -585,6 +585,7 @@ class SyncService {
                     orderStatus: bcOrder.status,
                     orderTotal: bcOrder.total_inc_tax?.toString(),
                     shippingMethod: shippingMethod,
+                    paymentMethod: bcOrder.payment_method || null,
                     // Financial details
                     subtotalExTax: bcOrder.subtotal_ex_tax?.toString(),
                     subtotalIncTax: bcOrder.subtotal_inc_tax?.toString(),
@@ -636,6 +637,7 @@ class SyncService {
                   orderStatus: bcOrder.status,
                   orderTotal: bcOrder.total_inc_tax?.toString(),
                   shippingMethod: shippingMethod,
+                  paymentMethod: bcOrder.payment_method || null,
                   // Financial details
                   subtotalExTax: bcOrder.subtotal_ex_tax?.toString(),
                   subtotalIncTax: bcOrder.subtotal_inc_tax?.toString(),

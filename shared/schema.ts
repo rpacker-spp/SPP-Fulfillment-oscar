@@ -33,6 +33,7 @@ export const orders = pgTable("orders", {
   orderStatus: text("order_status"), // Cache BigCommerce order status
   orderTotal: numeric("order_total"), // Cache order total for quick queries
   shippingMethod: text("shipping_method"), // Cache shipping method from BigCommerce
+  paymentMethod: text("payment_method"), // Cache payment method from BigCommerce
   // Order financial details
   subtotalExTax: numeric("subtotal_ex_tax"),
   subtotalIncTax: numeric("subtotal_inc_tax"),

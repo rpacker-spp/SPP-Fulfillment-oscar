@@ -14844,17 +14844,27 @@ ${urls}`
     try {
       console.log(`🔄 Processing ${scope} for order ${orderId} (hash: ${webhookHash || 'none'})`);
       
+      // Determine event type from scope
+      const eventType = scope.includes('statusUpdated') ? 'statusUpdated' : 'created';
+      
+      // Check for duplicate webhook events and get previous status FIRST
+      const existingEvents = await storage.getWebhookEventsByOrderId(orderId);
+      console.log(`📋 Found ${existingEvents.length} previous webhook events for order ${orderId}`);
+      
+      // Get previous status from most recent event (sorted by createdAt descending in storage)
+      const previousStatus = existingEvents.length > 0 ? existingEvents[0].orderStatus : null;
+      
       // CRITICAL: Record webhook event FIRST to prevent duplicate processing
       // This creates a database row that other concurrent webhooks will see
       if (webhookHash) {
         try {
           await storage.createWebhookEvent({
             orderId,
-            eventType: scope.includes('statusUpdated') ? 'statusUpdated' : 'created',
+            eventType,
             scope,
             webhookHash,
             orderStatus: 'pending', // Will update after fetching order
-            previousStatus: null,
+            previousStatus, // Track previous status from history
             invoiceGenerated: false
           });
         } catch (error: any) {
@@ -14873,13 +14883,6 @@ ${urls}`
       // Import services
       const { fetchBigCommerceOrder, sendInvoice } = await import('./services/invoice-service');
       
-      // Determine event type from scope
-      const eventType = scope.includes('statusUpdated') ? 'statusUpdated' : 'created';
-      
-      // Check for duplicate webhook events
-      const existingEvents = await storage.getWebhookEventsByOrderId(orderId);
-      console.log(`📋 Found ${existingEvents.length} previous webhook events for order ${orderId}`);
-      
       // Fetch complete order details from BigCommerce
       const order = await fetchBigCommerceOrder(orderId);
       
@@ -14893,16 +14896,17 @@ ${urls}`
         const existingOrder = await storage.getOrderByBigCommerceId(orderId);
         
         if (existingOrder) {
-          // Update existing order with latest status and details
+          // Update existing order with latest status, payment method, and details
           await db
             .update(orders)
             .set({
               orderStatus: order.status,
+              paymentMethod: order.payment_method || null,
               lastSyncedAt: new Date(),
               bigcommerceModifiedAt: order.date_modified ? new Date(order.date_modified) : null
             })
             .where(eq(orders.bigcommerceOrderId, orderId));
-          console.log(`✅ Updated local order ${orderId} with status: ${order.status}`);
+          console.log(`✅ Updated local order ${orderId} with status: ${order.status}, payment: ${order.payment_method}`);
         } else {
           console.log(`ℹ️ Order ${orderId} not in local database - will be picked up by next sync`);
         }
@@ -15021,10 +15025,7 @@ ${urls}`
         }
       }
       
-      // Get previous status from existing events for status update detection
-      const previousEvent = existingEvents.find(e => e.eventType === 'created') || existingEvents[0];
-      const previousStatus = previousEvent?.orderStatus;
-      
+      // Log status transition (previousStatus already computed earlier)
       console.log(`📊 Order status transition: ${previousStatus || 'N/A'} → ${order.status}`);
       
       // Determine action based on event type and status
