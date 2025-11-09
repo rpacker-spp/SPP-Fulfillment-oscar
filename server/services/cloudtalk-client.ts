@@ -337,7 +337,7 @@ export class CloudTalkApiClient {
     
     const payload: any = {
       recipient: params.recipient,
-      message: params.message,
+      text: params.message,  // CloudTalk API uses 'text' not 'message'
       sender: params.sender
     };
 
