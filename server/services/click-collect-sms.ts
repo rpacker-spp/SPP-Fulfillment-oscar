@@ -32,18 +32,30 @@ export class ClickCollectSMSService {
 
   private async initialize() {
     try {
-      // Get CloudTalk credentials from environment or database
-      const accessKeyId = await storage.getCloudTalkSetting('access_key_id');
-      const accessKeySecret = await storage.getCloudTalkSetting('access_key_secret');
+      // Get CloudTalk credentials from environment variables first, then database fallback
+      let accessKeyId = process.env.CLOUDTALK_ACCESS_KEY_ID;
+      let accessKeySecret = process.env.CLOUDTALK_ACCESS_KEY_SECRET;
+      let credentialSource = 'environment';
+
+      // Fallback to database if environment variables are not set
+      if (!accessKeyId || !accessKeySecret) {
+        const dbAccessKeyId = await storage.getCloudTalkSetting('access_key_id');
+        const dbAccessKeySecret = await storage.getCloudTalkSetting('access_key_secret');
+        accessKeyId = dbAccessKeyId?.value as string;
+        accessKeySecret = dbAccessKeySecret?.value as string;
+        credentialSource = 'database';
+      }
+
+      // Get default phone from database (or could be environment variable in future)
       const defaultPhone = await storage.getCloudTalkSetting('default_phone_number');
       
-      if (accessKeyId?.value && accessKeySecret?.value) {
+      if (accessKeyId && accessKeySecret) {
         this.cloudtalkClient = new CloudTalkApiClient({
-          accessKeyId: accessKeyId.value as string,
-          accessKeySecret: accessKeySecret.value as string,
+          accessKeyId,
+          accessKeySecret,
         });
         this.senderPhone = (defaultPhone?.value as string) || '';
-        console.log('🏪 Click & Collect SMS Service initialized with CloudTalk');
+        console.log(`🏪 Click & Collect SMS Service initialized with CloudTalk (credentials from ${credentialSource})`);
       } else {
         console.warn('⚠️ CloudTalk not configured - SMS notifications disabled');
       }
