@@ -139,9 +139,24 @@ export class CloudTalkApiClient {
       }
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
+        const errorText = await response.text();
+        let errorData: any = {};
+        try {
+          errorData = JSON.parse(errorText);
+        } catch {
+          errorData = { rawError: errorText };
+        }
+        
+        console.error('CloudTalk API Error Response:', {
+          status: response.status,
+          statusText: response.statusText,
+          body: errorData,
+          url,
+          method,
+        });
+        
         throw new Error(
-          `CloudTalk API Error ${response.status}: ${errorData.responseData?.message || response.statusText}`
+          `CloudTalk API Error ${response.status}: ${errorData.responseData?.message || errorData.message || errorText || response.statusText}`
         );
       }
 
