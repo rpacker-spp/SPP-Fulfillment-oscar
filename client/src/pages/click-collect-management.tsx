@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -53,6 +54,7 @@ import {
   CreditCard,
   FileText,
   History,
+  MessageSquare,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
@@ -123,6 +125,9 @@ export default function ClickCollectManagement() {
   const [bulkAction, setBulkAction] = useState('');
   const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
   const [showLogsDialog, setShowLogsDialog] = useState(false);
+  const [showCustomSmsDialog, setShowCustomSmsDialog] = useState(false);
+  const [smsOrderId, setSmsOrderId] = useState<number | null>(null);
+  const [customSmsMessage, setCustomSmsMessage] = useState('');
 
   // Fetch all Click & Collect orders
   const { data: orders = [], isLoading, refetch } = useQuery<ClickCollectOrder[]>({
@@ -197,6 +202,31 @@ export default function ClickCollectManagement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
       toast({ title: 'Downstairs flag updated' });
+    },
+  });
+
+  // Send SMS mutation
+  const sendSmsMutation = useMutation({
+    mutationFn: async ({ orderId, message }: { orderId: number; message: string }) => {
+      return apiRequest('POST', '/api/click-collect/send-sms', { orderId, message });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/activities', variables.orderId] });
+      toast({ 
+        title: 'SMS sent successfully', 
+        description: 'Customer has been notified' 
+      });
+      setShowCustomSmsDialog(false);
+      setCustomSmsMessage('');
+      setSmsOrderId(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to send SMS',
+        description: error.message,
+        variant: 'destructive',
+      });
     },
   });
 
@@ -283,6 +313,51 @@ export default function ClickCollectManagement() {
   const openLogsDialog = (orderId: number) => {
     setViewingLogsOrderId(orderId);
     setShowLogsDialog(true);
+  };
+
+  const handleSendDelayedSms = (order: ClickCollectOrder) => {
+    if (!order.customerPhone) {
+      toast({
+        title: 'Cannot send SMS',
+        description: 'No phone number on file for this customer',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    const message = `Your order is being processed, but is awaiting stock. Please contact us if urgent. - SuperPharmacyPlus NOREPLY`;
+    sendSmsMutation.mutate({ orderId: order.id, message });
+  };
+
+  const openCustomSmsDialog = (order: ClickCollectOrder) => {
+    if (!order.customerPhone) {
+      toast({
+        title: 'Cannot send SMS',
+        description: 'No phone number on file for this customer',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    setSmsOrderId(order.id);
+    setCustomSmsMessage('');
+    setShowCustomSmsDialog(true);
+  };
+
+  const handleSendCustomSms = () => {
+    if (!customSmsMessage.trim()) {
+      toast({
+        title: 'Message required',
+        description: 'Please enter a message to send',
+        variant: 'destructive',
+      });
+      return;
+    }
+
+    if (smsOrderId === null) return;
+
+    const messageWithSuffix = `${customSmsMessage.trim()} - SuperPharmacyPlus NOREPLY`;
+    sendSmsMutation.mutate({ orderId: smsOrderId, message: messageWithSuffix });
   };
 
   const renderOrderAccordion = (orderList: ClickCollectOrder[], sectionId: string) => {
@@ -409,54 +484,82 @@ export default function ClickCollectManagement() {
                   )}
 
                   {/* Actions */}
-                  <div className="flex gap-2 pt-2 border-t">
-                    {order.status === 'order_confirmed' && (
+                  <div className="space-y-2 pt-2 border-t">
+                    <div className="flex gap-2">
+                      {order.status === 'order_confirmed' && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          onClick={() => handleUpdateStatus(order, 'ready_for_collection')}
+                          className="bg-green-600 hover:bg-green-700"
+                          data-testid={`button-mark-ready-${order.id}`}
+                        >
+                          <CheckCircle2 className="h-4 w-4 mr-2" />
+                          Mark Ready for Collection
+                        </Button>
+                      )}
+                      {(order.status === 'ready_for_collection' || order.status === 'overdue') && (
+                        <Button
+                          variant="default"
+                          size="sm"
+                          onClick={() => handleUpdateStatus(order, 'collected')}
+                          className="bg-gray-600 hover:bg-gray-700"
+                          data-testid={`button-mark-collected-${order.id}`}
+                        >
+                          <CheckCircle2 className="h-4 w-4 mr-2" />
+                          Mark as Collected
+                        </Button>
+                      )}
                       <Button
-                        variant="default"
+                        variant="outline"
                         size="sm"
-                        onClick={() => handleUpdateStatus(order, 'ready_for_collection')}
-                        className="bg-green-600 hover:bg-green-700"
-                        data-testid={`button-mark-ready-${order.id}`}
+                        onClick={() => {
+                          toggleDownstairsMutation.mutate({
+                            orderId: order.id,
+                            isDownstairs: !order.isDownstairs,
+                          });
+                        }}
+                        data-testid={`button-toggle-downstairs-${order.id}`}
                       >
-                        <CheckCircle2 className="h-4 w-4 mr-2" />
-                        Mark Ready for Collection
+                        <MapPin className="h-4 w-4 mr-2" />
+                        {order.isDownstairs ? 'Move Upstairs' : 'Move Downstairs'}
                       </Button>
-                    )}
-                    {(order.status === 'ready_for_collection' || order.status === 'overdue') && (
                       <Button
-                        variant="default"
+                        variant="outline"
                         size="sm"
-                        onClick={() => handleUpdateStatus(order, 'collected')}
-                        className="bg-gray-600 hover:bg-gray-700"
-                        data-testid={`button-mark-collected-${order.id}`}
+                        onClick={() => openLogsDialog(order.id)}
+                        data-testid={`button-view-logs-${order.id}`}
                       >
-                        <CheckCircle2 className="h-4 w-4 mr-2" />
-                        Mark as Collected
+                        <History className="h-4 w-4 mr-2" />
+                        View Logs
                       </Button>
+                    </div>
+                    {order.status !== 'collected' && (
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => handleSendDelayedSms(order)}
+                          disabled={!order.customerPhone || sendSmsMutation.isPending}
+                          className="bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-700"
+                          data-testid={`button-sms-delayed-${order.id}`}
+                        >
+                          <MessageSquare className="h-4 w-4 mr-2" />
+                          SMS Delayed
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => openCustomSmsDialog(order)}
+                          disabled={!order.customerPhone}
+                          className="bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-700"
+                          data-testid={`button-custom-sms-${order.id}`}
+                        >
+                          <MessageSquare className="h-4 w-4 mr-2" />
+                          Custom SMS
+                        </Button>
+                      </div>
                     )}
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => {
-                        toggleDownstairsMutation.mutate({
-                          orderId: order.id,
-                          isDownstairs: !order.isDownstairs,
-                        });
-                      }}
-                      data-testid={`button-toggle-downstairs-${order.id}`}
-                    >
-                      <MapPin className="h-4 w-4 mr-2" />
-                      {order.isDownstairs ? 'Move Upstairs' : 'Move Downstairs'}
-                    </Button>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => openLogsDialog(order.id)}
-                      data-testid={`button-view-logs-${order.id}`}
-                    >
-                      <History className="h-4 w-4 mr-2" />
-                      View Logs
-                    </Button>
                   </div>
                 </div>
               </AccordionContent>
@@ -777,6 +880,60 @@ export default function ClickCollectManagement() {
                 );
               })
             )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Custom SMS Dialog */}
+      <Dialog open={showCustomSmsDialog} onOpenChange={setShowCustomSmsDialog}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Send Custom SMS</DialogTitle>
+            <DialogDescription>
+              Send a personalized message to the customer. The message will automatically end with "- SuperPharmacyPlus NOREPLY"
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium mb-2 block">Your Message</label>
+              <Textarea
+                value={customSmsMessage}
+                onChange={(e) => setCustomSmsMessage(e.target.value)}
+                placeholder="Type your message here..."
+                rows={5}
+                className="w-full"
+                data-testid="textarea-custom-sms"
+              />
+              <p className="text-xs text-gray-500 mt-2">
+                Preview: {customSmsMessage.trim() || '[Your message]'} - SuperPharmacyPlus NOREPLY
+              </p>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setShowCustomSmsDialog(false)}
+                data-testid="button-cancel-custom-sms"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={handleSendCustomSms}
+                disabled={sendSmsMutation.isPending || !customSmsMessage.trim()}
+                data-testid="button-send-custom-sms"
+              >
+                {sendSmsMutation.isPending ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                    Sending...
+                  </>
+                ) : (
+                  <>
+                    <MessageSquare className="h-4 w-4 mr-2" />
+                    Send SMS
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </DialogContent>
       </Dialog>
