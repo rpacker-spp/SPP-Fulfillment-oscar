@@ -374,79 +374,102 @@ export default function ClickCollectKiosk() {
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
-              {searchResults.map((order) => (
-                <Card
-                  key={order.id}
-                  className="border-l-4 cursor-pointer hover:shadow-lg transition-shadow"
-                  style={{ borderLeftColor: statusColors[order.status] || '#6b7280' }}
-                  onClick={() => order.status !== 'collected' && openCollectionDialog(order)}
-                  data-testid={`card-order-${order.id}`}
-                >
-                  <CardContent className="p-6">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="flex items-center gap-3 mb-3">
-                          <h3 className="font-bold text-2xl">Order #{order.orderNumber}</h3>
-                          <Badge className={`${statusColors[order.status]} text-white`}>
-                            {statusLabels[order.status] || order.status}
-                          </Badge>
-                          {order.isDownstairs && (
-                            <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
-                              <MapPin className="h-4 w-4 mr-1" />
-                              Downstairs
+              {searchResults.map((order) => {
+                const isReadyForCollection = order.status === 'ready_for_collection';
+                const isCollected = order.status === 'collected';
+                
+                return (
+                  <Card
+                    key={order.id}
+                    className={`border-l-4 ${isReadyForCollection ? 'cursor-pointer hover:shadow-lg' : 'cursor-default'} transition-shadow`}
+                    style={{ borderLeftColor: statusColors[order.status] || '#6b7280' }}
+                    onClick={() => isReadyForCollection && openCollectionDialog(order)}
+                    data-testid={`card-order-${order.id}`}
+                  >
+                    <CardContent className="p-6">
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <div className="flex items-center gap-3 mb-3">
+                            <h3 className="font-bold text-2xl">Order #{order.orderNumber}</h3>
+                            <Badge className={`${statusColors[order.status]} text-white`}>
+                              {statusLabels[order.status] || order.status}
                             </Badge>
+                            {order.isDownstairs && (
+                              <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200">
+                                <MapPin className="h-4 w-4 mr-1" />
+                                Downstairs
+                              </Badge>
+                            )}
+                          </div>
+
+                          <div className="grid grid-cols-1 gap-3 text-base">
+                            <div className="flex items-center gap-3 text-gray-700">
+                              <User className="h-5 w-5 text-blue-600" />
+                              <span className="font-medium">{order.customerName}</span>
+                            </div>
+                            {order.customerPhone && (
+                              <div className="flex items-center gap-3 text-gray-600">
+                                <Phone className="h-5 w-5 text-blue-600" />
+                                <span>{order.customerPhone}</span>
+                              </div>
+                            )}
+                            {order.customerEmail && (
+                              <div className="flex items-center gap-3 text-gray-600">
+                                <Mail className="h-5 w-5 text-blue-600" />
+                                <span className="truncate">{order.customerEmail}</span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-3 text-gray-500 text-sm">
+                              <Calendar className="h-4 w-4" />
+                              <span>Ordered {format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}</span>
+                            </div>
+                          </div>
+
+                          {isCollected && order.collectedAt && (
+                            <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
+                              <div className="flex items-center gap-2 text-green-700">
+                                <CheckCircle2 className="h-5 w-5" />
+                                <span className="font-medium">
+                                  Collected on {format(new Date(order.collectedAt), 'dd/MM/yyyy HH:mm')}
+                                </span>
+                              </div>
+                            </div>
+                          )}
+                          
+                          {!isCollected && !isReadyForCollection && (
+                            <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
+                              <div className="flex items-center gap-2 text-yellow-700">
+                                <XCircle className="h-5 w-5" />
+                                <span className="font-medium">
+                                  Order must be marked as "Ready for Collection" before it can be collected
+                                </span>
+                              </div>
+                            </div>
                           )}
                         </div>
 
-                        <div className="grid grid-cols-1 gap-3 text-base">
-                          <div className="flex items-center gap-3 text-gray-700">
-                            <User className="h-5 w-5 text-blue-600" />
-                            <span className="font-medium">{order.customerName}</span>
-                          </div>
-                          {order.customerPhone && (
-                            <div className="flex items-center gap-3 text-gray-600">
-                              <Phone className="h-5 w-5 text-blue-600" />
-                              <span>{order.customerPhone}</span>
-                            </div>
-                          )}
-                          {order.customerEmail && (
-                            <div className="flex items-center gap-3 text-gray-600">
-                              <Mail className="h-5 w-5 text-blue-600" />
-                              <span className="truncate">{order.customerEmail}</span>
-                            </div>
-                          )}
-                          <div className="flex items-center gap-3 text-gray-500 text-sm">
-                            <Calendar className="h-4 w-4" />
-                            <span>Ordered {format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}</span>
-                          </div>
-                        </div>
-
-                        {order.status === 'collected' && order.collectedAt && (
-                          <div className="mt-4 p-3 bg-green-50 border border-green-200 rounded-lg">
-                            <div className="flex items-center gap-2 text-green-700">
-                              <CheckCircle2 className="h-5 w-5" />
-                              <span className="font-medium">
-                                Collected on {format(new Date(order.collectedAt), 'dd/MM/yyyy HH:mm')}
-                              </span>
-                            </div>
-                          </div>
+                        {!isCollected && (
+                          <Button
+                            size="lg"
+                            className="ml-4"
+                            disabled={!isReadyForCollection}
+                            onClick={(e) => {
+                              if (isReadyForCollection) {
+                                e.stopPropagation();
+                                openCollectionDialog(order);
+                              }
+                            }}
+                            data-testid={`button-collect-${order.id}`}
+                          >
+                            <CheckCircle2 className="h-5 w-5 mr-2" />
+                            Collect Order
+                          </Button>
                         )}
                       </div>
-
-                      {order.status !== 'collected' && (
-                        <Button
-                          size="lg"
-                          className="ml-4"
-                          data-testid={`button-collect-${order.id}`}
-                        >
-                          <CheckCircle2 className="h-5 w-5 mr-2" />
-                          Collect Order
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardContent>
+                  </Card>
+                );
+              })}
             </div>
           </CardContent>
         </Card>
