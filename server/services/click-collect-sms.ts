@@ -46,15 +46,38 @@ export class ClickCollectSMSService {
         credentialSource = 'database';
       }
 
-      // Get default phone from database (or could be environment variable in future)
-      const defaultPhone = await storage.getCloudTalkSetting('default_phone_number');
-      
       if (accessKeyId && accessKeySecret) {
         this.cloudtalkClient = new CloudTalkApiClient({
           accessKeyId,
           accessKeySecret,
         });
+
+        // Get default phone from database first
+        const defaultPhone = await storage.getCloudTalkSetting('default_phone_number');
         this.senderPhone = (defaultPhone?.value as string) || '';
+
+        // If no default phone configured, try to fetch from CloudTalk API
+        if (!this.senderPhone) {
+          try {
+            const numbers = await this.cloudtalkClient.getNumbers();
+            if (numbers.length > 0) {
+              // Find first SMS-capable number, or fall back to first number
+              const smsNumber = numbers.find((n: any) => n.Number?.sms_enabled) || numbers[0];
+              const phoneNumber = smsNumber.Number?.number;
+              
+              if (phoneNumber) {
+                this.senderPhone = phoneNumber;
+                console.log(`📱 Auto-configured sender number: ${phoneNumber}`);
+                
+                // Save to database for future use
+                await storage.setCloudTalkSetting('default_phone_number', phoneNumber);
+              }
+            }
+          } catch (error) {
+            console.warn('⚠️ Failed to fetch CloudTalk numbers:', error);
+          }
+        }
+
         console.log(`🏪 Click & Collect SMS Service initialized with CloudTalk (credentials from ${credentialSource})`);
       } else {
         console.warn('⚠️ CloudTalk not configured - SMS notifications disabled');
