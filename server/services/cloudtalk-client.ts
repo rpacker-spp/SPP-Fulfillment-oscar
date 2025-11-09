@@ -335,10 +335,13 @@ export class CloudTalkApiClient {
   async sendSMS(params: CloudTalkSMS): Promise<{ success: boolean; data: any }> {
     console.log('💬 Sending CloudTalk SMS to:', params.recipient);
     
+    // CloudTalk SMS API requires credentials in BOTH headers (Basic Auth) AND body
     const payload: any = {
       recipient: params.recipient,
-      text: params.message,  // CloudTalk API uses 'text' not 'message'
-      sender: params.sender
+      message: params.message,
+      sender: params.sender,
+      api_key_id: this.config.accessKeyId,
+      api_key_secret: this.config.accessKeySecret
     };
 
     if (params.country_code) {
