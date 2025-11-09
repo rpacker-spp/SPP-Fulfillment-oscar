@@ -112,7 +112,6 @@ export class ClickCollectSMSService {
         recipient: normalizedPhone,
         message,
         sender: this.senderPhone,
-        country_code: 'AU',
       });
 
       // Log SMS in database
