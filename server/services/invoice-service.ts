@@ -197,10 +197,73 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     const existingInvoice = await storage.getInvoiceByOrderId(orderId);
     
     if (existingInvoice) {
-      // For existing invoices, try to load PDF from App Storage first
-      console.log(`📄 Loading existing PDF for order ${orderId}, path: ${existingInvoice.pdfPath}`);
+      // CRITICAL: Always fetch fresh order data to get current payment status
+      // Payment method may have changed since draft was created (e.g., Pending → paid)
+      console.log(`🔄 Fetching fresh order data to update payment status for order ${orderId}`);
+      const order = await fetchBigCommerceOrder(orderId);
+      
+      // Update payment status using latest data from BigCommerce
+      const billingEmail = manualEmail || order.billing_address.email;
+      const currentPaymentStatus = getPaymentStatusString(order.payment_method, billingEmail);
+      const isPaid = currentPaymentStatus === 'paid';
+      
+      // Check if payment status has changed
+      let paymentStatusChanged = false;
+      if (currentPaymentStatus !== existingInvoice.paymentStatus || order.payment_method !== existingInvoice.paymentMethod) {
+        console.log(`⚠️ Payment status changed for order ${orderId}: ${existingInvoice.paymentMethod} (${existingInvoice.paymentStatus}) → ${order.payment_method} (${currentPaymentStatus})`);
+        paymentStatusChanged = true;
+        
+        // Update invoice in database with new payment status
+        await storage.updateInvoice(existingInvoice.id, {
+          paymentMethod: order.payment_method,
+          paymentStatus: currentPaymentStatus,
+          amountPaid: isPaid ? existingInvoice.totals.grandTotal.toString() : '0',
+          amountOwing: isPaid ? '0' : existingInvoice.totals.grandTotal.toString()
+        });
+        
+        // Update existingInvoice object for PDF regeneration
+        existingInvoice.paymentMethod = order.payment_method;
+        existingInvoice.paymentStatus = currentPaymentStatus;
+        existingInvoice.amountPaid = isPaid ? existingInvoice.totals.grandTotal.toString() : '0';
+        existingInvoice.amountOwing = isPaid ? '0' : existingInvoice.totals.grandTotal.toString();
+      }
       
       let pdfBuffer: Buffer | null = null;
+      
+      // If payment status changed, ALWAYS regenerate PDF - don't use cached version
+      if (paymentStatusChanged) {
+        console.log(`🔄 Regenerating PDF for order ${orderId} due to payment status change`);
+        
+        const invoiceData: InvoiceData = {
+          orderId: order.id.toString(),
+          orderDate: new Date(order.date_created),
+          billingDetails: existingInvoice.billingDetails,
+          shippingDetails: existingInvoice.shippingDetails,
+          lineItems: existingInvoice.lineItems,
+          totals: {
+            subtotalExTax: existingInvoice.totals.subtotalExTax,
+            subtotalIncTax: existingInvoice.totals.subtotalIncTax,
+            shippingExTax: existingInvoice.totals.shippingExTax,
+            shippingIncTax: existingInvoice.totals.shippingIncTax,
+            discountAmount: (existingInvoice.totals as any).discountAmount || 0,
+            taxTotal: existingInvoice.totals.taxTotal,
+            grandTotal: existingInvoice.totals.grandTotal
+          },
+          shippingMethod: order.shipping_method || order.shipping_description,
+          paymentMethod: existingInvoice.paymentMethod,  // Already updated above
+          paymentStatus: existingInvoice.paymentStatus || undefined,  // Already updated above
+          amountPaid: existingInvoice.amountPaid ? parseFloat(existingInvoice.amountPaid) : 0,
+          amountOwing: existingInvoice.amountOwing ? parseFloat(existingInvoice.amountOwing) : 0,
+          comments: order.customer_message?.trim() || undefined
+        };
+        
+        const { pdfBuffer: newPdfBuffer } = await generateInvoicePDF(invoiceData);
+        pdfBuffer = newPdfBuffer;
+      }
+      
+      // For existing invoices, try to load PDF from App Storage first (only if payment status didn't change)
+      if (!pdfBuffer) {
+        console.log(`📄 Loading existing PDF for order ${orderId}, path: ${existingInvoice.pdfPath}`);
       
       try {
         // Check if PDF is stored in App Storage (paths starting with /objects/)
