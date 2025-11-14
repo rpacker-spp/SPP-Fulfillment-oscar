@@ -1187,8 +1187,9 @@ export const invoices = pgTable("invoices", {
   // Timestamps
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
-  lastSentAt: timestamp("last_sent_at"),
-  sendCount: integer("send_count").default(0)
+  lastSentAt: timestamp("last_sent_at"), // Only set AFTER successful email delivery
+  sendCount: integer("send_count").default(0),
+  sendingLockAt: timestamp("sending_lock_at") // Atomic lock for concurrency control, cleared on failure
 }, (table) => ({
   orderIdIdx: index("invoices_order_id_idx").on(table.orderId),
   pdfTokenIdx: index("invoices_pdf_token_idx").on(table.pdfToken),

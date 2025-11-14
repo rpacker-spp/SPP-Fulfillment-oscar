@@ -581,24 +581,25 @@ export async function sendInvoice(
     
     // **ATOMIC LOCK: Use database-level mutex to prevent concurrent sends**
     // This prevents race conditions from multiple near-simultaneous webhooks
+    // Uses sending_lock_at for lock acquisition, only sets last_sent_at AFTER successful delivery
     const deduplicationWindow = performedBy === 'webhook' ? 30 * 60 * 1000 : 5 * 60 * 1000;
     const lockCutoff = new Date(Date.now() - deduplicationWindow);
     
-    // Atomic UPDATE: Only succeed if last_sent_at is NULL or older than dedup window
+    // Atomic UPDATE: Only succeed if not currently locked AND not recently sent
     const lockResult = await db.execute(
       sql`UPDATE invoices 
-          SET last_sent_at = CURRENT_TIMESTAMP, 
-              send_count = COALESCE(send_count, 0) + 1,
+          SET sending_lock_at = CURRENT_TIMESTAMP,
               updated_at = CURRENT_TIMESTAMP
           WHERE id = ${invoice.id} 
+            AND (sending_lock_at IS NULL OR sending_lock_at < ${lockCutoff})
             AND (last_sent_at IS NULL OR last_sent_at < ${lockCutoff})
           RETURNING id`
     );
     
     // Check if we acquired the lock (row was updated)
     if (!lockResult.rows || lockResult.rows.length === 0) {
-      // Another process already sent or is sending
-      console.log(`🛑 ATOMIC LOCK FAILED: Invoice ${invoice.id} for order ${orderId} was already sent recently by another webhook`);
+      // Another process is sending or recently sent
+      console.log(`🛑 ATOMIC LOCK FAILED: Invoice ${invoice.id} for order ${orderId} - already locked or recently sent`);
       
       // Get last send info for logging
       const currentInvoice = await storage.getInvoice(invoice.id);
@@ -778,7 +779,28 @@ export async function sendInvoice(
       orderData: orderData
     });
     
-    // NOTE: Don't update lastSentAt here - already set by atomic UPDATE above
+    // Update invoice based on email result
+    if (emailResult.success) {
+      // SUCCESS: Set last_sent_at and increment send_count, clear lock
+      await db.execute(
+        sql`UPDATE invoices 
+            SET last_sent_at = CURRENT_TIMESTAMP,
+                send_count = COALESCE(send_count, 0) + 1,
+                sending_lock_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ${invoice.id}`
+      );
+      console.log(`✅ Invoice ${invoice.id} sent successfully, lock released`);
+    } else {
+      // FAILURE: Clear lock to allow retry, don't set last_sent_at
+      await db.execute(
+        sql`UPDATE invoices 
+            SET sending_lock_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ${invoice.id}`
+      );
+      console.log(`❌ Invoice ${invoice.id} send failed, lock released for retry`);
+    }
     
     // Record history
     await storage.createInvoiceHistory({
@@ -800,6 +822,19 @@ export async function sendInvoice(
     };
   } catch (error: any) {
     console.error('Error sending invoice:', error);
+    
+    // Clear lock on exception to allow retry
+    try {
+      await db.execute(
+        sql`UPDATE invoices 
+            SET sending_lock_at = NULL,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ${invoice.id}`
+      );
+      console.log(`❌ Invoice ${invoice.id} exception, lock released for retry`);
+    } catch (lockError) {
+      console.error('Failed to release lock after exception:', lockError);
+    }
     
     // Send error notification for unexpected failures
     try {
