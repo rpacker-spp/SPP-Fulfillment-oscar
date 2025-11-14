@@ -490,7 +490,7 @@ export async function sendInvoice(
       };
     }
     
-    // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 7 days (unless manual override)
+    // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 14 days (unless manual override)
     if (!manualOverride) {
       try {
         let order = await storage.getOrderByBigCommerceId(orderId);
@@ -502,21 +502,21 @@ export async function sendInvoice(
           const orderDate = new Date(bcOrder.date_created);
           const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
           
-          if (daysSinceOrder > 7) {
-            console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+          if (daysSinceOrder > 14) {
+            console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 14 days) - order date: ${orderDate.toISOString()}`);
             return {
               success: false,
-              message: `Cannot send invoice for order older than 7 days (${daysSinceOrder} days old)`
+              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`
             };
           }
         } else if (order.dateCreated) {
           const orderDate = new Date(order.dateCreated);
           const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
-          if (daysSinceOrder > 7) {
-            console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+          if (daysSinceOrder > 14) {
+            console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 14 days) - order date: ${orderDate.toISOString()}`);
             return {
               success: false,
-              message: `Cannot send invoice for order older than 7 days (${daysSinceOrder} days old)`
+              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`
             };
           }
         }
@@ -528,7 +528,7 @@ export async function sendInvoice(
         };
       }
     } else {
-      console.log(`🔓 MANUAL OVERRIDE: Bypassing 7-day age restriction for order ${orderId}`);
+      console.log(`🔓 MANUAL OVERRIDE: Bypassing 14-day age restriction for order ${orderId}`);
     }
     
     // Get or create invoice
