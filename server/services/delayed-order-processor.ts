@@ -62,6 +62,7 @@ class DelayedOrderProcessor {
 
   /**
    * Create a pending order for delayed processing
+   * Now uses 30-second checks (up to 3 attempts)
    */
   async createPendingOrder(orderId: string, currentStatus: string): Promise<void> {
     try {
@@ -73,21 +74,21 @@ class DelayedOrderProcessor {
       }
 
       const now = new Date();
-      const twoMinutesLater = new Date(now.getTime() + 2 * 60 * 1000); // 2 minutes
+      const thirtySecondsLater = new Date(now.getTime() + 30 * 1000); // 30 seconds
 
       await storage.createPendingOrder({
         orderId,
         status: 'pending',
         initialOrderStatus: currentStatus,
         currentOrderStatus: currentStatus,
-        nextCheckAt: twoMinutesLater,
+        nextCheckAt: thirtySecondsLater,
         checkAttempts: 0
       });
 
-      console.log(`📝 Created pending order ${orderId} - first check scheduled for ${twoMinutesLater.toISOString()}`);
+      console.log(`📝 Created pending order ${orderId} - first check scheduled for ${thirtySecondsLater.toISOString()}`);
 
-      // Schedule immediate timer for 2-minute check
-      this.scheduleOrderCheck(orderId, twoMinutesLater);
+      // Schedule immediate timer for 30-second check
+      this.scheduleOrderCheck(orderId, thirtySecondsLater);
 
     } catch (error) {
       console.error(`❌ Error creating pending order ${orderId}:`, error);
@@ -186,21 +187,21 @@ class DelayedOrderProcessor {
       }
 
       // Still not confirmed - check if we should try again
-      const maxAttempts = 2; // 2-minute check + 10-minute check
+      const maxAttempts = 3; // 30s, 60s, 90s checks
       const currentAttempts = (pendingOrder.checkAttempts || 0) + 1;
       if (currentAttempts >= maxAttempts) {
-        console.log(`⏰ Order ${orderId} reached max attempts (${maxAttempts}) - final status: ${currentStatus}`);
+        console.log(`⏰ Order ${orderId} reached max attempts (${maxAttempts}) - final status: ${currentStatus} - sweep will handle`);
         await this.markOrderCompleted(orderId, `max_attempts_reached_${currentStatus}`);
         return;
       }
 
-      // Schedule next check (10 minutes after the 2-minute check)
-      const nextCheck = new Date(Date.now() + 8 * 60 * 1000); // 8 more minutes (total 10)
+      // Schedule next check in 30 seconds
+      const nextCheck = new Date(Date.now() + 30 * 1000); // 30 seconds
       await storage.updatePendingOrder(pendingOrder.id, {
         nextCheckAt: nextCheck
       });
 
-      console.log(`⏰ Order ${orderId} still ${currentStatus} - next check at ${nextCheck.toISOString()}`);
+      console.log(`⏰ Order ${orderId} still ${currentStatus} - next check at ${nextCheck.toISOString()} (attempt ${currentAttempts}/${maxAttempts})`);
       this.scheduleOrderCheck(orderId, nextCheck);
 
     } catch (error) {
@@ -300,12 +301,13 @@ class DelayedOrderProcessor {
    * Handle a failed check attempt
    */
   private async handleFailedCheck(pendingOrder: any): Promise<void> {
-    const maxAttempts = 2;
-    if (pendingOrder.attemptsCount + 1 >= maxAttempts) {
+    const maxAttempts = 3;
+    if ((pendingOrder.checkAttempts || 0) + 1 >= maxAttempts) {
       await this.markOrderCompleted(pendingOrder.orderId, 'failed_max_attempts');
+      console.log(`⚠️ Order ${pendingOrder.orderId} failed after ${maxAttempts} attempts - marked as completed`);
     } else {
-      // Schedule retry in 2 minutes
-      const retryTime = new Date(Date.now() + 2 * 60 * 1000);
+      // Schedule retry in 30 seconds
+      const retryTime = new Date(Date.now() + 30 * 1000);
       await storage.updatePendingOrder(pendingOrder.id, {
         nextCheckAt: retryTime,
         checkAttempts: (pendingOrder.checkAttempts || 0) + 1

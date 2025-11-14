@@ -15110,6 +15110,36 @@ ${urls}`
           console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
           shouldSendInvoice = true;
           // Will check if already sent below
+        } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+          // DELAYED PROCESSING: Queue Pending orders for re-check in 30 seconds
+          // Payment may still be processing - we'll check again soon
+          console.log(`⏰ Pending order ${orderId} - queuing for delayed processing (30s)`);
+          
+          try {
+            // Check if we've already queued this order
+            const existingPending = await storage.getPendingOrderByOrderId(orderId);
+            
+            if (!existingPending) {
+              // Queue for processing in 30 seconds
+              const nextCheck = new Date(Date.now() + 30 * 1000);
+              await storage.createPendingOrder({
+                orderId,
+                status: 'pending',
+                initialOrderStatus: order.status,
+                currentOrderStatus: order.status,
+                paymentMethod: order.payment_method,
+                checkAttempts: 0,
+                nextCheckAt: nextCheck
+              });
+              console.log(`✅ Queued order ${orderId} for delayed check at ${nextCheck.toISOString()}`);
+            } else {
+              console.log(`ℹ️ Order ${orderId} already queued for delayed processing (status: ${existingPending.status})`);
+            }
+          } catch (error) {
+            console.error(`❌ Failed to queue pending order ${orderId}:`, error);
+          }
+          
+          skipReason = `pending order queued for delayed processing`;
         } else {
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
