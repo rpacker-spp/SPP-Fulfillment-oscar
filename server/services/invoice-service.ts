@@ -481,6 +481,8 @@ export async function sendInvoice(
   performedBy?: string,
   manualOverride = false
 ) {
+  let invoiceResult: Awaited<ReturnType<typeof createInvoice>> | undefined;
+  
   try {
     // Prevent invoice sending for SHOPIFY orders (expected exclusion - no notification)
     if (orderId.startsWith('SHOPIFY-')) {
@@ -548,8 +550,8 @@ export async function sendInvoice(
       console.log(`🔓 MANUAL OVERRIDE: Bypassing 14-day age restriction for order ${orderId}`);
     }
     
-    // Get or create invoice
-    const invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
+    // Get or create invoice (assign to outer-scoped variable for catch block access)
+    invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     
     if (!invoiceResult.success || !invoiceResult.invoice) {
       // Send error notification - invoice creation failure is unexpected
@@ -823,17 +825,19 @@ export async function sendInvoice(
   } catch (error: any) {
     console.error('Error sending invoice:', error);
     
-    // Clear lock on exception to allow retry
-    try {
-      await db.execute(
-        sql`UPDATE invoices 
-            SET sending_lock_at = NULL,
-                updated_at = CURRENT_TIMESTAMP
-            WHERE id = ${invoice.id}`
-      );
-      console.log(`❌ Invoice ${invoice.id} exception, lock released for retry`);
-    } catch (lockError) {
-      console.error('Failed to release lock after exception:', lockError);
+    // Clear lock on exception to allow retry (only if invoice was created)
+    if (typeof invoiceResult !== 'undefined' && invoiceResult?.invoice?.id) {
+      try {
+        await db.execute(
+          sql`UPDATE invoices 
+              SET sending_lock_at = NULL,
+                  updated_at = CURRENT_TIMESTAMP
+              WHERE id = ${invoiceResult.invoice.id}`
+        );
+        console.log(`❌ Invoice ${invoiceResult.invoice.id} exception, lock released for retry`);
+      } catch (lockError) {
+        console.error('Failed to release lock after exception:', lockError);
+      }
     }
     
     // Send error notification for unexpected failures
