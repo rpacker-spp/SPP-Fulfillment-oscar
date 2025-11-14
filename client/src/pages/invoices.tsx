@@ -116,6 +116,7 @@ export default function InvoicesPage() {
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'paid' | 'unpaid' | 'manual'>('all');
 
   // Function to perform search
   const performSearch = () => {
@@ -130,16 +131,17 @@ export default function InvoicesPage() {
     }
   };
 
-  // Fetch invoices with search/sort/pagination
+  // Fetch invoices with search/sort/pagination/statusFilter
   const { data: invoiceData, isLoading: invoicesLoading } = useQuery({
-    queryKey: ['/api/invoices', searchTerm, sortBy, sortOrder, currentPage, pageSize],
+    queryKey: ['/api/invoices', searchTerm, sortBy, sortOrder, currentPage, pageSize, statusFilter],
     queryFn: async () => {
       const params = new URLSearchParams({
         search: searchTerm,
         sortBy,
         sortOrder,
         page: currentPage.toString(),
-        limit: pageSize.toString()
+        limit: pageSize.toString(),
+        statusFilter
       });
 
       const response = await fetch(`/api/invoices?${params}`);
@@ -1228,6 +1230,22 @@ SuperPharmacyPlus Team`;
                             <Search className="h-4 w-4" />
                           </Button>
                         </div>
+
+                        {/* Status Filter */}
+                        <Select value={statusFilter} onValueChange={(value) => {
+                          setStatusFilter(value as any);
+                          setCurrentPage(1);
+                        }}>
+                          <SelectTrigger className="w-32 bg-white">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="all">All Status</SelectItem>
+                            <SelectItem value="unpaid">Unpaid</SelectItem>
+                            <SelectItem value="paid">Paid</SelectItem>
+                            <SelectItem value="manual">Manual</SelectItem>
+                          </SelectContent>
+                        </Select>
 
                         {/* Sort Controls */}
                         <div className="flex gap-2">

@@ -2115,18 +2115,23 @@ export class DatabaseStorage implements IStorage {
     sortOrder?: 'asc' | 'desc';
     page?: number;
     limit?: number;
+    statusFilter?: 'all' | 'paid' | 'unpaid' | 'manual';
   }): Promise<{ invoices: Invoice[]; total: number; page: number; totalPages: number }> {
     const { 
       search = '', 
       sortBy = 'createdAt', 
       sortOrder = 'desc', 
       page = 1, 
-      limit = 20 
+      limit = 20,
+      statusFilter = 'all'
     } = params;
 
     // Build base query
     let query = db.select().from(invoices);
     let countQuery = db.select({ count: sql<number>`count(*)` }).from(invoices);
+
+    // Collect WHERE conditions
+    const conditions = [];
 
     // Add search filters if provided
     if (search && search.trim()) {
@@ -2143,8 +2148,19 @@ export class DatabaseStorage implements IStorage {
         ilike(sql`lower(${invoices.shippingDetails}::text)`, searchTerm)
       );
 
-      query = query.where(searchCondition);
-      countQuery = countQuery.where(searchCondition);
+      conditions.push(searchCondition);
+    }
+
+    // Add payment status filter if not 'all'
+    if (statusFilter && statusFilter !== 'all') {
+      conditions.push(eq(invoices.paymentStatus, statusFilter));
+    }
+
+    // Apply WHERE conditions if any
+    if (conditions.length > 0) {
+      const finalCondition = conditions.length === 1 ? conditions[0] : and(...conditions);
+      query = query.where(finalCondition);
+      countQuery = countQuery.where(finalCondition);
     }
 
     // Get total count for pagination

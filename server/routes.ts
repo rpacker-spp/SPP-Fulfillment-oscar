@@ -13387,7 +13387,8 @@ ${urls}`
         sortOrder, 
         page, 
         limit, 
-        legacy 
+        legacy,
+        statusFilter 
       } = req.query;
 
       // Support legacy mode for backward compatibility
@@ -13397,13 +13398,21 @@ ${urls}`
         return res.json(invoices);
       }
 
+      // Validate statusFilter parameter
+      const validStatuses = ['all', 'paid', 'unpaid', 'manual'];
+      const statusParam = statusFilter as string;
+      const finalStatusFilter = statusParam && validStatuses.includes(statusParam) 
+        ? (statusParam as 'all' | 'paid' | 'unpaid' | 'manual')
+        : 'all';
+
       // Use new search functionality
       const searchParams = {
         search: search as string,
         sortBy: (sortBy as string) || 'createdAt',
         sortOrder: (sortOrder as string) || 'desc',
         page: parseInt(page as string) || 1,
-        limit: parseInt(limit as string) || 20
+        limit: parseInt(limit as string) || 20,
+        statusFilter: finalStatusFilter
       };
 
       const result = await storage.searchInvoices(searchParams);
