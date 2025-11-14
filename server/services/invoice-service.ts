@@ -482,16 +482,18 @@ export async function sendInvoice(
   manualOverride = false
 ) {
   try {
-    // Prevent invoice sending for SHOPIFY orders
+    // Prevent invoice sending for SHOPIFY orders (expected exclusion - no notification)
     if (orderId.startsWith('SHOPIFY-')) {
       return {
         success: false,
-        message: 'SHOPIFY orders are excluded from invoicing'
+        message: 'SHOPIFY orders are excluded from invoicing',
+        expectedFailure: true // Flag to skip error notifications
       };
     }
     
-    // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 14 days (unless manual override)
-    if (!manualOverride) {
+    // CRITICAL SAFETY CHECK: Prevent sending invoices for orders older than 14 days (unless manual override or allowDraft)
+    // Note: allowDraft bypasses age check (used by sweep service for backfill)
+    if (!manualOverride && !allowDraft) {
       try {
         let order = await storage.getOrderByBigCommerceId(orderId);
         
@@ -506,7 +508,8 @@ export async function sendInvoice(
             console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 14 days) - order date: ${orderDate.toISOString()}`);
             return {
               success: false,
-              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`
+              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`,
+              expectedFailure: true // Age limit is a safety check, not an error
             };
           }
         } else if (order.dateCreated) {
@@ -516,17 +519,31 @@ export async function sendInvoice(
             console.log(`🚫 BLOCKED INVOICE EMAIL: Order ${orderId} is ${daysSinceOrder} days old (limit: 14 days) - order date: ${orderDate.toISOString()}`);
             return {
               success: false,
-              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`
+              message: `Cannot send invoice for order older than 14 days (${daysSinceOrder} days old)`,
+              expectedFailure: true // Age limit is a safety check, not an error
             };
           }
         }
-      } catch (ageCheckError) {
+      } catch (ageCheckError: any) {
         console.warn(`⚠️ Could not verify order age for ${orderId}, blocking as safety measure:`, ageCheckError);
+        // Send error notification - this is an unexpected failure
+        const { sendErrorNotification } = await import('./invoice-email');
+        await sendErrorNotification(
+          orderId,
+          toEmail || 'unknown',
+          `Age verification failed: ${ageCheckError.message}`,
+          'AGE_CHECK_FAILED',
+          undefined,
+          performedBy || 'system',
+          'age_verification'
+        );
         return {
           success: false,
           message: 'Cannot verify order age - blocked as safety measure'
         };
       }
+    } else if (allowDraft) {
+      console.log(`🔓 ALLOW DRAFT: Bypassing 14-day age restriction for order ${orderId} (used by sweep service)`);
     } else {
       console.log(`🔓 MANUAL OVERRIDE: Bypassing 14-day age restriction for order ${orderId}`);
     }
@@ -535,18 +552,30 @@ export async function sendInvoice(
     const invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     
     if (!invoiceResult.success || !invoiceResult.invoice) {
+      // Send error notification - invoice creation failure is unexpected
+      const { sendErrorNotification } = await import('./invoice-email');
+      await sendErrorNotification(
+        orderId,
+        toEmail || 'unknown',
+        'Failed to create invoice',
+        'INVOICE_CREATION_FAILED',
+        undefined,
+        performedBy || 'system',
+        'invoice_creation'
+      );
       throw new Error('Failed to create invoice');
     }
     
     const invoice = invoiceResult.invoice;
     const recipientEmail = toEmail || invoice.billingEmail;
     
-    // Check for eBay email - exclude from sending
+    // Check for eBay email - exclude from sending (expected exclusion - no notification)
     if (isEbayEmail(recipientEmail)) {
       console.log(`🚫 EBAY EMAIL EXCLUDED: Order ${orderId} recipient ${recipientEmail} is an eBay address - skipping email send`);
       return {
         success: false,
-        message: `eBay email addresses are excluded from invoicing (email: ${recipientEmail})`
+        message: `eBay email addresses are excluded from invoicing (email: ${recipientEmail})`,
+        expectedFailure: true // Flag to skip error notifications
       };
     }
     
@@ -771,6 +800,23 @@ export async function sendInvoice(
     };
   } catch (error: any) {
     console.error('Error sending invoice:', error);
+    
+    // Send error notification for unexpected failures
+    try {
+      const { sendErrorNotification } = await import('./invoice-email');
+      await sendErrorNotification(
+        orderId,
+        toEmail || 'unknown',
+        error.message,
+        error.code || 'UNEXPECTED_ERROR',
+        error.statusCode,
+        performedBy || 'system',
+        'invoice_send'
+      );
+    } catch (notificationError) {
+      console.error('Failed to send error notification:', notificationError);
+    }
+    
     return {
       success: false,
       message: 'Failed to send invoice',

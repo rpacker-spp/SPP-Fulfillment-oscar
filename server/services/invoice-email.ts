@@ -269,7 +269,7 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
     
     // Send error notification to cs@superpharmacyplus.com.au
     try {
-      await sendErrorNotification(orderId, toEmail, error.message, error.code, error.response?.statusCode);
+      await sendErrorNotification(orderId, toEmail, error.message, error.code, error.response?.statusCode, 'system', 'email_delivery');
     } catch (notificationError) {
       console.error('Failed to send error notification:', notificationError);
     }
@@ -281,31 +281,45 @@ export async function sendInvoiceEmail(params: EmailInvoiceParams): Promise<Emai
   }
 }
 
-async function sendErrorNotification(orderId: string, originalRecipient: string, errorMessage: string, errorCode?: string, statusCode?: number) {
+export async function sendErrorNotification(
+  orderId: string, 
+  originalRecipient: string, 
+  errorMessage: string, 
+  errorCode?: string, 
+  statusCode?: number,
+  performedBy: string = 'system',
+  stage: string = 'unknown'
+) {
   const errorMsg = {
     to: 'onlineinvoices@superpharmacyplus.com.au',
     from: 'donotreply@invoices.superpharmacyplus.com.au',
     replyTo: 'online@superpharmacyplus.com.au',
-    subject: `[ERROR] Failed to send invoice for Order #${orderId}`,
-    text: `An error occurred while sending the invoice for Order #${orderId}.
+    subject: `[ERROR] Invoice Processing Failed - Order #${orderId}`,
+    text: `An error occurred while processing the invoice for Order #${orderId}.
     
+Order ID: ${orderId}
 Original Recipient: ${originalRecipient}
 Error: ${errorMessage}
 Error Code: ${errorCode || 'N/A'}
 HTTP Status: ${statusCode || 'N/A'}
+Processing Stage: ${stage}
+Triggered By: ${performedBy}
 Time: ${new Date().toISOString()}
 
 This email was sent from: donotreply@invoices.superpharmacyplus.com.au
 Please check the system logs and retry sending the invoice manually.`,
     html: `
       <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; border: 2px solid #ff0000; padding: 20px;">
-        <h2 style="color: #ff0000;">Invoice Send Error</h2>
-        <p>An error occurred while sending the invoice for Order #<strong>${orderId}</strong>.</p>
+        <h2 style="color: #ff0000;">Invoice Processing Error</h2>
+        <p>An error occurred while processing the invoice for Order #<strong>${orderId}</strong>.</p>
         <div style="background: #f5f5f5; padding: 10px; margin: 10px 0;">
+          <p><strong>Order ID:</strong> ${orderId}</p>
           <p><strong>Original Recipient:</strong> ${originalRecipient}</p>
           <p><strong>Error:</strong> ${errorMessage}</p>
           <p><strong>Error Code:</strong> ${errorCode || 'N/A'}</p>
           <p><strong>HTTP Status:</strong> ${statusCode || 'N/A'}</p>
+          <p><strong>Processing Stage:</strong> ${stage}</p>
+          <p><strong>Triggered By:</strong> ${performedBy}</p>
           <p><strong>Time:</strong> ${new Date().toISOString()}</p>
           <p><strong>From Address:</strong> donotreply@invoices.superpharmacyplus.com.au</p>
         </div>
