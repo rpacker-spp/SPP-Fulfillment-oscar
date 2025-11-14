@@ -15037,8 +15037,10 @@ ${urls}`
       // This prevents duplicate sends from status updates (e.g., Pending → Awaiting Fulfillment → Shipped → Completed)
       // Invoice should only send ONCE per order, regardless of status changes
       const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+      let invoiceHistory: Awaited<ReturnType<typeof storage.getInvoiceHistoryByOrderId>> = [];
+      
       if (existingInvoice) {
-        const invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
+        invoiceHistory = await storage.getInvoiceHistoryByOrderId(orderId);
         const alreadySent = invoiceHistory.some(h => h.action === 'sent');
         
         if (alreadySent) {
@@ -15063,16 +15065,22 @@ ${urls}`
         }
       }
       
-      // 🚫 ADDITIONAL CHECK: Skip invoice generation for Shipped/Completed orders that already have an invoice
-      // These orders already moved past the invoice-required stage
+      // 🚫 ADDITIONAL CHECK: Skip invoice sending for Shipped/Completed orders ONLY if invoice was already sent
+      // Don't block first-time sends for orders that have unsent draft invoices
       const shippedOrCompleted = ['Shipped', 'Completed', 'Partially Shipped'].includes(order.status);
       if (shippedOrCompleted && existingInvoice) {
-        console.log(`🛑 SKIP: Order ${orderId} is ${order.status} and invoice already exists - no action needed`);
-        webhookLog.shouldGenerateInvoice = false;
-        webhookLog.skipReason = `${order.status.toLowerCase()}_with_existing_invoice`;
-        webhookLog.processingTime = Date.now() - startTime;
-        await storage.createWebhookLog(webhookLog);
-        return;
+        // Check if invoice was actually sent before skipping
+        const wasSent = invoiceHistory.some(h => h.action === 'sent');
+        if (wasSent) {
+          console.log(`🛑 SKIP: Order ${orderId} is ${order.status} and invoice already SENT - no action needed`);
+          webhookLog.shouldGenerateInvoice = false;
+          webhookLog.skipReason = `${order.status.toLowerCase()}_with_sent_invoice`;
+          webhookLog.processingTime = Date.now() - startTime;
+          await storage.createWebhookLog(webhookLog);
+          return;
+        } else {
+          console.log(`⚠️ Order ${orderId} is ${order.status} but invoice never sent - will attempt send`);
+        }
       }
       
       // Log status transition (previousStatus already computed earlier)
