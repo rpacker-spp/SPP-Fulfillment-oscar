@@ -15083,34 +15083,43 @@ ${urls}`
       let shouldSendInvoice = false;
       let skipReason = '';
       
+      // Define status groups for invoice handling
+      const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+      const sendInvoiceStatuses = ['Awaiting Payment', 'Order Confirmed', 'Awaiting Fulfillment']; // Only send on these
+      const shippedCompletedStatuses = ['Shipped', 'Completed', 'Partially Shipped']; // Don't send if transitioning to these
+      
       if (eventType === 'created') {
-        // For created events: Create invoice only for valid order statuses
-        const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed'];
+        // For created events: Create invoice for all non-excluded statuses (including Pending)
         if (order.status && excludedStatuses.includes(order.status)) {
-          skipReason = `status: ${order.status}`;
+          skipReason = `excluded status: ${order.status}`;
         } else {
           shouldCreateInvoice = true;
           
-          // Send immediately if already in confirmed state
-          const confirmedStatuses = ['Order Confirmed', 'Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch'];
-          if (confirmedStatuses.includes(order.status)) {
+          // Send immediately ONLY if in sendInvoiceStatuses
+          if (sendInvoiceStatuses.includes(order.status)) {
             shouldSendInvoice = true;
-            console.log(`📧 Order ${orderId} created in confirmed state (${order.status}) - will create and send invoice`);
+            console.log(`📧 Order ${orderId} created in send-invoice state (${order.status}) - will create and send invoice`);
+          } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+            console.log(`📝 Order ${orderId} created in Pending state - will create draft invoice but NOT send`);
+          } else if (shippedCompletedStatuses.includes(order.status)) {
+            console.log(`📦 Order ${orderId} created in ${order.status} state - will create invoice but NOT send (order already processed)`);
           } else {
-            console.log(`📝 Order ${orderId} created in pending state (${order.status}) - will create invoice but not send yet`);
+            console.log(`📝 Order ${orderId} created in ${order.status} state - will create invoice but not send yet`);
           }
         }
       } else if (eventType === 'statusUpdated') {
-        // For status update events: Only send invoice on FIRST transition to confirmed state
-        // We'll check for existing invoice and history below in the main logic
-        const confirmedStatuses = ['Awaiting Payment', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Pending Dispatch', 'Order Confirmed'];
+        // For status update events: Send invoice ONLY on transition TO sendInvoiceStatuses
+        // Skip if transitioning TO Shipped/Completed (check if already sent above handles this)
         
-        if (confirmedStatuses.includes(order.status)) {
-          console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
+        if (sendInvoiceStatuses.includes(order.status)) {
+          console.log(`📧 Status update to send-invoice state: ${orderId} (${previousStatus} → ${order.status})`);
           shouldSendInvoice = true;
           // Will check if already sent below
+        } else if (shippedCompletedStatuses.includes(order.status)) {
+          // This case is already handled above (line 15068-15076) - skip if invoice exists
+          skipReason = `status updated to ${order.status} - send check already done above`;
         } else {
-          skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
+          skipReason = `status not in send-invoice list (${previousStatus} → ${order.status})`;
         }
       }
       

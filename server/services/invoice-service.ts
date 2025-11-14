@@ -286,8 +286,9 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     }
     
     // ✅ SIMPLIFIED STATUS VALIDATION: Allow all valid order statuses
-    // Block only: Declined, Cancelled, Disputed, Pending, Incomplete (unless allowDraft)
-    const invalidStatuses = ['Declined', 'Cancelled', 'Disputed', 'Pending'];
+    // Block only: Declined, Cancelled, Disputed
+    // Allow Pending (for draft creation), Incomplete (with allowDraft flag)
+    const invalidStatuses = ['Declined', 'Cancelled', 'Disputed'];
     
     if (order.status && invalidStatuses.includes(order.status)) {
       return {
