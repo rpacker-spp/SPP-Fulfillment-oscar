@@ -15092,7 +15092,8 @@ ${urls}`
       let skipReason = '';
       
       // Define confirmed statuses that should receive invoices
-      const confirmedStatuses = ['Order Confirmed', 'Awaiting Fulfillment', 'Awaiting Shipment'];
+      // Match sweep service valid statuses for consistency
+      const confirmedStatuses = ['Awaiting Payment', 'Order Confirmed', 'Awaiting Fulfillment', 'Awaiting Shipment', 'Shipped', 'Completed', 'Partially Shipped'];
       
       if (eventType === 'created') {
         // For created events: Only create/send for confirmed statuses
