@@ -283,11 +283,11 @@ export class InvoiceSweepService {
             continue;
           }
           
-          // CRITICAL SAFETY CHECK: Skip orders older than 7 days to prevent sending outdated invoices
+          // CRITICAL SAFETY CHECK: Skip orders older than 28 days to prevent sending outdated invoices
           const orderDate = new Date(order.dateCreated || order.date_created);
           const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
-          if (daysSinceOrder > 7) {
-            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceOrder} days old (limit: 7 days) - order date: ${orderDate.toISOString()}`);
+          if (daysSinceOrder > 28) {
+            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceOrder} days old (limit: 28 days) - order date: ${orderDate.toISOString()}`);
             continue;
           }
           
@@ -298,81 +298,28 @@ export class InvoiceSweepService {
             continue;
           }
           
-          // Handle order processing based on status:
-          // - "Awaiting Payment" = unpaid, needs invoice to prompt payment
-          // - "Awaiting Fulfillment" = paid, needs invoice for receipt/records  
-          // - "Completed" = fully processed, NEEDS invoice for records and accounting
-          // - Geat2Go (geat2go3@) = ALWAYS process as UNPAID regardless of payment method
-          const { isPaymentMethodPaid, isGeat2GoAccount } = await import('../utils/payment-status');
-          const paymentMethod = order.paymentMethod || order.payment_method;
+          // ✅ SIMPLIFIED LOGIC: Process orders in valid statuses
+          // Valid statuses: Awaiting Payment, Awaiting Fulfillment, Awaiting Shipment, Order Confirmed, Shipped, Completed
+          // The status checks above already exclude: Pending, Incomplete, Cancelled, Declined, Disputed, Refunded
+          const statusLower = orderStatus.toLowerCase();
+          const validStatuses = [
+            'awaiting payment',
+            'awaiting fulfillment', 
+            'awaiting shipment',
+            'order confirmed',
+            'shipped',
+            'completed',
+            'partially shipped'
+          ];
           
-          // 🎯 CRITICAL: Geat2Go orders (geat2go3@) ALWAYS get invoices marked as UNPAID
-          if (isGeat2GoAccount(customerEmail)) {
-            console.log(`✅ Processing GEAT2GO order ${orderId} - always UNPAID (email: ${customerEmail})`);
+          const isValidStatus = validStatuses.some(status => statusLower.includes(status));
+          
+          if (!isValidStatus) {
+            console.log(`⏭️ Skipping order ${orderId} - not in valid status for invoicing (status: ${orderStatus})`);
+            continue;
           }
-          // 🔧 Process completed orders - they need invoices for customer records
-          else if (orderStatus.toLowerCase().includes('completed')) {
-            console.log(`✅ Processing COMPLETED order ${orderId} - needs invoice for records (status: ${orderStatus})`);
-            // Skip payment method checks for completed orders - they always need invoices
-          }
-          // 🔧 CRITICAL: For Shipped/Awaiting Fulfillment/Awaiting Shipment - check payment method type
-          // Manual payment methods (30-day accounts) might still be awaiting payment even when shipped
-          else if (
-            orderStatus.toLowerCase().includes('shipped') ||
-            orderStatus.toLowerCase().includes('awaiting fulfillment') ||
-            orderStatus.toLowerCase().includes('awaiting shipment')
-          ) {
-            // If paid by Credit Card/PayPal/etc, always process
-            if (isPaymentMethodPaid(paymentMethod)) {
-              console.log(`✅ Processing order ${orderId} - paid method (status: ${orderStatus}, payment: ${paymentMethod})`);
-            }
-            // If manual payment method (Cheque, Money Order, 30-day account), check history
-            else {
-              // Check if order WAS EVER "Awaiting Payment"
-              const isCurrentlyAwaitingPayment = orderStatus.toLowerCase().includes('awaiting payment');
-              let wasEverAwaitingPayment = isCurrentlyAwaitingPayment;
-              
-              if (!isCurrentlyAwaitingPayment) {
-                const { storage } = await import('../storage');
-                const webhookEvents = await storage.getWebhookEventsByOrderId(orderId);
-                wasEverAwaitingPayment = webhookEvents.some(event => 
-                  event.orderStatus?.toLowerCase().includes('awaiting payment')
-                );
-              }
-              
-              if (wasEverAwaitingPayment) {
-                console.log(`⏭️ Skipping order ${orderId} - manual payment method still awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
-                continue;
-              }
-              console.log(`✅ Processing order ${orderId} - manual payment completed (status: ${orderStatus}, payment: ${paymentMethod})`);
-            }
-          }
-          // Process unpaid orders - check if order WAS EVER "Awaiting Payment" (even briefly)
-          // This catches cheque/money order payments that auto-transition from "Awaiting Payment" → "Order Confirmed"
-          else if (!isPaymentMethodPaid(paymentMethod)) {
-            // Check current status first
-            const isCurrentlyAwaitingPayment = orderStatus.toLowerCase().includes('awaiting payment');
-            
-            // If not currently awaiting payment, check webhook history
-            let wasEverAwaitingPayment = isCurrentlyAwaitingPayment;
-            if (!isCurrentlyAwaitingPayment) {
-              const { storage } = await import('../storage');
-              const webhookEvents = await storage.getWebhookEventsByOrderId(orderId);
-              wasEverAwaitingPayment = webhookEvents.some(event => 
-                event.orderStatus?.toLowerCase().includes('awaiting payment')
-              );
-            }
-            
-            if (!wasEverAwaitingPayment) {
-              console.log(`⏭️ Skipping UNPAID order ${orderId} - never awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
-              continue;
-            }
-            console.log(`✅ Processing UNPAID order ${orderId} - was awaiting payment (status: ${orderStatus}, payment: ${paymentMethod})`);
-          }
-          // Process other paid orders
-          else {
-            console.log(`✅ Processing PAID order ${orderId} - verified payment (status: ${orderStatus}, payment: ${paymentMethod})`);
-          }
+          
+          console.log(`✅ Processing order ${orderId} - valid status for invoicing (status: ${orderStatus})`)
           
           const orderIdForLog = order.bigcommerce_order_id || order.bigcommerceOrderId;
           console.log(`📄 Processing order ${orderIdForLog} for invoice creation`);

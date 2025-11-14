@@ -285,20 +285,9 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       };
     }
     
-    // Validate order status - prevent invoice generation for declined/cancelled/pending orders
-    // Allow draft creation for "Incomplete" orders when allowDraft=true (for delayed processing)
-    // Pending orders are not confirmed yet - wait until they move to "Order Confirmed", "Awaiting Shipment", etc.
+    // ✅ SIMPLIFIED STATUS VALIDATION: Allow all valid order statuses
+    // Block only: Declined, Cancelled, Disputed, Pending, Incomplete (unless allowDraft)
     const invalidStatuses = ['Declined', 'Cancelled', 'Disputed', 'Pending'];
-    
-    // Check for payment methods that allow "Awaiting Payment" status
-    const paymentMethod = order.payment_method?.toLowerCase() || '';
-    const isPayLaterMethod = paymentMethod.includes('bank') || 
-                            paymentMethod.includes('deposit') || 
-                            paymentMethod.includes('cheque') || 
-                            paymentMethod.includes('check') ||
-                            paymentMethod.includes('money order') || 
-                            paymentMethod.includes('purchase order') ||
-                            paymentMethod.includes('po');
     
     if (order.status && invalidStatuses.includes(order.status)) {
       return {
@@ -307,7 +296,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       };
     }
     
-    // Handle incomplete orders
+    // Handle incomplete orders - require allowDraft flag
     if (order.status === 'Incomplete') {
       if (!allowDraft) {
         return {
@@ -318,13 +307,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       console.log(`📝 Creating draft invoice for incomplete order ${orderId}`);
     }
     
-    // Allow "Awaiting Payment" only for pay-later payment methods (Bank Deposit, Cheque, Money Order, PO)
-    if (order.status === 'Awaiting Payment' && !isPayLaterMethod && !allowDraft) {
-      return {
-        success: false,
-        message: `Cannot generate invoice for order ${orderId}. Order status is "${order.status}". Only bank deposit, cheque, money order, or purchase order payments awaiting payment can have invoices generated. Payment method: ${order.payment_method}`
-      };
-    }
+    // ✅ ALLOW ALL OTHER VALID STATUSES: Awaiting Payment, Awaiting Fulfillment, Awaiting Shipment, Order Confirmed, Shipped, Completed
+    // No additional restrictions needed - let the sweep service and webhook handler control which orders get invoices
     
     // Prepare invoice data - prioritize saved edits over original order data
     console.log(`🔍 REGENERATION DEBUG for order ${orderId}:`, {

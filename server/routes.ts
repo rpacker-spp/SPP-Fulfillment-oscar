@@ -15025,6 +15025,18 @@ ${urls}`
         }
       }
       
+      // 🚫 ADDITIONAL CHECK: Skip invoice generation for Shipped/Completed orders that already have an invoice
+      // These orders already moved past the invoice-required stage
+      const shippedOrCompleted = ['Shipped', 'Completed', 'Partially Shipped'].includes(order.status);
+      if (shippedOrCompleted && existingInvoice) {
+        console.log(`🛑 SKIP: Order ${orderId} is ${order.status} and invoice already exists - no action needed`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.skipReason = `${order.status.toLowerCase()}_with_existing_invoice`;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return;
+      }
+      
       // Log status transition (previousStatus already computed earlier)
       console.log(`📊 Order status transition: ${previousStatus || 'N/A'} → ${order.status}`);
       
