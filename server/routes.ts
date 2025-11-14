@@ -14892,8 +14892,37 @@ ${urls}`
       // Import services
       const { fetchBigCommerceOrder, sendInvoice } = await import('./services/invoice-service');
       
-      // Fetch complete order details from BigCommerce
-      const order = await fetchBigCommerceOrder(orderId);
+      // Fetch complete order details from BigCommerce with retry logic
+      // BigCommerce may not have order data immediately available when webhook fires
+      let order;
+      let fetchAttempts = 0;
+      const maxAttempts = 3;
+      const retryDelays = [2000, 5000, 10000]; // 2s, 5s, 10s
+      
+      while (fetchAttempts < maxAttempts) {
+        try {
+          order = await fetchBigCommerceOrder(orderId);
+          console.log(`✅ Successfully fetched order ${orderId} from BigCommerce (attempt ${fetchAttempts + 1})`);
+          break;
+        } catch (fetchError: any) {
+          fetchAttempts++;
+          const is404or400 = fetchError.message?.includes('404') || fetchError.message?.includes('400');
+          
+          if (is404or400 && fetchAttempts < maxAttempts) {
+            const delay = retryDelays[fetchAttempts - 1];
+            console.log(`⏳ Order ${orderId} not yet available in BigCommerce (attempt ${fetchAttempts}/${maxAttempts}), retrying in ${delay}ms...`);
+            await new Promise(resolve => setTimeout(resolve, delay));
+          } else {
+            // Not a 404/400 or we've exhausted retries
+            console.error(`❌ Failed to fetch order ${orderId} after ${fetchAttempts} attempts:`, fetchError.message);
+            throw fetchError;
+          }
+        }
+      }
+      
+      if (!order) {
+        throw new Error(`Order ${orderId} not available in BigCommerce after ${maxAttempts} attempts`);
+      }
       
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
@@ -15173,6 +15202,27 @@ ${urls}`
       } else {
         console.error(`❌ Failed to generate invoice for order ${orderId}:`, result.message);
         webhookLog.invoiceError = result.message;
+        
+        // Send error notification ONLY if it's not an expected failure (like eBay exclusion)
+        if (!result.expectedFailure) {
+          try {
+            const { sendErrorNotification } = await import('./services/invoice-email');
+            await sendErrorNotification(
+              orderId,
+              order.billing_address?.email || 'unknown',
+              result.message || 'Unknown error',
+              'WEBHOOK_INVOICE_FAILED',
+              undefined,
+              'webhook',
+              'webhook_processing'
+            );
+            console.log(`📧 Error notification sent for failed webhook invoice - Order ${orderId}`);
+          } catch (notifyError) {
+            console.error('⚠️ Failed to send webhook error notification:', notifyError);
+          }
+        } else {
+          console.log(`ℹ️ Skipping error notification for expected failure: ${result.message}`);
+        }
       }
 
       await storage.createWebhookLog(webhookLog);
@@ -15181,6 +15231,24 @@ ${urls}`
       console.error(`❌ Error processing webhook for order ${orderId}:`, error.message);
       webhookLog.invoiceError = error.message;
       webhookLog.processingTime = Date.now() - startTime;
+      
+      // Send error notification for unexpected webhook processing errors
+      try {
+        const { sendErrorNotification } = await import('./services/invoice-email');
+        await sendErrorNotification(
+          orderId,
+          'unknown',
+          error.message,
+          'WEBHOOK_PROCESSING_ERROR',
+          undefined,
+          'webhook',
+          'webhook_handler'
+        );
+        console.log(`📧 Error notification sent for webhook processing error - Order ${orderId}`);
+      } catch (notifyError) {
+        console.error('⚠️ Failed to send webhook error notification:', notifyError);
+      }
+      
       await storage.createWebhookLog(webhookLog);
     }
   }
