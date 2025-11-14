@@ -2404,20 +2404,20 @@ export class DatabaseStorage implements IStorage {
   async getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit: number = 50, offset: number = 0): Promise<Order[]> {
     console.log(`DATABASE: Finding orders without invoices between ${startDate.toISOString()} and ${endDate.toISOString()}`);
     
-    // Changed to use createdAt (sync date) instead of dateCreated (order date)
-    // This catches recently synced orders that may be older BigCommerce orders
+    // Use bigcommerceModifiedAt (when order was last updated/shipped) to find orders that need invoices
+    // This ensures we catch orders that were just shipped, even if they were created long ago
     const ordersWithoutInvoices = await db
       .select()
       .from(orders)
       .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
       .where(
         and(
-          gte(orders.createdAt, startDate),
-          lte(orders.createdAt, endDate),
+          gte(orders.bigcommerceModifiedAt, startDate),
+          lte(orders.bigcommerceModifiedAt, endDate),
           sql`${invoices.id} IS NULL` // No corresponding invoice
         )
       )
-      .orderBy(desc(orders.createdAt))
+      .orderBy(desc(orders.bigcommerceModifiedAt))
       .limit(limit)
       .offset(offset);
 
@@ -2432,8 +2432,8 @@ export class DatabaseStorage implements IStorage {
       .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
       .where(
         and(
-          gte(orders.createdAt, startDate),
-          lte(orders.createdAt, endDate),
+          gte(orders.bigcommerceModifiedAt, startDate),
+          lte(orders.bigcommerceModifiedAt, endDate),
           sql`${invoices.id} IS NULL` // No corresponding invoice
         )
       );

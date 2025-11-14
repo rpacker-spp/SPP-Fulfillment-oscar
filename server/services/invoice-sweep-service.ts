@@ -284,10 +284,11 @@ export class InvoiceSweepService {
           }
           
           // CRITICAL SAFETY CHECK: Skip orders older than 28 days to prevent sending outdated invoices
-          const orderDate = new Date(order.dateCreated || order.date_created);
-          const daysSinceOrder = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
-          if (daysSinceOrder > 28) {
-            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceOrder} days old (limit: 28 days) - order date: ${orderDate.toISOString()}`);
+          // Use modification date (when order was last updated/shipped) rather than creation date
+          const modifiedDate = new Date(order.bigcommerceModifiedAt || order.bigcommerce_modified_at || order.dateCreated || order.date_created);
+          const daysSinceModified = Math.floor((Date.now() - modifiedDate.getTime()) / (1000 * 60 * 60 * 24));
+          if (daysSinceModified > 28) {
+            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceModified} days since last update (limit: 28 days) - modified: ${modifiedDate.toISOString()}`);
             continue;
           }
           
