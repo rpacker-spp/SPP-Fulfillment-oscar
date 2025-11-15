@@ -252,6 +252,61 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Webhook health check endpoint
+  app.get('/api/health/webhooks', async (req, res) => {
+    try {
+      // Get last webhook logs from the past 24 hours
+      const oneDayAgo = new Date();
+      oneDayAgo.setDate(oneDayAgo.getDate() - 1);
+      
+      // Get webhook logs from database
+      const recentWebhooks = await storage.getWebhookLogsAfterDate(oneDayAgo);
+      
+      // Count successful vs failed webhooks
+      const stats = {
+        total: recentWebhooks.length,
+        successful: recentWebhooks.filter(w => w.processingStatus === 'success').length,
+        failed: recentWebhooks.filter(w => w.processingStatus === 'failed').length,
+        skipped: recentWebhooks.filter(w => w.processingStatus === 'skipped').length,
+        invoicesGenerated: recentWebhooks.filter(w => w.invoiceGenerated === true).length
+      };
+      
+      // Get last webhook received time
+      const lastWebhook = recentWebhooks.length > 0 ? recentWebhooks[0] : null;
+      const minutesSinceLastWebhook = lastWebhook 
+        ? Math.round((Date.now() - new Date(lastWebhook.createdAt).getTime()) / 60000)
+        : null;
+      
+      // Determine health status
+      const isHealthy = minutesSinceLastWebhook !== null && minutesSinceLastWebhook < 60 && 
+                       stats.failed < stats.successful;
+      
+      res.json({
+        status: isHealthy ? 'healthy' : 'warning',
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV || 'development',
+        webhookUrl: 'https://oscarspp.replit.app/api/webhooks/order-created',
+        stats: {
+          last24Hours: stats,
+          lastReceived: lastWebhook ? lastWebhook.createdAt : null,
+          minutesSinceLastWebhook,
+          lastOrderId: lastWebhook ? lastWebhook.orderId : null
+        },
+        alerts: [
+          ...(minutesSinceLastWebhook === null ? ['No webhooks received in the last 24 hours'] : []),
+          ...(minutesSinceLastWebhook && minutesSinceLastWebhook > 60 ? [`No webhooks received in ${minutesSinceLastWebhook} minutes`] : []),
+          ...(stats.failed > stats.successful ? ['More failed webhooks than successful'] : [])
+        ]
+      });
+    } catch (error) {
+      res.status(503).json({
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {

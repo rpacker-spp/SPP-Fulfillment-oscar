@@ -2404,20 +2404,33 @@ export class DatabaseStorage implements IStorage {
   async getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit: number = 50, offset: number = 0): Promise<Order[]> {
     console.log(`DATABASE: Finding orders without invoices between ${startDate.toISOString()} and ${endDate.toISOString()}`);
     
-    // Use bigcommerceModifiedAt (when order was last updated/shipped) to find orders that need invoices
-    // This ensures we catch orders that were just shipped, even if they were created long ago
+    // Check BOTH dateCreated AND bigcommerceModifiedAt to ensure we catch:
+    // 1. New orders that haven't been modified yet (dateCreated in range)
+    // 2. Older orders that were recently shipped/modified (bigcommerceModifiedAt in range)
     const ordersWithoutInvoices = await db
       .select()
       .from(orders)
       .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
       .where(
         and(
-          gte(orders.bigcommerceModifiedAt, startDate),
-          lte(orders.bigcommerceModifiedAt, endDate),
+          or(
+            // Orders created in the date range
+            and(
+              gte(orders.dateCreated, startDate),
+              lte(orders.dateCreated, endDate)
+            ),
+            // OR orders modified in the date range
+            and(
+              gte(orders.bigcommerceModifiedAt, startDate),
+              lte(orders.bigcommerceModifiedAt, endDate)
+            )
+          ),
           sql`${invoices.id} IS NULL` // No corresponding invoice
         )
       )
-      .orderBy(desc(orders.bigcommerceModifiedAt))
+      // Order by most recently modified first, then by creation date as tiebreaker
+      // This ensures recently shipped orders get priority while still catching new orders
+      .orderBy(desc(orders.bigcommerceModifiedAt), desc(orders.dateCreated))
       .limit(limit)
       .offset(offset);
 
