@@ -159,6 +159,54 @@ class DelayedOrderProcessor {
 
       console.log(`🔍 Checking order ${orderId} (attempt ${(pendingOrder.checkAttempts || 0) + 1})`);
 
+      // Special handling for incomplete_data status - check if data is now complete
+      if (pendingOrder.status === 'incomplete_data') {
+        try {
+          const { fetchBigCommerceOrder } = await import('./invoice-service');
+          const order = await fetchBigCommerceOrder(orderId);
+          
+          // Check if order now has complete data
+          const hasBillingEmail = order.billing_address?.email;
+          const hasProducts = order.products && order.products.length > 0;
+          
+          if (hasBillingEmail && hasProducts) {
+            console.log(`✅ Order ${orderId} now has complete data - processing invoice`);
+            await this.processConfirmedOrder(orderId, order.status);
+            return;
+          } else {
+            // Still incomplete - check if we should try again
+            const maxAttempts = 10; // More attempts for incomplete data (up to ~5 minutes)
+            const currentAttempts = (pendingOrder.checkAttempts || 0) + 1;
+            
+            await storage.updatePendingOrder(pendingOrder.id, {
+              checkAttempts: currentAttempts,
+              lastCheckedAt: new Date()
+            });
+            
+            if (currentAttempts >= maxAttempts) {
+              console.log(`⚠️ Order ${orderId} still incomplete after ${maxAttempts} attempts (email: ${!!hasBillingEmail}, products: ${hasProducts ? order.products.length : 0})`);
+              await this.markOrderCompleted(orderId, 'incomplete_data_max_attempts');
+              return;
+            }
+            
+            // Schedule next check in 30 seconds
+            const nextCheck = new Date(Date.now() + 30 * 1000);
+            await storage.updatePendingOrder(pendingOrder.id, {
+              nextCheckAt: nextCheck
+            });
+            
+            console.log(`⏳ Order ${orderId} still incomplete (email: ${!!hasBillingEmail}, products: ${hasProducts ? order.products.length : 0}), next check at ${nextCheck.toISOString()} (attempt ${currentAttempts}/${maxAttempts})`);
+            this.scheduleOrderCheck(orderId, nextCheck);
+            return;
+          }
+        } catch (error) {
+          console.error(`❌ Error checking incomplete order ${orderId}:`, error);
+          await this.handleFailedCheck(pendingOrder);
+          return;
+        }
+      }
+
+      // Regular pending order processing
       // Fetch current order status from BigCommerce
       const currentStatus = await this.fetchOrderStatus(orderId);
       

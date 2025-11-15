@@ -14957,7 +14957,52 @@ ${urls}`
       while (fetchAttempts < maxAttempts) {
         try {
           order = await fetchBigCommerceOrder(orderId);
-          console.log(`✅ Successfully fetched order ${orderId} from BigCommerce (attempt ${fetchAttempts + 1})`);
+          
+          // CRITICAL: Check if order has essential data (billing email and products)
+          // BigCommerce may return partial order data immediately after creation
+          const hasBillingEmail = order.billing_address?.email;
+          const hasProducts = order.products && order.products.length > 0;
+          
+          if (!hasBillingEmail || !hasProducts) {
+            fetchAttempts++;
+            if (fetchAttempts < maxAttempts) {
+              const delay = retryDelays[fetchAttempts - 1];
+              console.log(`⚠️ Order ${orderId} has incomplete data (email: ${!!hasBillingEmail}, products: ${hasProducts ? order.products.length : 0}), retrying in ${delay}ms...`);
+              await new Promise(resolve => setTimeout(resolve, delay));
+              continue; // Retry the fetch
+            } else {
+              // Exhausted retries - queue for delayed processing
+              console.log(`⏰ Order ${orderId} still has incomplete data after ${maxAttempts} attempts - queuing for delayed processing`);
+              
+              // Queue for delayed processing (similar to pending orders)
+              try {
+                const existingPending = await storage.getPendingOrderByOrderId(orderId);
+                if (!existingPending) {
+                  const nextCheck = new Date(Date.now() + 60 * 1000); // Check again in 1 minute
+                  await storage.createPendingOrder({
+                    orderId,
+                    status: 'incomplete_data',
+                    initialOrderStatus: order.status,
+                    currentOrderStatus: order.status,
+                    paymentMethod: order.payment_method,
+                    checkAttempts: 0,
+                    nextCheckAt: nextCheck
+                  });
+                  console.log(`✅ Queued incomplete order ${orderId} for delayed check at ${nextCheck.toISOString()}`);
+                }
+              } catch (error) {
+                console.error(`❌ Failed to queue incomplete order ${orderId}:`, error);
+              }
+              
+              webhookLog.shouldGenerateInvoice = false;
+              webhookLog.skipReason = 'incomplete_order_data';
+              webhookLog.processingTime = Date.now() - startTime;
+              await storage.createWebhookLog(webhookLog);
+              return;
+            }
+          }
+          
+          console.log(`✅ Successfully fetched complete order ${orderId} from BigCommerce (attempt ${fetchAttempts + 1})`);
           break;
         } catch (fetchError: any) {
           fetchAttempts++;
