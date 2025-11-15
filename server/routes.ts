@@ -15027,26 +15027,35 @@ ${urls}`
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
       
-      // 🔄 CRITICAL FIX: Update local orders table with latest BigCommerce data
-      // This ensures webhooks keep our cache up-to-date even when delta sync misses updates
+      // 🔄 CRITICAL FIX: Create or update order in local database
+      // This ensures webhooks keep our cache up-to-date and new orders are immediately available
       try {
         console.log(`🔄 Syncing order ${orderId} to local database (status: ${order.status})`);
-        const existingOrder = await storage.getOrderByBigCommerceId(orderId);
         
-        if (existingOrder) {
-          // Update existing order with latest status, payment method, and details
-          await db
-            .update(orders)
-            .set({
-              orderStatus: order.status,
-              paymentMethod: order.payment_method || null,
-              lastSyncedAt: new Date(),
-              bigcommerceModifiedAt: order.date_modified ? new Date(order.date_modified) : null
-            })
-            .where(eq(orders.bigcommerceOrderId, orderId));
-          console.log(`✅ Updated local order ${orderId} with status: ${order.status}, payment: ${order.payment_method}`);
-        } else {
-          console.log(`ℹ️ Order ${orderId} not in local database - will be picked up by next sync`);
+        // Import the shared mapper
+        const { mapBigCommerceOrderToLocal, mapOrderProducts } = await import('./utils/order-mapper');
+        
+        // Map order products with bin picking numbers
+        const orderItems = await mapOrderProducts(order.products || [], storage);
+        
+        // Extract shipping method
+        const shippingMethod = order.shipping_addresses?.[0]?.shipping_method || '';
+        
+        // Map BigCommerce order to local format
+        const localOrderData = mapBigCommerceOrderToLocal(
+          order,
+          orderItems,
+          shippingMethod,
+          null, // trackingNumber - will be added when order ships
+          null, // carrier - will be added when order ships
+          null  // dateShipped - will be added when order ships
+        );
+        
+        // Upsert the order (create if new, update if exists)
+        const savedOrder = await storage.upsertOrderByBigCommerceId(orderId, localOrderData);
+        
+        if (savedOrder) {
+          console.log(`✅ Successfully upserted order ${orderId} in local database (status: ${order.status})`);
         }
       } catch (syncError) {
         console.error(`⚠️ Failed to sync order ${orderId} to local database (non-critical):`, syncError);

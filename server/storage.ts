@@ -280,6 +280,7 @@ export interface IStorage {
   getAllOrders(): Promise<Order[]>;
   createOrder(order: InsertOrder): Promise<Order>;
   updateOrder(id: number, updates: Partial<InsertOrder>): Promise<Order>;
+  upsertOrderByBigCommerceId(bigcommerceOrderId: string, orderData: InsertOrder): Promise<Order>;
   updateOrderCommunicationStatus(bigcommerceOrderId: string, status: string): Promise<Order>;
   
   // Fulfillment log operations
@@ -612,6 +613,52 @@ export class DatabaseStorage implements IStorage {
       .where(eq(orders.id, id))
       .returning();
     return order;
+  }
+
+  async upsertOrderByBigCommerceId(bigcommerceOrderId: string, orderData: InsertOrder): Promise<Order> {
+    // First try to find existing order
+    const existingOrder = await this.getOrderByBigCommerceId(bigcommerceOrderId);
+    
+    if (existingOrder) {
+      // Update existing order
+      const [updatedOrder] = await db
+        .update(orders)
+        .set({
+          ...orderData,
+          lastSyncedAt: new Date()
+        })
+        .where(eq(orders.bigcommerceOrderId, bigcommerceOrderId))
+        .returning();
+      return updatedOrder;
+    } else {
+      // Create new order (ensure bigcommerceOrderId is included)
+      try {
+        const [newOrder] = await db
+          .insert(orders)
+          .values({
+            ...orderData,
+            bigcommerceOrderId,
+            lastSyncedAt: new Date()
+          } as any)
+          .returning();
+        return newOrder;
+      } catch (error: any) {
+        // Handle unique constraint violation (race condition)
+        if (error.message?.includes('unique') || error.code === '23505') {
+          // Another process created it, try update again
+          const [updatedOrder] = await db
+            .update(orders)
+            .set({
+              ...orderData,
+              lastSyncedAt: new Date()
+            })
+            .where(eq(orders.bigcommerceOrderId, bigcommerceOrderId))
+            .returning();
+          return updatedOrder;
+        }
+        throw error;
+      }
+    }
   }
 
   async updateOrderCommunicationStatus(bigcommerceOrderId: string, status: string): Promise<Order> {
