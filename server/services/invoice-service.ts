@@ -11,7 +11,9 @@ import { sql } from "drizzle-orm";
 // Helper function to check if email is from eBay
 function isEbayEmail(email: string): boolean {
   if (!email) return false;
-  return email.toLowerCase().includes('@ebay.com');
+  const lowerEmail = email.toLowerCase();
+  // Check for both @ebay.com and @members.ebay.com
+  return lowerEmail.includes('ebay.com');
 }
 
 interface BigCommerceOrder {

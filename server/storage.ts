@@ -187,6 +187,7 @@ export interface IStorage {
   // Webhook event tracking operations
   createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent>;
   getWebhookEventsByOrderId(orderId: string): Promise<WebhookEvent[]>;
+  getRecentWebhookEvents(orderId: string, seconds: number): Promise<WebhookEvent[]>;
   getWebhookEventByHash(webhookHash: string): Promise<WebhookEvent | undefined>;
   updateWebhookEventStatus(webhookHash: string, orderStatus: string): Promise<void>;
   updateWebhookEventInvoiceStatus(webhookHash: string, updates: { invoiceGenerated: boolean; invoiceId: number | null }): Promise<void>;
@@ -2409,6 +2410,20 @@ export class DatabaseStorage implements IStorage {
       .from(webhookEvents)
       .where(eq(webhookEvents.orderId, orderId))
       .orderBy(desc(webhookEvents.processedAt));
+  }
+
+  async getRecentWebhookEvents(orderId: string, seconds: number): Promise<WebhookEvent[]> {
+    const cutoffTime = new Date(Date.now() - seconds * 1000);
+    return db
+      .select()
+      .from(webhookEvents)
+      .where(
+        and(
+          eq(webhookEvents.orderId, orderId),
+          gte(webhookEvents.createdAt, cutoffTime)
+        )
+      )
+      .orderBy(desc(webhookEvents.createdAt));
   }
 
   async getWebhookEventByHash(webhookHash: string): Promise<WebhookEvent | undefined> {

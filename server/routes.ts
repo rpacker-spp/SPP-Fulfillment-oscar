@@ -14944,6 +14944,29 @@ ${urls}`
         }
       }
       
+      // 🛡️ DUPLICATE WEBHOOK PROTECTION: Check if we've processed this order very recently
+      // BigCommerce sometimes sends multiple webhooks within milliseconds for the same order
+      // This prevents the atomic lock from being overwhelmed by simultaneous requests
+      const recentWebhooks = await storage.getRecentWebhookEvents(orderId, 30); // Last 30 seconds
+      const sameTypeRecent = recentWebhooks.filter((w: any) => 
+        w.eventType === eventType && 
+        w.orderStatus === previousStatus && // Same starting status
+        w.createdAt && (Date.now() - new Date(w.createdAt).getTime()) < 30000 // Within 30s
+      );
+      
+      if (sameTypeRecent.length > 0) {
+        const mostRecent = sameTypeRecent[0];
+        const secondsAgo = mostRecent.createdAt 
+          ? Math.floor((Date.now() - new Date(mostRecent.createdAt).getTime()) / 1000)
+          : 0;
+        console.log(`🛑 DUPLICATE WEBHOOK BLOCKED: Order ${orderId} ${eventType} event already processed ${secondsAgo}s ago (prevents duplicate emails)`);
+        webhookLog.isDuplicateRecent = true;
+        webhookLog.skipReason = `duplicate_webhook_${secondsAgo}s_ago`;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return;
+      }
+      
       // Import services
       const { fetchBigCommerceOrder, sendInvoice } = await import('./services/invoice-service');
       
