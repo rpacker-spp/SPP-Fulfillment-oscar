@@ -32,6 +32,31 @@ async function initializeChromium(): Promise<void> {
   initializationPromise = (async () => {
     try {
       console.log('🔄 Initializing Chromium...');
+      
+      // PRODUCTION FIX: Try system Chromium first (more reliable), fallback to @sparticuz/chromium
+      // System Chromium avoids Nix store corruption issues that plague /tmp/chromium
+      const systemChromiumPaths = [
+        '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium-browser',
+        '/usr/bin/chromium-browser',
+        '/usr/bin/chromium',
+        '/snap/bin/chromium'
+      ];
+      
+      // Try system Chromium paths first
+      for (const path of systemChromiumPaths) {
+        try {
+          const { execSync } = require('child_process');
+          execSync(`test -x "${path}"`, { stdio: 'ignore' });
+          chromiumPath = path;
+          console.log(`✅ Using system Chromium: ${chromiumPath}`);
+          return;
+        } catch {
+          // Path doesn't exist or not executable, try next
+        }
+      }
+      
+      // Fallback to @sparticuz/chromium (downloads to /tmp)
+      console.log('ℹ️ System Chromium not found, using @sparticuz/chromium...');
       chromiumPath = await chromium.executablePath();
       console.log(`✅ Chromium initialized at: ${chromiumPath}`);
       
