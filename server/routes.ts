@@ -15197,6 +15197,24 @@ ${urls}`
         }
       }
       
+      // 🚫 CRITICAL SAFETY CHECK: Block invoices for orders older than 14 days
+      // This prevents sending invoices for ancient orders when BigCommerce sends updated/statusUpdated webhooks
+      // Example: Order from 2018 getting an 'updated' webhook due to admin action should NOT send invoice
+      const orderDate = new Date(order.date_created);
+      const orderAgeDays = Math.floor((Date.now() - orderDate.getTime()) / (1000 * 60 * 60 * 24));
+      const MAX_ORDER_AGE_DAYS = 14;
+      
+      if (orderAgeDays > MAX_ORDER_AGE_DAYS) {
+        console.log(`🚫 BLOCKED OLD ORDER: Order ${orderId} is ${orderAgeDays} days old (limit: ${MAX_ORDER_AGE_DAYS} days) - order date: ${orderDate.toISOString()}`);
+        console.log(`🚫 REASON: Webhook type '${scope}' for old order should not generate invoice - likely admin action or status change`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.skipReason = `order_age_exceeded_${orderAgeDays}_days`;
+        webhookLog.orderAgeDays = orderAgeDays;
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return;
+      }
+      
       // 🚫 ADDITIONAL CHECK: Skip invoice sending for Shipped/Completed orders ONLY if invoice was already sent
       // Don't block first-time sends for orders that have unsent draft invoices
       const shippedOrCompleted = ['Shipped', 'Completed', 'Partially Shipped'].includes(order.status);
