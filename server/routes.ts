@@ -15197,6 +15197,29 @@ ${urls}`
         }
       }
       
+      // 🚫 CRITICAL EXCLUSION: Block SHOPIFY orders from invoicing
+      // SHOPIFY orders are handled separately and should never receive invoices
+      if (orderId.startsWith('SHOPIFY-')) {
+        console.log(`🚫 BLOCKED SHOPIFY ORDER: Order ${orderId} is a SHOPIFY order - excluded from invoicing`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.skipReason = 'shopify_order_excluded';
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return;
+      }
+      
+      // 🚫 CRITICAL EXCLUSION: Block eBay orders from invoicing
+      // eBay orders use eBay-generated invoices and should NOT receive our invoices
+      const customerEmail = order.billing_address?.email || order.customer_email || '';
+      if (customerEmail && customerEmail.toLowerCase().includes('ebay.com')) {
+        console.log(`🚫 BLOCKED EBAY ORDER: Order ${orderId} has eBay email (${customerEmail}) - excluded from invoicing`);
+        webhookLog.shouldGenerateInvoice = false;
+        webhookLog.skipReason = 'ebay_order_excluded';
+        webhookLog.processingTime = Date.now() - startTime;
+        await storage.createWebhookLog(webhookLog);
+        return;
+      }
+      
       // 🚫 CRITICAL SAFETY CHECK: Block invoices for orders older than 14 days
       // This prevents sending invoices for ancient orders when BigCommerce sends updated/statusUpdated webhooks
       // Example: Order from 2018 getting an 'updated' webhook due to admin action should NOT send invoice
