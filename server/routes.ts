@@ -216,21 +216,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // PDF generation health check
   app.get('/api/health/pdf', async (req, res) => {
     try {
-      const { execSync } = await import('child_process');
-      const chromium = await import('@sparticuz/chromium');
+      // Use the chromium-manager to get the actual Chromium path (includes Playwright fix)
+      const { launchBrowser } = await import('./services/chromium-manager');
       
-      // Check if Chromium is available
       let chromiumPath = null;
+      let chromiumStatus = 'ok';
+      
       try {
-        // Try to get the serverless chromium path
-        chromiumPath = await chromium.executablePath();
-      } catch {
-        // Fall back to system chromium
-        try {
-          chromiumPath = execSync('which chromium').toString().trim();
-        } catch {
-          // Chromium not found
-        }
+        // Launch and immediately close browser to trigger initialization and get path
+        const browser = await launchBrowser();
+        chromiumPath = browser.executablePath ? browser.executablePath() : 'unknown';
+        await browser.close();
+      } catch (error: any) {
+        chromiumStatus = 'error';
+        chromiumPath = error?.message || 'Failed to launch Chromium';
       }
       
       res.json({

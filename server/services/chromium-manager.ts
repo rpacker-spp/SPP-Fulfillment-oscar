@@ -33,8 +33,51 @@ async function initializeChromium(): Promise<void> {
     try {
       console.log('🔄 Initializing Chromium...');
       
-      // PRODUCTION FIX: Robust multi-strategy detection to avoid Nix store corruption
-      // Strategy 1: Check environment variable (allows production override)
+      // PRODUCTION FIX: Use standalone Chromium bundle to avoid Nix store corruption
+      // Strategy 1: Use Playwright's bundled Chromium (self-contained, no Nix dependencies)
+      try {
+        const playwright = await import('playwright');
+        const { execSync } = await import('child_process');
+        const playwrightChromium = playwright.chromium;
+        
+        // Ensure Playwright browsers are installed
+        console.log('📦 Checking Playwright Chromium installation...');
+        
+        try {
+          // Install Playwright browsers if not already installed
+          // Increased timeout for slow networks/VMs
+          execSync('npx playwright install chromium', { 
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 120000,
+            encoding: 'utf8'
+          });
+          console.log('✅ Playwright Chromium installation complete');
+        } catch (installError: any) {
+          // Installation might have already completed in a previous run
+          console.warn('⚠️ Playwright install command had issues (may already be installed):', installError?.message);
+        }
+        
+        // Get Playwright's Chromium executable path directly (no browser launch needed)
+        const executablePath = playwrightChromium.executablePath();
+        
+        if (executablePath) {
+          // Verify the executable exists and is runnable
+          try {
+            execSync(`test -x "${executablePath}"`, { stdio: 'ignore' });
+            chromiumPath = executablePath;
+            console.log(`✅ Using Playwright's standalone Chromium (bypasses Nix store): ${chromiumPath}`);
+            return;
+          } catch {
+            console.warn(`⚠️ Playwright Chromium path found but not executable: ${executablePath}`);
+          }
+        } else {
+          console.warn('⚠️ Playwright did not return an executable path');
+        }
+      } catch (playwrightError: any) {
+        console.warn('⚠️ Playwright Chromium unavailable:', playwrightError?.message || playwrightError);
+      }
+      
+      // Strategy 2: Check environment variable (allows production override)
       const envPath = process.env.CHROMIUM_PATH;
       if (envPath) {
         try {
@@ -48,7 +91,7 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 2: Use 'which' to find system Chromium dynamically
+      // Strategy 3: Use 'which' to find system Chromium dynamically
       try {
         const { execSync } = require('child_process');
         const whichResult = execSync('which chromium-browser || which chromium', { 
@@ -65,7 +108,7 @@ async function initializeChromium(): Promise<void> {
         // which command failed, continue to next strategy
       }
       
-      // Strategy 3: Check common system paths as fallback
+      // Strategy 4: Check common system paths as fallback
       const commonPaths = [
         '/usr/bin/chromium-browser',
         '/usr/bin/chromium',
@@ -84,12 +127,12 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 4: Final fallback to @sparticuz/chromium (may have Nix corruption issues)
-      console.warn('⚠️ System Chromium not found via env, which, or common paths');
+      // Strategy 5: Final fallback to @sparticuz/chromium (may have Nix corruption issues)
+      console.warn('⚠️ No standalone or system Chromium found');
       console.log('ℹ️ Falling back to @sparticuz/chromium (may fail in production if Nix store corrupted)...');
       chromiumPath = await chromium.executablePath();
       console.log(`✅ Using @sparticuz/chromium at: ${chromiumPath}`);
-      console.warn('⚠️ If PDF generation fails with libnss3.so errors, set CHROMIUM_PATH environment variable');
+      console.warn('⚠️ If PDF generation fails with libnss3.so errors, contact Replit support about Nix store corruption');
       
       // Give the extraction process time to complete
       await new Promise(resolve => setTimeout(resolve, 500));
