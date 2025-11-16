@@ -33,37 +33,69 @@ async function initializeChromium(): Promise<void> {
     try {
       console.log('🔄 Initializing Chromium...');
       
-      // PRODUCTION FIX: Try system Chromium first (more reliable), fallback to @sparticuz/chromium
-      // System Chromium avoids Nix store corruption issues that plague /tmp/chromium
-      const systemChromiumPaths = [
-        '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium-browser',
+      // PRODUCTION FIX: Robust multi-strategy detection to avoid Nix store corruption
+      // Strategy 1: Check environment variable (allows production override)
+      const envPath = process.env.CHROMIUM_PATH;
+      if (envPath) {
+        try {
+          const { execSync } = require('child_process');
+          execSync(`test -x "${envPath}"`, { stdio: 'ignore' });
+          chromiumPath = envPath;
+          console.log(`✅ Using Chromium from CHROMIUM_PATH env: ${chromiumPath}`);
+          return;
+        } catch {
+          console.warn(`⚠️ CHROMIUM_PATH set but not executable: ${envPath}`);
+        }
+      }
+      
+      // Strategy 2: Use 'which' to find system Chromium dynamically
+      try {
+        const { execSync } = require('child_process');
+        const whichResult = execSync('which chromium-browser || which chromium', { 
+          encoding: 'utf8',
+          stdio: ['pipe', 'pipe', 'ignore'] 
+        }).trim();
+        
+        if (whichResult) {
+          chromiumPath = whichResult;
+          console.log(`✅ Found system Chromium via 'which': ${chromiumPath}`);
+          return;
+        }
+      } catch {
+        // which command failed, continue to next strategy
+      }
+      
+      // Strategy 3: Check common system paths as fallback
+      const commonPaths = [
         '/usr/bin/chromium-browser',
         '/usr/bin/chromium',
         '/snap/bin/chromium'
       ];
       
-      // Try system Chromium paths first
-      for (const path of systemChromiumPaths) {
+      for (const path of commonPaths) {
         try {
           const { execSync } = require('child_process');
           execSync(`test -x "${path}"`, { stdio: 'ignore' });
           chromiumPath = path;
-          console.log(`✅ Using system Chromium: ${chromiumPath}`);
+          console.log(`✅ Found system Chromium at common path: ${chromiumPath}`);
           return;
         } catch {
-          // Path doesn't exist or not executable, try next
+          // Path doesn't exist, try next
         }
       }
       
-      // Fallback to @sparticuz/chromium (downloads to /tmp)
-      console.log('ℹ️ System Chromium not found, using @sparticuz/chromium...');
+      // Strategy 4: Final fallback to @sparticuz/chromium (may have Nix corruption issues)
+      console.warn('⚠️ System Chromium not found via env, which, or common paths');
+      console.log('ℹ️ Falling back to @sparticuz/chromium (may fail in production if Nix store corrupted)...');
       chromiumPath = await chromium.executablePath();
-      console.log(`✅ Chromium initialized at: ${chromiumPath}`);
+      console.log(`✅ Using @sparticuz/chromium at: ${chromiumPath}`);
+      console.warn('⚠️ If PDF generation fails with libnss3.so errors, set CHROMIUM_PATH environment variable');
       
       // Give the extraction process time to complete
       await new Promise(resolve => setTimeout(resolve, 500));
     } catch (error) {
       console.error('❌ Failed to initialize Chromium:', error);
+      console.error('💡 Troubleshooting: Set CHROMIUM_PATH=/path/to/chromium-browser in environment');
       chromiumPath = null;
       throw error;
     } finally {
