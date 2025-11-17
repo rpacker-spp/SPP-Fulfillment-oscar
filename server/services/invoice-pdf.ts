@@ -8,6 +8,33 @@ import { determinePaymentStatus } from "../utils/payment-status";
 import { ObjectStorageService } from "../objectStorage";
 // GST calculation import removed - now using BigCommerce's authoritative tax data
 
+// 🔒 GLOBAL PDF GENERATION LOCK
+// Prevents concurrent PDF generation to avoid Chromium crashes
+// Only one PDF can be generated at a time
+let pdfGenerationLock: Promise<any> = Promise.resolve();
+
+async function withPdfLock<T>(operation: () => Promise<T>): Promise<T> {
+  const previousLock = pdfGenerationLock;
+  let releaseLock: () => void;
+  
+  // Create a new promise that will be the next lock
+  pdfGenerationLock = new Promise(resolve => {
+    releaseLock = resolve;
+  });
+  
+  try {
+    // Wait for previous operation to complete
+    await previousLock;
+    console.log('🔓 PDF generation lock acquired');
+    // Execute our operation
+    return await operation();
+  } finally {
+    // Release the lock for the next operation
+    console.log('🔒 PDF generation lock released');
+    releaseLock!();
+  }
+}
+
 export interface InvoiceData {
   orderId: string;
   orderDate: Date;
@@ -667,29 +694,34 @@ function generateInvoiceHTML(data: InvoiceData): string {
 export async function generateInvoicePDF(
   data: InvoiceData,
 ): Promise<{ pdfBuffer: Buffer; fileName: string }> {
-  return retryOperation(async () => {
-    // Use the managed browser launcher to avoid ETXTBSY errors
-    const browser = await launchBrowser();
+  // 🔒 Wrap entire PDF generation in lock to prevent concurrent generation
+  return withPdfLock(async () => {
+    console.log(`🎨 Starting PDF generation for order ${data.orderId}`);
     
-    try {
-      const page = await browser.newPage();
-      const html = generateInvoiceHTML(data);
+    return retryOperation(async () => {
+      // Use the managed browser launcher to avoid ETXTBSY errors
+      const browser = await launchBrowser();
+      
+      try {
+        const page = await browser.newPage();
+        const html = generateInvoiceHTML(data);
 
-      await page.setContent(html, { waitUntil: "networkidle0" });
+        await page.setContent(html, { waitUntil: "networkidle0" });
 
-      const pdfBuffer = await page.pdf({
-        format: "A4",
-        printBackground: true,
-        margin: { top: 0, right: 0, bottom: 0, left: 0 },
-      });
+        const pdfBuffer = await page.pdf({
+          format: "A4",
+          printBackground: true,
+          margin: { top: 0, right: 0, bottom: 0, left: 0 },
+        });
 
-      const fileName = `invoice-${data.orderId}-${Date.now()}.pdf`;
-      console.log(`✅ Generated PDF for invoice ${data.orderId}`);
+        const fileName = `invoice-${data.orderId}-${Date.now()}.pdf`;
+        console.log(`✅ Generated PDF for invoice ${data.orderId}`);
 
-      return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
-    } finally {
-      await browser.close();
-    }
+        return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
+      } finally {
+        await browser.close();
+      }
+    });
   });
 }
 
