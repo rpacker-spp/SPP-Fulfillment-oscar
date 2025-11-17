@@ -15,7 +15,7 @@ let pdfGenerationLock: Promise<any> = Promise.resolve();
 
 async function withPdfLock<T>(operation: () => Promise<T>): Promise<T> {
   const previousLock = pdfGenerationLock;
-  let releaseLock: () => void;
+  let releaseLock: (value?: any) => void;
   
   // Create a new promise that will be the next lock
   pdfGenerationLock = new Promise(resolve => {
@@ -699,15 +699,25 @@ export async function generateInvoicePDF(
     console.log(`🎨 Starting PDF generation for order ${data.orderId}`);
     
     return retryOperation(async () => {
-      // Use the managed browser launcher to avoid ETXTBSY errors
-      const browser = await launchBrowser();
+      let browser;
+      let page;
       
       try {
-        const page = await browser.newPage();
+        // Use the managed browser launcher to avoid ETXTBSY errors
+        console.log(`🚀 Launching browser for order ${data.orderId}...`);
+        browser = await launchBrowser();
+        console.log(`✅ Browser launched for order ${data.orderId}`);
+        
+        console.log(`📄 Creating new page for order ${data.orderId}...`);
+        page = await browser.newPage();
+        console.log(`✅ Page created for order ${data.orderId}`);
+        
         const html = generateInvoiceHTML(data);
-
+        console.log(`📝 Setting page content for order ${data.orderId}...`);
         await page.setContent(html, { waitUntil: "networkidle0" });
+        console.log(`✅ Page content set for order ${data.orderId}`);
 
+        console.log(`🖨️  Generating PDF for order ${data.orderId}...`);
         const pdfBuffer = await page.pdf({
           format: "A4",
           printBackground: true,
@@ -718,8 +728,34 @@ export async function generateInvoicePDF(
         console.log(`✅ Generated PDF for invoice ${data.orderId}`);
 
         return { pdfBuffer: Buffer.from(pdfBuffer), fileName };
+      } catch (error: any) {
+        let browserConnected = false;
+        if (browser) {
+          try {
+            browserConnected = await browser.isConnected();
+          } catch {
+            browserConnected = false;
+          }
+        }
+        
+        console.error(`❌ PDF generation failed for order ${data.orderId}:`, {
+          message: error.message,
+          code: error.code,
+          browserConnected,
+          pageExists: !!page
+        });
+        throw error;
       } finally {
-        await browser.close();
+        // Ensure browser is closed even if there's an error
+        if (browser) {
+          try {
+            console.log(`🔒 Closing browser for order ${data.orderId}...`);
+            await browser.close();
+            console.log(`✅ Browser closed for order ${data.orderId}`);
+          } catch (closeError: any) {
+            console.error(`⚠️ Error closing browser for order ${data.orderId}:`, closeError.message);
+          }
+        }
       }
     });
   });
