@@ -425,10 +425,10 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
           paymentStatus: invoiceData.paymentStatus || 'pending',
           amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
           amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
-          pdfUrl: '', // Will be updated after PDF generation
-          pdfPath: '', // Will be updated after PDF generation
-          pdfToken: '', // Will be updated after PDF generation
-          externalPdfUrl: '' // Will be updated after PDF generation
+          pdfUrl: null, // Will be updated after PDF generation
+          pdfPath: null, // Will be updated after PDF generation
+          pdfToken: null, // Will be updated after PDF generation (null allows multiple placeholders)
+          externalPdfUrl: null // Will be updated after PDF generation
         });
       console.log(`✅ Created placeholder invoice ${invoice.id} for order ${orderId} - starting PDF generation`);
     } catch (error: any) {
