@@ -482,18 +482,23 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       }
     }
     
-    // Generate PDF
-    const { pdfBuffer, fileName } = await generateInvoicePDF(invoiceData);
-    
-    // Save PDF to disk
-    const { path: pdfPath, token } = await saveInvoicePDF(pdfBuffer, fileName);
-    
-    // Generate public URL - use relative URL for better compatibility
-    const baseUrl = process.env.BASE_URL || '';
-    const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
-    
-    // Update invoice record with PDF details
+    // Generate PDF (wrapped in try-catch to clean up placeholder on failure)
+    let pdfBuffer, fileName, pdfPath, token, pdfUrl;
     try {
+      const pdfResult = await generateInvoicePDF(invoiceData);
+      pdfBuffer = pdfResult.pdfBuffer;
+      fileName = pdfResult.fileName;
+      
+      // Save PDF to disk
+      const saveResult = await saveInvoicePDF(pdfBuffer, fileName);
+      pdfPath = saveResult.path;
+      token = saveResult.token;
+      
+      // Generate public URL - use relative URL for better compatibility
+      const baseUrl = process.env.BASE_URL || '';
+      pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
+      
+      // Update invoice record with PDF details
       invoice = await storage.updateInvoice(invoice.id, {
         pdfUrl,
         pdfPath,
@@ -501,24 +506,34 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         externalPdfUrl: pdfUrl
       });
       console.log(`✅ Updated invoice ${invoice.id} with PDF details for order ${orderId}`);
-    } catch (updateError) {
-      console.error(`❌ Failed to update invoice ${invoice.id} with PDF details:`, updateError);
-      // Continue anyway - invoice was created
+      
+      // Record history
+      await storage.createInvoiceHistory({
+        invoiceId: invoice.id,
+        action: 'generated',
+        performedBy: 'system'
+      });
+      
+      return {
+        success: true,
+        invoice,
+        pdfUrl,
+        pdfBuffer
+      };
+    } catch (pdfError: any) {
+      console.error(`❌ PDF generation/update failed for invoice ${invoice.id}, cleaning up placeholder:`, pdfError);
+      
+      // Delete the orphaned placeholder invoice to allow retry
+      try {
+        await storage.deleteInvoice(invoice.id);
+        console.log(`🗑️ Deleted orphaned placeholder invoice ${invoice.id} for order ${orderId}`);
+      } catch (deleteError) {
+        console.error(`❌ Failed to delete orphaned invoice ${invoice.id}:`, deleteError);
+      }
+      
+      // Re-throw the original error
+      throw pdfError;
     }
-    
-    // Record history
-    await storage.createInvoiceHistory({
-      invoiceId: invoice.id,
-      action: 'generated',
-      performedBy: 'system'
-    });
-    
-    return {
-      success: true,
-      invoice,
-      pdfUrl,
-      pdfBuffer
-    };
   } catch (error: any) {
     console.error('Error creating invoice:', error);
     throw error;
