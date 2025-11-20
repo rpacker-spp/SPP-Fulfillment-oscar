@@ -14907,8 +14907,9 @@ ${urls}`
     try {
       console.log(`🔄 Processing ${scope} for order ${orderId} (hash: ${webhookHash || 'none'})`);
       
-      // Determine event type from scope
-      const eventType = scope.includes('statusUpdated') ? 'statusUpdated' : 'created';
+      // Determine event type from scope - FIXED to properly distinguish updated webhooks
+      const eventType = scope.includes('statusUpdated') ? 'statusUpdated' : 
+                        scope.includes('updated') ? 'updated' : 'created';
       
       // Check for duplicate webhook events and get previous status FIRST
       const existingEvents = await storage.getWebhookEventsByOrderId(orderId);
@@ -15345,6 +15346,12 @@ ${urls}`
         } else {
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
+      } else if (eventType === 'updated') {
+        // For "updated" webhooks (order data changes): Skip invoice generation
+        // These fire when order details change (address, notes, etc.) but not status
+        // Invoice should only be sent on order creation or status transitions
+        console.log(`ℹ️ Order data updated for ${orderId} - no invoice action needed`);
+        skipReason = 'order data update (non-status change)';
       }
       
       // Check for existing invoice with retry logic to handle concurrent creation
