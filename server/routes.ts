@@ -14907,9 +14907,34 @@ ${urls}`
     try {
       console.log(`🔄 Processing ${scope} for order ${orderId} (hash: ${webhookHash || 'none'})`);
       
-      // Determine event type from scope - FIXED to properly distinguish updated webhooks
-      const eventType = scope.includes('statusUpdated') ? 'statusUpdated' : 
-                        scope.includes('updated') ? 'updated' : 'created';
+      // Determine event type from scope using exact matching
+      // Production format: store/order/{event}
+      // Potential future: store/order/{id}/{event}
+      // Must verify this is an order-level webhook, not transactions/shipments/etc
+      
+      const scopeParts = scope.split('/');
+      let eventType: string = 'unknown';
+      
+      // Verify this is a store/order webhook (not store/order/transactions, etc.)
+      if (scopeParts.length >= 3 && scopeParts[0] === 'store' && scopeParts[1] === 'order') {
+        const eventSegment = scopeParts[2]; // Third segment: created, updated, statusUpdated, or order ID
+        
+        // Check if third segment is the event type (store/order/created format)
+        if (eventSegment === 'created' || eventSegment === 'updated' || eventSegment === 'statusUpdated') {
+          eventType = eventSegment;
+        } 
+        // Or check if third segment is numeric ID and fourth is event (store/order/123/created format)
+        else if (!isNaN(Number(eventSegment)) && scopeParts.length >= 4) {
+          const eventAfterID = scopeParts[3];
+          if (eventAfterID === 'created' || eventAfterID === 'updated' || eventAfterID === 'statusUpdated') {
+            eventType = eventAfterID;
+          }
+        }
+      }
+      
+      if (eventType === 'unknown') {
+        console.warn(`⚠️ Non-order-level or unknown webhook scope: ${scope}`);
+      }
       
       // Check for duplicate webhook events and get previous status FIRST
       const existingEvents = await storage.getWebhookEventsByOrderId(orderId);
@@ -15347,11 +15372,77 @@ ${urls}`
           skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
         }
       } else if (eventType === 'updated') {
-        // For "updated" webhooks (order data changes): Skip invoice generation
-        // These fire when order details change (address, notes, etc.) but not status
-        // Invoice should only be sent on order creation or status transitions
-        console.log(`ℹ️ Order data updated for ${orderId} - no invoice action needed`);
-        skipReason = 'order data update (non-status change)';
+        // For "updated" webhooks: Check if this is actually a status change
+        // BigCommerce may send generic "updated" for status changes if statusUpdated isn't enabled
+        
+        // Detect status change: Compare with previous status OR check if order is in confirmed state
+        // This handles both:
+        // 1. Subsequent updates where we have history (previousStatus !== order.status)
+        // 2. First update webhook ever (no history at all) where order is ready
+        const statusChanged = previousStatus && previousStatus !== order.status;
+        // Only treat as first webhook if we have ZERO history to prevent repeated sends when history is incomplete
+        const isFirstWebhookWithConfirmedStatus = existingEvents.length === 0 && confirmedStatuses.includes(order.status);
+        
+        if (statusChanged || isFirstWebhookWithConfirmedStatus) {
+          if (statusChanged) {
+            console.log(`⚠️ Status change detected in "${scope}" webhook: ${orderId} (${previousStatus} → ${order.status})`);
+          } else {
+            console.log(`⚠️ First webhook ever for order ${orderId} with confirmed status: ${order.status}`);
+          }
+          console.log(`   (Treating as statusUpdated - store may not have statusUpdated webhooks enabled)`);
+          
+          // MIRROR statusUpdated branch logic - set BOTH flags to ensure invoice creation
+          if (confirmedStatuses.includes(order.status)) {
+            console.log(`📧 Status confirmed: ${orderId} (${previousStatus || 'N/A'} → ${order.status})`);
+            shouldSendInvoice = true;
+            // This will be refined below based on invoice existence
+          } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+            // Queue for delayed processing (mirror statusUpdated branch)
+            console.log(`⏰ Pending order ${orderId} - queuing for delayed processing (30s)`);
+            
+            try {
+              const existingPending = await storage.getPendingOrderByOrderId(orderId);
+              
+              if (!existingPending) {
+                const nextCheck = new Date(Date.now() + 30 * 1000);
+                await storage.createPendingOrder({
+                  orderId,
+                  status: 'pending',
+                  initialOrderStatus: order.status,
+                  currentOrderStatus: order.status,
+                  paymentMethod: order.payment_method,
+                  checkAttempts: 0,
+                  nextCheckAt: nextCheck
+                });
+                console.log(`✅ Queued order ${orderId} for delayed check at ${nextCheck.toISOString()}`);
+              } else {
+                console.log(`ℹ️ Order ${orderId} already queued for delayed processing (status: ${existingPending.status})`);
+              }
+            } catch (error) {
+              console.error(`❌ Failed to queue pending order ${orderId}:`, error);
+            }
+            
+            skipReason = `pending order queued for delayed processing`;
+          } else {
+            skipReason = `status not in confirmed list (${previousStatus || 'N/A'} → ${order.status})`;
+          }
+        } else {
+          // True data update (address, notes, etc.) - no invoice action needed
+          console.log(`ℹ️ Order data updated for ${orderId} (status unchanged: ${order.status}) - no invoice action needed`);
+          skipReason = 'order data update (non-status change)';
+        }
+      } else if (eventType === 'unknown') {
+        // For unknown webhook scopes: Only process if there's clear status transition
+        // Do NOT use the "first webhook with confirmed status" heuristic for unknown types
+        const statusChanged = previousStatus && previousStatus !== order.status;
+        
+        if (statusChanged && confirmedStatuses.includes(order.status)) {
+          console.log(`⚠️ Status change detected in unknown scope "${scope}": ${orderId} (${previousStatus} → ${order.status})`);
+          shouldSendInvoice = true;
+        } else {
+          console.log(`ℹ️ Unknown webhook scope "${scope}" for order ${orderId} - skipping (no clear status transition)`);
+          skipReason = `unknown webhook scope without status transition`;
+        }
       }
       
       // Check for existing invoice with retry logic to handle concurrent creation
@@ -15374,13 +15465,14 @@ ${urls}`
         skipReason = 'invoice already exists';
         shouldCreateInvoice = false;
         shouldSendInvoice = false;
-      } else if (eventType === 'statusUpdated' && !invoiceExists) {
-        // For status updates, create invoice if it doesn't exist then send
+      } else if (shouldSendInvoice && !invoiceExists && (eventType === 'statusUpdated' || eventType === 'updated' || eventType === 'unknown')) {
+        // For status update events (or updated/unknown treated as status updates)
+        // Create invoice if it doesn't exist yet
         shouldCreateInvoice = true;
-        console.log(`📝 Status update but no existing invoice for ${orderId} - will create and send`);
-      } else if (eventType === 'statusUpdated' && invoiceExists && shouldSendInvoice) {
-        // Invoice exists but we're in a status update - just send the existing one
-        console.log(`📧 Sending existing invoice for ${orderId} due to status update to ${order.status}`);
+        console.log(`📝 ${eventType} event triggered invoice send but no existing invoice for ${orderId} - will create and send`);
+      } else if (shouldSendInvoice && invoiceExists && (eventType === 'statusUpdated' || eventType === 'updated' || eventType === 'unknown')) {
+        // Invoice exists and we want to send - just send the existing one
+        console.log(`📧 Sending existing invoice for ${orderId} due to ${eventType} event (status: ${order.status})`);
         shouldCreateInvoice = false; // Don't recreate
         // Keep shouldSendInvoice = true
       }
