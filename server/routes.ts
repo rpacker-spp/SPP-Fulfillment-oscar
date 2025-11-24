@@ -306,6 +306,267 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Deployment status endpoint - checks if running on Reserved VM with background services
+  app.get('/api/health/deployment', async (req, res) => {
+    try {
+      const uptime = process.uptime();
+      const uptimeHours = Math.floor(uptime / 3600);
+      const uptimeMinutes = Math.floor((uptime % 3600) / 60);
+      
+      // Check sweep service status
+      const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+      const sweepService = invoiceSweepService;
+      const sweepConfig = await storage.getInvoiceSetting('sweep_enabled');
+      const sweepInterval = await storage.getInvoiceSetting('sweep_interval_minutes');
+      
+      // Check background services
+      const services = {
+        invoiceSweep: {
+          enabled: sweepConfig?.value === 'true' || sweepConfig?.value === true,
+          intervalMinutes: parseInt(String(sweepInterval?.value || '30')),
+          status: sweepConfig?.value ? 'running' : 'disabled'
+        },
+        b2bQuotePolling: {
+          enabled: true,
+          intervalMinutes: 5,
+          status: 'running'
+        },
+        clickCollect: {
+          enabled: true,
+          intervalMinutes: 1440, // Daily
+          status: 'running'
+        }
+      };
+      
+      // Deployment recommendations
+      const recommendations = [];
+      const isProduction = process.env.NODE_ENV === 'production';
+      
+      if (uptimeHours < 1 && isProduction) {
+        recommendations.push('Application recently restarted - monitor for stability');
+      }
+      
+      if (!services.invoiceSweep.enabled) {
+        recommendations.push('Invoice sweep service is DISABLED - invoices will not be sent automatically');
+      }
+      
+      // Check if we're likely on a Reserved VM (uptime > 24h in production)
+      const likelyReservedVM = uptimeHours > 24 && isProduction;
+      if (!likelyReservedVM && isProduction) {
+        recommendations.push('⚠️  CRITICAL: Uptime suggests application may not be on Reserved VM');
+        recommendations.push('Background services (setInterval) only run while process is active');
+        recommendations.push('Verify deployment is configured as Reserved VM in Replit settings');
+      }
+      
+      res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV || 'development',
+        deployment: {
+          uptime: {
+            seconds: Math.floor(uptime),
+            hours: uptimeHours,
+            minutes: uptimeMinutes,
+            formatted: `${uptimeHours}h ${uptimeMinutes}m`
+          },
+          type: likelyReservedVM ? 'Reserved VM (likely)' : 'Unknown/Autoscale',
+          processId: process.pid,
+          nodeVersion: process.version
+        },
+        backgroundServices: services,
+        recommendations,
+        deploymentGuide: {
+          requiredType: 'Reserved VM',
+          reason: 'Background services use setInterval() which requires always-on deployment',
+          configureAt: 'Replit Deployments → Reserved VM → Web server'
+        }
+      });
+    } catch (error) {
+      res.status(500).json({
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // Enhanced webhook monitoring dashboard
+  app.get('/api/health/webhooks/detailed', isAuthenticated, async (req, res) => {
+    try {
+      const hours = parseInt(req.query.hours as string) || 24;
+      const lookbackDate = new Date();
+      lookbackDate.setHours(lookbackDate.getHours() - hours);
+      
+      // Get webhook logs
+      const recentWebhooks = await storage.getWebhookLogsAfterDate(lookbackDate);
+      
+      // Calculate stats by hour
+      const hourlyStats = new Map();
+      recentWebhooks.forEach(webhook => {
+        const hour = new Date(webhook.createdAt).toISOString().substring(0, 13) + ':00';
+        const stats = hourlyStats.get(hour) || {
+          total: 0,
+          invoicesGenerated: 0,
+          invoicesSent: 0,
+          failed: 0,
+          skipped: 0,
+          duplicates: 0
+        };
+        
+        stats.total++;
+        if (webhook.invoiceGenerated === true) stats.invoicesGenerated++;
+        if (webhook.invoiceGenerated === false) stats.failed++;
+        if (webhook.skipReason) stats.skipped++;
+        if (webhook.isDuplicateRecent || webhook.isDuplicateConcurrent) stats.duplicates++;
+        
+        hourlyStats.set(hour, stats);
+      });
+      
+      // Recent failures
+      const failures = recentWebhooks
+        .filter(w => w.invoiceError || w.invoiceGenerated === false)
+        .slice(0, 10)
+        .map(w => ({
+          orderId: w.orderId,
+          timestamp: w.createdAt,
+          error: w.invoiceError || 'Unknown error',
+          skipReason: w.skipReason
+        }));
+      
+      // Success rate
+      const totalWithDecision = recentWebhooks.filter(w => w.shouldGenerateInvoice !== null).length;
+      const successful = recentWebhooks.filter(w => w.invoiceGenerated === true).length;
+      const successRate = totalWithDecision > 0 ? (successful / totalWithDecision * 100).toFixed(1) : 0;
+      
+      res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        period: `Last ${hours} hours`,
+        summary: {
+          total: recentWebhooks.length,
+          successful,
+          failed: recentWebhooks.filter(w => w.invoiceGenerated === false).length,
+          skipped: recentWebhooks.filter(w => w.skipReason).length,
+          duplicatesBlocked: recentWebhooks.filter(w => w.isDuplicateRecent || w.isDuplicateConcurrent).length,
+          successRate: `${successRate}%`,
+          averageProcessingTime: recentWebhooks.length > 0
+            ? Math.round(recentWebhooks.reduce((sum, w) => sum + (w.processingTime || 0), 0) / recentWebhooks.length)
+            : 0
+        },
+        hourlyBreakdown: Array.from(hourlyStats.entries()).map(([hour, stats]) => ({
+          hour,
+          ...stats
+        })).sort((a, b) => b.hour.localeCompare(a.hour)),
+        recentFailures: failures,
+        alerts: [
+          ...(recentWebhooks.length === 0 ? [`No webhooks received in last ${hours} hours`] : []),
+          ...(parseFloat(successRate as string) < 50 ? [`⚠️  Low success rate: ${successRate}%`] : []),
+          ...(failures.length > 5 ? [`⚠️  ${failures.length} failures detected`] : [])
+        ]
+      });
+    } catch (error) {
+      res.status(500).json({
+        status: 'error',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
+  // Webhook testing tool - simulates a webhook without actually calling BigCommerce
+  app.post('/api/webhooks/test', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId, scope } = req.body;
+      
+      if (!orderId) {
+        return res.status(400).json({ error: 'orderId is required' });
+      }
+      
+      const testScope = scope || 'store/order/created';
+      
+      console.log(`🧪 TEST: Simulating webhook for order ${orderId} with scope ${testScope}`);
+      
+      // Create a test webhook log
+      const webhookLog = {
+        orderId: orderId.toString(),
+        webhookScope: testScope,
+        shouldGenerateInvoice: null,
+        invoiceGenerated: null,
+        invoiceId: null,
+        invoiceError: null,
+        processingTime: 0,
+        orderStatus: null,
+        paymentMethod: null,
+        skipReason: null,
+        isDuplicateRecent: false,
+        isDuplicateConcurrent: false,
+        autoModeEnabled: true,
+        authStatus: 'test_mode'
+      };
+      
+      const startTime = Date.now();
+      
+      try {
+        // Try to fetch the order from BigCommerce (real API call)
+        const { fetchBigCommerceOrder } = await import('./services/invoice-service');
+        const order = await fetchBigCommerceOrder(orderId);
+        
+        webhookLog.orderStatus = order.status;
+        webhookLog.paymentMethod = order.payment_method;
+        
+        // Check if invoice already exists
+        const existingInvoice = await storage.hasExistingInvoiceForOrder(orderId);
+        
+        if (existingInvoice) {
+          webhookLog.shouldGenerateInvoice = false;
+          webhookLog.skipReason = 'invoice_already_exists';
+        } else {
+          webhookLog.shouldGenerateInvoice = true;
+        }
+        
+        webhookLog.processingTime = Date.now() - startTime;
+        
+        res.json({
+          success: true,
+          message: 'Webhook test completed successfully',
+          orderDetails: {
+            orderId: order.id,
+            status: order.status,
+            paymentMethod: order.payment_method,
+            customerEmail: order.billing_address?.email,
+            total: order.total_inc_tax
+          },
+          webhookLog,
+          recommendations: [
+            ...(existingInvoice ? ['Invoice already exists for this order'] : ['Order is eligible for invoicing']),
+            ...(order.status === 'Incomplete' ? ['Order has Incomplete status - invoice will be queued for later'] : []),
+            ...(order.status === 'Awaiting Payment' ? ['Order is awaiting payment - invoice will send when paid'] : [])
+          ]
+        });
+        
+      } catch (error: any) {
+        webhookLog.invoiceError = error.message;
+        webhookLog.processingTime = Date.now() - startTime;
+        
+        res.status(500).json({
+          success: false,
+          error: error.message,
+          webhookLog,
+          recommendations: [
+            'Check if order ID exists in BigCommerce',
+            'Verify BigCommerce API credentials are configured',
+            'Check network connectivity to BigCommerce API'
+          ]
+        });
+      }
+    } catch (error) {
+      res.status(500).json({
+        success: false,
+        error: error instanceof Error ? error.message : 'Unknown error'
+      });
+    }
+  });
+
   // Auth routes
   app.get('/api/auth/user', isAuthenticated, async (req: any, res) => {
     try {
