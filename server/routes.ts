@@ -14972,14 +14972,16 @@ ${urls}`
       // 🛡️ DUPLICATE WEBHOOK PROTECTION: Check if we've processed this order very recently
       // BigCommerce sometimes sends multiple webhooks within milliseconds for the same order
       // This prevents the atomic lock from being overwhelmed by simultaneous requests
-      const recentWebhooks = await storage.getRecentWebhookEvents(orderId, 30); // Last 30 seconds
+      // NOTE: We've already checked webhookHash uniqueness above (line 14948-14970)
+      // This check catches duplicates with DIFFERENT hashes but same order/type within seconds
+      const recentWebhooks = await storage.getRecentWebhookEvents(orderId, 10); // Last 10 seconds (tighter window)
       const sameTypeRecent = recentWebhooks.filter((w: any) => 
         w.eventType === eventType && 
-        w.orderStatus === previousStatus && // Same starting status
-        w.createdAt && (Date.now() - new Date(w.createdAt).getTime()) < 30000 // Within 30s
+        // REMOVED: w.orderStatus === previousStatus - this was blocking all webhooks because orderStatus is always 'pending'
+        w.createdAt && (Date.now() - new Date(w.createdAt).getTime()) < 10000 // Within 10s
       );
       
-      if (sameTypeRecent.length > 0) {
+      if (sameTypeRecent.length > 1) { // Changed from > 0 to > 1 (current event was just created)
         const mostRecent = sameTypeRecent[0];
         const secondsAgo = mostRecent.createdAt 
           ? Math.floor((Date.now() - new Date(mostRecent.createdAt).getTime()) / 1000)
