@@ -15077,6 +15077,16 @@ ${urls}`
       webhookLog.orderStatus = order.status;
       webhookLog.paymentMethod = order.payment_method;
       
+      // Update webhook event with actual order status for accurate duplicate detection
+      if (webhookHash) {
+        try {
+          await storage.updateWebhookEventStatus(webhookHash, order.status);
+          console.log(`✅ Updated webhook event ${webhookHash.substring(0, 15)} with order status: ${order.status}`);
+        } catch (updateError) {
+          console.warn(`⚠️ Failed to update webhook event status (non-critical):`, updateError);
+        }
+      }
+      
       // 🔄 CRITICAL FIX: Create or update order in local database
       // This ensures webhooks keep our cache up-to-date and new orders are immediately available
       try {
