@@ -15223,8 +15223,18 @@ ${urls}`
       const existingEvents = await storage.getWebhookEventsByOrderId(orderId);
       console.log(`📋 Found ${existingEvents.length} previous webhook events for order ${orderId}`);
       
-      // Get previous status from most recent event (sorted by createdAt descending in storage)
-      const previousStatus = existingEvents.length > 0 ? existingEvents[0].orderStatus : null;
+      // Get previous status from most recent event with a REAL status (not 'pending' placeholder)
+      // CRITICAL FIX: Filter out 'pending' placeholder values from concurrent webhook processing
+      // When multiple webhooks arrive simultaneously, they all create records with orderStatus='pending'
+      // before fetching the actual status. We need the REAL previous status, not these placeholders.
+      const eventsWithRealStatus = existingEvents.filter(e => 
+        e.orderStatus && e.orderStatus.toLowerCase() !== 'pending'
+      );
+      const previousStatus = eventsWithRealStatus.length > 0 ? eventsWithRealStatus[0].orderStatus : null;
+      console.log(`📊 Previous status determination: ${existingEvents.length} total events, ${eventsWithRealStatus.length} with real status, using: ${previousStatus || 'none'}`);
+      
+      // Also track if this is effectively the first meaningful webhook (no real status history)
+      const isEffectivelyFirstWebhook = eventsWithRealStatus.length === 0;
       
       // CRITICAL: Record webhook event FIRST to prevent duplicate processing
       // This creates a database row that other concurrent webhooks will see
@@ -15699,8 +15709,9 @@ ${urls}`
         // 1. Subsequent updates where we have history (previousStatus !== order.status)
         // 2. First update webhook ever (no history at all) where order is ready
         const statusChanged = previousStatus && previousStatus !== order.status;
-        // Only treat as first webhook if we have ZERO history to prevent repeated sends when history is incomplete
-        const isFirstWebhookWithConfirmedStatus = existingEvents.length === 0 && confirmedStatuses.includes(order.status);
+        // Use isEffectivelyFirstWebhook (filters out pending placeholders) instead of existingEvents.length === 0
+        // This fixes race condition where concurrent webhooks all create 'pending' placeholder records
+        const isFirstWebhookWithConfirmedStatus = isEffectivelyFirstWebhook && confirmedStatuses.includes(order.status);
         
         if (statusChanged || isFirstWebhookWithConfirmedStatus) {
           if (statusChanged) {
