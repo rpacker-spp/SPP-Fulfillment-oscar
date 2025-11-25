@@ -2474,15 +2474,25 @@ export class DatabaseStorage implements IStorage {
   async getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit: number = 50, offset: number = 0): Promise<Order[]> {
     console.log(`DATABASE: Finding orders without invoices between ${startDate.toISOString()} and ${endDate.toISOString()}`);
     
+    // CRITICAL FIX: Add maximum order age constraint (90 days)
+    // This prevents ancient orders (e.g., from 2020) from being picked up
+    // just because they were modified recently in BigCommerce
+    const maxAgeDate = new Date();
+    maxAgeDate.setDate(maxAgeDate.getDate() - 90);
+    console.log(`DATABASE: Maximum order age cutoff: ${maxAgeDate.toISOString()} (orders must be created after this date)`);
+    
     // Check BOTH dateCreated AND bigcommerceModifiedAt to ensure we catch:
     // 1. New orders that haven't been modified yet (dateCreated in range)
     // 2. Older orders that were recently shipped/modified (bigcommerceModifiedAt in range)
+    // BUT: Always enforce maximum age based on dateCreated to prevent ancient orders
     const ordersWithoutInvoices = await db
       .select()
       .from(orders)
       .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
       .where(
         and(
+          // CRITICAL: Maximum age constraint - orders must be created within last 90 days
+          gte(orders.dateCreated, maxAgeDate),
           or(
             // Orders created in the date range
             and(
@@ -2509,14 +2519,30 @@ export class DatabaseStorage implements IStorage {
   }
 
   async countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number> {
+    // CRITICAL FIX: Add maximum order age constraint (90 days) - must match getOrdersWithoutInvoices
+    const maxAgeDate = new Date();
+    maxAgeDate.setDate(maxAgeDate.getDate() - 90);
+    
     const result = await db
       .select({ count: sql<number>`count(*)` })
       .from(orders)
       .leftJoin(invoices, eq(orders.bigcommerceOrderId, invoices.orderId))
       .where(
         and(
-          gte(orders.bigcommerceModifiedAt, startDate),
-          lte(orders.bigcommerceModifiedAt, endDate),
+          // CRITICAL: Maximum age constraint - orders must be created within last 90 days
+          gte(orders.dateCreated, maxAgeDate),
+          or(
+            // Orders created in the date range
+            and(
+              gte(orders.dateCreated, startDate),
+              lte(orders.dateCreated, endDate)
+            ),
+            // OR orders modified in the date range
+            and(
+              gte(orders.bigcommerceModifiedAt, startDate),
+              lte(orders.bigcommerceModifiedAt, endDate)
+            )
+          ),
           sql`${invoices.id} IS NULL` // No corresponding invoice
         )
       );
