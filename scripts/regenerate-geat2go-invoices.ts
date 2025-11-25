@@ -3,14 +3,12 @@ import { invoices } from '../shared/schema';
 import { eq, isNull, or } from 'drizzle-orm';
 
 async function regenerateGeat2GoInvoices() {
-  console.log('🚀 Starting regeneration of geat2go3 invoices without PDFs...\n');
+  console.log('🚀 Starting regeneration of ALL invoices without PDFs...\n');
   
-  // Get all geat2go3 invoices without PDFs
-  const invoicesWithoutPdf = await db.select()
-    .from(invoices)
-    .where(eq(invoices.billingEmail, 'geat2go3@superpharmacyplus.com.au'));
+  // Get all invoices without PDFs (any email)
+  const allInvoices = await db.select().from(invoices);
   
-  const toRegenerate = invoicesWithoutPdf.filter(inv => !inv.pdfUrl || !inv.pdfPath);
+  const toRegenerate = allInvoices.filter(inv => !inv.pdfUrl || !inv.pdfPath);
   
   console.log(`📊 Found ${toRegenerate.length} invoices without PDFs\n`);
   
