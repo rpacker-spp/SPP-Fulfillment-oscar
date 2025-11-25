@@ -13793,12 +13793,36 @@ ${urls}`
     console.log('📋 Request query:', JSON.stringify(req.query, null, 2));
     
     try {
-      console.log('🔄 Starting bulk regenerate and resend for all existing invoices...');
+      // Optional filters from request body
+      const { emailFilter, onlyMissingPdf, invoiceIds } = req.body || {};
+      console.log('🔄 Starting bulk regenerate and resend...');
+      console.log(`📧 Email filter: ${emailFilter || 'none'}`);
+      console.log(`📄 Only missing PDF: ${onlyMissingPdf || false}`);
+      console.log(`🆔 Specific invoice IDs: ${invoiceIds?.length || 'none'}`);
       
       // Get all existing invoices  
       console.log('📋 Fetching invoices from storage...');
-      const allInvoices = await storage.getInvoices(1000);
+      let allInvoices = await storage.getInvoices(2000);
       console.log(`📊 Retrieved ${allInvoices.length} invoices from storage`);
+      
+      // Apply email filter if specified
+      if (emailFilter) {
+        allInvoices = allInvoices.filter(inv => inv.billingEmail === emailFilter);
+        console.log(`📧 Filtered to ${allInvoices.length} invoices for email: ${emailFilter}`);
+      }
+      
+      // Apply invoice ID filter if specified
+      if (invoiceIds && Array.isArray(invoiceIds) && invoiceIds.length > 0) {
+        const idSet = new Set(invoiceIds.map(id => parseInt(id)));
+        allInvoices = allInvoices.filter(inv => idSet.has(inv.id));
+        console.log(`🆔 Filtered to ${allInvoices.length} invoices by ID`);
+      }
+      
+      // Filter to only invoices missing PDFs if specified
+      if (onlyMissingPdf) {
+        allInvoices = allInvoices.filter(inv => !inv.pdfUrl || !inv.pdfPath);
+        console.log(`📄 Filtered to ${allInvoices.length} invoices missing PDFs`);
+      }
       
       if (allInvoices.length === 0) {
         console.log('⚠️ No invoices found to regenerate');
