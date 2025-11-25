@@ -1279,6 +1279,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Get order status change history (audit log)
+  app.get("/api/orders/:orderId/status-history", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      
+      // Fetch status changes from the database
+      const statusChanges = await storage.getOrderStatusChangesByOrderId(orderId);
+      
+      // Return the history sorted by timestamp (newest first)
+      res.json({
+        orderId,
+        changes: statusChanges,
+        count: statusChanges.length
+      });
+    } catch (error) {
+      console.error('Error fetching order status history:', error);
+      res.status(500).json({ 
+        message: error instanceof Error ? error.message : "Failed to fetch order status history" 
+      });
+    }
+  });
+
   // Update order (for manual Shopify orders)
   app.put("/api/orders/:orderId", isAuthenticated, async (req, res) => {
     try {
