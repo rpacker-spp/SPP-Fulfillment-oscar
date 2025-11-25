@@ -186,6 +186,7 @@ export interface IStorage {
   createWebhookLog(log: InsertWebhookLog): Promise<WebhookLog>;
   getWebhookLogs(limit?: number): Promise<WebhookLog[]>;
   getWebhookLogsByOrderId(orderId: string): Promise<WebhookLog[]>;
+  getWebhookLogsAfterDate(afterDate: Date, limit?: number): Promise<WebhookLog[]>;
 
   // Webhook event tracking operations
   createWebhookEvent(event: InsertWebhookEvent): Promise<WebhookEvent>;
@@ -2404,6 +2405,15 @@ export class DatabaseStorage implements IStorage {
       .from(webhookLogs)
       .where(eq(webhookLogs.orderId, orderId))
       .orderBy(desc(webhookLogs.createdAt));
+  }
+
+  async getWebhookLogsAfterDate(afterDate: Date, limit: number = 500): Promise<WebhookLog[]> {
+    return db
+      .select()
+      .from(webhookLogs)
+      .where(gte(webhookLogs.createdAt, afterDate))
+      .orderBy(desc(webhookLogs.createdAt))
+      .limit(limit);
   }
 
   // Webhook event tracking operations
