@@ -2110,3 +2110,32 @@ export type ClickCollectActivity = typeof clickCollectActivities.$inferSelect;
 export type ClickCollectSmsTemplate = typeof clickCollectSmsTemplates.$inferSelect;
 export type ClickCollectSmsLog = typeof clickCollectSmsLog.$inferSelect;
 export type ClickCollectSignature = typeof clickCollectSignatures.$inferSelect;
+
+// Order Status Change Audit Log
+export const orderStatusChanges = pgTable("order_status_changes", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull(),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  source: text("source").notNull(), // 'webhook', 'background_sync', 'manual', 'api'
+  metadata: jsonb("metadata").$type<{
+    webhookEventId?: number;
+    userId?: string;
+    userName?: string;
+    bigcommerceModifiedAt?: string;
+    syncVersion?: number;
+    notes?: string;
+  }>(),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  orderIdIdx: index("order_status_changes_order_id_idx").on(table.orderId),
+  createdAtIdx: index("order_status_changes_created_at_idx").on(table.createdAt),
+  sourceIdx: index("order_status_changes_source_idx").on(table.source)
+}));
+
+export const insertOrderStatusChangeSchema = createInsertSchema(orderStatusChanges).omit({
+  id: true,
+  createdAt: true
+});
+export type InsertOrderStatusChange = z.infer<typeof insertOrderStatusChangeSchema>;
+export type OrderStatusChange = typeof orderStatusChanges.$inferSelect;

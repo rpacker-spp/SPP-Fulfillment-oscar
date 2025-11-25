@@ -158,6 +158,9 @@ import {
   clickCollectSignatures,
   type ClickCollectSignature,
   type InsertClickCollectSignature,
+  orderStatusChanges,
+  type OrderStatusChange,
+  type InsertOrderStatusChange,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull } from "drizzle-orm";
@@ -521,6 +524,11 @@ export interface IStorage {
   createClickCollectSignature(signature: InsertClickCollectSignature): Promise<ClickCollectSignature>;
   getClickCollectSignature(orderId: number): Promise<ClickCollectSignature | undefined>;
   getClickCollectSignatureByOrderId(orderId: number): Promise<ClickCollectSignature | undefined>;
+  
+  // Order status change audit log operations
+  createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange>;
+  getOrderStatusChanges(orderId: string, limit?: number): Promise<OrderStatusChange[]>;
+  getRecentOrderStatusChanges(limit?: number): Promise<OrderStatusChange[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3608,6 +3616,32 @@ export class DatabaseStorage implements IStorage {
   
   async getClickCollectSignatureByOrderId(orderId: number): Promise<ClickCollectSignature | undefined> {
     return this.getClickCollectSignature(orderId);
+  }
+  
+  // Order status change audit log operations
+  async createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange> {
+    const [newChange] = await db
+      .insert(orderStatusChanges)
+      .values(change)
+      .returning();
+    return newChange;
+  }
+  
+  async getOrderStatusChanges(orderId: string, limit: number = 50): Promise<OrderStatusChange[]> {
+    return db
+      .select()
+      .from(orderStatusChanges)
+      .where(eq(orderStatusChanges.orderId, orderId))
+      .orderBy(desc(orderStatusChanges.createdAt))
+      .limit(limit);
+  }
+  
+  async getRecentOrderStatusChanges(limit: number = 100): Promise<OrderStatusChange[]> {
+    return db
+      .select()
+      .from(orderStatusChanges)
+      .orderBy(desc(orderStatusChanges.createdAt))
+      .limit(limit);
   }
 }
 
