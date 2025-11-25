@@ -15348,6 +15348,30 @@ ${urls}`
         }
       }
       
+      // 📝 Log status change to audit log if status actually changed
+      try {
+        const existingOrder = await storage.getOrderByBigCommerceId(orderId);
+        const storedPreviousStatus = existingOrder?.orderStatus;
+        
+        // Only log if status is different from what's stored
+        if (storedPreviousStatus !== order.status) {
+          const { logOrderStatusChange } = await import('./services/order-status-logger');
+          await logOrderStatusChange(
+            orderId,
+            storedPreviousStatus,
+            order.status,
+            'webhook',
+            {
+              webhookEventId: webhookHash ? undefined : undefined, // webhookHash is string, not ID
+              bigcommerceModifiedAt: order.date_modified,
+              notes: `Webhook event: ${scope}`
+            }
+          );
+        }
+      } catch (statusLogError) {
+        console.warn(`⚠️ Failed to log status change (non-critical):`, statusLogError);
+      }
+      
       // 🔄 CRITICAL FIX: Create or update order in local database
       // This ensures webhooks keep our cache up-to-date and new orders are immediately available
       try {

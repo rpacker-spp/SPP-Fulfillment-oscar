@@ -9,6 +9,7 @@ import {
 import { db } from "../db";
 import { orders, products } from "@shared/schema";
 import { eq, gt, sql } from "drizzle-orm";
+import { logOrderStatusChange } from "./order-status-logger";
 
 // BigCommerce API client (simplified for sync service)
 interface BigCommerceConfig {
@@ -570,6 +571,21 @@ class SyncService {
                   });
                   
                   console.log(`[Flag Preservation] Preserved ${Object.keys(existingFlags).length} manual flags for order ${bcOrder.id}`);
+                }
+                
+                // Log status change if status differs
+                if (existingOrder.orderStatus !== bcOrder.status) {
+                  await logOrderStatusChange(
+                    bcOrder.id.toString(),
+                    existingOrder.orderStatus,
+                    bcOrder.status,
+                    'background_sync',
+                    {
+                      bigcommerceModifiedAt: bcOrder.date_modified,
+                      syncVersion: (existingOrder.syncVersion || 0) + 1,
+                      notes: 'Background sync detected status change'
+                    }
+                  );
                 }
                 
                 // Update existing order with all comprehensive details
