@@ -17779,15 +17779,22 @@ ${urls}`
   // Save Click & Collect signature
   app.post('/api/click-collect/signatures', isAuthenticated, async (req, res) => {
     try {
-      const { orderId, signatureBase64 } = req.body;
+      const { orderId, signatureBase64, signedBy, declaration } = req.body;
       
       if (!orderId || !signatureBase64) {
         return res.status(400).json({ message: 'Order ID and signature required' });
       }
 
+      // Get the collector name from signedBy or default to 'Customer'
+      const collectorName = signedBy || 'Customer';
+
       const signature = await storage.createClickCollectSignature({
         orderId,
-        signatureBase64,
+        signature: signatureBase64,
+        signedBy: collectorName,
+        declaration: declaration || 'I confirm that I have collected this order.',
+        ipAddress: req.ip || req.headers['x-forwarded-for']?.toString() || null,
+        userAgent: req.headers['user-agent'] || null,
       });
 
       res.json(signature);
