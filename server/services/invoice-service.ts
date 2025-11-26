@@ -232,7 +232,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         // Will regenerate PDF below
       }
       
-      // If PDF couldn't be loaded from storage, regenerate it
+      // If PDF couldn't be loaded from storage, regenerate it AND save it
+      let updatedInvoice = existingInvoice;
       if (!pdfBuffer) {
         console.log(`🔄 Regenerating PDF for order ${orderId} (original not accessible)`);
         
@@ -263,13 +264,32 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         };
         
         // Generate PDF buffer for email attachment
-        const { pdfBuffer: newPdfBuffer } = await generateInvoicePDF(invoiceData);
+        const { pdfBuffer: newPdfBuffer, fileName } = await generateInvoicePDF(invoiceData);
         pdfBuffer = newPdfBuffer;
+        
+        // CRITICAL FIX: Save the regenerated PDF and update the database
+        // This was missing before, leaving invoices with null pdf_url/pdf_path
+        try {
+          const saveResult = await saveInvoicePDF(pdfBuffer, fileName);
+          const baseUrl = process.env.BASE_URL || '';
+          const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${saveResult.token}` : `/api/invoices/pdf/${saveResult.token}`;
+          
+          updatedInvoice = await storage.updateInvoice(existingInvoice.id, {
+            pdfUrl,
+            pdfPath: saveResult.path,
+            pdfToken: saveResult.token,
+            externalPdfUrl: pdfUrl
+          });
+          console.log(`✅ Updated invoice ${existingInvoice.id} with regenerated PDF for order ${orderId}`);
+        } catch (saveError) {
+          console.error(`⚠️ Failed to save regenerated PDF for order ${orderId}:`, saveError);
+          // Continue with the buffer - email can still be sent even if storage fails
+        }
       }
       
       return {
         success: true,
-        invoice: existingInvoice,
+        invoice: updatedInvoice,
         pdfBuffer,
         message: 'Invoice already exists'
       };
