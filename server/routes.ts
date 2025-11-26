@@ -225,7 +225,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       try {
         // Launch and immediately close browser to trigger initialization and get path
         const browser = await launchBrowser();
-        chromiumPath = browser.executablePath ? browser.executablePath() : 'unknown';
+        chromiumPath = (browser as any).executablePath ? (browser as any).executablePath() : 'unknown';
         await browser.close();
       } catch (error: any) {
         chromiumStatus = 'error';
@@ -264,9 +264,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Count successful vs failed webhooks
       const stats = {
         total: recentWebhooks.length,
-        successful: recentWebhooks.filter(w => w.processingStatus === 'success').length,
-        failed: recentWebhooks.filter(w => w.processingStatus === 'failed').length,
-        skipped: recentWebhooks.filter(w => w.processingStatus === 'skipped').length,
+        successful: recentWebhooks.filter(w => w.invoiceGenerated === true).length,
+        failed: recentWebhooks.filter(w => w.invoiceGenerated === false && w.invoiceError).length,
+        skipped: recentWebhooks.filter(w => w.shouldGenerateInvoice === false).length,
         invoicesGenerated: recentWebhooks.filter(w => w.invoiceGenerated === true).length
       };
       
@@ -416,8 +416,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         stats.total++;
         if (webhook.invoiceGenerated === true) stats.invoicesGenerated++;
         if (webhook.invoiceGenerated === false) stats.failed++;
-        if (webhook.skipReason) stats.skipped++;
-        if (webhook.isDuplicateRecent || webhook.isDuplicateConcurrent) stats.duplicates++;
+        if (webhook.shouldGenerateInvoice === false) stats.skipped++;
+        // Duplicate detection removed - not tracked in database
         
         hourlyStats.set(hour, stats);
       });
@@ -430,7 +430,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           orderId: w.orderId,
           timestamp: w.createdAt,
           error: w.invoiceError || 'Unknown error',
-          skipReason: w.skipReason
+          orderStatus: w.orderStatus
         }));
       
       // Success rate
@@ -446,8 +446,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           total: recentWebhooks.length,
           successful,
           failed: recentWebhooks.filter(w => w.invoiceGenerated === false).length,
-          skipped: recentWebhooks.filter(w => w.skipReason).length,
-          duplicatesBlocked: recentWebhooks.filter(w => w.isDuplicateRecent || w.isDuplicateConcurrent).length,
+          skipped: recentWebhooks.filter(w => w.shouldGenerateInvoice === false).length,
           successRate: `${successRate}%`,
           averageProcessingTime: recentWebhooks.length > 0
             ? Math.round(recentWebhooks.reduce((sum, w) => sum + (w.processingTime || 0), 0) / recentWebhooks.length)
@@ -486,20 +485,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       console.log(`🧪 TEST: Simulating webhook for order ${orderId} with scope ${testScope}`);
       
-      // Create a test webhook log
-      const webhookLog = {
+      // Create a test webhook log (typed as any for testing flexibility)
+      const webhookLog: Record<string, any> = {
         orderId: orderId.toString(),
         webhookScope: testScope,
         shouldGenerateInvoice: null,
         invoiceGenerated: null,
-        invoiceId: null,
         invoiceError: null,
         processingTime: 0,
         orderStatus: null,
         paymentMethod: null,
-        skipReason: null,
-        isDuplicateRecent: false,
-        isDuplicateConcurrent: false,
         autoModeEnabled: true,
         authStatus: 'test_mode'
       };
@@ -1285,7 +1280,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const { orderId } = req.params;
       
       // Fetch status changes from the database
-      const statusChanges = await storage.getOrderStatusChangesByOrderId(orderId);
+      const statusChanges = await storage.getOrderStatusChanges(orderId);
       
       // Return the history sorted by timestamp (newest first)
       res.json({
@@ -1506,7 +1501,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       );
       
       // Get unique order IDs
-      const uniqueOrderIds = [...new Set(partialLogs.map(log => log.orderId))];
+      const uniqueOrderIds = Array.from(new Set(partialLogs.map(log => log.orderId)));
       console.log(`📊 Found ${uniqueOrderIds.length} unique orders with partial/incomplete status`);
       
       const results = {
@@ -1747,7 +1742,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       res.json(auditResults);
 
-    } catch (error) {
+    } catch (error: any) {
       console.error('Error in audit endpoint:', error);
       res.status(500).json({ message: 'Failed to perform audit', error: error.message });
     }
@@ -2058,7 +2053,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (logData.orderId.startsWith('SHOPIFY-')) {
         // First check if the order already exists to prevent duplicates
         try {
-          const existingOrder = await storage.getOrder(logData.orderId);
+          const existingOrder = await storage.getOrderByBigCommerceId(logData.orderId);
           if (existingOrder) {
             // Order exists, just create the fulfillment log
             const savedLog = await storage.createFulfillmentLog(logData);
