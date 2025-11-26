@@ -109,6 +109,18 @@ app.use((req, res, next) => {
     });
   }
 
+  // PRE-WARM CHROMIUM: Initialize browser before any webhooks can arrive
+  // This fixes the issue where webhook PDF generation fails because Chromium isn't ready
+  try {
+    console.log('🔥 Pre-warming Chromium browser for PDF generation...');
+    const { launchBrowser } = await import('./services/chromium-manager');
+    const browser = await launchBrowser();
+    await browser.close();
+    console.log('✅ Chromium pre-warmed and ready for PDF generation');
+  } catch (error) {
+    console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);
+  }
+
   // Initialize webhook manager ONCE at startup (before routes)
   try {
     const { webhookManager } = await import('./services/webhook-manager');
