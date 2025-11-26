@@ -531,8 +531,8 @@ export class InvoiceSweepService {
           
           console.log(`📧 Retrying unsent invoice for order ${orderId} (has PDF, email not sent)`);
 
-          // Get order data for email template
-          const order = await storage.getOrder(orderId);
+          // Get order data for email template - use BigCommerce order ID lookup
+          const order = await storage.getOrderByBigCommerceId(orderId);
           if (!order) {
             console.log(`⏭️ Skipping unsent invoice ${orderId} - order not found in local DB`);
             continue;
