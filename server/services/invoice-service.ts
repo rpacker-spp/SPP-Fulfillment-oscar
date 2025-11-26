@@ -286,8 +286,7 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
           await storage.createInvoiceHistory({
             invoiceId: existingInvoice.id,
             action: 'generated',
-            performedBy: 'system',
-            actionDetails: { regenerated: true, reason: 'PDF was missing or inaccessible' }
+            performedBy: 'system (regenerated)'
           });
         } catch (saveError) {
           console.error(`⚠️ Failed to save regenerated PDF for order ${orderId}:`, saveError);
