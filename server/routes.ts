@@ -15291,14 +15291,19 @@ ${urls}`
       // This prevents the atomic lock from being overwhelmed by simultaneous requests
       // NOTE: We've already checked webhookHash uniqueness above (line 14948-14970)
       // This check catches duplicates with DIFFERENT hashes but same order/type within seconds
+      // CRITICAL FIX: Exclude the current webhook hash from the duplicate check to prevent
+      // blocking legitimate statusUpdated webhooks that arrive alongside updated webhooks
       const recentWebhooks = await storage.getRecentWebhookEvents(orderId, 10); // Last 10 seconds (tighter window)
       const sameTypeRecent = recentWebhooks.filter((w: any) => 
         w.eventType === eventType && 
-        // REMOVED: w.orderStatus === previousStatus - this was blocking all webhooks because orderStatus is always 'pending'
+        w.webhookHash !== webhookHash && // Exclude current event from duplicate check
         w.createdAt && (Date.now() - new Date(w.createdAt).getTime()) < 10000 // Within 10s
       );
       
-      if (sameTypeRecent.length > 1) { // Changed from > 0 to > 1 (current event was just created)
+      // Debug logging for duplicate detection
+      console.log(`🔍 Duplicate check for ${orderId} ${eventType}: found ${sameTypeRecent.length} other recent events (excluding self)`);
+      
+      if (sameTypeRecent.length > 0) { // Now > 0 because we exclude self
         const mostRecent = sameTypeRecent[0];
         const secondsAgo = mostRecent.createdAt 
           ? Math.floor((Date.now() - new Date(mostRecent.createdAt).getTime()) / 1000)
