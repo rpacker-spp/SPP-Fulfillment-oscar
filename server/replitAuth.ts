@@ -75,9 +75,9 @@ export async function setupAuth(app: Express) {
   // Configure Google OAuth Strategy
   if (process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET) {
     // Build absolute callback URL for Google OAuth
-    // Use REPLIT_DEV_DOMAIN for the actual public domain
-    const host = process.env.REPLIT_DEV_DOMAIN || 'localhost:5000';
-    const protocol = process.env.REPLIT_DEV_DOMAIN ? 'https' : 'http';
+    // Priority: GOOGLE_OAUTH_CALLBACK_DOMAIN (production) > REPLIT_DEV_DOMAIN > localhost
+    const host = process.env.GOOGLE_OAUTH_CALLBACK_DOMAIN || process.env.REPLIT_DEV_DOMAIN || 'localhost:5000';
+    const protocol = (process.env.GOOGLE_OAUTH_CALLBACK_DOMAIN || process.env.REPLIT_DEV_DOMAIN) ? 'https' : 'http';
     const callbackURL = `${protocol}://${host}/api/auth/google/callback`;
     
     console.log(`🔐 Google OAuth callback URL: ${callbackURL}`);
