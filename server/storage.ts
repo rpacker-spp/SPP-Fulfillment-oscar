@@ -163,7 +163,7 @@ import {
   type InsertOrderStatusChange,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, or, ilike, sql, and, gte, lte, inArray, ne, exists, isNotNull, isNull } from "drizzle-orm";
+import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull } from "drizzle-orm";
 
 export interface IStorage {
   // Backup operations (READ-ONLY for data protection)
@@ -202,6 +202,7 @@ export interface IStorage {
   countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number>;
   getOrdersByTimeRange(startDate: Date, endDate: Date): Promise<Order[]>;
   getIncompleteInvoices(limit?: number): Promise<Invoice[]>;
+  getUnsentInvoices(limit?: number): Promise<Invoice[]>;
 
   // Pending order processing operations
   createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing>;
@@ -2601,6 +2602,47 @@ export class DatabaseStorage implements IStorage {
     
     console.log(`DATABASE: Found ${incompleteInvoices.length} incomplete invoices`);
     return incompleteInvoices;
+  }
+
+  async getUnsentInvoices(limit: number = 50): Promise<Invoice[]> {
+    console.log(`DATABASE: Finding unsent invoices (have PDF but never sent) - limit: ${limit}`);
+    
+    const maxAgeDate = new Date();
+    maxAgeDate.setDate(maxAgeDate.getDate() - 7);
+    
+    // Clear any stuck sending locks older than 5 minutes
+    const lockTimeout = new Date(Date.now() - 5 * 60 * 1000);
+    await db
+      .update(invoices)
+      .set({ sendingLockAt: null })
+      .where(
+        and(
+          isNotNull(invoices.sendingLockAt),
+          lt(invoices.sendingLockAt, lockTimeout),
+          isNull(invoices.lastSentAt)
+        )
+      );
+    
+    // Find invoices with PDFs but never sent
+    const unsentInvoices = await db
+      .select()
+      .from(invoices)
+      .where(
+        and(
+          gte(invoices.createdAt, maxAgeDate),
+          isNotNull(invoices.pdfUrl),
+          sql`${invoices.pdfUrl} != ''`,
+          isNotNull(invoices.pdfPath),
+          sql`${invoices.pdfPath} != ''`,
+          isNull(invoices.lastSentAt),
+          isNull(invoices.sendingLockAt) // Not currently being processed
+        )
+      )
+      .orderBy(desc(invoices.createdAt))
+      .limit(limit);
+    
+    console.log(`DATABASE: Found ${unsentInvoices.length} unsent invoices`);
+    return unsentInvoices;
   }
 
   // Pending order processing operations

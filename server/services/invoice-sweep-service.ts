@@ -210,8 +210,13 @@ export class InvoiceSweepService {
       
       console.log(`📋 Found ${incompleteInvoices.length} incomplete invoices (missing PDF) to retry`);
 
-      if (ordersWithoutInvoices.length === 0 && incompleteInvoices.length === 0) {
-        console.log('✅ No missing or incomplete invoices found - sweep complete');
+      // PHASE 3: Get unsent invoices (have PDF but email never sent - e.g., server restart during send)
+      const unsentInvoices = await storage.getUnsentInvoices(config.maxOrdersPerSweep);
+      
+      console.log(`📋 Found ${unsentInvoices.length} unsent invoices (have PDF, never sent) to retry`);
+
+      if (ordersWithoutInvoices.length === 0 && incompleteInvoices.length === 0 && unsentInvoices.length === 0) {
+        console.log('✅ No missing, incomplete, or unsent invoices found - sweep complete');
         return {
           sweepId,
           timestamp: new Date(),
@@ -245,6 +250,15 @@ export class InvoiceSweepService {
         result.invoicesCreated += retryResult.invoicesCreated;
         result.errors += retryResult.errors;
         result.errorDetails.push(...retryResult.errorDetails);
+      }
+
+      // Process unsent invoices (retry email sending - PDF already exists)
+      if (unsentInvoices.length > 0) {
+        const sendResult = await this.retryUnsentInvoices(unsentInvoices, config, sweepId);
+        result.ordersChecked += sendResult.ordersChecked;
+        result.invoicesCreated += sendResult.invoicesCreated;
+        result.errors += sendResult.errors;
+        result.errorDetails.push(...sendResult.errorDetails);
       }
 
       console.log(`🎯 Sweep ${sweepId} completed: ${result.invoicesCreated} invoices created/fixed, ${result.errors} errors`);
@@ -468,6 +482,156 @@ export class InvoiceSweepService {
       result.errors++;
       result.errorDetails.push(`Retry service error: ${error.message}`);
       console.error('❌ Error in retry processing:', error);
+    }
+
+    result.processingTimeMs = Date.now() - startTime;
+    return result;
+  }
+
+  /**
+   * Retry unsent invoices (those with PDFs but email never sent - e.g., server restart during send)
+   */
+  private async retryUnsentInvoices(
+    unsentInvoices: any[],
+    config: SweepConfiguration,
+    sweepId: string
+  ): Promise<SweepResult> {
+    const result: SweepResult = {
+      sweepId,
+      timestamp: new Date(),
+      ordersChecked: unsentInvoices.length,
+      invoicesCreated: 0,
+      errors: 0,
+      processingTimeMs: 0,
+      errorDetails: []
+    };
+
+    const startTime = Date.now();
+
+    try {
+      const { sendInvoiceEmail } = await import('./invoice-email');
+
+      for (const invoice of unsentInvoices) {
+        try {
+          const orderId = invoice.orderId || invoice.order_id;
+          const billingEmail = invoice.billingEmail || invoice.billing_email;
+          const pdfPath = invoice.pdfPath || invoice.pdf_path;
+          
+          // Skip eBay orders
+          if (billingEmail && billingEmail.toLowerCase().includes('ebay.com')) {
+            console.log(`⏭️ Skipping EBAY unsent invoice ${orderId} - eBay email excluded`);
+            continue;
+          }
+
+          // Skip if no PDF path
+          if (!pdfPath) {
+            console.log(`⏭️ Skipping unsent invoice ${orderId} - no PDF path`);
+            continue;
+          }
+          
+          console.log(`📧 Retrying unsent invoice for order ${orderId} (has PDF, email not sent)`);
+
+          // Get order data for email template
+          const order = await storage.getOrder(orderId);
+          if (!order) {
+            console.log(`⏭️ Skipping unsent invoice ${orderId} - order not found in local DB`);
+            continue;
+          }
+
+          // Load the existing PDF from storage
+          let pdfBuffer: Buffer | null = null;
+          try {
+            if (pdfPath.startsWith('/objects/')) {
+              // Load from App Storage
+              const { ObjectStorageService } = await import('../objectStorage');
+              const objectStorageService = new ObjectStorageService();
+              const fileName = pdfPath.split('/').pop();
+              if (fileName) {
+                pdfBuffer = await objectStorageService.getInvoicePDFBuffer(fileName);
+              }
+            } else {
+              // Load from local filesystem
+              const fs = await import('fs/promises');
+              const path = await import('path');
+              const fullPath = path.join(process.cwd(), pdfPath);
+              pdfBuffer = await fs.readFile(fullPath);
+            }
+          } catch (loadError) {
+            console.log(`⏭️ Skipping unsent invoice ${orderId} - PDF not accessible at ${pdfPath}: ${loadError}`);
+            continue;
+          }
+          
+          if (!pdfBuffer) {
+            console.log(`⏭️ Skipping unsent invoice ${orderId} - PDF buffer is null`);
+            continue;
+          }
+
+          // Construct order data for email template
+          const orderData = {
+            id: orderId,
+            date_created: order.dateCreated?.toISOString() || new Date().toISOString(),
+            status: order.orderStatus || 'Unknown',
+            total_inc_tax: order.totalIncTax || '0.00',
+            payment_method: order.paymentMethod || 'Unknown',
+            billing_address: {
+              first_name: order.billingFirstName || '',
+              last_name: order.billingLastName || '',
+              email: billingEmail
+            }
+          };
+
+          const emailResult = await sendInvoiceEmail({
+            toEmail: billingEmail,
+            ccEmail: 'onlineinvoices@superpharmacyplus.com.au',
+            orderId,
+            pdfBuffer,
+            fileName: `invoice-${orderId}.pdf`,
+            orderData
+          });
+
+          if (emailResult.success) {
+            // Update invoice record - use the correct field name from schema
+            const currentSendCount = invoice.sendCount ?? invoice.send_count ?? 0;
+            await storage.updateInvoice(invoice.id, {
+              lastSentAt: new Date()
+            });
+            
+            // Log the send action
+            await storage.createInvoiceHistory({
+              invoiceId: invoice.id,
+              action: 'sent',
+              sentTo: billingEmail,
+              sentCc: 'onlineinvoices@superpharmacyplus.com.au',
+              sendgridMessageId: emailResult.messageId,
+              performedBy: 'Sweep Service (Unsent Retry)'
+            });
+
+            result.invoicesCreated++;
+            console.log(`✅ Sent unsent invoice for order ${orderId}`);
+          } else {
+            result.errors++;
+            const errorMsg = `Unsent ${orderId}: ${emailResult.error || 'Unknown error'}`;
+            result.errorDetails.push(errorMsg);
+            console.error(`❌ Failed to send invoice for order ${orderId}: ${emailResult.error}`);
+          }
+
+          if (config.rateLimitMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, config.rateLimitMs));
+          }
+
+        } catch (error: any) {
+          result.errors++;
+          const orderId = invoice.orderId || invoice.order_id;
+          const errorMsg = `Unsent ${orderId}: ${error.message}`;
+          result.errorDetails.push(errorMsg);
+          console.error(`❌ Error sending unsent invoice ${orderId}:`, error);
+        }
+      }
+
+    } catch (error: any) {
+      result.errors++;
+      result.errorDetails.push(`Unsent service error: ${error.message}`);
+      console.error('❌ Error in unsent invoice processing:', error);
     }
 
     result.processingTimeMs = Date.now() - startTime;
