@@ -281,6 +281,14 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
             externalPdfUrl: pdfUrl
           });
           console.log(`✅ Updated invoice ${existingInvoice.id} with regenerated PDF for order ${orderId}`);
+          
+          // Record "generated" action in history for regenerated PDFs
+          await storage.createInvoiceHistory({
+            invoiceId: existingInvoice.id,
+            action: 'generated',
+            performedBy: 'system',
+            actionDetails: { regenerated: true, reason: 'PDF was missing or inaccessible' }
+          });
         } catch (saveError) {
           console.error(`⚠️ Failed to save regenerated PDF for order ${orderId}:`, saveError);
           // Continue with the buffer - email can still be sent even if storage fails
@@ -443,8 +451,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
           totals: invoiceData.totals,
           paymentMethod: invoiceData.paymentMethod,
           paymentStatus: invoiceData.paymentStatus || 'pending',
-          amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
-          amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
+          amountPaid: String(invoiceData.amountPaid ?? 0),
+          amountOwing: String(invoiceData.amountOwing ?? invoiceData.totals?.grandTotal ?? 0),
           pdfUrl: null, // Will be updated after PDF generation
           pdfPath: null, // Will be updated after PDF generation
           pdfToken: null, // Will be updated after PDF generation (null allows multiple placeholders)
@@ -478,8 +486,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
                   totals: invoiceData.totals,
                   paymentMethod: invoiceData.paymentMethod,
                   paymentStatus: invoiceData.paymentStatus || 'pending',
-                  amountPaid: invoiceData.amountPaid ? String(invoiceData.amountPaid) : '0',
-                  amountOwing: invoiceData.amountOwing ? String(invoiceData.amountOwing) : (invoiceData.totals?.grandTotal ? String(invoiceData.totals.grandTotal) : '0'),
+                  amountPaid: String(invoiceData.amountPaid ?? 0),
+                  amountOwing: String(invoiceData.amountOwing ?? invoiceData.totals?.grandTotal ?? 0),
                   pdfUrl: null,
                   pdfPath: null,
                   pdfToken: null,
