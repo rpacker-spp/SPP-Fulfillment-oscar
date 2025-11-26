@@ -4,10 +4,13 @@ export class ClickCollectScheduler {
   private interval: NodeJS.Timeout | null = null;
   private readonly CHECK_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
 
-  start() {
+  async start() {
     console.log('📅 Starting Click & Collect reminder scheduler (daily)');
 
-    // Run immediately on startup
+    // Wait for SMS service to be fully initialized before processing
+    await clickCollectSMSService.waitForInit();
+
+    // Run immediately on startup (after service is ready)
     this.processReminders();
 
     // Run daily

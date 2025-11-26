@@ -25,9 +25,20 @@ interface ClickCollectOrder {
 export class ClickCollectSMSService {
   private cloudtalkClient: CloudTalkApiClient | null = null;
   private senderPhone: string = '';
+  private initialized: boolean = false;
+  private initPromise: Promise<void> | null = null;
 
   constructor() {
-    this.initialize();
+    this.initPromise = this.initialize();
+  }
+  
+  /**
+   * Wait for service to be fully initialized
+   */
+  async waitForInit(): Promise<void> {
+    if (this.initPromise) {
+      await this.initPromise;
+    }
   }
 
   private async initialize() {
@@ -54,7 +65,12 @@ export class ClickCollectSMSService {
 
         // Get default phone from database first
         const defaultPhone = await storage.getCloudTalkSetting('default_phone_number');
-        this.senderPhone = (defaultPhone?.value as string) || '';
+        const rawSenderPhone = defaultPhone?.value;
+        // Handle JSONB string value - strip extra quotes if present
+        this.senderPhone = typeof rawSenderPhone === 'string' 
+          ? rawSenderPhone.replace(/^"+|"+$/g, '') 
+          : '';
+        console.log(`📱 SMS DEBUG: Raw sender phone from DB: ${JSON.stringify(rawSenderPhone)}, cleaned: ${this.senderPhone}`);
 
         // If no default phone configured, try to fetch from CloudTalk API
         if (!this.senderPhone) {
@@ -78,12 +94,28 @@ export class ClickCollectSMSService {
           }
         }
 
+        // Verify CloudTalk connection by fetching numbers
+        try {
+          const numbers = await this.cloudtalkClient.getNumbers();
+          console.log(`📱 CloudTalk numbers available: ${numbers.length}, sender: ${this.senderPhone}`);
+          const smsCapable = numbers.filter((n: any) => n.Number?.sms_enabled);
+          console.log(`📱 SMS-capable numbers: ${smsCapable.length}`);
+          if (smsCapable.length === 0) {
+            console.warn('⚠️ No SMS-capable numbers found in CloudTalk!');
+          }
+        } catch (error) {
+          console.warn('⚠️ Could not verify CloudTalk numbers:', error);
+        }
+        
         console.log(`🏪 Click & Collect SMS Service initialized with CloudTalk (credentials from ${credentialSource})`);
+        this.initialized = true;
       } else {
         console.warn('⚠️ CloudTalk not configured - SMS notifications disabled');
+        this.initialized = true; // Mark as initialized even if CloudTalk not configured
       }
     } catch (error) {
       console.error('❌ Failed to initialize Click & Collect SMS Service:', error);
+      this.initialized = true; // Mark as initialized even on error
     }
   }
 
@@ -107,6 +139,9 @@ export class ClickCollectSMSService {
     try {
       // Normalize phone number to E.164 format for Australia
       const normalizedPhone = this.normalizePhoneNumber(phoneNumber);
+      
+      // Debug log to trace SMS parameters
+      console.log(`📱 SMS DEBUG: recipient=${normalizedPhone}, sender=${this.senderPhone}, senderType=${typeof this.senderPhone}`);
 
       const result = await this.cloudtalkClient.sendSMS({
         recipient: normalizedPhone,
