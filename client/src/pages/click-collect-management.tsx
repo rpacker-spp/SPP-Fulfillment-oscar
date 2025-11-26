@@ -83,6 +83,9 @@ interface OrderDetails {
   status_id: number;
   status: string;
   payment_method: string;
+  billing_first_name?: string;
+  billing_last_name?: string;
+  billing_company?: string;
   products: Array<{
     id: number;
     name: string;
@@ -92,6 +95,25 @@ interface OrderDetails {
     sku: string;
   }>;
 }
+
+// Helper function to format customer name with company
+const formatCustomerName = (order: ClickCollectOrder, orderDetails?: OrderDetails): string => {
+  if (orderDetails?.billing_first_name || orderDetails?.billing_last_name) {
+    const firstName = orderDetails.billing_first_name?.trim() || '';
+    const lastName = orderDetails.billing_last_name?.trim() || '';
+    const company = orderDetails.billing_company?.trim() || '';
+    const fullName = `${firstName} ${lastName}`.trim();
+    
+    if (company && fullName) {
+      return `${fullName} (${company})`;
+    } else if (company) {
+      return company;
+    } else if (fullName) {
+      return fullName;
+    }
+  }
+  return order.customerName;
+};
 
 interface Activity {
   id: number;
@@ -391,7 +413,7 @@ export default function ClickCollectManagement() {
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="font-bold text-base">#{order.orderNumber}</span>
                         <span className="text-gray-400">-</span>
-                        <span className="font-medium text-gray-700">{order.customerName}</span>
+                        <span className="font-medium text-gray-700">{formatCustomerName(order, orderDetails)}</span>
                         <span className="text-gray-400 hidden sm:inline">|</span>
                         <span className="text-xs text-gray-500 flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
