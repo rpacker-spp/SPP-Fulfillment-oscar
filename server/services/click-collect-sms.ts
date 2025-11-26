@@ -1,5 +1,5 @@
 import { storage } from '../storage';
-import { CloudTalkApiClient } from './cloudtalk-client';
+import { SMSGlobalClient } from './smsglobal-client';
 
 interface SMSTemplate {
   id: number;
@@ -23,8 +23,8 @@ interface ClickCollectOrder {
 }
 
 export class ClickCollectSMSService {
-  private cloudtalkClient: CloudTalkApiClient | null = null;
-  private senderPhone: string = '';
+  private smsClient: SMSGlobalClient | null = null;
+  private senderId: string = 'SuperPharm';
   private initialized: boolean = false;
   private initPromise: Promise<void> | null = null;
 
@@ -32,9 +32,6 @@ export class ClickCollectSMSService {
     this.initPromise = this.initialize();
   }
   
-  /**
-   * Wait for service to be fully initialized
-   */
   async waitForInit(): Promise<void> {
     if (this.initPromise) {
       await this.initPromise;
@@ -43,92 +40,46 @@ export class ClickCollectSMSService {
 
   private async initialize() {
     try {
-      // Get CloudTalk credentials from environment variables first, then database fallback
-      let accessKeyId = process.env.CLOUDTALK_ACCESS_KEY_ID;
-      let accessKeySecret = process.env.CLOUDTALK_ACCESS_KEY_SECRET;
-      let credentialSource = 'environment';
+      const apiKey = process.env.SMSGLOBAL_API_KEY;
+      const apiSecret = process.env.SMSGLOBAL_API_SECRET;
 
-      // Fallback to database if environment variables are not set
-      if (!accessKeyId || !accessKeySecret) {
-        const dbAccessKeyId = await storage.getCloudTalkSetting('access_key_id');
-        const dbAccessKeySecret = await storage.getCloudTalkSetting('access_key_secret');
-        accessKeyId = dbAccessKeyId?.value as string;
-        accessKeySecret = dbAccessKeySecret?.value as string;
-        credentialSource = 'database';
-      }
-
-      if (accessKeyId && accessKeySecret) {
-        this.cloudtalkClient = new CloudTalkApiClient({
-          accessKeyId,
-          accessKeySecret,
+      if (apiKey && apiSecret) {
+        this.smsClient = new SMSGlobalClient({
+          apiKey,
+          apiSecret,
+          defaultOrigin: process.env.SMSGLOBAL_SENDER_ID || 'SuperPharm',
         });
 
-        // Get default phone from database first
-        const defaultPhone = await storage.getCloudTalkSetting('default_phone_number');
-        const rawSenderPhone = defaultPhone?.value;
-        // Handle JSONB string value - strip extra quotes if present
-        this.senderPhone = typeof rawSenderPhone === 'string' 
-          ? rawSenderPhone.replace(/^"+|"+$/g, '') 
-          : '';
-        console.log(`📱 SMS DEBUG: Raw sender phone from DB: ${JSON.stringify(rawSenderPhone)}, cleaned: ${this.senderPhone}`);
+        this.senderId = process.env.SMSGLOBAL_SENDER_ID || 'SuperPharm';
 
-        // If no default phone configured, try to fetch from CloudTalk API
-        if (!this.senderPhone) {
-          try {
-            const numbers = await this.cloudtalkClient.getNumbers();
-            if (numbers.length > 0) {
-              // Find first SMS-capable number, or fall back to first number
-              const smsNumber = numbers.find((n: any) => n.Number?.sms_enabled) || numbers[0];
-              const phoneNumber = smsNumber.Number?.number;
-              
-              if (phoneNumber) {
-                this.senderPhone = phoneNumber;
-                console.log(`📱 Auto-configured sender number: ${phoneNumber}`);
-                
-                // Save to database for future use
-                await storage.setCloudTalkSetting('default_phone_number', phoneNumber);
-              }
-            }
-          } catch (error) {
-            console.warn('⚠️ Failed to fetch CloudTalk numbers:', error);
-          }
-        }
-
-        // Verify CloudTalk connection by fetching numbers
-        try {
-          const numbers = await this.cloudtalkClient.getNumbers();
-          console.log(`📱 CloudTalk numbers available: ${numbers.length}, sender: ${this.senderPhone}`);
-          const smsCapable = numbers.filter((n: any) => n.Number?.sms_enabled);
-          console.log(`📱 SMS-capable numbers: ${smsCapable.length}`);
-          if (smsCapable.length === 0) {
-            console.warn('⚠️ No SMS-capable numbers found in CloudTalk!');
-          }
-        } catch (error) {
-          console.warn('⚠️ Could not verify CloudTalk numbers:', error);
+        const isValid = await this.smsClient.verifyCredentials();
+        if (isValid) {
+          const balanceResult = await this.smsClient.getBalance();
+          console.log(`📱 SMSGlobal connected successfully. Balance: ${balanceResult.balance || 'unknown'} credits`);
+          console.log(`🏪 Click & Collect SMS Service initialized with SMSGlobal (sender: ${this.senderId})`);
+        } else {
+          console.warn('⚠️ SMSGlobal credentials verification failed - check API key and secret');
         }
         
-        console.log(`🏪 Click & Collect SMS Service initialized with CloudTalk (credentials from ${credentialSource})`);
         this.initialized = true;
       } else {
-        console.warn('⚠️ CloudTalk not configured - SMS notifications disabled');
-        this.initialized = true; // Mark as initialized even if CloudTalk not configured
+        console.warn('⚠️ SMSGlobal not configured - SMS notifications disabled');
+        console.log('   Set SMSGLOBAL_API_KEY and SMSGLOBAL_API_SECRET in Replit Secrets');
+        this.initialized = true;
       }
     } catch (error) {
       console.error('❌ Failed to initialize Click & Collect SMS Service:', error);
-      this.initialized = true; // Mark as initialized even on error
+      this.initialized = true;
     }
   }
 
-  /**
-   * Send SMS notification to customer
-   */
   async sendNotification(
     phoneNumber: string,
     message: string,
     orderId?: number
   ): Promise<{ success: boolean; message?: string }> {
-    if (!this.cloudtalkClient) {
-      console.warn('⚠️ CloudTalk not available - cannot send SMS');
+    if (!this.smsClient) {
+      console.warn('⚠️ SMSGlobal not available - cannot send SMS');
       return { success: false, message: 'SMS service not configured' };
     }
 
@@ -137,45 +88,41 @@ export class ClickCollectSMSService {
     }
 
     try {
-      // Normalize phone number to E.164 format for Australia
       const normalizedPhone = this.normalizePhoneNumber(phoneNumber);
       
-      // Debug log to trace SMS parameters
-      console.log(`📱 SMS DEBUG: recipient=${normalizedPhone}, sender=${this.senderPhone}, senderType=${typeof this.senderPhone}`);
+      console.log(`📱 SMS DEBUG: recipient=${normalizedPhone}, sender=${this.senderId}`);
 
-      const result = await this.cloudtalkClient.sendSMS({
-        recipient: normalizedPhone,
+      const result = await this.smsClient.sendSMS({
+        destination: normalizedPhone,
         message,
-        sender: this.senderPhone,
+        origin: this.senderId,
       });
 
-      // Log SMS in database
       if (orderId) {
         await storage.createClickCollectSmsLog({
           orderId,
           phoneNumber: normalizedPhone,
           message,
           status: result.success ? 'sent' : 'failed',
-          provider: 'cloudtalk',
-          providerResponse: result.data || null,
+          provider: 'smsglobal',
+          providerResponse: result.messageId ? { ...result.data, messageId: result.messageId } : result.data || null,
         });
       }
 
       return {
         success: result.success,
-        message: result.success ? 'SMS sent successfully' : 'Failed to send SMS',
+        message: result.success ? 'SMS sent successfully' : (result.error || 'Failed to send SMS'),
       };
     } catch (error: any) {
       console.error('❌ Error sending SMS:', error);
 
-      // Log failed SMS
       if (orderId) {
         await storage.createClickCollectSmsLog({
           orderId,
           phoneNumber,
           message,
           status: 'failed',
-          provider: 'cloudtalk',
+          provider: 'smsglobal',
           errorMessage: error.message,
         });
       }
@@ -184,9 +131,6 @@ export class ClickCollectSMSService {
     }
   }
 
-  /**
-   * Send reminder for a specific order using template
-   */
   async sendOrderReminder(
     order: ClickCollectOrder,
     template: SMSTemplate
@@ -195,15 +139,12 @@ export class ClickCollectSMSService {
       return { success: false, message: 'No phone number on file' };
     }
 
-    // CRITICAL: Verify order status before sending SMS
-    // Always check that the order hasn't been collected or cancelled
     const currentOrder = await storage.getClickCollectOrder(order.id);
     if (!currentOrder) {
       console.log(`⏭️ Order ${order.id} not found - skipping SMS`);
       return { success: false, message: 'Order not found' };
     }
 
-    // Only send SMS if order is still ready for collection or overdue
     if (currentOrder.status !== 'ready_for_collection' && currentOrder.status !== 'overdue') {
       console.log(`⏭️ Order ${order.orderNumber} status is ${currentOrder.status} - skipping SMS`);
       return { success: false, message: `Order status is ${currentOrder.status} - SMS not sent` };
@@ -218,13 +159,11 @@ export class ClickCollectSMSService {
     );
 
     if (result.success) {
-      // Update remindersSent count with null guard
       const currentRemindersSent = order.remindersSent ?? 0;
       await storage.updateClickCollectOrder(order.id, {
         remindersSent: currentRemindersSent + 1,
       });
 
-      // Create activity log
       await storage.createClickCollectActivity({
         orderId: order.id,
         action: 'sms_sent',
@@ -239,14 +178,10 @@ export class ClickCollectSMSService {
     return result;
   }
 
-  /**
-   * Process reminders for all eligible orders
-   */
   async processReminders(): Promise<void> {
     console.log('📱 Processing Click & Collect SMS reminders...');
 
     try {
-      // Check if SMS is globally enabled (default to enabled if no setting exists)
       const smsEnabledSetting = await storage.getInvoiceSetting('click_collect_sms_enabled');
       const smsEnabled = !smsEnabledSetting || smsEnabledSetting?.value === true || smsEnabledSetting?.value === 'true' || smsEnabledSetting?.value === '"true"';
       
@@ -255,7 +190,6 @@ export class ClickCollectSMSService {
         return;
       }
 
-      // Get all active templates
       const templates = await storage.getClickCollectSmsTemplates();
       
       if (templates.length === 0) {
@@ -263,7 +197,6 @@ export class ClickCollectSMSService {
         return;
       }
 
-      // Get all orders that are ready_for_collection or overdue (not collected, cancelled)
       const orders = await storage.getClickCollectOrders();
       const activeOrders = orders.filter(
         (o: ClickCollectOrder) => 
@@ -274,8 +207,6 @@ export class ClickCollectSMSService {
       console.log(`📋 Found ${activeOrders.length} active orders to check`);
 
       for (const order of activeOrders) {
-        // Calculate days since order became ready for collection
-        // If readyForCollectionAt is not set, skip this order (Day 0 should have been sent immediately)
         const orderData = await storage.getClickCollectOrder(order.id);
         if (!orderData?.readyForCollectionAt) {
           console.log(`⏭️ Skipping order ${order.orderNumber} - no readyForCollectionAt timestamp`);
@@ -286,16 +217,14 @@ export class ClickCollectSMSService {
           (Date.now() - new Date(orderData.readyForCollectionAt).getTime()) / (1000 * 60 * 60 * 24)
         );
 
-        // Find templates that should trigger for this order (skip day 0 - sent immediately)
         for (const template of templates) {
-          // Skip day 0 template - it's sent immediately when status changes
           if (template.triggerDay === 0) {
             continue;
           }
 
           const shouldSend = 
             template.triggerDay === daysSinceReady &&
-            (order.remindersSent || 0) < 4; // Max 4 reminders per order
+            (order.remindersSent || 0) < 4;
 
           if (shouldSend) {
             console.log(
@@ -306,7 +235,6 @@ export class ClickCollectSMSService {
           }
         }
 
-        // Mark as overdue if > 28 days since ready and not collected
         if (daysSinceReady > 28 && order.status !== 'overdue') {
           await storage.updateClickCollectOrder(order.id, {
             status: 'overdue',
@@ -331,9 +259,6 @@ export class ClickCollectSMSService {
     }
   }
 
-  /**
-   * Build message from template with variable substitution
-   */
   private buildMessageFromTemplate(template: string, order: ClickCollectOrder): string {
     return template
       .replace(/\{customerName\}/g, order.customerName)
@@ -342,31 +267,20 @@ export class ClickCollectSMSService {
       .replace(/\{storeName\}/g, 'Super Pharmacy Plus');
   }
 
-  /**
-   * Normalize phone number to E.164 format for Australia
-   */
   private normalizePhoneNumber(phone: string): string {
-    // Remove all non-digit characters
     let normalized = phone.replace(/\D/g, '');
 
-    // Handle Australian phone numbers
     if (normalized.startsWith('0')) {
-      // Local format: 0412345678 -> +61412345678
       normalized = '+61' + normalized.substring(1);
     } else if (normalized.startsWith('61')) {
-      // Already in international format without +
       normalized = '+' + normalized;
     } else if (!normalized.startsWith('+')) {
-      // Add Australia country code if no prefix
       normalized = '+61' + normalized;
     }
 
     return normalized;
   }
 
-  /**
-   * Send manual SMS to a customer
-   */
   async sendManualSMS(
     orderId: number,
     message: string,
@@ -384,7 +298,6 @@ export class ClickCollectSMSService {
 
     const result = await this.sendNotification(order.customerPhone, message, orderId);
 
-    // Always log activity, even on failure
     await storage.createClickCollectActivity({
       orderId,
       action: result.success ? 'manual_sms_sent' : 'manual_sms_failed',
@@ -396,7 +309,13 @@ export class ClickCollectSMSService {
 
     return result;
   }
+
+  async getBalance(): Promise<{ success: boolean; balance?: number; error?: string }> {
+    if (!this.smsClient) {
+      return { success: false, error: 'SMS service not configured' };
+    }
+    return this.smsClient.getBalance();
+  }
 }
 
-// Export singleton instance
 export const clickCollectSMSService = new ClickCollectSMSService();
