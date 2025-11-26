@@ -201,6 +201,7 @@ export interface IStorage {
   getOrdersWithoutInvoices(startDate: Date, endDate: Date, limit?: number, offset?: number): Promise<Order[]>;
   countOrdersWithoutInvoices(startDate: Date, endDate: Date): Promise<number>;
   getOrdersByTimeRange(startDate: Date, endDate: Date): Promise<Order[]>;
+  getIncompleteInvoices(limit?: number): Promise<Invoice[]>;
 
   // Pending order processing operations
   createPendingOrder(pendingOrder: InsertPendingOrderProcessing): Promise<PendingOrderProcessing>;
@@ -2573,6 +2574,33 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(orders.createdAt));
 
     return ordersList;
+  }
+
+  async getIncompleteInvoices(limit: number = 50): Promise<Invoice[]> {
+    console.log(`DATABASE: Finding incomplete invoices (missing PDF) - limit: ${limit}`);
+    
+    const maxAgeDate = new Date();
+    maxAgeDate.setDate(maxAgeDate.getDate() - 7);
+    
+    const incompleteInvoices = await db
+      .select()
+      .from(invoices)
+      .where(
+        and(
+          gte(invoices.createdAt, maxAgeDate),
+          or(
+            isNull(invoices.pdfUrl),
+            eq(invoices.pdfUrl, ''),
+            isNull(invoices.pdfPath),
+            eq(invoices.pdfPath, '')
+          )
+        )
+      )
+      .orderBy(desc(invoices.createdAt))
+      .limit(limit);
+    
+    console.log(`DATABASE: Found ${incompleteInvoices.length} incomplete invoices`);
+    return incompleteInvoices;
   }
 
   // Pending order processing operations
