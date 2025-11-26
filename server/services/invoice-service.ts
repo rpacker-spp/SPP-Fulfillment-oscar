@@ -603,7 +603,11 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
         pdfBuffer
       };
     } catch (pdfError: any) {
-      console.error(`❌ PDF generation/update failed for invoice ${invoice.id}, cleaning up placeholder:`, pdfError);
+      console.error(`❌ PDF generation/update failed for invoice ${invoice.id}, cleaning up placeholder:`, {
+        errorName: pdfError.name,
+        errorMessage: pdfError.message,
+        errorStack: pdfError.stack?.split('\n').slice(0, 5).join('\n')
+      });
       
       // Delete the orphaned placeholder invoice to allow retry
       try {
@@ -972,7 +976,13 @@ export async function sendInvoice(
       invoice
     };
   } catch (error: any) {
-    console.error('Error sending invoice:', error);
+    console.error('❌ Error sending invoice:', {
+      orderId,
+      errorName: error.name,
+      errorMessage: error.message,
+      errorStack: error.stack?.split('\n').slice(0, 5).join('\n'),
+      hasInvoice: typeof invoiceResult !== 'undefined' && !!invoiceResult?.invoice?.id
+    });
     
     // Clear lock on exception to allow retry (only if invoice was created)
     if (typeof invoiceResult !== 'undefined' && invoiceResult?.invoice?.id) {
