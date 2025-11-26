@@ -83,9 +83,9 @@ interface OrderDetails {
   status_id: number;
   status: string;
   payment_method: string;
-  billing_first_name?: string;
-  billing_last_name?: string;
-  billing_company?: string;
+  shipping_first_name?: string;
+  shipping_last_name?: string;
+  shipping_company?: string;
   products: Array<{
     id: number;
     name: string;
@@ -96,12 +96,12 @@ interface OrderDetails {
   }>;
 }
 
-// Helper function to format customer name with company
+// Helper function to format customer name with company (using shipping details)
 const formatCustomerName = (order: ClickCollectOrder, orderDetails?: OrderDetails): string => {
-  if (orderDetails?.billing_first_name || orderDetails?.billing_last_name) {
-    const firstName = orderDetails.billing_first_name?.trim() || '';
-    const lastName = orderDetails.billing_last_name?.trim() || '';
-    const company = orderDetails.billing_company?.trim() || '';
+  if (orderDetails?.shipping_first_name || orderDetails?.shipping_last_name) {
+    const firstName = orderDetails.shipping_first_name?.trim() || '';
+    const lastName = orderDetails.shipping_last_name?.trim() || '';
+    const company = orderDetails.shipping_company?.trim() || '';
     const fullName = `${firstName} ${lastName}`.trim();
     
     if (company && fullName) {

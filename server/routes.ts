@@ -17494,9 +17494,9 @@ ${urls}`
               status_id: localOrder.statusId || 0,
               status: localOrder.orderStatus || 'Unknown',
               payment_method: localOrder.paymentMethod || 'N/A',
-              billing_first_name: localOrder.billingFirstName || '',
-              billing_last_name: localOrder.billingLastName || '',
-              billing_company: localOrder.billingCompany || '',
+              shipping_first_name: localOrder.shippingFirstName || '',
+              shipping_last_name: localOrder.shippingLastName || '',
+              shipping_company: localOrder.shippingCompany || '',
             };
           }
         } catch (error) {
