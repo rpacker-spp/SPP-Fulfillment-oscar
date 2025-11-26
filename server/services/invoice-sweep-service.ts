@@ -196,7 +196,7 @@ export class InvoiceSweepService {
 
       console.log(`🔍 Checking orders from ${startDate.toISOString()} to ${endDate.toISOString()}`);
 
-      // Get orders without invoices
+      // PHASE 1: Get orders without any invoice record
       const ordersWithoutInvoices = await storage.getOrdersWithoutInvoices(
         startDate,
         endDate,
@@ -205,8 +205,13 @@ export class InvoiceSweepService {
 
       console.log(`📋 Found ${ordersWithoutInvoices.length} orders without invoices`);
 
-      if (ordersWithoutInvoices.length === 0) {
-        console.log('✅ No missing invoices found - sweep complete');
+      // PHASE 2: Get incomplete invoices (webhook created record but failed PDF generation)
+      const incompleteInvoices = await storage.getIncompleteInvoices(config.maxOrdersPerSweep);
+      
+      console.log(`📋 Found ${incompleteInvoices.length} incomplete invoices (missing PDF) to retry`);
+
+      if (ordersWithoutInvoices.length === 0 && incompleteInvoices.length === 0) {
+        console.log('✅ No missing or incomplete invoices found - sweep complete');
         return {
           sweepId,
           timestamp: new Date(),
@@ -218,10 +223,31 @@ export class InvoiceSweepService {
         };
       }
 
-      // Process orders
-      const result = await this.processOrdersForInvoices(ordersWithoutInvoices, config, sweepId);
+      // Process orders without invoices
+      let result: SweepResult = {
+        sweepId,
+        timestamp: new Date(),
+        ordersChecked: 0,
+        invoicesCreated: 0,
+        errors: 0,
+        processingTimeMs: 0,
+        errorDetails: []
+      };
+      
+      if (ordersWithoutInvoices.length > 0) {
+        result = await this.processOrdersForInvoices(ordersWithoutInvoices, config, sweepId);
+      }
+      
+      // Process incomplete invoices (retry PDF generation)
+      if (incompleteInvoices.length > 0) {
+        const retryResult = await this.retryIncompleteInvoices(incompleteInvoices, config, sweepId);
+        result.ordersChecked += retryResult.ordersChecked;
+        result.invoicesCreated += retryResult.invoicesCreated;
+        result.errors += retryResult.errors;
+        result.errorDetails.push(...retryResult.errorDetails);
+      }
 
-      console.log(`🎯 Sweep ${sweepId} completed: ${result.invoicesCreated} invoices created, ${result.errors} errors`);
+      console.log(`🎯 Sweep ${sweepId} completed: ${result.invoicesCreated} invoices created/fixed, ${result.errors} errors`);
 
       return result;
 
@@ -365,6 +391,83 @@ export class InvoiceSweepService {
       result.errors++;
       result.errorDetails.push(`Service error: ${error.message}`);
       console.error('❌ Error in sweep processing:', error);
+    }
+
+    result.processingTimeMs = Date.now() - startTime;
+    return result;
+  }
+
+  /**
+   * Retry incomplete invoices (those with missing PDFs due to webhook failures)
+   */
+  private async retryIncompleteInvoices(
+    incompleteInvoices: any[],
+    config: SweepConfiguration,
+    sweepId: string
+  ): Promise<SweepResult> {
+    const result: SweepResult = {
+      sweepId,
+      timestamp: new Date(),
+      ordersChecked: incompleteInvoices.length,
+      invoicesCreated: 0,
+      errors: 0,
+      processingTimeMs: 0,
+      errorDetails: []
+    };
+
+    const startTime = Date.now();
+
+    try {
+      const { sendInvoice } = await import('./invoice-service');
+
+      for (const invoice of incompleteInvoices) {
+        try {
+          const orderId = invoice.orderId || invoice.order_id;
+          const billingEmail = invoice.billingEmail || invoice.billing_email;
+          
+          // Skip eBay orders
+          if (billingEmail && billingEmail.toLowerCase().includes('ebay.com')) {
+            console.log(`⏭️ Skipping EBAY invoice ${orderId} - eBay email excluded`);
+            continue;
+          }
+          
+          console.log(`🔄 Retrying incomplete invoice for order ${orderId} (missing PDF)`);
+
+          const invoiceResult = await sendInvoice(
+            orderId,
+            undefined,
+            undefined,
+            true,
+            'Sweep Service (Retry)'
+          );
+
+          if (invoiceResult.success) {
+            result.invoicesCreated++;
+            console.log(`✅ Fixed incomplete invoice for order ${orderId}`);
+          } else {
+            result.errors++;
+            const errorMsg = `Retry ${orderId}: ${invoiceResult.message || 'Unknown error'}`;
+            result.errorDetails.push(errorMsg);
+            console.error(`❌ Failed to fix invoice for order ${orderId}: ${invoiceResult.message}`);
+          }
+
+          if (config.rateLimitMs > 0) {
+            await new Promise(resolve => setTimeout(resolve, config.rateLimitMs));
+          }
+
+        } catch (error: any) {
+          result.errors++;
+          const orderId = invoice.orderId || invoice.order_id;
+          const errorMsg = `Retry ${orderId}: ${error.message}`;
+          result.errorDetails.push(errorMsg);
+          console.error(`❌ Error retrying invoice ${orderId}:`, error);
+        }
+      }
+
+    } catch (error: any) {
+      result.errors++;
+      result.errorDetails.push(`Retry service error: ${error.message}`);
+      console.error('❌ Error in retry processing:', error);
     }
 
     result.processingTimeMs = Date.now() - startTime;
