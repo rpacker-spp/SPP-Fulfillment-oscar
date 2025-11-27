@@ -104,43 +104,49 @@ export class SMSGlobalClient {
     data?: any;
     error?: string;
   }> {
-    const uri = '/v2/sms/';
+    const uri = '/v2/sms';
     const url = `https://${this.apiHost}${uri}`;
     
     const normalizedDestination = this.normalizePhoneNumber(params.destination);
     const origin = params.origin || this.config.defaultOrigin;
     
-    // SMSGlobal expects the payload as form-encoded data for SMS endpoint
-    const paramsStr = new URLSearchParams();
-    paramsStr.append('destination', normalizedDestination);
-    paramsStr.append('message', params.message);
+    // SMSGlobal REST API v2 uses JSON payload
+    const payload: Record<string, string> = {
+      destination: normalizedDestination,
+      message: params.message,
+    };
     
-    // Only include origin if explicitly set (otherwise use account default)
+    // Only include origin if explicitly set
     if (origin) {
-      paramsStr.append('origin', origin.substring(0, 11));
+      payload.origin = origin.substring(0, 11);
     }
     
     if (params.notifyUrl) {
-      paramsStr.append('notifyUrl', params.notifyUrl);
+      payload.notifyUrl = params.notifyUrl;
     }
 
     console.log(`📱 SMSGlobal: Sending SMS to ${normalizedDestination}${origin ? ` from ${origin}` : ' (using account default sender)'}`);
-    console.log(`📋 SMSGlobal Request Payload:`, paramsStr.toString());
 
     try {
-      const bodyString = paramsStr.toString();
+      const bodyString = JSON.stringify(payload);
       const authHeader = this.generateMacHeader('POST', uri, bodyString);
+      
+      console.log(`📋 SMSGlobal Request: POST ${url}`);
+      console.log(`📋 SMSGlobal Payload: ${bodyString}`);
 
       const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Authorization': authHeader,
-          'Content-Type': 'application/x-www-form-urlencoded',
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
         },
         body: bodyString,
       });
 
       const responseText = await response.text();
+      console.log(`📋 SMSGlobal Response (${response.status}): ${responseText}`);
+      
       let data: SMSGlobalResponse;
       
       try {
