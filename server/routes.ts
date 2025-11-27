@@ -15196,16 +15196,13 @@ ${urls}`
         return res.status(403).json({ error: 'Webhook authentication failed' });
       }
 
-      // Only respond with 200 if verification passed
-      res.status(200).json({ message: "Webhook received and verified" });
-
       webhookLog.authStatus = authStatus;
       
       if (!orderId) {
         console.error('❌ Invalid webhook payload - missing order ID');
         webhookLog.processingTime = Date.now() - startTime;
         await storage.createWebhookLog(webhookLog);
-        return;
+        return res.status(200).json({ message: "Webhook received - missing order ID" });
       }
 
       // Check if auto mode is enabled - handle both string and boolean values for robustness
@@ -15223,7 +15220,7 @@ ${urls}`
         webhookLog.shouldGenerateInvoice = false;
         webhookLog.processingTime = Date.now() - startTime;
         await storage.createWebhookLog(webhookLog);
-        return;
+        return res.status(200).json({ message: "Webhook received - auto mode disabled" });
       }
 
       // Handle different webhook event types
@@ -15233,13 +15230,57 @@ ${urls}`
         webhookLog.shouldGenerateInvoice = false;
         webhookLog.processingTime = Date.now() - startTime;
         await storage.createWebhookLog(webhookLog);
-        return;
+        return res.status(200).json({ message: "Webhook received - unsupported scope" });
       }
 
-      // Process webhook asynchronously to avoid timeout
-      processOrderWebhook(orderId, scope, webhookHash, webhookLog, startTime).catch(error => {
-        console.error('❌ Error processing order webhook:', error);
+      // CRITICAL FIX: Wait for invoice processing to complete before responding
+      // This prevents Autoscale containers from suspending mid-PDF-generation
+      // BigCommerce webhooks have a 10+ second timeout, so we have time for PDF generation
+      // If processing takes too long, we still respond 200 to prevent retries but log the issue
+      const WEBHOOK_PROCESSING_TIMEOUT = 25000; // 25 seconds - under BigCommerce's typical limit
+      
+      console.log(`⏳ Awaiting synchronous webhook processing for order ${orderId}`);
+      
+      // Keep reference to processing promise so we can attach error handler after timeout
+      const processingPromise = processOrderWebhook(orderId, scope, webhookHash, webhookLog, startTime);
+      
+      // Create a timeout promise with a cleanup mechanism
+      let timeoutId: NodeJS.Timeout | undefined;
+      const timeoutPromise = new Promise<'timeout'>((resolve) => {
+        timeoutId = setTimeout(() => resolve('timeout'), WEBHOOK_PROCESSING_TIMEOUT);
       });
+      
+      try {
+        // Race between processing and timeout
+        const result = await Promise.race([
+          processingPromise.then(() => 'completed' as const),
+          timeoutPromise
+        ]);
+        
+        // Clear timeout if processing completed first
+        if (timeoutId) clearTimeout(timeoutId);
+        
+        if (result === 'completed') {
+          console.log(`✅ Webhook processing completed synchronously for order ${orderId}`);
+          return res.status(200).json({ message: "Webhook processed successfully" });
+        } else {
+          // Timeout occurred - processing still running in background
+          // Attach error handler to prevent unhandled rejection
+          processingPromise.catch(error => {
+            console.error(`❌ Background processing error for order ${orderId} (after timeout):`, error);
+          });
+          console.warn(`⚠️ Webhook processing timeout for order ${orderId} - sweep service will complete`);
+          return res.status(200).json({ message: "Webhook received - processing continues in background" });
+        }
+      } catch (processError: any) {
+        // Clear timeout on error
+        if (timeoutId) clearTimeout(timeoutId);
+        
+        // Actual processing error
+        console.error(`❌ Error processing webhook for order ${orderId}:`, processError);
+        // Still return 200 to prevent BigCommerce from retrying failed webhooks indefinitely
+        return res.status(200).json({ message: "Webhook received - processing error logged" });
+      }
 
     } catch (error) {
       console.error('❌ Critical webhook error:', error);

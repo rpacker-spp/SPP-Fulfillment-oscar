@@ -566,13 +566,23 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
     
     // Generate PDF (wrapped in try-catch to clean up placeholder on failure)
     let pdfBuffer, fileName, pdfPath, token, pdfUrl;
+    const pdfStartTime = Date.now();
     try {
+      console.log(`🔧 [PDF] Starting PDF generation for order ${orderId} (invoice ${invoice.id})...`);
       const pdfResult = await generateInvoicePDF(invoiceData);
+      const pdfGenTime = Date.now() - pdfStartTime;
+      console.log(`🔧 [PDF] PDF generated in ${pdfGenTime}ms for order ${orderId}`);
+      
       pdfBuffer = pdfResult.pdfBuffer;
       fileName = pdfResult.fileName;
       
       // Save PDF to disk
+      const saveStartTime = Date.now();
+      console.log(`🔧 [PDF] Saving PDF to storage for order ${orderId}...`);
       const saveResult = await saveInvoicePDF(pdfBuffer, fileName);
+      const saveTime = Date.now() - saveStartTime;
+      console.log(`🔧 [PDF] PDF saved to storage in ${saveTime}ms for order ${orderId}`);
+      
       pdfPath = saveResult.path;
       token = saveResult.token;
       
@@ -581,13 +591,16 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${token}` : `/api/invoices/pdf/${token}`;
       
       // Update invoice record with PDF details
+      const updateStartTime = Date.now();
+      console.log(`🔧 [PDF] Updating invoice ${invoice.id} with PDF details...`);
       invoice = await storage.updateInvoice(invoice.id, {
         pdfUrl,
         pdfPath,
         pdfToken: token,
         externalPdfUrl: pdfUrl
       });
-      console.log(`✅ Updated invoice ${invoice.id} with PDF details for order ${orderId}`);
+      const totalTime = Date.now() - pdfStartTime;
+      console.log(`✅ [PDF] Invoice ${invoice.id} complete for order ${orderId} - Total: ${totalTime}ms (PDF: ${pdfGenTime}ms, Save: ${saveTime}ms, Update: ${Date.now() - updateStartTime}ms)`);
       
       // Record history
       await storage.createInvoiceHistory({
@@ -635,6 +648,8 @@ export async function sendInvoice(
   manualOverride = false
 ) {
   let invoiceResult: Awaited<ReturnType<typeof createInvoice>> | undefined;
+  const sendInvoiceStartTime = Date.now();
+  console.log(`📧 [sendInvoice] Starting for order ${orderId} (allowDraft=${allowDraft}, manualOverride=${manualOverride})`);
   
   try {
     // Prevent invoice sending for SHOPIFY orders (expected exclusion - no notification)
@@ -969,6 +984,9 @@ export async function sendInvoice(
       performedBy: performedBy || 'system'
     });
     
+    const totalSendTime = Date.now() - sendInvoiceStartTime;
+    console.log(`📧 [sendInvoice] Completed for order ${orderId} in ${totalSendTime}ms - success=${emailResult.success}`);
+    
     return {
       success: emailResult.success,
       message: emailResult.success ? 'Invoice sent successfully' : 'Failed to send invoice',
@@ -976,6 +994,8 @@ export async function sendInvoice(
       invoice
     };
   } catch (error: any) {
+    const totalSendTime = Date.now() - sendInvoiceStartTime;
+    console.error(`📧 [sendInvoice] Failed for order ${orderId} after ${totalSendTime}ms`);
     console.error('❌ Error sending invoice:', {
       orderId,
       errorName: error.name,
