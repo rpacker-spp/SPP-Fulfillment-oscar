@@ -1888,7 +1888,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get all unique user IDs first
-      const userIds = Array.from(new Set(logs.map(log => log.completedBy).filter(Boolean)));
+      const userIds = Array.from(new Set(logs.map(log => log.completedBy).filter((id): id is string => id !== null && id !== undefined)));
       
       // Batch fetch all users at once
       const users = await Promise.all(userIds.map(id => storage.getUser(id)));
@@ -4429,8 +4429,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           // First try direct order lookup if we suspect specific order numbers
           
-          let shipments = [];
-          let foundOrder = null;
+          let shipments: any[] = [];
+          let foundOrder: any = null;
           
           // For debugging specific cases: check known order mappings
           const knownMappings: Record<string, string | null> = {
@@ -5333,47 +5333,44 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const orderStatusItems: any[] = [];
       const orderIds: string[] = [];
 
+      // CSV parser function - handles quoted fields with commas
+      const parseCSVLineLocal = (csvLine: string): string[] => {
+        const result: string[] = [];
+        let current = '';
+        let inQuotes = false;
+        let idx = 0;
+        
+        while (idx < csvLine.length) {
+          const char = csvLine[idx];
+          
+          if (char === '"') {
+            if (inQuotes && csvLine[idx + 1] === '"') {
+              current += '"';
+              idx += 2;
+              continue;
+            } else {
+              inQuotes = !inQuotes;
+            }
+          } else if (char === ',' && !inQuotes) {
+            result.push(current.trim());
+            current = '';
+            idx++;
+            continue;
+          } else {
+            current += char;
+          }
+          idx++;
+        }
+        
+        result.push(current.trim());
+        return result.map(field => field.replace(/^"(.*)"$/, '$1'));
+      };
+
       for (let i = 1; i < lines.length; i++) {
         const line = lines[i].trim();
         if (!line) continue;
-
-        // Use a more robust CSV parser that handles quoted fields with commas
-        function parseCSVLine(line: string): string[] {
-          const result: string[] = [];
-          let current = '';
-          let inQuotes = false;
-          let i = 0;
-          
-          while (i < line.length) {
-            const char = line[i];
-            
-            if (char === '"') {
-              if (inQuotes && line[i + 1] === '"') {
-                // Handle escaped quotes
-                current += '"';
-                i += 2;
-                continue;
-              } else {
-                inQuotes = !inQuotes;
-              }
-            } else if (char === ',' && !inQuotes) {
-              result.push(current.trim());
-              current = '';
-              i++;
-              continue;
-            } else {
-              current += char;
-            }
-            i++;
-          }
-          
-          result.push(current.trim());
-          
-          // Clean up quotes from fields
-          return result.map(field => field.replace(/^"(.*)"$/, '$1'));
-        }
         
-        const fields = parseCSVLine(line);
+        const fields = parseCSVLineLocal(line);
         
         // Extract data using dynamic indices
         const invoiceId = fields[invoiceIdIndex] || '';
@@ -8745,7 +8742,7 @@ Date Calculation Details:
           variant_id: parseInt(product.b2bProductData?.variantId) || parseInt(product.variantId),
           quantity: parseInt(product.quantity) || 1,
           list_price: parseFloat(product.price) || 0
-        })).filter(item => item.product_id > 0),
+        })).filter((item: any) => item.product_id > 0),
         currency: 'AUD',
         locale: 'en-AU'
       };
@@ -9125,9 +9122,9 @@ Date Calculation Details:
         // Filter by type if requested
         let filteredAddresses = data.data;
         if (type === 'billing') {
-          filteredAddresses = data.data.filter(addr => addr.isBilling);
+          filteredAddresses = data.data.filter((addr: any) => addr.isBilling);
         } else if (type === 'shipping') {
-          filteredAddresses = data.data.filter(addr => addr.isShipping);
+          filteredAddresses = data.data.filter((addr: any) => addr.isShipping);
         }
         
         addresses = filteredAddresses.map((addr: any) => ({
@@ -9370,12 +9367,12 @@ Date Calculation Details:
       }
       
       // Debug: Check for quote number duplicates
-      const quoteNumberCounts = {};
+      const quoteNumberCounts: Record<string, number> = {};
       quotes.forEach((q: any) => {
         const num = q.quoteNumber || 'NO_NUMBER';
         quoteNumberCounts[num] = (quoteNumberCounts[num] || 0) + 1;
       });
-      const duplicates = Object.entries(quoteNumberCounts).filter(([num, count]) => count > 1);
+      const duplicates = Object.entries(quoteNumberCounts).filter(([num, count]) => (count as number) > 1);
       if (duplicates.length > 0) {
         console.log('🚨 DUPLICATE QUOTE NUMBERS FOUND:', duplicates);
       }
@@ -9953,7 +9950,7 @@ Date Calculation Details:
       
       // First pass: calculate tax-exclusive prices for products with proper product ID lookup
       // NEW APPROACH: Fetch actual BigCommerce catalog prices to ensure total accuracy
-      console.log('📦 Processing products for quote:', products.map(p => ({
+      console.log('📦 Processing products for quote:', products.map((p: any) => ({
         sku: p.sku,
         name: p.name,
         frontendPrice: p.price,
@@ -10207,7 +10204,7 @@ Date Calculation Details:
           // Convert email prefixes like 'john.doe' to 'John Doe'
           buyerName = emailPrefix
             .split(/[._-]/)
-            .map(part => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
             .join(' ');
           console.log(`📧 Derived name from email: "${buyerName}" (from ${emailPrefix})`);
         }
@@ -16546,7 +16543,10 @@ ${urls}`
 
       // Check which orders already have invoices
       const orderIds = orders.map((order: any) => order.id.toString());
-      const existingInvoices = await storage.getInvoicesByOrderIds(orderIds);
+      const existingInvoiceResults = await Promise.all(
+        orderIds.map((orderId: string) => storage.getInvoiceByOrderId(orderId))
+      );
+      const existingInvoices = existingInvoiceResults.filter((inv): inv is NonNullable<typeof inv> => inv !== undefined);
       const existingOrderIds = new Set(existingInvoices.map(inv => inv.orderId));
 
       // Filter to orders without invoices
@@ -16730,7 +16730,7 @@ ${urls}`
       
       res.json({ 
         success: true, 
-        messageId: sms.message_id,
+        messageId: result.messageId || `sms_${Date.now()}`,
         phoneNumber: normalizedPhone
       });
       
@@ -16791,16 +16791,16 @@ ${urls}`
   // Get CloudTalk settings
   app.get('/api/cloudtalk/settings', isAuthenticated, async (req, res) => {
     try {
-      const settings = await storage.getCloudTalkSettings();
+      const settings = await storage.getCloudTalkSetting('default');
       
       // Don't expose actual secrets in the response
       res.json({
         id: settings?.id,
-        defaultCallerId: settings?.defaultCallerId,
-        webhookSecret: settings?.webhookSecret,
+        defaultCallerId: settings?.value?.defaultCallerId,
+        webhookSecret: settings?.value?.webhookSecret,
         // Only indicate if credentials are set, don't send the actual values
-        hasAccessKeyId: !!settings?.accessKeyId || !!process.env.CLOUDTALK_ACCESS_KEY_ID,
-        hasAccessKeySecret: !!settings?.accessKeySecret || !!process.env.CLOUDTALK_ACCESS_KEY_SECRET
+        hasAccessKeyId: !!settings?.value?.accessKeyId || !!process.env.CLOUDTALK_ACCESS_KEY_ID,
+        hasAccessKeySecret: !!settings?.value?.accessKeySecret || !!process.env.CLOUDTALK_ACCESS_KEY_SECRET
       });
       
     } catch (error: any) {
@@ -16831,7 +16831,7 @@ ${urls}`
         updates.defaultCallerId = defaultCallerId.trim() || null;
       }
       
-      await storage.updateCloudTalkSettings(updates);
+      await storage.setCloudTalkSetting('default', updates);
       
       console.log('⚙️ CloudTalk settings updated');
       
@@ -17087,7 +17087,7 @@ ${urls}`
       console.log(`📊 Total orders fetched from BigCommerce: ${bcApiOrders.length}`);
 
       // Helper function to fetch products for a single order
-      async function fetchOrderProducts(orderId: string): Promise<any[]> {
+      const fetchOrderProducts = async (orderId: string): Promise<any[]> => {
         const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
         const accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
         
@@ -17113,7 +17113,7 @@ ${urls}`
           console.error(`Error fetching products for order ${orderId}:`, error);
           return [];
         }
-      }
+      };
 
       // Transform API orders and fetch products for each (with concurrency limit)
       console.log(`📦 Found ${bcApiOrders.length} BigCommerce orders, fetching product details...`);
@@ -17529,7 +17529,7 @@ ${urls}`
   app.get('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const order = await storage.getClickCollectOrderById(parseInt(id));
+      const order = await storage.getClickCollectOrder(parseInt(id));
       
       if (!order) {
         return res.status(404).json({ message: 'Order not found' });
