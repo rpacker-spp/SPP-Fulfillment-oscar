@@ -95,7 +95,6 @@ export class ClickCollectSMSService {
       const result = await this.smsClient.sendSMS({
         destination: normalizedPhone,
         message,
-        origin: this.senderId,
       });
 
       if (orderId) {

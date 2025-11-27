@@ -106,16 +106,23 @@ export class SMSGlobalClient {
     const url = `https://${this.apiHost}${uri}`;
     
     const normalizedDestination = this.normalizePhoneNumber(params.destination);
-    const origin = params.origin || this.config.defaultOrigin || 'SuperPharm';
+    const origin = params.origin || this.config.defaultOrigin;
     
-    const payload = {
-      origin: origin.substring(0, 11),
+    const payload: Record<string, string> = {
       destination: normalizedDestination,
       message: params.message,
-      ...(params.notifyUrl && { notifyUrl: params.notifyUrl }),
     };
+    
+    // Only include origin if explicitly set (otherwise use account default)
+    if (origin) {
+      payload.origin = origin.substring(0, 11);
+    }
+    
+    if (params.notifyUrl) {
+      payload.notifyUrl = params.notifyUrl;
+    }
 
-    console.log(`📱 SMSGlobal: Sending SMS to ${normalizedDestination} from ${origin}`);
+    console.log(`📱 SMSGlobal: Sending SMS to ${normalizedDestination}${origin ? ` from ${origin}` : ' (using account default sender)'}`);
 
     try {
       const authHeader = this.generateMacHeader('POST', uri);

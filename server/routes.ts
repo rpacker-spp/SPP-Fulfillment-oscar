@@ -17973,6 +17973,32 @@ ${urls}`
     }
   });
 
+  // Test SMS endpoint (for verifying SMSGlobal integration)
+  app.post('/api/click-collect/test-sms', isAuthenticated, async (req, res) => {
+    try {
+      const { phoneNumber, message } = req.body;
+      
+      if (!phoneNumber) {
+        return res.status(400).json({ message: 'Phone number required' });
+      }
+
+      const testMessage = message || 'Test SMS from OSCAR - SMSGlobal integration is working!';
+      
+      const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      const result = await clickCollectSMSService.sendNotification(phoneNumber, testMessage);
+
+      if (result.success) {
+        console.log(`✅ Test SMS sent successfully to ${phoneNumber}`);
+        res.json({ success: true, message: 'Test SMS sent successfully' });
+      } else {
+        res.status(500).json({ success: false, message: result.message || 'Failed to send test SMS' });
+      }
+    } catch (error) {
+      console.error('Error sending test SMS:', error);
+      res.status(500).json({ message: 'Failed to send test SMS' });
+    }
+  });
+
   const httpServer = createServer(app);
   return httpServer;
 }
