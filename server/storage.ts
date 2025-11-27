@@ -3693,6 +3693,14 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(clickCollectSmsLog.sentAt));
   }
   
+  async getAllClickCollectSmsLogs(limit: number = 100): Promise<ClickCollectSmsLog[]> {
+    return db
+      .select()
+      .from(clickCollectSmsLog)
+      .orderBy(desc(clickCollectSmsLog.sentAt))
+      .limit(limit);
+  }
+  
   async updateClickCollectSmsLog(id: number, updates: Partial<InsertClickCollectSmsLog>): Promise<ClickCollectSmsLog> {
     const [updatedLog] = await db
       .update(clickCollectSmsLog)

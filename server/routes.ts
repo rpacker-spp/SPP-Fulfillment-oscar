@@ -17924,6 +17924,70 @@ ${urls}`
     }
   });
 
+  // Get all SMS delivery logs (for dashboard)
+  app.get('/api/click-collect/sms-logs', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const logs = await storage.getAllClickCollectSmsLogs(limit);
+      
+      // Join with order data to get order numbers
+      const logsWithOrders = await Promise.all(logs.map(async (log) => {
+        const order = await storage.getClickCollectOrder(log.orderId);
+        return {
+          ...log,
+          orderNumber: order?.orderNumber || 'Unknown',
+          customerName: order?.customerName || 'Unknown',
+        };
+      }));
+      
+      res.json(logsWithOrders);
+    } catch (error) {
+      console.error('Error fetching SMS logs:', error);
+      res.status(500).json({ message: 'Failed to fetch SMS logs' });
+    }
+  });
+
+  // Get all Click & Collect activities (for dashboard)
+  app.get('/api/click-collect/all-activities', isAuthenticated, async (req, res) => {
+    try {
+      const limit = parseInt(req.query.limit as string) || 100;
+      const allOrders = await storage.getAllClickCollectOrders();
+      
+      // Collect activities from all orders
+      const allActivities: any[] = [];
+      for (const order of allOrders.slice(0, 50)) { // Limit to recent 50 orders for performance
+        const activities = await storage.getClickCollectActivities(order.id);
+        activities.forEach(activity => {
+          allActivities.push({
+            ...activity,
+            orderNumber: order.orderNumber,
+            customerName: order.customerName,
+          });
+        });
+      }
+      
+      // Sort by timestamp descending and limit
+      allActivities.sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
+      
+      res.json(allActivities.slice(0, limit));
+    } catch (error) {
+      console.error('Error fetching all activities:', error);
+      res.status(500).json({ message: 'Failed to fetch activities' });
+    }
+  });
+
+  // Get SMS balance from SMSGlobal
+  app.get('/api/click-collect/sms-balance', isAuthenticated, async (req, res) => {
+    try {
+      const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      const result = await clickCollectSMSService.getBalance();
+      res.json(result);
+    } catch (error) {
+      console.error('Error fetching SMS balance:', error);
+      res.status(500).json({ message: 'Failed to fetch SMS balance' });
+    }
+  });
+
   // Backfill Click & Collect orders from BigCommerce
   app.post('/api/click-collect/backfill', isAuthenticated, async (req, res) => {
     try {
