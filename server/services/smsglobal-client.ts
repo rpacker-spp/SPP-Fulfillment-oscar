@@ -55,9 +55,18 @@ export class SMSGlobalClient {
     return crypto.randomBytes(length).toString('hex');
   }
 
-  private generateMacHeader(method: string, uri: string): string {
+  private generateMacHeader(method: string, uri: string, body?: string): string {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const nonce = this.generateNonce();
+
+    // For POST requests with a body, calculate the body hash
+    let bodyHash = '';
+    if (body) {
+      bodyHash = crypto
+        .createHash('sha256')
+        .update(body)
+        .digest('base64');
+    }
 
     const hashString = [
       timestamp,
@@ -66,7 +75,7 @@ export class SMSGlobalClient {
       uri,
       this.apiHost,
       this.apiPort,
-      '',
+      bodyHash,
       ''
     ].join('\n');
 
@@ -125,7 +134,8 @@ export class SMSGlobalClient {
     console.log(`📱 SMSGlobal: Sending SMS to ${normalizedDestination}${origin ? ` from ${origin}` : ' (using account default sender)'}`);
 
     try {
-      const authHeader = this.generateMacHeader('POST', uri);
+      const bodyString = JSON.stringify(payload);
+      const authHeader = this.generateMacHeader('POST', uri, bodyString);
       
       const response = await fetch(url, {
         method: 'POST',
@@ -134,7 +144,7 @@ export class SMSGlobalClient {
           'Content-Type': 'application/json',
           'Accept': 'application/json',
         },
-        body: JSON.stringify(payload),
+        body: bodyString,
       });
 
       const responseText = await response.text();
