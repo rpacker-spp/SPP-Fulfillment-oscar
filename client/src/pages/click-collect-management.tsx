@@ -20,6 +20,12 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion';
 import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui/tabs';
+import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -55,6 +61,10 @@ import {
   FileText,
   History,
   MessageSquare,
+  CheckCircle,
+  XCircle,
+  Clock,
+  Send,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
@@ -124,6 +134,20 @@ interface Activity {
   timestamp: string;
 }
 
+interface SmsLog {
+  id: number;
+  orderId: number;
+  phoneNumber: string;
+  message: string;
+  provider: string;
+  status: string;
+  sentAt: string;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  errorMessage: string | null;
+  providerResponse: any;
+}
+
 const statusColors: Record<string, string> = {
   order_confirmed: 'bg-blue-500',
   ready_for_collection: 'bg-green-500',
@@ -170,6 +194,17 @@ export default function ClickCollectManagement() {
     queryFn: async ({ signal }) => {
       const response = await fetch(`/api/click-collect/activities/${viewingLogsOrderId}`, { signal });
       if (!response.ok) throw new Error('Failed to fetch activities');
+      return response.json();
+    },
+    enabled: viewingLogsOrderId !== null,
+  });
+
+  // Fetch SMS logs for selected order
+  const { data: smsLogs = [] } = useQuery<SmsLog[]>({
+    queryKey: ['/api/click-collect/sms-logs-order', viewingLogsOrderId],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/click-collect/orders/${viewingLogsOrderId}/sms-logs`, { signal });
+      if (!response.ok) throw new Error('Failed to fetch SMS logs');
       return response.json();
     },
     enabled: viewingLogsOrderId !== null,
@@ -831,78 +866,163 @@ export default function ClickCollectManagement() {
       <Dialog open={showLogsDialog} onOpenChange={setShowLogsDialog}>
         <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Activity Logs</DialogTitle>
-            <DialogDescription>View all actions performed on this order</DialogDescription>
+            <DialogTitle>Order Logs</DialogTitle>
+            <DialogDescription>View activity history and SMS delivery status</DialogDescription>
           </DialogHeader>
-          <div className="space-y-3">
-            {activities.length === 0 ? (
-              <p className="text-gray-500 text-center py-8">No activity logs found</p>
-            ) : (
-              activities.map((activity) => {
-                // Format activity details based on action type
-                const getActivityDescription = () => {
-                  const details = activity.details || {};
-                  
-                  switch (activity.action) {
-                    case 'order_created':
-                      return `Order created with status: ${statusLabels[details.newStatus] || details.newStatus}`;
-                    
-                    case 'status_updated':
-                      return `Status changed from "${statusLabels[details.previousStatus] || details.previousStatus}" to "${statusLabels[details.newStatus] || details.newStatus}"`;
-                    
-                    case 'downstairs_flag_updated':
-                      return `Location changed from ${details.previousStatus} to ${details.newStatus}`;
-                    
-                    case 'order_collected':
-                      const collectorInfo = [];
-                      if (details.collectorName) {
-                        collectorInfo.push(`Collected by: ${details.collectorName}${details.isThirdParty ? ' (Third Party)' : ''}`);
+          
+          <Tabs defaultValue="activities" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="activities" data-testid="tab-activities">
+                <History className="h-4 w-4 mr-2" />
+                Activities ({activities.length})
+              </TabsTrigger>
+              <TabsTrigger value="sms" data-testid="tab-sms">
+                <MessageSquare className="h-4 w-4 mr-2" />
+                SMS Logs ({smsLogs.length})
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="activities" className="mt-4">
+              <div className="space-y-3">
+                {activities.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No activity logs found</p>
+                ) : (
+                  activities.map((activity) => {
+                    const getActivityDescription = () => {
+                      const details = activity.details || {};
+                      
+                      switch (activity.action) {
+                        case 'order_created':
+                          return `Order created with status: ${statusLabels[details.newStatus] || details.newStatus}`;
+                        
+                        case 'status_updated':
+                          return `Status changed from "${statusLabels[details.previousStatus] || details.previousStatus}" to "${statusLabels[details.newStatus] || details.newStatus}"`;
+                        
+                        case 'downstairs_flag_updated':
+                          return `Location changed from ${details.previousStatus} to ${details.newStatus}`;
+                        
+                        case 'order_collected':
+                          const collectorInfo = [];
+                          if (details.collectorName) {
+                            collectorInfo.push(`Collected by: ${details.collectorName}${details.isThirdParty ? ' (Third Party)' : ''}`);
+                          }
+                          if (details.staffInitials) {
+                            collectorInfo.push(`Staff: ${details.staffInitials}`);
+                          }
+                          if (details.signatureId) {
+                            collectorInfo.push(`✓ Signature captured (ID: ${details.signatureId})`);
+                          }
+                          return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(' • ') : ''}`;
+                        
+                        case 'sms_sent':
+                          return `Automated SMS reminder sent (Template: ${details.smsTemplate || 'N/A'})`;
+                        
+                        case 'manual_sms_sent':
+                          return `Manual SMS sent: "${details.smsContent || 'N/A'}"`;
+                        
+                        case 'manual_sms_failed':
+                          return `Manual SMS failed: ${details.error || 'Unknown error'}`;
+                        
+                        case 'marked_overdue':
+                          return details.noteContent || 'Order marked as overdue';
+                        
+                        default:
+                          return activity.action.replace(/_/g, ' ');
                       }
-                      if (details.staffInitials) {
-                        collectorInfo.push(`Staff: ${details.staffInitials}`);
-                      }
-                      if (details.signatureId) {
-                        collectorInfo.push(`✓ Signature captured (ID: ${details.signatureId})`);
-                      }
-                      return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(' • ') : ''}`;
-                    
-                    case 'sms_sent':
-                      return `Automated SMS reminder sent (Template: ${details.smsTemplate || 'N/A'})`;
-                    
-                    case 'manual_sms_sent':
-                      return `Manual SMS sent: "${details.smsContent || 'N/A'}"`;
-                    
-                    case 'manual_sms_failed':
-                      return `Manual SMS failed: ${details.error || 'Unknown error'}`;
-                    
-                    case 'marked_overdue':
-                      return details.noteContent || 'Order marked as overdue';
-                    
-                    default:
-                      return activity.action.replace(/_/g, ' ');
-                  }
-                };
+                    };
 
-                return (
-                  <Card key={activity.id} className="p-4">
-                    <div className="flex items-start justify-between">
-                      <div className="flex-1">
-                        <div className="font-medium text-sm text-gray-900 capitalize">
-                          {activity.action.replace(/_/g, ' ')}
+                    return (
+                      <Card key={activity.id} className="p-4">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="font-medium text-sm text-gray-900 capitalize">
+                              {activity.action.replace(/_/g, ' ')}
+                            </div>
+                            <div className="text-sm text-gray-700 mt-1">
+                              {getActivityDescription()}
+                            </div>
+                            <div className="text-xs text-gray-500 mt-2">
+                              {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.timestamp), 'dd/MM/yyyy h:mm a')}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-sm text-gray-700 mt-1">
-                          {getActivityDescription()}
+                      </Card>
+                    );
+                  })
+                )}
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="sms" className="mt-4">
+              <div className="space-y-3">
+                {smsLogs.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No SMS logs found for this order</p>
+                ) : (
+                  smsLogs.map((log) => {
+                    const getStatusIcon = () => {
+                      switch (log.status) {
+                        case 'sent':
+                        case 'delivered':
+                          return <CheckCircle className="h-5 w-5 text-green-500" />;
+                        case 'failed':
+                          return <XCircle className="h-5 w-5 text-red-500" />;
+                        case 'pending':
+                          return <Clock className="h-5 w-5 text-yellow-500" />;
+                        default:
+                          return <Send className="h-5 w-5 text-gray-400" />;
+                      }
+                    };
+
+                    const getStatusBadge = () => {
+                      switch (log.status) {
+                        case 'sent':
+                          return <Badge className="bg-green-100 text-green-800">Sent</Badge>;
+                        case 'delivered':
+                          return <Badge className="bg-green-100 text-green-800">Delivered</Badge>;
+                        case 'failed':
+                          return <Badge variant="destructive">Failed</Badge>;
+                        case 'pending':
+                          return <Badge className="bg-yellow-100 text-yellow-800">Pending</Badge>;
+                        default:
+                          return <Badge variant="secondary">{log.status}</Badge>;
+                      }
+                    };
+
+                    return (
+                      <Card key={log.id} className="p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5">{getStatusIcon()}</div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {getStatusBadge()}
+                              <span className="text-xs text-gray-500">
+                                via {log.provider === 'smsglobal' ? 'SMSGlobal' : log.provider}
+                              </span>
+                            </div>
+                            <div className="text-sm text-gray-600 mt-2">
+                              <span className="font-medium">To:</span> {log.phoneNumber}
+                            </div>
+                            <div className="text-sm text-gray-700 mt-1 bg-gray-50 p-2 rounded border">
+                              {log.message}
+                            </div>
+                            {log.errorMessage && (
+                              <div className="text-sm text-red-600 mt-2 flex items-center gap-1">
+                                <AlertCircle className="h-4 w-4" />
+                                {log.errorMessage}
+                              </div>
+                            )}
+                            <div className="text-xs text-gray-500 mt-2">
+                              {format(new Date(log.sentAt), 'dd/MM/yyyy h:mm:ss a')}
+                            </div>
+                          </div>
                         </div>
-                        <div className="text-xs text-gray-500 mt-2">
-                          {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.timestamp), 'dd/MM/yyyy h:mm a')}
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
-                );
-              })
-            )}
-          </div>
+                      </Card>
+                    );
+                  })
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
 

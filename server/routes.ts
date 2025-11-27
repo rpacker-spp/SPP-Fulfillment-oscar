@@ -17523,6 +17523,18 @@ ${urls}`
     }
   });
 
+  // Get SMS logs for a specific Click & Collect order
+  app.get('/api/click-collect/orders/:id/sms-logs', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const logs = await storage.getClickCollectSmsLogs(parseInt(id));
+      res.json(logs);
+    } catch (error) {
+      console.error('Error fetching SMS logs for order:', error);
+      res.status(500).json({ message: 'Failed to fetch SMS logs' });
+    }
+  });
+
   // Update Click & Collect order
   app.patch('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
     try {
