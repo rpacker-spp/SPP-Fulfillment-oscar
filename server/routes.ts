@@ -15235,9 +15235,9 @@ ${urls}`
 
       // CRITICAL FIX: Wait for invoice processing to complete before responding
       // This prevents Autoscale containers from suspending mid-PDF-generation
-      // BigCommerce webhooks have a 10+ second timeout, so we have time for PDF generation
+      // BigCommerce webhooks have a generous timeout, so we have time for PDF generation
       // If processing takes too long, we still respond 200 to prevent retries but log the issue
-      const WEBHOOK_PROCESSING_TIMEOUT = 25000; // 25 seconds - under BigCommerce's typical limit
+      const WEBHOOK_PROCESSING_TIMEOUT = 45000; // 45 seconds - allows for Chromium queue delays
       
       console.log(`⏳ Awaiting synchronous webhook processing for order ${orderId}`);
       
