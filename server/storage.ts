@@ -521,6 +521,7 @@ export interface IStorage {
   // Click & Collect SMS log operations
   createClickCollectSmsLog(log: InsertClickCollectSmsLog): Promise<ClickCollectSmsLog>;
   getClickCollectSmsLogs(orderId: number): Promise<ClickCollectSmsLog[]>;
+  getAllClickCollectSmsLogs(limit?: number): Promise<ClickCollectSmsLog[]>;
   updateClickCollectSmsLog(id: number, updates: Partial<InsertClickCollectSmsLog>): Promise<ClickCollectSmsLog>;
   
   // Click & Collect signature operations
