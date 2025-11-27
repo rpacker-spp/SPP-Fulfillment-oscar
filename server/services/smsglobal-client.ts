@@ -59,17 +59,8 @@ export class SMSGlobalClient {
     const timestamp = Math.floor(Date.now() / 1000).toString();
     const nonce = this.generateNonce();
 
-    // SMSGlobal MAC signature format: timestamp\nnonce\nmethod\nuri\nhost\nport\nbody_hash\next
-    // For requests with a body, include SHA256 hash of the body
-    let bodyHash = '';
-    if (body) {
-      bodyHash = crypto
-        .createHash('sha256')
-        .update(body)
-        .digest('base64');
-    }
-
-    // Build signature base string
+    // SMSGlobal MAC signature format: timestamp\nnonce\nmethod\nuri\nhost\nport\n\n
+    // The signature does NOT include the body hash - just standard fields
     const hashString = [
       timestamp,
       nonce,
@@ -77,21 +68,16 @@ export class SMSGlobalClient {
       uri,
       this.apiHost,
       this.apiPort,
-      bodyHash,
+      '',
       ''
     ].join('\n');
-
-    console.log(`🔐 MAC Signature Base String:\n${hashString.split('\n').map((s, i) => `  [${i}] ${s || '(empty)'}`).join('\n')}`);
 
     const mac = crypto
       .createHmac('sha256', this.config.apiSecret)
       .update(hashString)
       .digest('base64');
 
-    const authHeader = `MAC id="${this.config.apiKey}", ts="${timestamp}", nonce="${nonce}", mac="${mac}"`;
-    console.log(`🔐 MAC Authorization Header: ${authHeader.substring(0, 50)}...`);
-
-    return authHeader;
+    return `MAC id="${this.config.apiKey}", ts="${timestamp}", nonce="${nonce}", mac="${mac}"`;
   }
 
   private normalizePhoneNumber(phone: string): string {
