@@ -175,18 +175,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
+  // Import version utility at startup (lazy import)
+  const { getVersionInfo } = await import('./services/version');
+
   // Version endpoint (public)
   app.get('/api/version', (req, res) => {
-    const version = process.env.APP_VERSION || '1.1.10';
-    const buildId = process.env.BUILD_ID || Date.now().toString();
-    const nodeEnv = process.env.NODE_ENV || 'development';
-    
-    res.json({
-      version,
-      buildId,
-      environment: nodeEnv,
-      timestamp: new Date().toISOString()
-    });
+    res.json(getVersionInfo());
   });
 
   // Health check endpoint (public)
@@ -194,11 +188,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       // Check database connection
       const dbCheck = await db.select({ count: sql`1` }).from(orders).limit(1);
+      const { version } = getVersionInfo();
       
       res.json({
         status: 'healthy',
         timestamp: new Date().toISOString(),
-        version: process.env.APP_VERSION || '1.1.10',
+        version,
         checks: {
           database: dbCheck ? 'ok' : 'error',
           server: 'ok'
