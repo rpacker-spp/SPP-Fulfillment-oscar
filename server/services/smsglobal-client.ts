@@ -110,32 +110,32 @@ export class SMSGlobalClient {
     const normalizedDestination = this.normalizePhoneNumber(params.destination);
     const origin = params.origin || this.config.defaultOrigin;
     
-    const payload: Record<string, string> = {
-      destination: normalizedDestination,
-      message: params.message,
-    };
+    // SMSGlobal expects the payload as form-encoded data for SMS endpoint
+    const paramsStr = new URLSearchParams();
+    paramsStr.append('destination', normalizedDestination);
+    paramsStr.append('message', params.message);
     
     // Only include origin if explicitly set (otherwise use account default)
     if (origin) {
-      payload.origin = origin.substring(0, 11);
+      paramsStr.append('origin', origin.substring(0, 11));
     }
     
     if (params.notifyUrl) {
-      payload.notifyUrl = params.notifyUrl;
+      paramsStr.append('notifyUrl', params.notifyUrl);
     }
 
     console.log(`📱 SMSGlobal: Sending SMS to ${normalizedDestination}${origin ? ` from ${origin}` : ' (using account default sender)'}`);
+    console.log(`📋 SMSGlobal Request Payload:`, paramsStr.toString());
 
     try {
-      const bodyString = JSON.stringify(payload);
+      const bodyString = paramsStr.toString();
       const authHeader = this.generateMacHeader('POST', uri, bodyString);
-      
+
       const response = await fetch(url, {
         method: 'POST',
         headers: {
           'Authorization': authHeader,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json',
+          'Content-Type': 'application/x-www-form-urlencoded',
         },
         body: bodyString,
       });
