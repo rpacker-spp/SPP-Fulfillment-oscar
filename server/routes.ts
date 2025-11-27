@@ -1888,7 +1888,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       // Get all unique user IDs first
-      const userIds = [...new Set(logs.map(log => log.completedBy).filter(Boolean))];
+      const userIds = Array.from(new Set(logs.map(log => log.completedBy).filter(Boolean)));
       
       // Batch fetch all users at once
       const users = await Promise.all(userIds.map(id => storage.getUser(id)));
@@ -3086,7 +3086,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         csvText = Buffer.from(base64Data, 'base64').toString('utf-8');
       }
 
-      const lines = csvText.trim().split("\n").filter(line => line.trim() !== '');
+      const lines = csvText.trim().split("\n").filter((line: string) => line.trim() !== '');
       
       if (lines.length < 2) {
         return res.status(400).json({ error: "CSV file must contain at least a header and one data row" });
@@ -3094,26 +3094,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Parse CSV to extract transactions - Updated for Geat2Go format
       const transactions: any[] = [];
-      const headers = lines[0].split(",").map(h => h.trim().replace(/"/g, ''));
+      const headers = lines[0].split(",").map((h: string) => h.trim().replace(/"/g, ''));
       
       // Find column indices based on Geat2Go CSV format
       // Column D (index 3) = Supplier Invoice # (BigCommerce Order ID)
       // Column E (index 4) = Dispatch Date (Shipment Date in dd/mm/yyyy format)
       // Column F (index 5) = Customer
       // Column L (index 11) = Total Price (inc GST)
-      const supplierInvoiceIdx = headers.findIndex(h => 
+      const supplierInvoiceIdx = headers.findIndex((h: string) => 
         h.toLowerCase().includes("supplier invoice")
       );
-      const dispatchDateIdx = headers.findIndex(h => 
+      const dispatchDateIdx = headers.findIndex((h: string) => 
         h.toLowerCase().includes("dispatch date")
       );
-      const customerIdx = headers.findIndex(h => 
+      const customerIdx = headers.findIndex((h: string) => 
         h.toLowerCase() === "customer"
       );
-      const totalPriceIdx = headers.findIndex(h => 
+      const totalPriceIdx = headers.findIndex((h: string) => 
         h.toLowerCase().includes("total price (inc gst)")
       );
-      const productIdx = headers.findIndex(h => 
+      const productIdx = headers.findIndex((h: string) => 
         h.toLowerCase() === "product"
       );
 
@@ -3212,7 +3212,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Process data rows
       for (let i = 1; i < lines.length; i++) {
-        const row = lines[i].split(",").map(cell => cell.trim().replace(/"/g, ''));
+        const row = lines[i].split(",").map((cell: string) => cell.trim().replace(/"/g, ''));
         if (row.length < headers.length) continue;
 
         // Get the Supplier Invoice # (BigCommerce Order ID)
@@ -3311,7 +3311,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Syncing orders from ${startDate} to ${endDate}`);
       
       // Fetch ALL Geat2Go orders in the date range for both email addresses
-      let allOrders = [];
+      let allOrders: any[] = [];
       const geat2goEmails = ['geat2go2@superpharmacyplus.com.au', 'geat2go3@superpharmacyplus.com.au'];
       
       // Fetch orders for each email address
@@ -4002,7 +4002,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Use transaction data instead of uploads since transactions are properly linked to statements
       console.log(`🔧 Using transaction data for CSV matching instead of upload linkage`);
-      const csvOrdersFromTransactions = new Set();
+      const csvOrdersFromTransactions = new Set<string>();
       
       for (const transaction of transactions) {
         if (transaction.orderId) {
@@ -4014,7 +4014,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Compare CSV order IDs (from transactions) with BigCommerce order IDs
       let debugCount = 0;
-      for (const csvOrderId of csvOrdersFromTransactions) {
+      for (const csvOrderId of Array.from(csvOrdersFromTransactions)) {
         
         // DEBUG: Log the first few comparisons
         if (debugCount < 5) {
@@ -4351,17 +4351,36 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Parse CSV header and rows
       const headers = lines[0].split(',');
-      const consignmentIdIndex = headers.findIndex(h => h.includes('Consignment ID'));
-      const articleIdIndex = headers.findIndex(h => h.includes('Article ID'));
-      const declaredWeightIndex = headers.findIndex(h => h.includes('Declared Dead Weight'));
-      const measuredWeightIndex = headers.findIndex(h => h.includes('Measured Dead Weight'));
-      const productDescIndex = headers.findIndex(h => h.includes('Product Description'));
+      const consignmentIdIndex = headers.findIndex((h: string) => h.includes('Consignment ID'));
+      const articleIdIndex = headers.findIndex((h: string) => h.includes('Article ID'));
+      const declaredWeightIndex = headers.findIndex((h: string) => h.includes('Declared Dead Weight'));
+      const measuredWeightIndex = headers.findIndex((h: string) => h.includes('Measured Dead Weight'));
+      const productDescIndex = headers.findIndex((h: string) => h.includes('Product Description'));
 
       if (consignmentIdIndex === -1 || declaredWeightIndex === -1 || measuredWeightIndex === -1) {
         return res.status(400).json({ message: "Missing required columns in CSV" });
       }
 
-      const consignments = [];
+      interface ConsignmentRecord {
+        consignmentId: string;
+        trackingId: string;
+        declaredWeight: number;
+        actualWeight: number;
+        difference: number;
+        productDescription: string;
+        orderId?: string;
+        shipmentData?: any;
+        trackingNumber?: string;
+        orderNumber?: string;
+        customerName?: string;
+        customerEmail?: string;
+        orderData?: any;
+        carrier?: string;
+        orderProducts?: any[];
+        notFound?: boolean;
+        error?: boolean;
+      }
+      const consignments: ConsignmentRecord[] = [];
       
       // Process each row
       for (let i = 1; i < lines.length; i++) {
@@ -4414,7 +4433,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           let foundOrder = null;
           
           // For debugging specific cases: check known order mappings
-          const knownMappings = {
+          const knownMappings: Record<string, string | null> = {
             '33C3F5196247': '464782',
             '33C3F5196316': '354868',
             '33C3F5197537': null, // Add more as discovered
@@ -4473,7 +4492,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 }
               }
             } catch (error) {
-              console.log(`Error checking specific order #${specificOrderId}: ${error.message}`);
+              console.log(`Error checking specific order #${specificOrderId}: ${error instanceof Error ? error.message : 'Unknown error'}`);
             }
           }
           
@@ -4671,7 +4690,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 }));
               }
             } catch (apiError) {
-              console.log(`Error fetching products for order ${shipmentInfo.orderId}: ${apiError.message}`);
+              console.log(`Error fetching products for order ${shipmentInfo.orderId}: ${apiError instanceof Error ? apiError.message : 'Unknown error'}`);
             }
           }
         } else {
@@ -5272,21 +5291,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       // Parse header to find columns
-      const headers = lines[0].split(',').map(h => h.trim().toLowerCase().replace(/"/g, ''));
+      const headers = lines[0].split(',').map((h: string) => h.trim().toLowerCase().replace(/"/g, ''));
       console.log('CSV Headers:', headers);
       
       // Find column indices dynamically
-      const invoiceIdIndex = Math.max(0, headers.findIndex(h => h.includes('invoice') && h.includes('id')));
-      const orderIdIndex = Math.max(1, headers.findIndex(h => h.includes('order') && h.includes('id')));
-      const customerGroupIndex = headers.findIndex(h => h.includes('customer') && h.includes('group'));
-      const companyNameIndex = headers.findIndex(h => h.includes('company') || h.includes('name'));
-      const issuedAtIndex = headers.findIndex(h => h.includes('issued'));
-      const dueDateIndex = headers.findIndex(h => h.includes('due'));
-      const currencyIndex = headers.findIndex(h => h.includes('currency'));
-      const invoiceTotalIndex = headers.findIndex(h => h.includes('total'));
-      const amountDueIndex = headers.findIndex(h => h.includes('amount') && h.includes('due'));
-      const statusIndex = headers.findIndex(h => h.includes('status') && !h.includes('order'));
-      const channelIndex = headers.findIndex(h => h.includes('channel'));
+      const invoiceIdIndex = Math.max(0, headers.findIndex((h: string) => h.includes('invoice') && h.includes('id')));
+      const orderIdIndex = Math.max(1, headers.findIndex((h: string) => h.includes('order') && h.includes('id')));
+      const customerGroupIndex = headers.findIndex((h: string) => h.includes('customer') && h.includes('group'));
+      const companyNameIndex = headers.findIndex((h: string) => h.includes('company') || h.includes('name'));
+      const issuedAtIndex = headers.findIndex((h: string) => h.includes('issued'));
+      const dueDateIndex = headers.findIndex((h: string) => h.includes('due'));
+      const currencyIndex = headers.findIndex((h: string) => h.includes('currency'));
+      const invoiceTotalIndex = headers.findIndex((h: string) => h.includes('total'));
+      const amountDueIndex = headers.findIndex((h: string) => h.includes('amount') && h.includes('due'));
+      const statusIndex = headers.findIndex((h: string) => h.includes('status') && !h.includes('order'));
+      const channelIndex = headers.findIndex((h: string) => h.includes('channel'));
       
       console.log('Column mapping:', {
         invoiceIdIndex,
@@ -6184,7 +6203,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         name: name || null,
         role: role || 'user',
         roleId: roleId || null,
-        addedBy: req.user?.id || '',
+        addedBy: String(req.user?.id || ''),
         isActive: 'true',
         hashedPassword
       };
@@ -6550,7 +6569,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(departments);
     } catch (error) {
       console.error('Error fetching departments:', error);
-      res.status(500).json({ message: "Failed to fetch departments", error: error.message });
+      res.status(500).json({ message: "Failed to fetch departments", error: error instanceof Error ? error.message : 'Unknown error' });
     }
   });
 
@@ -6629,7 +6648,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (schedules.length > 0) {
         console.log('DEBUG Tanda Timestamp Samples:');
         const sampleSchedules = schedules.slice(0, 3); // First 3 schedules
-        sampleSchedules.forEach(schedule => {
+        sampleSchedules.forEach((schedule: any) => {
           console.log(`  User ${schedule.user_id}: ${schedule.start} -> ${new Date(schedule.start * 1000).toISOString()}`);
         });
       }
@@ -7095,7 +7114,12 @@ Date Calculation Details:
 
   // Debug endpoint to test all shipping integrations
   app.get("/api/b2b/shipping-debug", isAuthenticated, async (req, res) => {
-    const results = {
+    const results: {
+      b2bCustomMethods: any[];
+      staticMethods: any[];
+      errors: string[];
+      configuration: any;
+    } = {
       b2bCustomMethods: [],
       staticMethods: [],
       errors: [],
