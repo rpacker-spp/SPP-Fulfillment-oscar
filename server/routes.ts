@@ -18085,6 +18085,7 @@ ${urls}`
   app.get('/api/click-collect/sms-balance', isAuthenticated, async (req, res) => {
     try {
       const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      await clickCollectSMSService.waitForInit();
       const result = await clickCollectSMSService.getBalance();
       res.json(result);
     } catch (error) {
@@ -18129,6 +18130,7 @@ ${urls}`
       const sanitizedMessage = message.trim();
 
       const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      await clickCollectSMSService.waitForInit();
       const result = await clickCollectSMSService.sendManualSMS(orderId, sanitizedMessage, currentUserEmail);
 
       if (result.success) {
@@ -18154,6 +18156,7 @@ ${urls}`
       const testMessage = message || 'Test SMS from OSCAR - SMSGlobal integration is working!';
       
       const { clickCollectSMSService } = await import('./services/click-collect-sms');
+      await clickCollectSMSService.waitForInit();
       const result = await clickCollectSMSService.sendNotification(phoneNumber, testMessage);
 
       if (result.success) {
