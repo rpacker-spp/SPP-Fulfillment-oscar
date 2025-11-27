@@ -4946,7 +4946,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
-        const item = {
+        const item: {
+          batchId: number;
+          consignmentId: string;
+          trackingId: string;
+          declaredWeight: number | null;
+          actualWeight: number | null;
+          weightDifference: number | null;
+          declaredPrice: number | null;
+          measuredPrice: number | null;
+          correctionFee: number | null;
+          carrier: string;
+          uploadedBy: number;
+        } = {
           batchId,
           consignmentId: fields[6] || '', // Index 6: Consignment ID (33C3F5197537, etc.)
           trackingId: fields[7] || '',    // Index 7: Article ID 
@@ -12354,7 +12366,15 @@ Should you have any further questions regarding your quote / order, please let u
             });
           } else {
             // Product not found - track detailed information about the failure
-            const missingProduct = {
+            const missingProduct: {
+              originalSku: string | null;
+              originalName: string;
+              searchTerm: string;
+              quantity: number;
+              searchAttempts: any[];
+              reason: string;
+              suggestions: string[];
+            } = {
               originalSku: product.sku || null,
               originalName: product.name || "Unknown Product",
               searchTerm: product.searchTerm || product.name || "No search term",
@@ -13754,10 +13774,23 @@ ${urls}`
         : 'all';
 
       // Use new search functionality
-      const searchParams = {
+      const sortByValue = (sortBy as string) || 'createdAt';
+      const sortOrderValue = (sortOrder as string) || 'desc';
+      const searchParams: {
+        search?: string;
+        sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+        sortOrder?: 'asc' | 'desc';
+        page?: number;
+        limit?: number;
+        statusFilter?: 'all' | 'paid' | 'unpaid' | 'manual';
+      } = {
         search: search as string,
-        sortBy: (sortBy as string) || 'createdAt',
-        sortOrder: (sortOrder as string) || 'desc',
+        sortBy: (['createdAt', 'orderId', 'totalAmount', 'paymentStatus'].includes(sortByValue) 
+          ? sortByValue as 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' 
+          : 'createdAt'),
+        sortOrder: (['asc', 'desc'].includes(sortOrderValue) 
+          ? sortOrderValue as 'asc' | 'desc' 
+          : 'desc'),
         page: parseInt(page as string) || 1,
         limit: parseInt(limit as string) || 20,
         statusFilter: finalStatusFilter
@@ -15407,13 +15440,13 @@ ${urls}`
         throw new Error(`Order ${orderId} not available in BigCommerce after ${maxAttempts} attempts`);
       }
       
-      webhookLog.orderStatus = order.status;
+      webhookLog.orderStatus = order.status || 'Unknown';
       webhookLog.paymentMethod = order.payment_method;
       
       // Update webhook event with actual order status for accurate duplicate detection
       if (webhookHash) {
         try {
-          await storage.updateWebhookEventStatus(webhookHash, order.status);
+          await storage.updateWebhookEventStatus(webhookHash, order.status || 'Unknown');
           console.log(`✅ Updated webhook event ${webhookHash.substring(0, 15)} with order status: ${order.status}`);
         } catch (updateError) {
           console.warn(`⚠️ Failed to update webhook event status (non-critical):`, updateError);
@@ -15431,11 +15464,11 @@ ${urls}`
           await logOrderStatusChange(
             orderId,
             storedPreviousStatus,
-            order.status,
+            order.status || 'Unknown',
             'webhook',
             {
               webhookEventId: webhookHash ? undefined : undefined, // webhookHash is string, not ID
-              bigcommerceModifiedAt: order.date_modified,
+              bigcommerceModifiedAt: (order as any).date_modified,
               notes: `Webhook event: ${scope}`
             }
           );
@@ -15500,7 +15533,7 @@ ${urls}`
         
         if (isClickCollect) {
           const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
-          const isValidStatus = !excludedStatuses.includes(order.status);
+          const isValidStatus = !excludedStatuses.includes(order.status || '');
           const wasInvalidStatus = previousStatus && excludedStatuses.includes(previousStatus);
           
           // Create Click & Collect record on:
@@ -15604,7 +15637,7 @@ ${urls}`
       
       // 🚫 CRITICAL EXCLUSION: Block eBay orders from invoicing
       // eBay orders use eBay-generated invoices and should NOT receive our invoices
-      const customerEmail = order.billing_address?.email || order.customer_email || '';
+      const customerEmail = order.billing_address?.email || (order as any).customer_email || '';
       if (customerEmail && customerEmail.toLowerCase().includes('ebay.com')) {
         console.log(`🚫 BLOCKED EBAY ORDER: Order ${orderId} has eBay email (${customerEmail}) - excluded from invoicing`);
         webhookLog.shouldGenerateInvoice = false;
@@ -15634,24 +15667,25 @@ ${urls}`
       
       // 🚫 ADDITIONAL CHECK: Skip invoice sending for Shipped/Completed orders ONLY if invoice was already sent
       // Don't block first-time sends for orders that have unsent draft invoices
-      const shippedOrCompleted = ['Shipped', 'Completed', 'Partially Shipped'].includes(order.status);
+      const orderStatus = order.status || 'Unknown';
+      const shippedOrCompleted = ['Shipped', 'Completed', 'Partially Shipped'].includes(orderStatus);
       if (shippedOrCompleted && existingInvoice) {
         // Check if invoice was actually sent before skipping
         const wasSent = invoiceHistory.some(h => h.action === 'sent');
         if (wasSent) {
-          console.log(`🛑 SKIP: Order ${orderId} is ${order.status} and invoice already SENT - no action needed`);
+          console.log(`🛑 SKIP: Order ${orderId} is ${orderStatus} and invoice already SENT - no action needed`);
           webhookLog.shouldGenerateInvoice = false;
-          webhookLog.skipReason = `${order.status.toLowerCase()}_with_sent_invoice`;
+          webhookLog.skipReason = `${orderStatus.toLowerCase()}_with_sent_invoice`;
           webhookLog.processingTime = Date.now() - startTime;
           await storage.createWebhookLog(webhookLog);
           return;
         } else {
-          console.log(`⚠️ Order ${orderId} is ${order.status} but invoice never sent - will attempt send`);
+          console.log(`⚠️ Order ${orderId} is ${orderStatus} but invoice never sent - will attempt send`);
         }
       }
       
       // Log status transition (previousStatus already computed earlier)
-      console.log(`📊 Order status transition: ${previousStatus || 'N/A'} → ${order.status}`);
+      console.log(`📊 Order status transition: ${previousStatus || 'N/A'} → ${orderStatus}`);
       
       // Determine action based on event type and status
       let shouldCreateInvoice = false;
@@ -15664,11 +15698,11 @@ ${urls}`
       
       if (eventType === 'created') {
         // For created events: Only create/send for confirmed statuses
-        if (confirmedStatuses.includes(order.status)) {
+        if (confirmedStatuses.includes(orderStatus)) {
           shouldCreateInvoice = true;
           shouldSendInvoice = true;
-          console.log(`📧 Order ${orderId} created in confirmed state (${order.status}) - will create and send invoice`);
-        } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+          console.log(`📧 Order ${orderId} created in confirmed state (${orderStatus}) - will create and send invoice`);
+        } else if (orderStatus === 'Pending' || orderStatus.toLowerCase() === 'pending') {
           // DELAYED PROCESSING: Queue Pending orders for re-check in 30 seconds
           // Payment may still be processing - we'll check again soon
           console.log(`⏰ Pending order ${orderId} created - queuing for delayed processing (30s)`);
@@ -15683,8 +15717,8 @@ ${urls}`
               await storage.createPendingOrder({
                 orderId,
                 status: 'pending',
-                initialOrderStatus: order.status,
-                currentOrderStatus: order.status,
+                initialOrderStatus: orderStatus,
+                currentOrderStatus: orderStatus,
                 paymentMethod: order.payment_method,
                 checkAttempts: 0,
                 nextCheckAt: nextCheck
@@ -15699,15 +15733,15 @@ ${urls}`
           
           skipReason = `pending order queued for delayed processing`;
         } else {
-          skipReason = `order status not in confirmed list: ${order.status}`;
+          skipReason = `order status not in confirmed list: ${orderStatus}`;
         }
       } else if (eventType === 'statusUpdated') {
         // For status update events: Only send invoice on transition TO confirmed statuses
-        if (confirmedStatuses.includes(order.status)) {
-          console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${order.status})`);
+        if (confirmedStatuses.includes(orderStatus)) {
+          console.log(`📧 Status update to confirmed state: ${orderId} (${previousStatus} → ${orderStatus})`);
           shouldSendInvoice = true;
           // Will check if already sent below
-        } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+        } else if (orderStatus === 'Pending' || orderStatus.toLowerCase() === 'pending') {
           // DELAYED PROCESSING: Queue Pending orders for re-check in 30 seconds
           // Payment may still be processing - we'll check again soon
           console.log(`⏰ Pending order ${orderId} - queuing for delayed processing (30s)`);
@@ -15722,8 +15756,8 @@ ${urls}`
               await storage.createPendingOrder({
                 orderId,
                 status: 'pending',
-                initialOrderStatus: order.status,
-                currentOrderStatus: order.status,
+                initialOrderStatus: orderStatus,
+                currentOrderStatus: orderStatus,
                 paymentMethod: order.payment_method,
                 checkAttempts: 0,
                 nextCheckAt: nextCheck
@@ -15738,7 +15772,7 @@ ${urls}`
           
           skipReason = `pending order queued for delayed processing`;
         } else {
-          skipReason = `status not in confirmed list (${previousStatus} → ${order.status})`;
+          skipReason = `status not in confirmed list (${previousStatus} → ${orderStatus})`;
         }
       } else if (eventType === 'updated') {
         // For "updated" webhooks: Check if this is actually a status change
@@ -15746,27 +15780,27 @@ ${urls}`
         
         // Detect status change: Compare with previous status OR check if order is in confirmed state
         // This handles both:
-        // 1. Subsequent updates where we have history (previousStatus !== order.status)
+        // 1. Subsequent updates where we have history (previousStatus !== orderStatus)
         // 2. First update webhook ever (no history at all) where order is ready
-        const statusChanged = previousStatus && previousStatus !== order.status;
+        const statusChanged = previousStatus && previousStatus !== orderStatus;
         // Use isEffectivelyFirstWebhook (filters out pending placeholders) instead of existingEvents.length === 0
         // This fixes race condition where concurrent webhooks all create 'pending' placeholder records
-        const isFirstWebhookWithConfirmedStatus = isEffectivelyFirstWebhook && confirmedStatuses.includes(order.status);
+        const isFirstWebhookWithConfirmedStatus = isEffectivelyFirstWebhook && confirmedStatuses.includes(orderStatus);
         
         if (statusChanged || isFirstWebhookWithConfirmedStatus) {
           if (statusChanged) {
-            console.log(`⚠️ Status change detected in "${scope}" webhook: ${orderId} (${previousStatus} → ${order.status})`);
+            console.log(`⚠️ Status change detected in "${scope}" webhook: ${orderId} (${previousStatus} → ${orderStatus})`);
           } else {
-            console.log(`⚠️ First webhook ever for order ${orderId} with confirmed status: ${order.status}`);
+            console.log(`⚠️ First webhook ever for order ${orderId} with confirmed status: ${orderStatus}`);
           }
           console.log(`   (Treating as statusUpdated - store may not have statusUpdated webhooks enabled)`);
           
           // MIRROR statusUpdated branch logic - set BOTH flags to ensure invoice creation
-          if (confirmedStatuses.includes(order.status)) {
-            console.log(`📧 Status confirmed: ${orderId} (${previousStatus || 'N/A'} → ${order.status})`);
+          if (confirmedStatuses.includes(orderStatus)) {
+            console.log(`📧 Status confirmed: ${orderId} (${previousStatus || 'N/A'} → ${orderStatus})`);
             shouldSendInvoice = true;
             // This will be refined below based on invoice existence
-          } else if (order.status === 'Pending' || order.status.toLowerCase() === 'pending') {
+          } else if (orderStatus === 'Pending' || orderStatus.toLowerCase() === 'pending') {
             // Queue for delayed processing (mirror statusUpdated branch)
             console.log(`⏰ Pending order ${orderId} - queuing for delayed processing (30s)`);
             
@@ -15778,8 +15812,8 @@ ${urls}`
                 await storage.createPendingOrder({
                   orderId,
                   status: 'pending',
-                  initialOrderStatus: order.status,
-                  currentOrderStatus: order.status,
+                  initialOrderStatus: orderStatus,
+                  currentOrderStatus: orderStatus,
                   paymentMethod: order.payment_method,
                   checkAttempts: 0,
                   nextCheckAt: nextCheck
@@ -15794,20 +15828,20 @@ ${urls}`
             
             skipReason = `pending order queued for delayed processing`;
           } else {
-            skipReason = `status not in confirmed list (${previousStatus || 'N/A'} → ${order.status})`;
+            skipReason = `status not in confirmed list (${previousStatus || 'N/A'} → ${orderStatus})`;
           }
         } else {
           // True data update (address, notes, etc.) - no invoice action needed
-          console.log(`ℹ️ Order data updated for ${orderId} (status unchanged: ${order.status}) - no invoice action needed`);
+          console.log(`ℹ️ Order data updated for ${orderId} (status unchanged: ${orderStatus}) - no invoice action needed`);
           skipReason = 'order data update (non-status change)';
         }
       } else if (eventType === 'unknown') {
         // For unknown webhook scopes: Only process if there's clear status transition
         // Do NOT use the "first webhook with confirmed status" heuristic for unknown types
-        const statusChanged = previousStatus && previousStatus !== order.status;
+        const statusChangedUnknown = previousStatus && previousStatus !== orderStatus;
         
-        if (statusChanged && confirmedStatuses.includes(order.status)) {
-          console.log(`⚠️ Status change detected in unknown scope "${scope}": ${orderId} (${previousStatus} → ${order.status})`);
+        if (statusChangedUnknown && confirmedStatuses.includes(orderStatus)) {
+          console.log(`⚠️ Status change detected in unknown scope "${scope}": ${orderId} (${previousStatus} → ${orderStatus})`);
           shouldSendInvoice = true;
         } else {
           console.log(`ℹ️ Unknown webhook scope "${scope}" for order ${orderId} - skipping (no clear status transition)`);
@@ -15887,10 +15921,10 @@ ${urls}`
         result = await sendInvoice(orderId, undefined, undefined, false, 'webhook', false);
       }
       
-      webhookLog.invoiceGenerated = result.success;
+      webhookLog.invoiceGenerated = result?.success || false;
       webhookLog.processingTime = Date.now() - startTime;
       
-      if (result.success) {
+      if (result?.success) {
         // Update webhook event to mark invoice as generated
         const events = await storage.getWebhookEventsByOrderId(orderId);
         const latestEvent = events[0]; // Most recent event
@@ -15901,7 +15935,7 @@ ${urls}`
         }
         
         console.log(`📧 Successfully auto-generated invoice for order ${orderId}`);
-      } else {
+      } else if (result) {
         console.error(`❌ Failed to generate invoice for order ${orderId}:`, result.message);
         webhookLog.invoiceError = result.message;
         
@@ -15923,7 +15957,7 @@ ${urls}`
             console.error('⚠️ Failed to send webhook error notification:', notifyError);
           }
         } else {
-          console.log(`ℹ️ Skipping error notification for expected failure: ${result.message}`);
+          console.log(`ℹ️ Skipping error notification for expected failure: ${result?.message}`);
         }
       }
 
@@ -15975,8 +16009,7 @@ ${urls}`
       console.log(`Creating secure backup requested by: ${user.email}`);
       
       // Capture request details for logging
-      const clientIp = req.ip || req.connection.remoteAddress || req.socket.remoteAddress || 
-                       (req.connection.socket ? req.connection.socket.remoteAddress : null) || 
+      const clientIp = req.ip || (req.socket as any)?.remoteAddress || 
                        req.headers['x-forwarded-for'] || 'unknown';
       const userAgent = req.headers['user-agent'] || 'unknown';
       
@@ -16006,9 +16039,9 @@ ${urls}`
       // Log the backup download
       try {
         await storage.createBackupLog({
-          userId: user.id,
+          userId: String(user.id),
           userEmail: user.email,
-          userName: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
+          userName: `${(user as any).firstName || ''} ${(user as any).lastName || ''}`.trim() || user.email,
           ipAddress: Array.isArray(clientIp) ? clientIp[0] : clientIp,
           userAgent,
           backupSize: `${(JSON.stringify(backupData).length / 1024 / 1024).toFixed(2)} MB`,
@@ -17505,7 +17538,7 @@ ${urls}`
               total_inc_tax: localOrder.totalIncTax || '0',
               items_total: localOrder.items?.length || 0,
               products: localOrder.items || [],
-              status_id: localOrder.statusId || 0,
+              status_id: (localOrder as any).statusId || 0,
               status: localOrder.orderStatus || 'Unknown',
               payment_method: localOrder.paymentMethod || 'N/A',
               shipping_first_name: localOrder.shippingFirstName || '',
