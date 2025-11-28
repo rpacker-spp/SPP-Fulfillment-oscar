@@ -1636,14 +1636,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createB2bQuote(quote: InsertB2bQuote): Promise<B2bQuote> {
-    const [newQuote] = await db.insert(b2bQuotes).values(quote).returning();
+    const [newQuote] = await db.insert(b2bQuotes).values(quote as any).returning();
     return newQuote;
   }
 
   async updateB2bQuote(id: number, updates: Partial<InsertB2bQuote>): Promise<B2bQuote> {
     const [updatedQuote] = await db
       .update(b2bQuotes)
-      .set({ ...updates, updatedAt: new Date() })
+      .set({ ...updates, updatedAt: new Date() } as any)
       .where(eq(b2bQuotes.id, id))
       .returning();
     return updatedQuote;
@@ -1682,14 +1682,14 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createB2bQuoteRule(rule: InsertB2bQuoteRule): Promise<B2bQuoteRule> {
-    const [newRule] = await db.insert(b2bQuoteRules).values(rule).returning();
+    const [newRule] = await db.insert(b2bQuoteRules).values(rule as any).returning();
     return newRule;
   }
 
   async updateB2bQuoteRule(id: number, updates: Partial<InsertB2bQuoteRule>): Promise<B2bQuoteRule> {
     const [updatedRule] = await db
       .update(b2bQuoteRules)
-      .set(updates)
+      .set(updates as any)
       .where(eq(b2bQuoteRules.id, id))
       .returning();
     return updatedRule;
@@ -2158,7 +2158,7 @@ export class DatabaseStorage implements IStorage {
   }
   
   async createInvoice(invoice: InsertInvoice): Promise<Invoice> {
-    const [created] = await db.insert(invoices).values(invoice).returning();
+    const [created] = await db.insert(invoices).values(invoice as any).returning();
     return created;
   }
   
@@ -2168,7 +2168,7 @@ export class DatabaseStorage implements IStorage {
       .set({
         ...updates,
         updatedAt: new Date()
-      })
+      } as any)
       .where(eq(invoices.id, id))
       .returning();
     return updated;
@@ -2199,29 +2199,23 @@ export class DatabaseStorage implements IStorage {
       statusFilter = 'all'
     } = params;
 
-    // Build base query
-    let query = db.select().from(invoices);
-    let countQuery = db.select({ count: sql<number>`count(*)` }).from(invoices);
-
     // Collect WHERE conditions
-    const conditions = [];
+    const conditions: ReturnType<typeof eq>[] = [];
 
     // Add search filters if provided
     if (search && search.trim()) {
       const searchTerm = `%${search.trim().toLowerCase()}%`;
       
       const searchCondition = or(
-        // Search by order ID
         ilike(invoices.orderId, searchTerm),
-        // Search by billing email
         ilike(invoices.billingEmail, searchTerm),
-        // Search by billing details (contains customer name and company)
         ilike(sql`lower(${invoices.billingDetails}::text)`, searchTerm),
-        // Search by shipping details (contains name and company)
         ilike(sql`lower(${invoices.shippingDetails}::text)`, searchTerm)
       );
 
-      conditions.push(searchCondition);
+      if (searchCondition) {
+        conditions.push(searchCondition);
+      }
     }
 
     // Add payment status filter if not 'all'
@@ -2229,15 +2223,18 @@ export class DatabaseStorage implements IStorage {
       conditions.push(eq(invoices.paymentStatus, statusFilter));
     }
 
-    // Apply WHERE conditions if any
-    if (conditions.length > 0) {
-      const finalCondition = conditions.length === 1 ? conditions[0] : and(...conditions);
-      query = query.where(finalCondition);
-      countQuery = countQuery.where(finalCondition);
-    }
+    // Build the final condition
+    const finalCondition = conditions.length === 0 
+      ? undefined 
+      : conditions.length === 1 
+        ? conditions[0] 
+        : and(...conditions);
 
     // Get total count for pagination
-    const [{ count: totalCount }] = await countQuery;
+    const countResult = finalCondition 
+      ? await db.select({ count: sql<number>`count(*)` }).from(invoices).where(finalCondition)
+      : await db.select({ count: sql<number>`count(*)` }).from(invoices);
+    const totalCount = countResult[0].count;
 
     // Add sorting
     const sortColumn = {
@@ -2247,18 +2244,15 @@ export class DatabaseStorage implements IStorage {
       'paymentStatus': invoices.paymentStatus
     }[sortBy];
 
-    if (sortOrder === 'asc') {
-      query = query.orderBy(sortColumn);
-    } else {
-      query = query.orderBy(desc(sortColumn));
-    }
+    const orderByColumn = sortOrder === 'asc' ? sortColumn : desc(sortColumn);
 
     // Add pagination
     const offset = (page - 1) * limit;
-    query = query.limit(limit).offset(offset);
 
     // Execute query
-    const results = await query;
+    const results = finalCondition
+      ? await db.select().from(invoices).where(finalCondition).orderBy(orderByColumn).limit(limit).offset(offset)
+      : await db.select().from(invoices).orderBy(orderByColumn).limit(limit).offset(offset);
 
     // Calculate pagination info
     const totalPages = Math.ceil(totalCount / limit);
@@ -2303,6 +2297,11 @@ export class DatabaseStorage implements IStorage {
         linksClicked: invoiceHistory.linksClicked,
         timeSpentReading: invoiceHistory.timeSpentReading,
         userAgent: invoiceHistory.userAgent,
+        readLocation: invoiceHistory.readLocation,
+        changedFields: invoiceHistory.changedFields,
+        previousValues: invoiceHistory.previousValues,
+        pdfVersion: invoiceHistory.pdfVersion,
+        actionDetails: invoiceHistory.actionDetails,
         ipAddress: invoiceHistory.ipAddress,
         notes: invoiceHistory.notes,
         performedBy: invoiceHistory.performedBy,
@@ -2937,10 +2936,16 @@ export class DatabaseStorage implements IStorage {
       await db
         .insert(fredStockLevels)
         .values({
-          ...stockLevel,
           itemId: stockLevel.itemId,
+          hqId: stockLevel.hqId,
+          barcode: stockLevel.barcode,
+          stockOnHand: stockLevel.stockOnHand ?? "0",
+          reservedStock: stockLevel.reservedStock,
+          availableStock: stockLevel.availableStock ?? "0",
           previousLevel,
           changeAmount: changeAmount?.toString(),
+          changeReason: stockLevel.changeReason,
+          fredModifiedDate: stockLevel.fredModifiedDate,
           syncedAt: new Date()
         });
     }
@@ -3082,19 +3087,33 @@ export class DatabaseStorage implements IStorage {
     if (rebates.length === 0) return;
     
     for (const rebate of rebates) {
-      if (!rebate.itemRebateId) continue;
+      if (!rebate.itemRebateId || !rebate.itemId) continue;
+      
+      const rebateData = {
+        itemRebateId: rebate.itemRebateId,
+        itemId: rebate.itemId,
+        appCatHqId: rebate.appCatHqId,
+        startDate: rebate.startDate,
+        endDate: rebate.endDate,
+        rebateAmount: rebate.rebateAmount,
+        rebateType: rebate.rebateType,
+        fredModifiedDate: rebate.fredModifiedDate,
+        syncedAt: new Date()
+      };
       
       await db
         .insert(fredRebates)
-        .values({
-          ...rebate,
-          itemRebateId: rebate.itemRebateId,
-          syncedAt: new Date()
-        })
+        .values(rebateData)
         .onConflictDoUpdate({
           target: fredRebates.itemRebateId,
           set: {
-            ...rebate,
+            itemId: rebate.itemId,
+            appCatHqId: rebate.appCatHqId,
+            startDate: rebate.startDate,
+            endDate: rebate.endDate,
+            rebateAmount: rebate.rebateAmount,
+            rebateType: rebate.rebateType,
+            fredModifiedDate: rebate.fredModifiedDate,
             syncedAt: new Date()
           }
         });
@@ -3233,15 +3252,18 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getFredOrderSyncLogs(limit: number = 100, status?: string): Promise<FredOrderSyncLog[]> {
-    let query = db
-      .select()
-      .from(fredOrderSyncLogs);
-    
     if (status) {
-      query = query.where(eq(fredOrderSyncLogs.syncStatus, status));
+      return db
+        .select()
+        .from(fredOrderSyncLogs)
+        .where(eq(fredOrderSyncLogs.syncStatus, status))
+        .orderBy(desc(fredOrderSyncLogs.createdAt))
+        .limit(limit);
     }
     
-    return query
+    return db
+      .select()
+      .from(fredOrderSyncLogs)
       .orderBy(desc(fredOrderSyncLogs.createdAt))
       .limit(limit);
   }
@@ -3259,11 +3281,7 @@ export class DatabaseStorage implements IStorage {
   async createFredManualReviewItem(item: InsertFredManualReviewQueue): Promise<FredManualReviewQueue> {
     const [created] = await db
       .insert(fredManualReviewQueue)
-      .values({
-        ...item,
-        createdAt: new Date(),
-        updatedAt: new Date()
-      })
+      .values(item as any)
       .returning();
     return created;
   }
@@ -3274,24 +3292,25 @@ export class DatabaseStorage implements IStorage {
       .set({
         ...updates,
         updatedAt: new Date()
-      })
+      } as any)
       .where(eq(fredManualReviewQueue.id, id))
       .returning();
     return updated;
   }
 
   async getFredManualReviewQueue(status?: string): Promise<FredManualReviewQueue[]> {
-    let query = db
-      .select()
-      .from(fredManualReviewQueue);
-    
     if (status) {
-      query = query.where(eq(fredManualReviewQueue.reviewStatus, status));
+      return db
+        .select()
+        .from(fredManualReviewQueue)
+        .where(eq(fredManualReviewQueue.reviewStatus, status))
+        .orderBy(desc(fredManualReviewQueue.priority), fredManualReviewQueue.createdAt);
     }
     
-    return query
-      .orderBy(desc(fredManualReviewQueue.priority))
-      .orderBy(fredManualReviewQueue.createdAt);
+    return db
+      .select()
+      .from(fredManualReviewQueue)
+      .orderBy(desc(fredManualReviewQueue.priority), fredManualReviewQueue.createdAt);
   }
 
   async getFredManualReviewByOrderId(orderId: string): Promise<FredManualReviewQueue | undefined> {
@@ -3516,7 +3535,7 @@ export class DatabaseStorage implements IStorage {
     const BATCH_SIZE = 500;
     for (let i = 0; i < results.length; i += BATCH_SIZE) {
       const batch = results.slice(i, i + BATCH_SIZE);
-      await db.insert(fredReconciliationResults).values(batch);
+      await db.insert(fredReconciliationResults).values(batch as any);
     }
   }
 
@@ -3612,7 +3631,7 @@ export class DatabaseStorage implements IStorage {
   async createClickCollectActivity(activity: InsertClickCollectActivity): Promise<ClickCollectActivity> {
     const [newActivity] = await db
       .insert(clickCollectActivities)
-      .values(activity)
+      .values(activity as any)
       .returning();
     return newActivity;
   }
@@ -3750,7 +3769,7 @@ export class DatabaseStorage implements IStorage {
   async createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange> {
     const [newChange] = await db
       .insert(orderStatusChanges)
-      .values(change)
+      .values(change as any)
       .returning();
     return newChange;
   }
