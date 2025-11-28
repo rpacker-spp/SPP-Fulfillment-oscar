@@ -114,7 +114,13 @@ app.use((req, res, next) => {
   try {
     console.log('🔥 Pre-warming Chromium browser for PDF generation...');
     const { launchBrowser } = await import('./services/chromium-manager');
-    const browser = await launchBrowser();
+    
+    // Add 30-second timeout to prevent blocking server startup
+    const timeoutPromise = new Promise<never>((_, reject) => 
+      setTimeout(() => reject(new Error('Chromium pre-warm timeout after 30s')), 30000)
+    );
+    
+    const browser = await Promise.race([launchBrowser(), timeoutPromise]);
     await browser.close();
     console.log('✅ Chromium pre-warmed and ready for PDF generation');
   } catch (error) {
