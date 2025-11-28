@@ -55,7 +55,7 @@ export class WebhookManager {
       
       console.log('🔐 Generated new webhook secret');
     } else {
-      this.webhookSecret = secretSetting.value;
+      this.webhookSecret = secretSetting.value as string;
       console.log('🔐 Using existing webhook secret');
     }
   }
