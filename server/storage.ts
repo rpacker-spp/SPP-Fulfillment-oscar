@@ -1516,7 +1516,23 @@ export class DatabaseStorage implements IStorage {
       .limit(1);
 
     const dataToSave = {
-      ...orderData,
+      orderId: orderData.orderId,
+      orderNumber: orderData.orderNumber,
+      status: orderData.status,
+      dateCreated: orderData.dateCreated,
+      dateModified: orderData.dateModified,
+      dateShipped: orderData.dateShipped,
+      customerEmail: orderData.customerEmail,
+      customerName: orderData.customerName,
+      totalIncTax: orderData.totalIncTax?.toString(),
+      totalExTax: orderData.totalExTax?.toString(),
+      shippingCostIncTax: orderData.shippingCostIncTax?.toString(),
+      shippingMethod: orderData.shippingMethod,
+      shippingCarrier: orderData.shippingCarrier,
+      trackingNumber: orderData.trackingNumber,
+      products: orderData.products,
+      shippingAddress: orderData.shippingAddress,
+      billingAddress: orderData.billingAddress,
       lastUpdated: new Date()
     };
 
@@ -1527,13 +1543,10 @@ export class DatabaseStorage implements IStorage {
         .set(dataToSave)
         .where(eq(bigcommerceOrdersCache.orderId, orderData.orderId));
     } else {
-      // Insert new order
+      // Insert new order (fetchedAt has defaultNow() in schema)
       await db
         .insert(bigcommerceOrdersCache)
-        .values({
-          ...dataToSave,
-          fetchedAt: new Date()
-        });
+        .values(dataToSave);
     }
   }
 
