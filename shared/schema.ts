@@ -441,9 +441,11 @@ export const insertFulfillmentLogSchema = createInsertSchema(fulfillmentLogs).om
 });
 
 export type Order = typeof orders.$inferSelect;
-export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type InsertOrder = typeof orders.$inferInsert;
+export type InsertOrderInput = z.infer<typeof insertOrderSchema>;
 export type FulfillmentLog = typeof fulfillmentLogs.$inferSelect;
-export type InsertFulfillmentLog = z.infer<typeof insertFulfillmentLogSchema>;
+export type InsertFulfillmentLog = typeof fulfillmentLogs.$inferInsert;
+export type InsertFulfillmentLogInput = z.infer<typeof insertFulfillmentLogSchema>;
 
 // Product types
 export const insertProductSchema = createInsertSchema(products).omit({
@@ -452,7 +454,8 @@ export const insertProductSchema = createInsertSchema(products).omit({
   updatedAt: true,
 });
 export type Product = typeof products.$inferSelect;
-export type InsertProduct = z.infer<typeof insertProductSchema>;
+export type InsertProduct = typeof products.$inferInsert;
+export type InsertProductInput = z.infer<typeof insertProductSchema>;
 
 // Sync status types
 export const insertSyncStatusSchema = createInsertSchema(syncStatus).omit({
