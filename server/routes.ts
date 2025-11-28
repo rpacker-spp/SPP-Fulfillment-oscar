@@ -208,34 +208,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // PDF generation health check
+  // PDF generation health check - diagnostic version that doesn't timeout
   app.get('/api/health/pdf', async (req, res) => {
     try {
-      // Use the chromium-manager to get the actual Chromium path (includes Playwright fix)
-      const { launchBrowser } = await import('./services/chromium-manager');
+      const { execSync } = await import('child_process');
+      const fs = await import('fs');
+      const path = await import('path');
       
-      let chromiumPath = null;
-      let chromiumStatus = 'ok';
+      // Check environment and paths WITHOUT launching browser
+      const diagnostics: any = {
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV,
+        home: process.env.HOME,
+        user: process.env.USER,
+        playwrightPath: process.env.PLAYWRIGHT_BROWSERS_PATH,
+        paths: {}
+      };
       
+      // Check common Playwright paths
+      const playwrightPaths = [
+        `${process.env.HOME}/.cache/ms-playwright`,
+        '/home/runner/.cache/ms-playwright',
+        '/home/runner/workspace/.cache/ms-playwright',
+        `${process.cwd()}/.cache/ms-playwright`
+      ];
+      
+      for (const p of playwrightPaths) {
+        try {
+          const exists = fs.existsSync(p);
+          let chromiumVersion = null;
+          if (exists) {
+            const contents = fs.readdirSync(p);
+            chromiumVersion = contents.filter(c => c.startsWith('chromium'));
+          }
+          diagnostics.paths[p] = { exists, chromiumVersion };
+        } catch (e: any) {
+          diagnostics.paths[p] = { error: e.message };
+        }
+      }
+      
+      // Check system chromium
       try {
-        // Launch and immediately close browser to trigger initialization and get path
-        const browser = await launchBrowser();
-        chromiumPath = (browser as any).executablePath ? (browser as any).executablePath() : 'unknown';
-        await browser.close();
-      } catch (error: any) {
-        chromiumStatus = 'error';
-        chromiumPath = error?.message || 'Failed to launch Chromium';
+        const whichResult = execSync('which chromium-browser || which chromium 2>/dev/null || echo "not found"', { 
+          encoding: 'utf8',
+          timeout: 5000
+        }).trim();
+        diagnostics.systemChromium = whichResult;
+      } catch (e: any) {
+        diagnostics.systemChromium = 'error: ' + e.message;
+      }
+      
+      // Check if Playwright executable path is available
+      try {
+        const playwright = await import('playwright');
+        diagnostics.playwrightExecutablePath = playwright.chromium.executablePath();
+        diagnostics.playwrightExecutableExists = fs.existsSync(diagnostics.playwrightExecutablePath);
+      } catch (e: any) {
+        diagnostics.playwrightError = e.message;
+      }
+      
+      // Optional: Try to launch browser if ?launch=true
+      if (req.query.launch === 'true') {
+        try {
+          const { launchBrowser } = await import('./services/chromium-manager');
+          const browser = await launchBrowser();
+          diagnostics.browserLaunch = 'success';
+          diagnostics.browserPath = (browser as any).executablePath ? (browser as any).executablePath() : 'unknown';
+          await browser.close();
+        } catch (e: any) {
+          diagnostics.browserLaunch = 'failed';
+          diagnostics.browserError = e.message;
+        }
       }
       
       res.json({
-        status: 'healthy',
-        timestamp: new Date().toISOString(),
-        checks: {
-          chromium: chromiumPath ? 'ok' : 'not_found',
-          chromiumPath: chromiumPath || 'Chromium not available',
-          pdfService: 'ok',
-          chromiumManager: 'enabled'
-        }
+        status: diagnostics.playwrightExecutableExists ? 'healthy' : 'unhealthy',
+        diagnostics
       });
     } catch (error) {
       res.status(503).json({
