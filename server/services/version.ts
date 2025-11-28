@@ -20,7 +20,7 @@ export function getVersion(): string {
   }
 
   // Fallback to environment variable or default
-  cachedVersion = process.env.APP_VERSION || '1.1.10';
+  cachedVersion = process.env.APP_VERSION || '1.1.11';
   return cachedVersion;
 }
 
