@@ -77,4 +77,4 @@ Preferred communication style: Simple, everyday language.
 - **Google Places API**: B2B address autocomplete fallback.
 - **Playwright**: Standalone Chromium browser (v1194) for reliable PDF generation in production.
 - **Puppeteer**: Headless Chrome fallback for PDF generation.
-- **SMSGlobal API**: SMS delivery platform for Click & Collect notifications with OAuth MAC authentication (SMSGLOBAL_API_KEY + SMSGLOBAL_API_SECRET in Replit Secrets). Sender ID configurable via SMSGLOBAL_SENDER_ID (default: "SuperPharm", max 11 chars).
+- **SMSGlobal API**: SMS delivery platform for Click & Collect notifications with OAuth MAC authentication (SMSGLOBAL_API_KEY + SMSGLOBAL_API_SECRET in Replit Secrets). Sender ID configured via SMSGLOBAL_SENDER_ID secret (set to "SUPRPCYPLUS" - the registered sender ID with SMSGlobal, max 11 chars).
