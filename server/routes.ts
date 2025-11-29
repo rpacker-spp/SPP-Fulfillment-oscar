@@ -16,6 +16,8 @@ import {
   type BigCommerceProductDetails,
   type User,
   type AuthorizedUser,
+  type OrderItem,
+  type FulfillmentItem,
   products,
   orders,
   b2bQuotes,
@@ -1233,8 +1235,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             total_inc_tax: (product as any).total_inc_tax,
             total_ex_tax: (product as any).total_ex_tax,
             binPickingNumber: binPickingNumber
-          };
-        })),
+          } as OrderItem;
+        })) as OrderItem[],
         orderStatus: orderData.status,
         orderTotal: (orderData as any).total_inc_tax,
         shippingMethod: primaryShipping?.shipping_method || null,
@@ -1409,8 +1411,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
             expected: item.quantity,
             scanned: 0,
             manual: 0,
-            manualOrderFlag: 'needs-ordering'
-          }))
+            manualOrderFlag: 'needs-ordering' as const
+          })) as FulfillmentItem[]
         };
         
         await storage.updateFulfillmentLog(latestLog.id, updatedLogData);
@@ -2114,38 +2116,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
           customerName: 'Manual Shopify Order',
           customerEmail: '',
           items: logData.items.map((item: any) => ({
-            id: 0,
-            product_id: 0,
-            variant_id: 0,
-            order_id: 0,
-            name: item.name || item.sku,
             sku: item.sku,
+            name: item.name || item.sku,
             quantity: item.expected || item.total || 1,
+            product_id: '0',
             price_ex_tax: "0.00",
             price_inc_tax: "0.00",
-            price_tax: "0.00",
             total_ex_tax: "0.00",
             total_inc_tax: "0.00",
-            total_tax: "0.00",
-            weight: 0,
-            width: 0,
-            height: 0,
-            depth: 0,
-            bin_picking_number: item.binPickingNumber || '',
-            bin_number: item.binPickingNumber || '',
-            option_set_id: null,
-            parent_order_product_id: null,
-            is_bundled_product: false,
-            bundle_type: '',
-            bin_picking_number_weight: 0,
-            applied_discounts: [],
-            product_options: [],
-            configurable_fields: [],
-            upc: '',
-            gtin: '',
-            date_created: orderDate.toISOString(),
-            date_modified: orderDate.toISOString()
-          })),
+            binPickingNumber: item.binPickingNumber || ''
+          } as OrderItem)),
           orderStatus: 'Awaiting Fulfillment',
           dateCreated: orderDate,
           dateModified: orderDate,
@@ -2158,7 +2138,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         await storage.createOrder(shopifyOrder);
       }
 
-      const savedLog = await storage.createFulfillmentLog(logData);
+      const savedLog = await storage.createFulfillmentLog({
+        ...logData,
+        items: logData.items as FulfillmentItem[]
+      });
       res.status(201).json(savedLog);
     } catch (error) {
       if (error instanceof z.ZodError) {
@@ -4946,10 +4929,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const currentUser = await storage.getAuthorizedUserByEmail(req.user!.email!);
-      const userId = currentUser?.id;
+      if (!currentUser) {
+        return res.status(401).json({ message: "User not found" });
+      }
+      const userId = currentUser.id;
 
-      // Generate unique batch ID
-      const batchId = `batch_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+      // Generate unique batch ID string for reference
+      const batchIdString = `batch_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
       // Parse AP manifest CSV
       const lines = csvContent.trim().split('\n');
@@ -4961,7 +4947,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Create batch record
       const batch = await storage.createApManifestBatch({
-        batchId,
+        batchId: batchIdString,
         fileName,
         totalItems: lines.length - 1,
         uploadedBy: userId
@@ -4994,25 +4980,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
           }
         }
         
-        const item: {
-          batchId: number;
-          consignmentId: string;
-          trackingId: string;
-          declaredWeight: number | null;
-          actualWeight: number | null;
-          weightDifference: number | null;
-          declaredPrice: number | null;
-          measuredPrice: number | null;
-          correctionFee: number | null;
-          carrier: string;
-          uploadedBy: number;
-        } = {
-          batchId,
+        const item = {
+          batchId: batch.id,
           consignmentId: fields[6] || '', // Index 6: Consignment ID (33C3F5197537, etc.)
           trackingId: fields[7] || '',    // Index 7: Article ID 
           declaredWeight: fields[8] ? parseFloat(fields[8]) : null,   // Index 8: Declared Dead Weight
           actualWeight: fields[13] ? parseFloat(fields[13]) : null,   // Index 13: Measured Dead Weight  
-          weightDifference: null, // Will calculate this
+          weightDifference: null as number | null, // Will calculate this
           declaredPrice: fields[21] ? parseFloat(fields[21]) : null,  // Index 21: Declared Price (Column V)
           measuredPrice: fields[22] ? parseFloat(fields[22]) : null,  // Index 22: Measured Price (Column W)
           correctionFee: fields[23] ? parseFloat(fields[23]) : null,  // Index 23: MCF Amount
@@ -5051,7 +5025,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dateRangeEnd = sortedDates[sortedDates.length - 1];
         
         // Update batch with date range
-        await storage.updateApManifestBatchDateRange(batchId, dateRangeStart, dateRangeEnd);
+        await storage.updateApManifestBatchDateRange(batchIdString, dateRangeStart, dateRangeEnd);
       }
 
       console.log(`AP Manifest Processing Summary: ${manifestItems.length} valid items, ${skippedManifestRows} skipped rows, ${lines.length - 1} total data rows`);
@@ -5061,7 +5035,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ 
         batch,
         message: `Successfully processed ${savedItems.length} manifest items (${skippedManifestRows} rows skipped)`,
-        batchId,
+        batchId: batchIdString,
         count: savedItems.length,
         skippedRows: skippedManifestRows
       });
@@ -7680,33 +7654,21 @@ Date Calculation Details:
             customerName: `${billingAddress?.firstName || "Quote"} ${billingAddress?.lastName || "Request"}`.trim(),
             customerCompany: billingAddress?.company || "",
             shippingAddress: shippingAddress ? {
-              firstName: shippingAddress.firstName,
-              lastName: shippingAddress.lastName,
-              company: shippingAddress.company,
-              street: shippingAddress.street,
-              street2: shippingAddress.street2,
-              city: shippingAddress.city,
+              street: shippingAddress.street || '',
+              city: shippingAddress.city || '',
               state: shippingAddress.state || "",
-              zipCode: shippingAddress.zipCode || "", // Use zipCode to match frontend
-              country: shippingAddress.country || "Australia",
-              phone: shippingAddress.phone,
-              email: shippingAddress.email
+              zip: shippingAddress.zipCode || "",
+              country: shippingAddress.country || "Australia"
             } : undefined,
             billingAddress: billingAddress ? {
-              firstName: billingAddress.firstName,
-              lastName: billingAddress.lastName,
-              company: billingAddress.company,
-              street: billingAddress.street,
-              street2: billingAddress.street2,
-              city: billingAddress.city,
+              street: billingAddress.street || '',
+              city: billingAddress.city || '',
               state: billingAddress.state || "",
-              zipCode: billingAddress.zipCode || "", // Use zipCode to match frontend
-              country: billingAddress.country || "Australia",
-              phone: billingAddress.phone,
-              email: billingAddress.email
+              zip: billingAddress.zipCode || "",
+              country: billingAddress.country || "Australia"
             } : undefined,
             totalAmount: grandTotal.toString()
-          });
+          } as any);
           
           console.log("✅ Quote-to-cart mapping stored in database");
         } catch (dbError) {
@@ -8276,9 +8238,8 @@ Date Calculation Details:
         name: 'Custom Shipping Method',
         cost: 0,
         description: 'Enter custom shipping cost',
-        type: 'manual',
-        requiresCost: true
-      });
+        type: 'manual'
+      } as any);
       
       console.log(`Returning ${formattedRates.length} shipping options`);
       res.json(formattedRates);
@@ -8323,7 +8284,7 @@ Date Calculation Details:
       const response = await fetch(endpoint, {
         headers: {
           'X-Auth-Token': b2bAccessToken, // V3 B2B Edition API uses X-Auth-Token with new access token
-          'X-Store-Hash': storeHash,      // Required for B2B Edition API
+          'X-Store-Hash': storeHash || '',      // Required for B2B Edition API
           'Accept': 'application/json'
         }
       });
@@ -10770,8 +10731,7 @@ Should you have any further questions regarding your quote / order, please let u
       if (localQuote) {
         await storage.updateB2bQuote(localQuote.id, {
           extractedData: req.body,
-          status: 'updated',
-          updatedAt: new Date()
+          status: 'updated'
         });
         console.log("Updated local database record for quote:", id);
       }
@@ -12360,7 +12320,7 @@ Should you have any further questions regarding your quote / order, please let u
             
             // First try to use variant options from the database
             let variantOptions = foundProduct.variantOptions || [];
-            let variantId = foundProduct.bigcommerceVariantId || 0;
+            let variantId = (foundProduct as any).bigcommerceVariantId || 0;
             let productId = foundProduct.bigcommerceId;
             
             // If no variant options OR no variant ID in database, fetch from BigCommerce using SKU
@@ -13065,7 +13025,6 @@ ${urls}`
         for (const orderNum of orderNumbers) {
           const matchingOrders = allOrders.filter(order => 
             order.bigcommerceOrderId === orderNum || 
-            order.bigcommerceOrderId === parseInt(orderNum) ||
             order.bigcommerceOrderId.toString() === orderNum
           );
           if (matchingOrders.length > 0) {
@@ -13105,7 +13064,7 @@ ${urls}`
       console.log(`BigCommerce AI: Retrieved ${fulfillmentLogs.length} total fulfillment logs`);
       
       const relevantLogs = fulfillmentLogs.filter(log => 
-        (orderNumbers.length > 0 && orderNumbers.includes(log.orderId)) || 
+        (orderNumbers.length > 0 && orderNumbers.includes(log.orderId.toString())) || 
         orderNumbers.length === 0
       ).slice(0, 20); // Limit logs to avoid token limits
 
@@ -13247,13 +13206,16 @@ ${urls}`
       // Create new fulfillment log with updated items
       const logToInsert = insertFulfillmentLogSchema.parse({
         orderId: orderId,
-        items: updatedItems,
+        items: updatedItems as FulfillmentItem[],
         status: latestLog.status, // Keep existing status
         completedBy: currentUser.id.toString(),
         notes: latestLog.notes
       });
 
-      await storage.createFulfillmentLog(logToInsert);
+      await storage.createFulfillmentLog({
+        ...logToInsert,
+        items: logToInsert.items as FulfillmentItem[]
+      });
       
       res.json({ message: `Item ${sku} marked as refunded` });
     } catch (error) {
@@ -13294,13 +13256,16 @@ ${urls}`
       // Create new fulfillment log with refunded status
       const logToInsert = insertFulfillmentLogSchema.parse({
         orderId: orderId,
-        items: updatedItems,
+        items: updatedItems as FulfillmentItem[],
         status: 'refunded',
         completedBy: currentUser.id.toString(),
         notes: latestLog.notes
       });
 
-      await storage.createFulfillmentLog(logToInsert);
+      await storage.createFulfillmentLog({
+        ...logToInsert,
+        items: logToInsert.items as FulfillmentItem[]
+      });
       
       res.json({ message: `Order ${orderId} marked as refunded` });
     } catch (error) {
@@ -13378,7 +13343,7 @@ ${urls}`
       
       // Sort by most recent first and limit results
       const sortedHistory = history
-        .sort((a, b) => new Date(b.startedAt).getTime() - new Date(a.startedAt).getTime())
+        .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime())
         .slice(0, limit);
       
       res.json(sortedHistory);
@@ -13637,7 +13602,7 @@ ${urls}`
         .set({ 
           status: 'cancelled',
           errorMessage: 'Manually cancelled by admin',
-          completedAt: new Date().toISOString()
+          completedAt: new Date()
         })
         .where(eq(syncStatus.id, syncIdNum));
 
@@ -14649,7 +14614,7 @@ ${urls}`
               userAgent: useragent,
               readLocation: ip,
               emailStatus: 'opened'
-            })
+            } as any)
             .where(eq(invoiceHistory.id, historyEntry.id));
 
           // Create new history entry for the open event
@@ -14681,7 +14646,7 @@ ${urls}`
             .update(invoiceHistory)
             .set({
               linksClicked: currentClickCount + 1
-            })
+            } as any)
             .where(eq(invoiceHistory.id, historyEntry.id));
 
           // Create new history entry for the click event
@@ -15641,7 +15606,7 @@ ${urls}`
             if (!existingCCOrder) {
               // Extract customer information
               const customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
-              const customerEmail = order.billing_address?.email || order.customer_email || '';
+              const customerEmail = order.billing_address?.email || (order as any).customer_email || '';
               const customerPhone = order.shipping_addresses?.[0]?.phone || order.billing_address?.phone || '';
               
               // Create Click & Collect order record
@@ -16852,7 +16817,7 @@ ${urls}`
       
       res.json({ 
         success: true, 
-        messageId: result.messageId || `sms_${Date.now()}`,
+        messageId: (result as any).messageId || `sms_${Date.now()}`,
         phoneNumber: normalizedPhone
       });
       
@@ -16916,13 +16881,14 @@ ${urls}`
       const settings = await storage.getCloudTalkSetting('default');
       
       // Don't expose actual secrets in the response
+      const settingsValue = settings?.value as any;
       res.json({
         id: settings?.id,
-        defaultCallerId: settings?.value?.defaultCallerId,
-        webhookSecret: settings?.value?.webhookSecret,
+        defaultCallerId: settingsValue?.defaultCallerId,
+        webhookSecret: settingsValue?.webhookSecret,
         // Only indicate if credentials are set, don't send the actual values
-        hasAccessKeyId: !!settings?.value?.accessKeyId || !!process.env.CLOUDTALK_ACCESS_KEY_ID,
-        hasAccessKeySecret: !!settings?.value?.accessKeySecret || !!process.env.CLOUDTALK_ACCESS_KEY_SECRET
+        hasAccessKeyId: !!settingsValue?.accessKeyId || !!process.env.CLOUDTALK_ACCESS_KEY_ID,
+        hasAccessKeySecret: !!settingsValue?.accessKeySecret || !!process.env.CLOUDTALK_ACCESS_KEY_SECRET
       });
       
     } catch (error: any) {
