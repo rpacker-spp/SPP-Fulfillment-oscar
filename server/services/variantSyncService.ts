@@ -253,8 +253,8 @@ class VariantSyncService {
         
         try {
           console.log(`[Variant Sync] Processing page ${page}/${this.totalPages} (${Math.round(elapsedTime/1000)}s elapsed)...`);
-          // Include option_values in the variant request to get full variant details
-          const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}&include=option_values`);
+          // Fetch variants - option_values are included by default in the V3 variants response
+          const response = await this.fetchFromBigCommerce(`variants?limit=250&page=${page}`);
           
           if (!response.data || response.data.length === 0) {
             console.log(`[Variant Sync] No data on page ${page}, saving progress and continuing...`);
