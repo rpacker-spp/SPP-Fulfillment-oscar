@@ -14367,17 +14367,23 @@ ${urls}`
   // Get invoice history
   app.get('/api/invoices/:id/history', isAuthenticated, async (req, res) => {
     try {
-      console.log(`📋 History requested for invoice ID: ${req.params.id}`);
-      
       const { id } = req.params;
-      const history = await storage.getInvoiceHistory(parseInt(id));
+      console.log(`📋 History requested for ID: ${id} (type: ${typeof id})`);
       
-      console.log(`📋 Found ${history.length} history entries:`, history.map(h => ({
-        id: h.id,
-        action: h.action,
-        createdAt: h.createdAt,
-        performedBy: h.performedBy
-      })));
+      // Check if this is an order ID (string) vs invoice ID (number)
+      // Invoice IDs are typically 5 digits or less, order IDs are 6+ digits
+      const invoiceId = parseInt(id);
+      
+      // First try to get history by invoice ID
+      let history = await storage.getInvoiceHistory(invoiceId);
+      console.log(`📋 Found ${history.length} history entries by invoice ID ${invoiceId}`);
+      
+      // If no history found and ID looks like an order ID (6+ digits), try by order ID
+      if (history.length === 0 && id.length >= 6) {
+        console.log(`📋 No history by invoice ID, trying order ID lookup for: ${id}`);
+        history = await storage.getInvoiceHistoryByOrderId(id);
+        console.log(`📋 Found ${history.length} history entries by order ID ${id}`);
+      }
       
       res.json(history);
     } catch (error) {
@@ -14596,7 +14602,7 @@ ${urls}`
               deliveryConfirmed: true 
             },
             performedBy: 'system'
-          });
+          } as InsertInvoiceHistory);
           break;
 
         case 'open':
@@ -14635,7 +14641,7 @@ ${urls}`
               readCount: currentReadCount + 1
             },
             performedBy: 'recipient'
-          });
+          } as InsertInvoiceHistory);
           break;
 
         case 'click':
@@ -14664,7 +14670,7 @@ ${urls}`
               totalClicks: currentClickCount + 1
             },
             performedBy: 'recipient'
-          });
+          } as InsertInvoiceHistory);
           break;
 
         case 'bounce':
