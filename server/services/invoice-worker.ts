@@ -1,0 +1,190 @@
+import { invoiceQueueService } from './invoice-queue-service';
+import { sendInvoice } from './invoice-service';
+import { launchBrowser } from './chromium-manager';
+import { InvoiceJob } from '@shared/schema';
+
+const POLL_INTERVAL_MS = 10 * 1000; // 10 seconds
+const CHROMIUM_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
+
+class InvoiceWorker {
+  private isRunning = false;
+  private pollTimer: NodeJS.Timeout | null = null;
+  private chromiumReady = false;
+  private chromiumCheckTimer: NodeJS.Timeout | null = null;
+  private processingCount = 0;
+  private maxConcurrent = 1; // Process one at a time to avoid Chromium contention
+
+  async start(): Promise<void> {
+    if (this.isRunning) {
+      console.log('⚠️ Invoice worker already running');
+      return;
+    }
+
+    this.isRunning = true;
+    console.log('🚀 Invoice worker starting...');
+
+    await this.checkChromiumReadiness();
+
+    this.startPolling();
+    this.startChromiumHealthCheck();
+
+    console.log('✅ Invoice worker started successfully');
+  }
+
+  stop(): void {
+    this.isRunning = false;
+    
+    if (this.pollTimer) {
+      clearTimeout(this.pollTimer);
+      this.pollTimer = null;
+    }
+    
+    if (this.chromiumCheckTimer) {
+      clearInterval(this.chromiumCheckTimer);
+      this.chromiumCheckTimer = null;
+    }
+
+    console.log('🛑 Invoice worker stopped');
+  }
+
+  private async checkChromiumReadiness(): Promise<boolean> {
+    try {
+      console.log('🔍 Checking Chromium readiness...');
+      const browser = await Promise.race([
+        launchBrowser(),
+        new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error('Chromium check timeout')), 15000)
+        )
+      ]);
+      
+      await browser.close();
+      this.chromiumReady = true;
+      console.log('✅ Chromium is ready for PDF generation');
+      return true;
+    } catch (error: any) {
+      this.chromiumReady = false;
+      console.warn('⚠️ Chromium not ready:', error.message);
+      return false;
+    }
+  }
+
+  private startChromiumHealthCheck(): void {
+    this.chromiumCheckTimer = setInterval(async () => {
+      if (!this.chromiumReady && this.isRunning) {
+        await this.checkChromiumReadiness();
+      }
+    }, CHROMIUM_CHECK_INTERVAL_MS);
+  }
+
+  private startPolling(): void {
+    const poll = async () => {
+      if (!this.isRunning) return;
+
+      try {
+        await invoiceQueueService.cleanupStaleLocks();
+
+        if (!this.chromiumReady) {
+          console.log('⏳ Chromium not ready, skipping job processing');
+        } else if (this.processingCount < this.maxConcurrent) {
+          await this.processNextJob();
+        }
+      } catch (error) {
+        console.error('❌ Error in worker poll cycle:', error);
+      }
+
+      if (this.isRunning) {
+        this.pollTimer = setTimeout(poll, POLL_INTERVAL_MS);
+      }
+    };
+
+    poll();
+  }
+
+  private async processNextJob(): Promise<void> {
+    const job = await invoiceQueueService.claimNextJob();
+    
+    if (!job) {
+      return;
+    }
+
+    this.processingCount++;
+
+    try {
+      await this.processJob(job);
+    } finally {
+      this.processingCount--;
+    }
+  }
+
+  private async processJob(job: InvoiceJob): Promise<void> {
+    const startTime = Date.now();
+    const orderId = job.orderId;
+    
+    console.log(`📋 Processing invoice job ${job.id} for order ${orderId} (attempt ${job.attempts}/${job.maxAttempts})`);
+
+    try {
+      if (!this.chromiumReady) {
+        const ready = await this.checkChromiumReadiness();
+        if (!ready) {
+          throw new Error('Chromium not available for PDF generation');
+        }
+      }
+
+      const result = await sendInvoice(
+        orderId,
+        undefined, // toEmail - will use billing email from order
+        undefined, // ccEmail
+        true,      // allowDraft - bypass age check since job is fresh
+        'invoice-worker', // performedBy
+        false      // manualOverride
+      );
+
+      const duration = Date.now() - startTime;
+
+      if (result.success) {
+        console.log(`✅ Job ${job.id} completed successfully in ${duration}ms`);
+        await invoiceQueueService.markCompleted(job.id, result.invoice?.id);
+      } else if (result.expectedFailure) {
+        console.log(`⏭️ Job ${job.id} skipped (expected): ${result.message}`);
+        await invoiceQueueService.markCompleted(job.id);
+      } else {
+        throw new Error(result.message || 'Invoice sending failed');
+      }
+    } catch (error: any) {
+      const duration = Date.now() - startTime;
+      const errorMessage = error.message || 'Unknown error';
+      
+      console.error(`❌ Job ${job.id} failed after ${duration}ms:`, errorMessage);
+
+      if (errorMessage.includes('Chromium') || errorMessage.includes('browser') || errorMessage.includes('TimeoutError')) {
+        this.chromiumReady = false;
+        console.log('🔴 Chromium marked as not ready due to error');
+      }
+
+      await invoiceQueueService.markFailed(
+        job.id,
+        errorMessage,
+        job.attempts,
+        job.maxAttempts
+      );
+    }
+  }
+
+  async getStatus(): Promise<{
+    running: boolean;
+    chromiumReady: boolean;
+    processingCount: number;
+    queueStats: Awaited<ReturnType<typeof invoiceQueueService.getQueueStats>>;
+  }> {
+    const queueStats = await invoiceQueueService.getQueueStats();
+    
+    return {
+      running: this.isRunning,
+      chromiumReady: this.chromiumReady,
+      processingCount: this.processingCount,
+      queueStats,
+    };
+  }
+}
+
+export const invoiceWorker = new InvoiceWorker();

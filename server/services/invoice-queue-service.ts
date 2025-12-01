@@ -197,7 +197,7 @@ export class InvoiceQueueService {
     total: number;
     oldestPending: Date | null;
   }> {
-    const [stats] = await db.execute(sql`
+    const result = await db.execute(sql`
       SELECT 
         COUNT(*) FILTER (WHERE status = 'pending') as pending,
         COUNT(*) FILTER (WHERE status = 'processing') as processing,
@@ -209,7 +209,7 @@ export class InvoiceQueueService {
       FROM invoice_jobs
     `);
 
-    const row = (stats as any).rows?.[0] || stats;
+    const row = (result as any).rows?.[0] || {};
     
     return {
       pending: parseInt(row.pending || '0'),
