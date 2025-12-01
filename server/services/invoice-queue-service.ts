@@ -291,6 +291,72 @@ export class InvoiceQueueService {
       .orderBy(sql`created_at DESC`)
       .limit(100);
   }
+
+  async getPendingJobs(limit: number = 50): Promise<InvoiceJob[]> {
+    return db
+      .select()
+      .from(invoiceJobs)
+      .where(eq(invoiceJobs.status, 'pending'))
+      .orderBy(sql`next_run_at ASC`)
+      .limit(limit);
+  }
+
+  async getFailedJobs(limit: number = 50): Promise<InvoiceJob[]> {
+    return db
+      .select()
+      .from(invoiceJobs)
+      .where(or(
+        eq(invoiceJobs.status, 'failed'),
+        eq(invoiceJobs.status, 'dead')
+      ))
+      .orderBy(sql`updated_at DESC`)
+      .limit(limit);
+  }
+
+  async getRecentCompletedJobs(limit: number = 20): Promise<InvoiceJob[]> {
+    return db
+      .select()
+      .from(invoiceJobs)
+      .where(eq(invoiceJobs.status, 'completed'))
+      .orderBy(sql`completed_at DESC`)
+      .limit(limit);
+  }
+
+  async retryJob(jobId: number): Promise<boolean> {
+    const result = await db
+      .update(invoiceJobs)
+      .set({
+        status: 'pending',
+        nextRunAt: new Date(),
+        attempts: 0,
+        lastError: null,
+        updatedAt: new Date(),
+        lockedAt: null,
+        lockedBy: null,
+      })
+      .where(and(
+        eq(invoiceJobs.id, jobId),
+        or(
+          eq(invoiceJobs.status, 'failed'),
+          eq(invoiceJobs.status, 'dead')
+        )
+      ))
+      .returning();
+
+    return result.length > 0;
+  }
+
+  async clearFailedJobs(): Promise<number> {
+    const result = await db
+      .delete(invoiceJobs)
+      .where(or(
+        eq(invoiceJobs.status, 'failed'),
+        eq(invoiceJobs.status, 'dead')
+      ))
+      .returning();
+
+    return result.length;
+  }
 }
 
 export const invoiceQueueService = new InvoiceQueueService();

@@ -14832,6 +14832,124 @@ ${urls}`
     }
   });
 
+  // ========== INVOICE QUEUE MANAGEMENT ENDPOINTS ==========
+  
+  // Get queue status and job statistics
+  app.get('/api/invoices/queue/status', isAuthenticated, async (req, res) => {
+    try {
+      const { invoiceQueueService } = await import('./services/invoice-queue-service');
+      const { invoiceWorker } = await import('./services/invoice-worker');
+      
+      // Get queue statistics
+      const pendingJobs = await invoiceQueueService.getPendingJobs(50);
+      const failedJobs = await invoiceQueueService.getFailedJobs(50);
+      const recentCompleted = await invoiceQueueService.getRecentCompletedJobs(20);
+      
+      // Get worker status
+      const workerStatus = invoiceWorker.getStatus();
+      
+      res.json({
+        success: true,
+        worker: workerStatus,
+        queue: {
+          pendingCount: pendingJobs.length,
+          failedCount: failedJobs.length,
+          recentCompletedCount: recentCompleted.length,
+          pendingJobs: pendingJobs.map(j => ({
+            id: j.id,
+            orderId: j.orderId,
+            attempts: j.attempts,
+            status: j.status,
+            createdAt: j.createdAt,
+            nextAttemptAt: j.nextAttemptAt,
+            lastError: j.lastError
+          })),
+          failedJobs: failedJobs.map(j => ({
+            id: j.id,
+            orderId: j.orderId,
+            attempts: j.attempts,
+            status: j.status,
+            createdAt: j.createdAt,
+            lastError: j.lastError
+          })),
+          recentCompleted: recentCompleted.map(j => ({
+            id: j.id,
+            orderId: j.orderId,
+            invoiceId: j.invoiceId,
+            completedAt: j.completedAt
+          }))
+        }
+      });
+    } catch (error: any) {
+      console.error('Error fetching queue status:', error);
+      res.status(500).json({ 
+        error: 'Failed to fetch queue status',
+        message: error.message 
+      });
+    }
+  });
+
+  // Manually retry a failed job
+  app.post('/api/invoices/queue/retry/:jobId', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      const { jobId } = req.params;
+      
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || !['admin', 'manager'].includes(authorizedUser.role || '')) {
+        return res.status(403).json({ error: 'Admin or Manager access required' });
+      }
+      
+      const { invoiceQueueService } = await import('./services/invoice-queue-service');
+      const success = await invoiceQueueService.retryJob(parseInt(jobId, 10));
+      
+      if (success) {
+        console.log(`📋 Job ${jobId} queued for retry by ${user.email}`);
+        res.json({ success: true, message: `Job ${jobId} queued for retry` });
+      } else {
+        res.status(404).json({ error: 'Job not found or cannot be retried' });
+      }
+    } catch (error: any) {
+      console.error('Error retrying job:', error);
+      res.status(500).json({ 
+        error: 'Failed to retry job',
+        message: error.message 
+      });
+    }
+  });
+
+  // Clear all failed/dead jobs
+  app.post('/api/invoices/queue/clear-failed', isAuthenticated, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      
+      if (!user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+
+      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
+      if (!authorizedUser || authorizedUser.role !== 'admin') {
+        return res.status(403).json({ error: 'Admin access required' });
+      }
+      
+      const { invoiceQueueService } = await import('./services/invoice-queue-service');
+      const cleared = await invoiceQueueService.clearFailedJobs();
+      
+      console.log(`🧹 Cleared ${cleared} failed jobs by ${user.email}`);
+      res.json({ success: true, clearedCount: cleared });
+    } catch (error: any) {
+      console.error('Error clearing failed jobs:', error);
+      res.status(500).json({ 
+        error: 'Failed to clear failed jobs',
+        message: error.message 
+      });
+    }
+  });
+
   // Re-register webhooks using webhook manager (improved reliability)
   app.post('/api/webhooks/reregister', isAuthenticated, async (req, res) => {
     try {
