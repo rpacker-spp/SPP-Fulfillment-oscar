@@ -127,6 +127,16 @@ app.use((req, res, next) => {
     console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);
   }
 
+  // Start invoice queue worker (processes invoice jobs reliably)
+  // Worker runs after Chromium pre-warm to ensure browser is available
+  try {
+    const { invoiceWorker } = await import('./services/invoice-worker');
+    await invoiceWorker.start();
+    console.log('✅ Invoice queue worker started');
+  } catch (error) {
+    console.error('❌ Failed to start invoice queue worker:', error);
+  }
+
   // Initialize webhook manager ONCE at startup (before routes)
   try {
     const { webhookManager } = await import('./services/webhook-manager');
