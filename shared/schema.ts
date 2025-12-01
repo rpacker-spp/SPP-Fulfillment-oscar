@@ -1255,6 +1255,54 @@ export const invoiceSettings = pgTable("invoice_settings", {
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
 
+// Invoice Jobs Queue for reliable PDF generation
+// Webhooks create jobs here, background worker processes them
+export const invoiceJobs = pgTable("invoice_jobs", {
+  id: serial("id").primaryKey(),
+  orderId: text("order_id").notNull().unique(), // BigCommerce order ID - one job per order
+  status: text("status").notNull().default("pending"), // pending, processing, completed, failed, dead
+  
+  // Job payload - snapshot of order data needed for invoice generation
+  payload: jsonb("payload").$type<{
+    orderId: string;
+    source: string; // 'webhook' | 'manual' | 'sweep'
+    webhookEventId?: number;
+  }>().notNull(),
+  
+  // Retry tracking
+  attempts: integer("attempts").notNull().default(0),
+  maxAttempts: integer("max_attempts").notNull().default(5),
+  nextRunAt: timestamp("next_run_at").defaultNow().notNull(), // For exponential backoff
+  
+  // Processing timestamps
+  startedAt: timestamp("started_at"),
+  completedAt: timestamp("completed_at"),
+  
+  // Error tracking
+  lastError: text("last_error"),
+  errorHistory: jsonb("error_history").$type<Array<{
+    attempt: number;
+    error: string;
+    timestamp: string;
+  }>>(),
+  
+  // Metadata
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  
+  // Link to invoice record (set when invoice is created)
+  invoiceId: integer("invoice_id").references(() => invoices.id),
+  
+  // Processing lock - prevents concurrent processing
+  lockedAt: timestamp("locked_at"),
+  lockedBy: text("locked_by") // Worker identifier
+}, (table) => ({
+  orderIdIdx: index("invoice_jobs_order_id_idx").on(table.orderId),
+  statusIdx: index("invoice_jobs_status_idx").on(table.status),
+  nextRunAtIdx: index("invoice_jobs_next_run_at_idx").on(table.nextRunAt),
+  statusNextRunIdx: index("invoice_jobs_status_next_run_idx").on(table.status, table.nextRunAt)
+}));
+
 // Create insert schemas for invoice tables
 export const insertInvoiceSchema = createInsertSchema(invoices).omit({
   id: true,
@@ -1273,6 +1321,18 @@ export const insertInvoiceSettingsSchema = createInsertSchema(invoiceSettings).o
   updatedAt: true
 });
 
+export const insertInvoiceJobSchema = createInsertSchema(invoiceJobs).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+  attempts: true,
+  startedAt: true,
+  completedAt: true,
+  lockedAt: true,
+  lockedBy: true,
+  errorHistory: true
+});
+
 // Type exports for invoices
 export type Invoice = typeof invoices.$inferSelect;
 export type InsertInvoice = z.infer<typeof insertInvoiceSchema>;
@@ -1280,6 +1340,8 @@ export type InvoiceHistory = typeof invoiceHistory.$inferSelect;
 export type InsertInvoiceHistory = z.infer<typeof insertInvoiceHistorySchema>;
 export type InvoiceSettings = typeof invoiceSettings.$inferSelect;
 export type InsertInvoiceSettings = z.infer<typeof insertInvoiceSettingsSchema>;
+export type InvoiceJob = typeof invoiceJobs.$inferSelect;
+export type InsertInvoiceJob = z.infer<typeof insertInvoiceJobSchema>;
 
 // Backup download logs table
 export const backupLogs = pgTable("backup_logs", {
