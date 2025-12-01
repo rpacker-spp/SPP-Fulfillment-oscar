@@ -15963,6 +15963,22 @@ ${urls}`
         return;
       }
 
+      // 📋 QUEUE-BASED INVOICE PROCESSING: Create job first, then attempt immediate processing
+      // This ensures reliable invoice generation even if Chromium isn't ready during webhook
+      const { invoiceQueueService } = await import('./services/invoice-queue-service');
+      
+      let invoiceJob;
+      try {
+        invoiceJob = await invoiceQueueService.createJob(orderId, {
+          orderId,
+          source: 'webhook',
+          webhookEventId: webhookHash ? undefined : undefined
+        });
+        console.log(`📋 Created invoice job ${invoiceJob?.id} for order ${orderId}`);
+      } catch (jobError: any) {
+        console.warn(`⚠️ Failed to create invoice job (will still try direct processing): ${jobError.message}`);
+      }
+
       let result;
       
       if (shouldCreateInvoice && shouldSendInvoice) {
@@ -15979,6 +15995,16 @@ ${urls}`
         console.log(`📧 Sending existing invoice for order ${orderId} - status: ${order.status}, event: ${eventType}`);
         webhookLog.shouldGenerateInvoice = false; // Not generating, just sending
         result = await sendInvoice(orderId, undefined, undefined, false, 'webhook', false);
+      }
+      
+      // Mark job as completed if invoice was sent successfully
+      if (result?.success && invoiceJob) {
+        try {
+          await invoiceQueueService.markCompleted(invoiceJob.id, result.invoice?.id);
+          console.log(`✅ Marked invoice job ${invoiceJob.id} as completed`);
+        } catch (markError) {
+          console.warn(`⚠️ Failed to mark job completed (will be handled by worker): ${markError}`);
+        }
       }
       
       webhookLog.invoiceGenerated = result?.success || false;
