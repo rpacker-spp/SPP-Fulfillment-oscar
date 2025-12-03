@@ -15710,7 +15710,7 @@ ${urls}`
         console.log(`🔍 Click & Collect regex test result: ${isClickCollect}`);
         
         if (isClickCollect) {
-          const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
+          const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded', 'Awaiting Payment'];
           const isValidStatus = !excludedStatuses.includes(order.status || '');
           const wasInvalidStatus = previousStatus && excludedStatuses.includes(previousStatus);
           

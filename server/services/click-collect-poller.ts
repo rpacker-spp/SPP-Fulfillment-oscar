@@ -41,7 +41,7 @@ class ClickCollectPoller {
       
       // Poll for orders created in the last 15 minutes (with overlap to catch any missed)
       const minDateCreated = new Date(Date.now() - 15 * 60 * 1000).toISOString();
-      const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
+      const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded', 'Awaiting Payment'];
       
       const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?limit=250&min_date_created=${encodeURIComponent(minDateCreated)}&sort=date_created:desc`;
       

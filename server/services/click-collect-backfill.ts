@@ -31,7 +31,7 @@ export async function backfillClickCollectOrders(startDate?: string) {
     let hasMorePages = true;
     let totalOrders = 0;
     let newOrders = 0;
-    const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded'];
+    const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded', 'Awaiting Payment'];
 
     while (hasMorePages) {
       const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?limit=250&page=${page}&min_date_created=${encodeURIComponent(minDateCreated)}&sort=date_created:asc`;
