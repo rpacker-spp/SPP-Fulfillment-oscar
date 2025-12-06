@@ -1326,13 +1326,13 @@ SuperPharmacyPlus Team`;
                                   )}
                                 </Button>
                               </TableHead>
-                              <TableHead className="w-20 p-2">Order</TableHead>
+                              <TableHead className="w-16 p-2">Order</TableHead>
                               <TableHead className="p-2">Customer</TableHead>
-                              <TableHead className="hidden md:table-cell w-20 p-2">Total</TableHead>
-                              <TableHead className="w-16 p-2">Status</TableHead>
+                              <TableHead className="hidden lg:table-cell w-20 p-2">Total</TableHead>
+                              <TableHead className="w-14 p-2">Status</TableHead>
                               <TableHead className="hidden xl:table-cell w-20 p-2">Created</TableHead>
-                              <TableHead className="hidden 2xl:table-cell w-24 p-2">Last Sent</TableHead>
-                              <TableHead className="w-16 p-2">Actions</TableHead>
+                              <TableHead className="w-20 p-2">Sent</TableHead>
+                              <TableHead className="w-12 p-2">Actions</TableHead>
                             </TableRow>
                           </TableHeader>
                           <TableBody>
@@ -1356,23 +1356,27 @@ SuperPharmacyPlus Team`;
                                   <div className="text-xs">#{invoice.orderId}</div>
                                 </TableCell>
                                 <TableCell className="p-2">
-                                  <div className="min-w-0 max-w-48">
-                                    <div className="truncate text-sm">{invoice.billingDetails?.firstName} {invoice.billingDetails?.lastName}</div>
-                                    <div className="text-xs text-gray-500 truncate">{invoice.billingEmail}</div>
+                                  <div className="min-w-0 max-w-[80px] sm:max-w-[120px] md:max-w-[180px]">
+                                    <div className="truncate text-xs sm:text-sm" title={`${invoice.billingDetails?.firstName || ''} ${invoice.billingDetails?.lastName || ''}`.trim()}>
+                                      {invoice.billingDetails?.firstName 
+                                        ? `${invoice.billingDetails.firstName.charAt(0)}. ${invoice.billingDetails?.lastName || ''}`
+                                        : invoice.billingDetails?.lastName || '-'}
+                                    </div>
+                                    <div className="text-xs text-gray-500 truncate hidden sm:block">{invoice.billingEmail}</div>
                                   </div>
                                 </TableCell>
-                                <TableCell className="hidden md:table-cell p-2">
+                                <TableCell className="hidden lg:table-cell p-2">
                                   <div className="text-sm font-medium">{formatCurrency(invoice.totals?.grandTotal || 0)}</div>
                                 </TableCell>
                                 <TableCell className="p-2">{getStatusBadge(invoice)}</TableCell>
                                 <TableCell className="hidden xl:table-cell p-2">
                                   <div className="text-xs">{format(new Date(invoice.createdAt), 'dd/MM')}</div>
                                 </TableCell>
-                                <TableCell className="hidden 2xl:table-cell p-2">
-                                  <div className="text-xs">
+                                <TableCell className="p-2">
+                                  <div className="text-xs whitespace-nowrap">
                                     {invoice.lastSentAt
                                       ? format(new Date(invoice.lastSentAt), 'dd/MM HH:mm')
-                                      : '-'}
+                                      : <span className="text-gray-400">-</span>}
                                   </div>
                                 </TableCell>
                                 <TableCell className="p-2">
