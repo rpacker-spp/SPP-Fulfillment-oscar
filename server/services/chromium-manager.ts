@@ -5,6 +5,15 @@ import { execSync } from 'child_process';
 let isInitializing = false;
 let initializationPromise: Promise<void> | null = null;
 let chromiumPath: string | null = null;
+let chromiumPrewarmed = false;
+
+export function isChromiumPrewarmed(): boolean {
+  return chromiumPrewarmed;
+}
+
+export function markChromiumPrewarmed(): void {
+  chromiumPrewarmed = true;
+}
 
 const launchQueue: Array<{
   resolve: (browser: Browser) => void;

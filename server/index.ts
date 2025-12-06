@@ -113,7 +113,7 @@ app.use((req, res, next) => {
   // This fixes the issue where webhook PDF generation fails because Chromium isn't ready
   try {
     console.log('🔥 Pre-warming Chromium browser for PDF generation...');
-    const { launchBrowser } = await import('./services/chromium-manager');
+    const { launchBrowser, markChromiumPrewarmed } = await import('./services/chromium-manager');
     
     // Add 30-second timeout to prevent blocking server startup
     const timeoutPromise = new Promise<never>((_, reject) => 
@@ -122,6 +122,7 @@ app.use((req, res, next) => {
     
     const browser = await Promise.race([launchBrowser(), timeoutPromise]);
     await browser.close();
+    markChromiumPrewarmed();
     console.log('✅ Chromium pre-warmed and ready for PDF generation');
   } catch (error) {
     console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);

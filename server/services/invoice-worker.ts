@@ -1,6 +1,6 @@
 import { invoiceQueueService } from './invoice-queue-service';
 import { sendInvoice } from './invoice-service';
-import { launchBrowser } from './chromium-manager';
+import { launchBrowser, isChromiumPrewarmed } from './chromium-manager';
 import { InvoiceJob } from '@shared/schema';
 
 const POLL_INTERVAL_MS = 10 * 1000; // 10 seconds
@@ -50,6 +50,13 @@ class InvoiceWorker {
   private async checkChromiumReadiness(): Promise<boolean> {
     try {
       console.log('🔍 Checking Chromium readiness...');
+      
+      if (isChromiumPrewarmed()) {
+        this.chromiumReady = true;
+        console.log('✅ Chromium already pre-warmed, skipping redundant check');
+        return true;
+      }
+      
       const browser = await Promise.race([
         launchBrowser(),
         new Promise<never>((_, reject) => 
