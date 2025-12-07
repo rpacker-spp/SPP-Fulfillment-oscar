@@ -112,7 +112,7 @@ export default function InvoicesPage() {
   // Search and pagination states
   const [searchInput, setSearchInput] = useState(""); // What user types
   const [searchTerm, setSearchTerm] = useState(""); // What actually gets searched
-  const [sortBy, setSortBy] = useState<'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus'>('createdAt');
+  const [sortBy, setSortBy] = useState<'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' | 'lastSentAt'>('createdAt');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
@@ -1258,6 +1258,7 @@ SuperPharmacyPlus Team`;
                               <SelectItem value="orderId">Order ID</SelectItem>
                               <SelectItem value="totalAmount">Amount</SelectItem>
                               <SelectItem value="paymentStatus">Status</SelectItem>
+                              <SelectItem value="lastSentAt">Last Sent</SelectItem>
                             </SelectContent>
                           </Select>
 

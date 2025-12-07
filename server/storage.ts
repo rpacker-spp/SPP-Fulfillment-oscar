@@ -380,7 +380,7 @@ export interface IStorage {
   getInvoices(limit?: number): Promise<Invoice[]>;
   searchInvoices(params: {
     search?: string;
-    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' | 'lastSentAt';
     sortOrder?: 'asc' | 'desc';
     page?: number;
     limit?: number;
@@ -2184,7 +2184,7 @@ export class DatabaseStorage implements IStorage {
 
   async searchInvoices(params: {
     search?: string;
-    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+    sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' | 'lastSentAt';
     sortOrder?: 'asc' | 'desc';
     page?: number;
     limit?: number;
@@ -2236,12 +2236,13 @@ export class DatabaseStorage implements IStorage {
       : await db.select({ count: sql<number>`count(*)` }).from(invoices);
     const totalCount = countResult[0].count;
 
-    // Add sorting
+    // Add sorting - for lastSentAt, nulls sort last when ascending, first when descending
     const sortColumn = {
       'createdAt': invoices.createdAt,
       'orderId': invoices.orderId,
       'totalAmount': sql`(${invoices.totals}->>'grandTotal')::numeric`,
-      'paymentStatus': invoices.paymentStatus
+      'paymentStatus': invoices.paymentStatus,
+      'lastSentAt': sql`COALESCE(${invoices.lastSentAt}, '1970-01-01'::timestamp)`
     }[sortBy];
 
     const orderByColumn = sortOrder === 'asc' ? sortColumn : desc(sortColumn);

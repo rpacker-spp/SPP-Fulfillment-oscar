@@ -13791,15 +13791,15 @@ ${urls}`
       const sortOrderValue = (sortOrder as string) || 'desc';
       const searchParams: {
         search?: string;
-        sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus';
+        sortBy?: 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' | 'lastSentAt';
         sortOrder?: 'asc' | 'desc';
         page?: number;
         limit?: number;
         statusFilter?: 'all' | 'paid' | 'unpaid' | 'manual';
       } = {
         search: search as string,
-        sortBy: (['createdAt', 'orderId', 'totalAmount', 'paymentStatus'].includes(sortByValue) 
-          ? sortByValue as 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' 
+        sortBy: (['createdAt', 'orderId', 'totalAmount', 'paymentStatus', 'lastSentAt'].includes(sortByValue) 
+          ? sortByValue as 'createdAt' | 'orderId' | 'totalAmount' | 'paymentStatus' | 'lastSentAt' 
           : 'createdAt'),
         sortOrder: (['asc', 'desc'].includes(sortOrderValue) 
           ? sortOrderValue as 'asc' | 'desc' 
