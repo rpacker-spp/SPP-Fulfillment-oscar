@@ -18,6 +18,7 @@ import {
   type AuthorizedUser,
   type OrderItem,
   type FulfillmentItem,
+  type InsertInvoiceHistory,
   products,
   orders,
   b2bQuotes,
@@ -14861,7 +14862,7 @@ ${urls}`
             attempts: j.attempts,
             status: j.status,
             createdAt: j.createdAt,
-            nextAttemptAt: j.nextAttemptAt,
+            nextRunAt: j.nextRunAt,
             lastError: j.lastError
           })),
           failedJobs: failedJobs.map(j => ({
