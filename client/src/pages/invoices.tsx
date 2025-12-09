@@ -712,7 +712,7 @@ SuperPharmacyPlus Team`;
           enabled,
           intervalMinutes: 5,
           maxOrdersPerSweep: 100,
-          lookbackDays: 7,
+          lookbackDays: 30,
           rateLimitMs: 250
         }),
       });

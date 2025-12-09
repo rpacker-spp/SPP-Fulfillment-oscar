@@ -134,7 +134,7 @@ export class InvoiceSweepService {
     }
     const intervalMinutes = this.safeParseInt(String(settings[1]?.value || ''), 10, 1, 1440);
     const maxOrdersPerSweep = this.safeParseInt(String(settings[2]?.value || ''), 50, 1, 1000);
-    const lookbackDays = this.safeParseInt(String(settings[3]?.value || ''), 7, 1, 90);
+    const lookbackDays = this.safeParseInt(String(settings[3]?.value || ''), 30, 1, 90);
     const rateLimitMs = this.safeParseInt(String(settings[4]?.value || ''), 300, 0, 10000);
 
     return {
@@ -323,12 +323,12 @@ export class InvoiceSweepService {
             continue;
           }
           
-          // CRITICAL SAFETY CHECK: Skip orders older than 28 days to prevent sending outdated invoices
+          // CRITICAL SAFETY CHECK: Skip orders older than 30 days to prevent sending outdated invoices
           // Use modification date (when order was last updated/shipped) rather than creation date
           const modifiedDate = new Date(order.bigcommerceModifiedAt || order.bigcommerce_modified_at || order.dateCreated || order.date_created);
           const daysSinceModified = Math.floor((Date.now() - modifiedDate.getTime()) / (1000 * 60 * 60 * 24));
-          if (daysSinceModified > 28) {
-            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceModified} days since last update (limit: 28 days) - modified: ${modifiedDate.toISOString()}`);
+          if (daysSinceModified > 30) {
+            console.log(`🚫 SKIPPING OLD ORDER ${orderId} - ${daysSinceModified} days since last update (limit: 30 days) - modified: ${modifiedDate.toISOString()}`);
             continue;
           }
           
