@@ -7,7 +7,6 @@ async function debugSync() {
   // Test API configuration
   console.log('API Configuration:');
   console.log('Store Hash:', process.env.BIGCOMMERCE_STORE_HASH?.substring(0, 8) + '...');
-  console.log('Access Token:', process.env.BIGCOMMERCE_ACCESS_TOKEN ? 'Present' : 'Missing');
   console.log('Client ID:', process.env.BIGCOMMERCE_CLIENT_ID || 'Not set');
   
   // Test a specific product that should have bin numbers
