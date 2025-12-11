@@ -15,66 +15,6 @@ run = ["npm", "run", "start"]
 localPort = 5000
 externalPort = 80
 
-[[ports]]
-localPort = 33039
-externalPort = 3001
-
-[[ports]]
-localPort = 34385
-externalPort = 8099
-
-[[ports]]
-localPort = 35423
-externalPort = 3003
-
-[[ports]]
-localPort = 36031
-externalPort = 6800
-
-[[ports]]
-localPort = 36071
-externalPort = 8081
-
-[[ports]]
-localPort = 36519
-externalPort = 8000
-
-[[ports]]
-localPort = 37767
-externalPort = 5000
-
-[[ports]]
-localPort = 38455
-externalPort = 3000
-
-[[ports]]
-localPort = 40117
-externalPort = 3002
-
-[[ports]]
-localPort = 42729
-externalPort = 9000
-
-[[ports]]
-localPort = 42825
-externalPort = 8008
-
-[[ports]]
-localPort = 43129
-externalPort = 4200
-
-[[ports]]
-localPort = 44889
-externalPort = 5173
-
-[[ports]]
-localPort = 45059
-externalPort = 8080
-
-[[ports]]
-localPort = 45953
-externalPort = 6000
-
 [workflows]
 runButton = "Project"
 
