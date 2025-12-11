@@ -117,7 +117,26 @@ export class InvoiceQueueService {
       `);
 
       if (result.rows && result.rows.length > 0) {
-        const job = result.rows[0] as InvoiceJob;
+        const rawRow = result.rows[0] as Record<string, any>;
+        // Map snake_case database columns to camelCase TypeScript properties
+        const job: InvoiceJob = {
+          id: rawRow.id,
+          orderId: rawRow.order_id,
+          status: rawRow.status,
+          payload: rawRow.payload,
+          attempts: rawRow.attempts,
+          maxAttempts: rawRow.max_attempts,
+          nextRunAt: rawRow.next_run_at,
+          startedAt: rawRow.started_at,
+          completedAt: rawRow.completed_at,
+          lastError: rawRow.last_error,
+          errorHistory: rawRow.error_history,
+          createdAt: rawRow.created_at,
+          updatedAt: rawRow.updated_at,
+          invoiceId: rawRow.invoice_id,
+          lockedAt: rawRow.locked_at,
+          lockedBy: rawRow.locked_by,
+        };
         console.log(`🔒 Claimed job ${job.id} for order ${job.orderId} (attempt ${job.attempts})`);
         return job;
       }
