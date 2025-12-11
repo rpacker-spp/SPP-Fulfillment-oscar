@@ -752,7 +752,9 @@ export async function sendInvoice(
     // **ATOMIC LOCK: Use database-level mutex to prevent concurrent sends**
     // This prevents race conditions from multiple near-simultaneous webhooks
     // Uses sending_lock_at for lock acquisition, only sets last_sent_at AFTER successful delivery
-    const deduplicationWindow = performedBy === 'webhook' ? 30 * 60 * 1000 : 5 * 60 * 1000;
+    // Use 30-minute window for webhook/invoice-worker (automated), 5-minute for manual overrides
+    const isAutomated = performedBy === 'webhook' || performedBy === 'invoice-worker' || performedBy === 'sweep';
+    const deduplicationWindow = isAutomated ? 30 * 60 * 1000 : 5 * 60 * 1000;
     const lockCutoff = new Date(Date.now() - deduplicationWindow);
     
     // Atomic UPDATE: Only succeed if not currently locked AND not recently sent

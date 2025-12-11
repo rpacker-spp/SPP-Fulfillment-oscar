@@ -130,6 +130,18 @@ class InvoiceWorker {
     console.log(`📋 Processing invoice job ${job.id} for order ${orderId} (attempt ${job.attempts}/${job.maxAttempts})`);
 
     try {
+      // DUPLICATE PREVENTION: Check if invoice was already sent before processing
+      // This handles the case where sweep service sent the invoice while this job was pending
+      const { storage } = await import('../storage');
+      const existingInvoice = await storage.getInvoiceByOrderId(orderId);
+      
+      if (existingInvoice?.lastSentAt) {
+        const minutesAgo = Math.floor((Date.now() - existingInvoice.lastSentAt.getTime()) / 60000);
+        console.log(`⏭️ Job ${job.id} skipped: Invoice for order ${orderId} was already sent ${minutesAgo} minutes ago`);
+        await invoiceQueueService.markCompleted(job.id, existingInvoice.id);
+        return;
+      }
+      
       if (!this.chromiumReady) {
         const ready = await this.checkChromiumReadiness();
         if (!ready) {
