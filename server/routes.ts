@@ -677,7 +677,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   // Local login route
   app.post('/api/auth/login', (req, res, next) => {
-    console.log('🔐 LOGIN ATTEMPT:', { email: req.body.email, hasPassword: !!req.body.password });
     passport.authenticate('local', (err: any, user: any, info: any) => {
       console.log('🔐 AUTH RESULT:', { error: err, hasUser: !!user, info });
       if (err) {
