@@ -8297,7 +8297,6 @@ Date Calculation Details:
         console.error('- Endpoint:', endpoint);
         console.error('- Status:', response.status, response.statusText);
         console.error('- Error Response:', errorText);
-        console.error('- Auth Token Present:', !!b2bAccessToken);
         
         return res.status(response.status).json({
           error: 'B2B custom shipping methods API failed',
