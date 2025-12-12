@@ -206,7 +206,7 @@ export function getSupplierFromBinPickingNumber(binPickingNumber?: string): stri
 /**
  * Export SKU summary data to Excel with "Draft" worksheet
  */
-export function exportSkuSummaryToCSV(items: any[]): void {
+export async function exportSkuSummaryToCSV(items: any[]): Promise<void> {
   // Filter items for "needs-ordering" flag
   const itemsToExport = items.filter(item => item.manualOrderFlag === 'needs-ordering');
   
@@ -215,34 +215,31 @@ export function exportSkuSummaryToCSV(items: any[]): void {
     return;
   }
   
-  // Dynamic import to avoid module issues
-  import('xlsx').then(XLSX => {
-    // Prepare data for Excel
-    const excelData = itemsToExport.map(item => {
-      const supplier = getSupplierFromBinPickingNumber(item.binPickingNumber);
-      return {
-        'Supplier': supplier,
-        'Reorder Number': item.sku,
-        'MinimumOrderQty': item.quantity
-      };
-    });
+  try {
+    // Dynamic import to avoid module issues
+    const ExcelJSModule = await import('exceljs');
+    const ExcelJS = ExcelJSModule.default || ExcelJSModule;
     
     // Create a new workbook
-    const wb = XLSX.utils.book_new();
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Draft');
     
-    // Convert data to worksheet
-    const ws = XLSX.utils.json_to_sheet(excelData);
-    
-    // Set column widths for better visibility
-    const colWidths = [
-      { wch: 30 }, // Supplier
-      { wch: 20 }, // Reorder Number
-      { wch: 15 }  // MinimumOrderQty
+    // Define columns with headers and widths
+    worksheet.columns = [
+      { header: 'Supplier', key: 'supplier', width: 30 },
+      { header: 'Reorder Number', key: 'reorderNumber', width: 20 },
+      { header: 'MinimumOrderQty', key: 'minimumOrderQty', width: 15 }
     ];
-    ws['!cols'] = colWidths;
     
-    // Add the worksheet to the workbook with name "Draft"
-    XLSX.utils.book_append_sheet(wb, ws, 'Draft');
+    // Add data rows
+    itemsToExport.forEach(item => {
+      const supplier = getSupplierFromBinPickingNumber(item.binPickingNumber);
+      worksheet.addRow({
+        supplier: supplier,
+        reorderNumber: item.sku,
+        minimumOrderQty: item.quantity
+      });
+    });
     
     // Generate filename with current date in dd-mm-yyyy format
     const now = new Date();
@@ -252,10 +249,19 @@ export function exportSkuSummaryToCSV(items: any[]): void {
     const dateStr = `${day}-${month}-${year}`;
     const filename = `needs-ordering-${dateStr}.xlsx`;
     
-    // Write the workbook and trigger download
-    XLSX.writeFile(wb, filename);
-  }).catch(error => {
-    console.error('Failed to load XLSX library:', error);
-    alert('Export failed: Could not load Excel library');
-  });
+    // Write to buffer and trigger download
+    const buffer = await workbook.xlsx.writeBuffer();
+    const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    window.URL.revokeObjectURL(url);
+    document.body.removeChild(a);
+  } catch (error) {
+    console.error('Failed to export to Excel:', error);
+    alert('Export failed: Could not generate Excel file');
+  }
 }
