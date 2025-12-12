@@ -2,8 +2,15 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import path from "path";
+import { shutdownManager, waitForPort } from "./utils/shutdown-manager";
+
+// Initialize shutdown manager immediately
+shutdownManager.init();
 
 const app = express();
+
+// Store background sync intervals for cleanup
+const backgroundIntervals: NodeJS.Timeout[] = [];
 
 // Capture raw body for webhook signature verification
 app.use('/api/webhooks/order-created', express.json({ 
@@ -135,6 +142,7 @@ app.use((req, res, next) => {
   try {
     const { invoiceWorker } = await import('./services/invoice-worker');
     await invoiceWorker.start();
+    shutdownManager.register('Invoice Worker', () => invoiceWorker.stop(), 5);
     console.log('✅ Invoice queue worker started');
   } catch (error) {
     console.error('❌ Failed to start invoice queue worker:', error);
@@ -153,6 +161,7 @@ app.use((req, res, next) => {
   try {
     const { clickCollectScheduler } = await import('./services/click-collect-scheduler');
     clickCollectScheduler.start();
+    shutdownManager.register('Click & Collect Scheduler', () => clickCollectScheduler.stop(), 5);
     console.log('✅ Click & Collect scheduler initialized successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Click & Collect scheduler:', error);
@@ -162,6 +171,7 @@ app.use((req, res, next) => {
   try {
     const { clickCollectPoller } = await import('./services/click-collect-poller');
     clickCollectPoller.start();
+    shutdownManager.register('Click & Collect Poller', () => clickCollectPoller.stop(), 5);
     console.log('✅ Click & Collect poller initialized successfully');
   } catch (error) {
     console.error('❌ Failed to initialize Click & Collect poller:', error);
@@ -177,6 +187,7 @@ app.use((req, res, next) => {
   try {
     const { invoiceSweepService } = await import('./services/invoice-sweep-service');
     await invoiceSweepService.start();
+    shutdownManager.register('Invoice Sweep Service', () => invoiceSweepService.stop(), 5);
     console.log('✅ Invoice sweep service started');
   } catch (error) {
     console.error('❌ Failed to start invoice sweep service:', error);
@@ -187,6 +198,7 @@ app.use((req, res, next) => {
     const { B2BQuotePollingService } = await import('./services/b2b-quote-polling-service');
     const pollingService = B2BQuotePollingService.getInstance();
     await pollingService.start();
+    shutdownManager.register('B2B Quote Polling', () => pollingService.stop(), 5);
   } catch (error) {
     console.error('❌ Failed to start B2B quote polling service:', error);
   }
@@ -219,6 +231,17 @@ app.use((req, res, next) => {
   // this serves both the API and the client.
   // It is the only port that is not firewalled.
   const port = 5000;
+  
+  // Wait for port to be available (handles restart race conditions)
+  const portAvailable = await waitForPort(port, 5, 500);
+  if (!portAvailable) {
+    console.error(`❌ Port ${port} still in use after retries. Forcing cleanup...`);
+    // Last resort: continue anyway with reusePort
+  }
+  
+  // Register HTTP server for graceful shutdown (high priority - closes last)
+  shutdownManager.registerHttpServer(server);
+  
   server.listen({
     port,
     host: "0.0.0.0",
@@ -258,7 +281,7 @@ async function initializeBackgroundSync() {
   }, 30000); // 30 seconds delay
   
   // Schedule periodic syncs (every 4 hours for products, every 120 minutes for orders)
-  setInterval(async () => {
+  const productSyncInterval = setInterval(async () => {
     try {
       console.log('[Sync] Running scheduled product sync...');
       await syncService.syncProducts(false);
@@ -267,9 +290,10 @@ async function initializeBackgroundSync() {
       console.error('[Sync] Scheduled product sync failed:', error);
     }
   }, 4 * 60 * 60 * 1000); // 4 hours
+  backgroundIntervals.push(productSyncInterval);
   
   // Schedule gradual variant sync every 60 minutes (conservative settings after bug fixes)
-  setInterval(async () => {
+  const variantSyncInterval = setInterval(async () => {
     try {
       // Check if variant sync is already complete
       const isComplete = await variantSyncService.isSyncComplete();
@@ -291,9 +315,10 @@ async function initializeBackgroundSync() {
       console.error('[Variant Sync] Scheduled variant sync failed:', error);
     }
   }, 60 * 60 * 1000); // 60 minutes - conservative interval with 5-minute timeout protection
+  backgroundIntervals.push(variantSyncInterval);
   
   // Schedule periodic order syncs
-  setInterval(async () => {
+  const orderSyncInterval = setInterval(async () => {
     try {
       console.log('[Sync] Running scheduled order sync...');
       await syncService.syncOrders(false);
@@ -302,6 +327,12 @@ async function initializeBackgroundSync() {
       console.error('[Sync] Scheduled order sync failed:', error);
     }
   }, 120 * 60 * 1000); // 120 minutes
+  backgroundIntervals.push(orderSyncInterval);
+  
+  // Register background intervals for cleanup
+  shutdownManager.register('Background Sync Intervals', () => {
+    backgroundIntervals.forEach(interval => clearInterval(interval));
+  }, 1);
   
   console.log('[Sync] Background sync scheduler initialized - Products: 4h, Orders: 2h, Variants: 1h (1 page/run, 5min timeout)');
   
