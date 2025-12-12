@@ -165,7 +165,7 @@ export function encryptBackupData(data: SecureBackupData, password: string): Buf
   const key = crypto.scryptSync(password, 'oscar-backup-salt', 32);
   const iv = crypto.randomBytes(16);
   
-  const cipher = crypto.createCipher(algorithm, key);
+  const cipher = crypto.createCipheriv(algorithm, key, iv);
   const dataString = JSON.stringify(data);
   
   let encrypted = cipher.update(dataString, 'utf8', 'hex');
