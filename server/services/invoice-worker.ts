@@ -23,7 +23,14 @@ class InvoiceWorker {
     this.isRunning = true;
     console.log('🚀 Invoice worker starting...');
 
-    await this.checkChromiumReadiness();
+    // Check if Chromium is already pre-warmed (non-blocking)
+    // Don't await - let the polling handle it lazily to speed up startup
+    if (isChromiumPrewarmed()) {
+      this.chromiumReady = true;
+      console.log('✅ Chromium already pre-warmed');
+    } else {
+      console.log('⏳ Chromium pre-warming in progress, worker will wait...');
+    }
 
     this.startPolling();
     this.startChromiumHealthCheck();
@@ -90,8 +97,14 @@ class InvoiceWorker {
       try {
         await invoiceQueueService.cleanupStaleLocks();
 
+        // Check global prewarm state to sync faster than the health check interval
+        if (!this.chromiumReady && isChromiumPrewarmed()) {
+          this.chromiumReady = true;
+          console.log('✅ Chromium is now ready (synced from prewarm)');
+        }
+
         if (!this.chromiumReady) {
-          console.log('⏳ Chromium not ready, skipping job processing');
+          // Only log occasionally to reduce noise
         } else if (this.processingCount < this.maxConcurrent) {
           await this.processNextJob();
         }
