@@ -2071,6 +2071,7 @@ export const clickCollectOrders = pgTable("click_collect_orders", {
   readyForCollectionAt: timestamp("ready_for_collection_at"),
   lastReminderSentAt: timestamp("last_reminder_sent_at"),
   remindersSent: integer("reminders_sent").default(0),
+  sentTemplateIds: integer("sent_template_ids").array().default([]), // Track which template IDs have been sent to prevent duplicates
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
@@ -2101,7 +2102,10 @@ export const clickCollectActivities = pgTable("click_collect_activities", {
 export const clickCollectSmsTemplates = pgTable("click_collect_sms_templates", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
-  triggerDay: integer("trigger_day").notNull(), // 0, 5, 10, 28
+  triggerDay: integer("trigger_day").notNull().default(0), // Legacy field - kept for backward compatibility
+  triggerStatus: text("trigger_status").notNull().default("ready_for_collection"), // ready_for_collection, collected, overdue
+  delayAmount: integer("delay_amount").notNull().default(0), // Amount of delay (e.g., 5 for 5 days, 2 for 2 hours)
+  delayUnit: text("delay_unit").notNull().default("days"), // minutes, hours, days
   content: text("content").notNull(), // Template with variables like {{customerName}}, {{orderNumber}}
   isActive: boolean("is_active").default(true),
   createdBy: integer("created_by").references(() => authorizedUsers.id),
