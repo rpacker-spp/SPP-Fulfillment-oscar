@@ -4428,9 +4428,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
           console.log(`Processing consignment ${consignment.consignmentId} with tracking ${consignment.trackingId}`);
           console.log(`Searching for tracking numbers: Article ID ${consignment.trackingId}, Consignment ID ${consignment.consignmentId}`);
           
-          // Debug: Show BigCommerce API credentials status
-          console.log(`BigCommerce API configured: Store Hash = ${storeHash ? 'YES' : 'NO'}, Access Token = ${accessToken ? 'YES' : 'NO'}`);
-          
           // First try direct order lookup if we suspect specific order numbers
           
           let shipments: any[] = [];
