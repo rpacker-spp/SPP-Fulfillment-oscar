@@ -17817,15 +17817,19 @@ ${urls}`
             readyForCollectionAt: new Date(),
           });
 
-          // Send immediate SMS notification
+          // Send immediate SMS notification using rule-based template matching
           try {
             const { clickCollectSMSService } = await import('./services/click-collect-sms');
             const templates = await storage.getClickCollectSmsTemplates();
-            const day0Template = templates.find(t => t.triggerDay === 0 && t.isActive);
+            const immediateTemplate = templates.find(t => 
+              t.triggerStatus === 'ready_for_collection' && 
+              t.delayAmount === 0 && 
+              t.isActive
+            );
 
-            if (day0Template && order.customerPhone) {
+            if (immediateTemplate && order.customerPhone) {
               console.log(`📤 Sending immediate "Ready for Collection" SMS to order ${order.orderNumber}`);
-              await clickCollectSMSService.sendOrderReminder(order as any, day0Template);
+              await clickCollectSMSService.sendOrderReminder(order as any, immediateTemplate);
             }
           } catch (error) {
             console.error('❌ Error sending immediate ready-for-collection SMS:', error);
@@ -17924,15 +17928,19 @@ ${urls}`
                 readyForCollectionAt: new Date(),
               });
 
-              // Send immediate SMS notification
+              // Send immediate SMS notification using rule-based template matching
               try {
                 const { clickCollectSMSService } = await import('./services/click-collect-sms');
                 const templates = await storage.getClickCollectSmsTemplates();
-                const day0Template = templates.find(t => t.triggerDay === 0 && t.isActive);
+                const immediateTemplate = templates.find(t => 
+                  t.triggerStatus === 'ready_for_collection' && 
+                  t.delayAmount === 0 && 
+                  t.isActive
+                );
 
-                if (day0Template && order.customerPhone) {
+                if (immediateTemplate && order.customerPhone) {
                   console.log(`📤 Sending immediate "Ready for Collection" SMS to order ${order.orderNumber}`);
-                  await clickCollectSMSService.sendOrderReminder(order as any, day0Template);
+                  await clickCollectSMSService.sendOrderReminder(order as any, immediateTemplate);
                 }
               } catch (error) {
                 console.error('❌ Error sending immediate ready-for-collection SMS:', error);
