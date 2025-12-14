@@ -889,12 +889,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      console.log('BigCommerce API Test - Using credentials:', {
-        clientId: clientId ? clientId.substring(0, 8) + '...' : 'missing',
-        accessToken: accessToken ? accessToken.substring(0, 8) + '...' : 'missing',
-        apiPath: apiPath
-      });
-
       // Test different API endpoints to identify credential type
       let testResponse;
       let testUrl;
