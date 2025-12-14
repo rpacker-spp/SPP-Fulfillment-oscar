@@ -8481,12 +8481,6 @@ Date Calculation Details:
           const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
           const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
           
-          console.log("Credentials check:", {
-            hasClientId: !!clientId,
-            hasAccessToken: !!accessToken,
-            hasStoreHash: !!storeHash
-          });
-          
           if (storeHash && accessToken) {
             // Parse products from query string
             const productList = JSON.parse(products as string);
