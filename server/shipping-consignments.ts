@@ -69,7 +69,6 @@ export class ShippingConsignmentsService {
         console.error('- Status:', response.status, response.statusText);
         console.error('- Error Response:', errorText);
         console.error('- Cart ID used:', cartId);
-        console.error('- Auth Token Present:', !!this.accessToken);
         
         // Map checkout creation errors to user-friendly messages
         const userFriendlyError = this.mapCheckoutError(response.status, errorText, cartId);
