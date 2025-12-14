@@ -325,8 +325,6 @@ export class B2BShippingService {
       
       console.log('=== B2B Custom Shipping Methods Request ===');
       console.log('Fetching B2B custom shipping methods from:', endpoint);
-      console.log('Auth Token Present:', !!this.b2bApiToken);
-      console.log('Auth Token Length:', this.b2bApiToken?.length);
       
       const headers = {
         'authToken': this.b2bApiToken,
