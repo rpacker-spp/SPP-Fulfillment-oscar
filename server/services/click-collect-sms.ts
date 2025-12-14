@@ -268,10 +268,6 @@ export class ClickCollectSMSService {
         const sentTemplateIds = orderData.sentTemplateIds || [];
 
         for (const template of statusTemplates) {
-          if (template.delayAmount === 0 && template.triggerStatus === 'ready_for_collection') {
-            continue;
-          }
-
           if (sentTemplateIds.includes(template.id)) {
             continue;
           }

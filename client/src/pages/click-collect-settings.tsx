@@ -6,6 +6,13 @@ import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   Table,
   TableBody,
   TableCell,
@@ -22,34 +29,48 @@ interface SMSTemplate {
   id: number;
   name: string;
   dayOffset: number;
+  triggerStatus: string;
+  delayAmount: number;
+  delayUnit: string;
   content: string;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
 }
 
+const STATUS_OPTIONS = [
+  { value: 'ready_for_collection', label: 'Ready for Collection' },
+  { value: 'collected', label: 'Collected' },
+  { value: 'overdue', label: 'Overdue' },
+];
+
+const DELAY_UNIT_OPTIONS = [
+  { value: 'minutes', label: 'Minutes' },
+  { value: 'hours', label: 'Hours' },
+  { value: 'days', label: 'Days' },
+];
+
 export default function ClickCollectSettings() {
   const { toast } = useToast();
   const [editingTemplate, setEditingTemplate] = useState<SMSTemplate | null>(null);
   const [formData, setFormData] = useState({
     name: '',
-    dayOffset: 0,
+    triggerStatus: 'ready_for_collection',
+    delayAmount: 0,
+    delayUnit: 'days',
     content: '',
     isActive: true,
   });
 
-  // Fetch SMS templates
   const { data: templates = [], isLoading } = useQuery<SMSTemplate[]>({
     queryKey: ['/api/click-collect/sms-templates'],
   });
 
-  // Fetch SMS enabled setting
   const { data: smsEnabledSetting, isLoading: isLoadingSettings } = useQuery({
     queryKey: ['/api/click-collect/sms-enabled'],
     select: (data: any) => data?.enabled ?? true,
   });
 
-  // Create/update template mutation
   const saveTemplateMutation = useMutation({
     mutationFn: async (data: any) => {
       if (editingTemplate) {
@@ -74,7 +95,6 @@ export default function ClickCollectSettings() {
     },
   });
 
-  // Toggle SMS enabled mutation
   const toggleSMSMutation = useMutation({
     mutationFn: async (enabled: boolean) => {
       return apiRequest('POST', '/api/click-collect/sms-enabled', { enabled });
@@ -94,7 +114,6 @@ export default function ClickCollectSettings() {
     },
   });
 
-  // Delete template mutation
   const deleteTemplateMutation = useMutation({
     mutationFn: async (id: number) => {
       return apiRequest('DELETE', `/api/click-collect/sms-templates/${id}`, {});
@@ -112,7 +131,6 @@ export default function ClickCollectSettings() {
     },
   });
 
-  // Backfill orders mutation
   const backfillMutation = useMutation({
     mutationFn: async (startDate: string) => {
       return apiRequest('POST', '/api/click-collect/backfill', { startDate });
@@ -136,7 +154,9 @@ export default function ClickCollectSettings() {
     setEditingTemplate(template);
     setFormData({
       name: template.name,
-      dayOffset: template.dayOffset,
+      triggerStatus: template.triggerStatus || 'ready_for_collection',
+      delayAmount: template.delayAmount ?? template.dayOffset ?? 0,
+      delayUnit: template.delayUnit || 'days',
       content: template.content,
       isActive: template.isActive,
     });
@@ -146,7 +166,9 @@ export default function ClickCollectSettings() {
     setEditingTemplate(null);
     setFormData({
       name: '',
-      dayOffset: 0,
+      triggerStatus: 'ready_for_collection',
+      delayAmount: 0,
+      delayUnit: 'days',
       content: '',
       isActive: true,
     });
@@ -155,6 +177,17 @@ export default function ClickCollectSettings() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     saveTemplateMutation.mutate(formData);
+  };
+
+  const formatTriggerRule = (template: SMSTemplate) => {
+    const status = STATUS_OPTIONS.find(s => s.value === template.triggerStatus)?.label || template.triggerStatus;
+    const amount = template.delayAmount ?? template.dayOffset ?? 0;
+    const unit = template.delayUnit || 'days';
+    
+    if (amount === 0) {
+      return `Immediately when ${status}`;
+    }
+    return `${amount} ${unit} after ${status}`;
   };
 
   return (
@@ -172,10 +205,9 @@ export default function ClickCollectSettings() {
           <Settings className="h-8 w-8 text-blue-600" />
           Click & Collect SMS Settings
         </h1>
-        <p className="text-gray-600 mt-2">Configure automated SMS reminder templates</p>
+        <p className="text-gray-600 mt-2">Configure automated SMS reminder templates with flexible trigger rules</p>
       </div>
 
-      {/* Global SMS Toggle */}
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
@@ -212,7 +244,6 @@ export default function ClickCollectSettings() {
         </CardHeader>
       </Card>
 
-      {/* Backfill Orders */}
       <Card className="mb-6">
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -249,12 +280,11 @@ export default function ClickCollectSettings() {
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Template Form */}
         <Card>
           <CardHeader>
             <CardTitle>{editingTemplate ? 'Edit Template' : 'Create New Template'}</CardTitle>
             <CardDescription>
-              Day 0 sends immediately when order is ready. Other days count from ready date.
+              Configure when and how SMS messages are sent based on order status and timing rules.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -265,25 +295,66 @@ export default function ClickCollectSettings() {
                   id="name"
                   value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                  placeholder="e.g., Initial Confirmation"
+                  placeholder="e.g., Review Request"
                   required
                   data-testid="input-template-name"
                 />
               </div>
 
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="triggerStatus">Trigger When Status Is</Label>
+                  <Select
+                    value={formData.triggerStatus}
+                    onValueChange={(value) => setFormData({ ...formData, triggerStatus: value })}
+                  >
+                    <SelectTrigger id="triggerStatus" data-testid="select-trigger-status">
+                      <SelectValue placeholder="Select status" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STATUS_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor="delayUnit">Delay Unit</Label>
+                  <Select
+                    value={formData.delayUnit}
+                    onValueChange={(value) => setFormData({ ...formData, delayUnit: value })}
+                  >
+                    <SelectTrigger id="delayUnit" data-testid="select-delay-unit">
+                      <SelectValue placeholder="Select unit" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DELAY_UNIT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
               <div>
-                <Label htmlFor="dayOffset">Day Offset</Label>
+                <Label htmlFor="delayAmount">Delay Amount</Label>
                 <Input
-                  id="dayOffset"
+                  id="delayAmount"
                   type="number"
-                  value={formData.dayOffset}
-                  onChange={(e) => setFormData({ ...formData, dayOffset: parseInt(e.target.value) })}
-                  placeholder="0 = same day, 5 = 5 days later"
+                  min="0"
+                  value={formData.delayAmount}
+                  onChange={(e) => setFormData({ ...formData, delayAmount: parseInt(e.target.value) || 0 })}
+                  placeholder="0 = immediate"
                   required
-                  data-testid="input-day-offset"
+                  data-testid="input-delay-amount"
                 />
                 <p className="text-xs text-gray-500 mt-1">
-                  Day 0 = immediate when ready. Days 5/10/28 = days after order becomes ready
+                  0 = send immediately when status changes. Example: 2 hours after "Collected" for review requests.
                 </p>
               </div>
 
@@ -330,11 +401,10 @@ export default function ClickCollectSettings() {
           </CardContent>
         </Card>
 
-        {/* Templates List */}
         <Card>
           <CardHeader>
             <CardTitle>SMS Templates ({templates.length})</CardTitle>
-            <CardDescription>Manage automated reminder templates</CardDescription>
+            <CardDescription>Manage automated SMS templates with trigger rules</CardDescription>
           </CardHeader>
           <CardContent>
             {isLoading ? (
@@ -350,7 +420,7 @@ export default function ClickCollectSettings() {
                 <TableHeader>
                   <TableRow>
                     <TableHead>Name</TableHead>
-                    <TableHead>Day</TableHead>
+                    <TableHead>Trigger Rule</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>
@@ -359,7 +429,9 @@ export default function ClickCollectSettings() {
                   {templates.map((template) => (
                     <TableRow key={template.id}>
                       <TableCell className="font-medium">{template.name}</TableCell>
-                      <TableCell>Day {template.dayOffset}</TableCell>
+                      <TableCell className="text-sm text-gray-600">
+                        {formatTriggerRule(template)}
+                      </TableCell>
                       <TableCell>
                         {template.isActive ? (
                           <span className="text-green-600 text-sm">Active</span>
@@ -401,29 +473,28 @@ export default function ClickCollectSettings() {
         </Card>
       </div>
 
-      {/* Information Card */}
       <Card className="mt-6">
         <CardHeader>
-          <CardTitle>How SMS Reminders Work</CardTitle>
+          <CardTitle>How SMS Trigger Rules Work</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 text-sm text-gray-600">
           <p>
-            • SMS reminders are automatically sent based on the day offset from when the order was created
+            • Each template has a <strong>trigger status</strong> and a <strong>delay</strong> that determines when it sends
           </p>
           <p>
-            • Day 0 = same day as order creation, Day 5 = 5 days after order creation, etc.
+            • <strong>Ready for Collection</strong>: Use for pickup reminders (e.g., 0 days = immediate, 5 days = first reminder)
           </p>
           <p>
-            • The scheduler runs daily at 9:00 AM and sends all due reminders for active templates
+            • <strong>Collected</strong>: Use for post-pickup messages (e.g., 2 hours after pickup for review requests)
           </p>
           <p>
-            • Only active templates will be used for automated reminders
+            • <strong>Overdue</strong>: Use for urgent reminders when orders exceed 28 days
           </p>
           <p>
-            • You can use placeholders in your message content that will be replaced with actual order data
+            • The scheduler runs every 30 minutes to check for templates that need to be sent
           </p>
           <p>
-            • Default templates: Day 0 (confirmation), Day 5 (first reminder), Day 10 (second reminder), Day 28 (final/overdue)
+            • Each template can only be sent once per order (tracked automatically)
           </p>
         </CardContent>
       </Card>

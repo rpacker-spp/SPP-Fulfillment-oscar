@@ -18064,10 +18064,13 @@ ${urls}`
   app.get('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
     try {
       const templates = await storage.getAllClickCollectSMSTemplates();
-      // Map triggerDay to dayOffset for frontend compatibility
+      // Map with all fields including new rule-based triggers
       const mappedTemplates = templates.map(t => ({
         ...t,
         dayOffset: t.triggerDay,
+        triggerStatus: t.triggerStatus || 'ready_for_collection',
+        delayAmount: t.delayAmount ?? t.triggerDay ?? 0,
+        delayUnit: t.delayUnit || 'days',
       }));
       res.json(mappedTemplates);
     } catch (error) {
@@ -18080,17 +18083,24 @@ ${urls}`
   app.post('/api/click-collect/sms-templates', isAuthenticated, async (req, res) => {
     try {
       const templateData = req.body;
-      // Map dayOffset to triggerDay for database
+      // Map fields for database, supporting both legacy and new rule-based fields
       const dbTemplateData = {
-        ...templateData,
-        triggerDay: templateData.dayOffset ?? templateData.triggerDay,
+        name: templateData.name,
+        content: templateData.content,
+        isActive: templateData.isActive,
+        triggerDay: templateData.delayAmount ?? templateData.dayOffset ?? templateData.triggerDay ?? 0,
+        triggerStatus: templateData.triggerStatus || 'ready_for_collection',
+        delayAmount: templateData.delayAmount ?? templateData.dayOffset ?? 0,
+        delayUnit: templateData.delayUnit || 'days',
       };
-      delete dbTemplateData.dayOffset;
       
       const template = await storage.createClickCollectSMSTemplate(dbTemplateData);
       res.json({
         ...template,
         dayOffset: template.triggerDay,
+        triggerStatus: template.triggerStatus || 'ready_for_collection',
+        delayAmount: template.delayAmount ?? template.triggerDay ?? 0,
+        delayUnit: template.delayUnit || 'days',
       });
     } catch (error) {
       console.error('Error creating SMS template:', error);
@@ -18104,11 +18114,20 @@ ${urls}`
       const { id } = req.params;
       const updates = req.body;
       
-      // Map dayOffset to triggerDay for database
-      const dbUpdates = { ...updates };
-      if ('dayOffset' in dbUpdates) {
-        dbUpdates.triggerDay = dbUpdates.dayOffset;
-        delete dbUpdates.dayOffset;
+      // Map fields for database
+      const dbUpdates: Record<string, any> = {};
+      if (updates.name !== undefined) dbUpdates.name = updates.name;
+      if (updates.content !== undefined) dbUpdates.content = updates.content;
+      if (updates.isActive !== undefined) dbUpdates.isActive = updates.isActive;
+      if (updates.triggerStatus !== undefined) dbUpdates.triggerStatus = updates.triggerStatus;
+      if (updates.delayUnit !== undefined) dbUpdates.delayUnit = updates.delayUnit;
+      if (updates.delayAmount !== undefined) {
+        dbUpdates.delayAmount = updates.delayAmount;
+        dbUpdates.triggerDay = updates.delayAmount; // Keep legacy field in sync
+      }
+      if (updates.dayOffset !== undefined) {
+        dbUpdates.triggerDay = updates.dayOffset;
+        dbUpdates.delayAmount = updates.dayOffset;
       }
       
       const template = await storage.updateClickCollectSMSTemplate(parseInt(id), dbUpdates);
@@ -18120,6 +18139,9 @@ ${urls}`
       res.json({
         ...template,
         dayOffset: template.triggerDay,
+        triggerStatus: template.triggerStatus || 'ready_for_collection',
+        delayAmount: template.delayAmount ?? template.triggerDay ?? 0,
+        delayUnit: template.delayUnit || 'days',
       });
     } catch (error) {
       console.error('Error updating SMS template:', error);
