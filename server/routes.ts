@@ -9032,17 +9032,6 @@ Date Calculation Details:
       // Use V3 addresses endpoint
       let url = `https://api-b2b.bigcommerce.com/api/v3/io/addresses?companyId=${companyId}&limit=100`;
       
-      console.log(`Making B2B addresses request:`, {
-        url,
-        method: 'GET',
-        headers: { 
-          'X-Auth-Token': b2bAccessToken ? 'SET (hidden)' : 'NOT SET',
-          'X-Store-Hash': storeHash ? 'SET (hidden)' : 'NOT SET',
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        }
-      });
-      
       const response = await fetch(url, {
         method: 'GET',
         headers: { 
