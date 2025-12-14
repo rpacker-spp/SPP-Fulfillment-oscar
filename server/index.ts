@@ -122,96 +122,7 @@ app.use((req, res, next) => {
     });
   }
 
-  // PRE-WARM CHROMIUM: Initialize browser in background (non-blocking)
-  // This ensures server startup isn't delayed by browser initialization
-  (async () => {
-    try {
-      console.log('🔥 Pre-warming Chromium browser for PDF generation (background)...');
-      const { launchBrowser, markChromiumPrewarmed } = await import('./services/chromium-manager');
-      
-      // Add 30-second timeout to prevent indefinite hanging
-      const timeoutPromise = new Promise<never>((_, reject) => 
-        setTimeout(() => reject(new Error('Chromium pre-warm timeout after 30s')), 30000)
-      );
-      
-      const browser = await Promise.race([launchBrowser(), timeoutPromise]);
-      await browser.close();
-      markChromiumPrewarmed();
-      console.log('✅ Chromium pre-warmed and ready for PDF generation');
-    } catch (error) {
-      console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);
-    }
-  })();
-
-  // Start invoice queue worker (processes invoice jobs reliably)
-  // Worker runs after Chromium pre-warm to ensure browser is available
-  try {
-    const { invoiceWorker } = await import('./services/invoice-worker');
-    await invoiceWorker.start();
-    shutdownManager.register('Invoice Worker', () => invoiceWorker.stop(), 5);
-    console.log('✅ Invoice queue worker started');
-  } catch (error) {
-    console.error('❌ Failed to start invoice queue worker:', error);
-  }
-
-  // Initialize webhook manager ONCE at startup (before routes)
-  try {
-    const { webhookManager } = await import('./services/webhook-manager');
-    await webhookManager.initialize();
-    console.log('✅ Webhook manager initialized successfully');
-  } catch (error) {
-    console.error('❌ Failed to initialize webhook manager:', error);
-  }
-
-  // Initialize Click & Collect scheduler
-  try {
-    const { clickCollectScheduler } = await import('./services/click-collect-scheduler');
-    clickCollectScheduler.start();
-    shutdownManager.register('Click & Collect Scheduler', () => clickCollectScheduler.stop(), 5);
-    console.log('✅ Click & Collect scheduler initialized successfully');
-  } catch (error) {
-    console.error('❌ Failed to initialize Click & Collect scheduler:', error);
-  }
-
-  // Initialize Click & Collect poller (10-minute interval backup for webhooks)
-  try {
-    const { clickCollectPoller } = await import('./services/click-collect-poller');
-    clickCollectPoller.start();
-    shutdownManager.register('Click & Collect Poller', () => clickCollectPoller.stop(), 5);
-    console.log('✅ Click & Collect poller initialized successfully');
-  } catch (error) {
-    console.error('❌ Failed to initialize Click & Collect poller:', error);
-  }
-
   const server = await registerRoutes(app);
-
-  // Start delayed order processor
-  try {
-    const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
-    delayedOrderProcessor.start();
-  } catch (error) {
-    console.error('❌ Failed to start delayed order processor:', error);
-  }
-
-  // Start invoice sweep service (fallback mechanism)
-  try {
-    const { invoiceSweepService } = await import('./services/invoice-sweep-service');
-    await invoiceSweepService.start();
-    shutdownManager.register('Invoice Sweep Service', () => invoiceSweepService.stop(), 5);
-    console.log('✅ Invoice sweep service started');
-  } catch (error) {
-    console.error('❌ Failed to start invoice sweep service:', error);
-  }
-
-  // Start B2B quote polling service (since B2B webhooks aren't available)
-  try {
-    const { B2BQuotePollingService } = await import('./services/b2b-quote-polling-service');
-    const pollingService = B2BQuotePollingService.getInstance();
-    await pollingService.start();
-    shutdownManager.register('B2B Quote Polling', () => pollingService.stop(), 5);
-  } catch (error) {
-    console.error('❌ Failed to start B2B quote polling service:', error);
-  }
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
     const status = err.status || err.statusCode || 500;
@@ -265,10 +176,103 @@ app.use((req, res, next) => {
   }, () => {
     log(`serving on port ${port}`);
     
-    // Initialize background sync scheduler
-    initializeBackgroundSync();
+    // Initialize all background services AFTER server is listening
+    // This ensures health checks pass quickly during deployment
+    initializeBackgroundServices();
   });
 })();
+
+// Initialize all background services (runs after server is listening)
+async function initializeBackgroundServices() {
+  // PRE-WARM CHROMIUM: Initialize browser in background (non-blocking)
+  (async () => {
+    try {
+      console.log('🔥 Pre-warming Chromium browser for PDF generation (background)...');
+      const { launchBrowser, markChromiumPrewarmed } = await import('./services/chromium-manager');
+      
+      const timeoutPromise = new Promise<never>((_, reject) => 
+        setTimeout(() => reject(new Error('Chromium pre-warm timeout after 30s')), 30000)
+      );
+      
+      const browser = await Promise.race([launchBrowser(), timeoutPromise]);
+      await browser.close();
+      markChromiumPrewarmed();
+      console.log('✅ Chromium pre-warmed and ready for PDF generation');
+    } catch (error) {
+      console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);
+    }
+  })();
+
+  // Start invoice queue worker
+  try {
+    const { invoiceWorker } = await import('./services/invoice-worker');
+    await invoiceWorker.start();
+    shutdownManager.register('Invoice Worker', () => invoiceWorker.stop(), 5);
+    console.log('✅ Invoice queue worker started');
+  } catch (error) {
+    console.error('❌ Failed to start invoice queue worker:', error);
+  }
+
+  // Initialize webhook manager
+  try {
+    const { webhookManager } = await import('./services/webhook-manager');
+    await webhookManager.initialize();
+    console.log('✅ Webhook manager initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize webhook manager:', error);
+  }
+
+  // Initialize Click & Collect scheduler
+  try {
+    const { clickCollectScheduler } = await import('./services/click-collect-scheduler');
+    clickCollectScheduler.start();
+    shutdownManager.register('Click & Collect Scheduler', () => clickCollectScheduler.stop(), 5);
+    console.log('✅ Click & Collect scheduler initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Click & Collect scheduler:', error);
+  }
+
+  // Initialize Click & Collect poller
+  try {
+    const { clickCollectPoller } = await import('./services/click-collect-poller');
+    clickCollectPoller.start();
+    shutdownManager.register('Click & Collect Poller', () => clickCollectPoller.stop(), 5);
+    console.log('✅ Click & Collect poller initialized successfully');
+  } catch (error) {
+    console.error('❌ Failed to initialize Click & Collect poller:', error);
+  }
+
+  // Start delayed order processor
+  try {
+    const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
+    delayedOrderProcessor.start();
+  } catch (error) {
+    console.error('❌ Failed to start delayed order processor:', error);
+  }
+
+  // Start invoice sweep service
+  try {
+    const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+    await invoiceSweepService.start();
+    shutdownManager.register('Invoice Sweep Service', () => invoiceSweepService.stop(), 5);
+    console.log('✅ Invoice sweep service started');
+  } catch (error) {
+    console.error('❌ Failed to start invoice sweep service:', error);
+  }
+
+  // Start B2B quote polling service
+  try {
+    const { B2BQuotePollingService } = await import('./services/b2b-quote-polling-service');
+    const pollingService = B2BQuotePollingService.getInstance();
+    await pollingService.start();
+    shutdownManager.register('B2B Quote Polling', () => pollingService.stop(), 5);
+  } catch (error) {
+    console.error('❌ Failed to start B2B quote polling service:', error);
+  }
+
+  // Initialize background sync scheduler
+  initializeBackgroundSync();
+}
 
 // Background sync scheduler
 async function initializeBackgroundSync() {
