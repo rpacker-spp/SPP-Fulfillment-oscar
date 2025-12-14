@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
-import { Settings, MessageSquare, ArrowLeft, Save, Download } from 'lucide-react';
+import { Settings, MessageSquare, ArrowLeft, Save } from 'lucide-react';
 import { Link } from 'wouter';
 
 interface SMSTemplate {
@@ -150,25 +150,6 @@ export default function ClickCollectSettings() {
     },
   });
 
-  const backfillMutation = useMutation({
-    mutationFn: async (startDate: string) => {
-      return apiRequest('POST', '/api/click-collect/backfill', { startDate });
-    },
-    onSuccess: (data: any) => {
-      toast({
-        title: 'Backfill complete',
-        description: data.message || `Imported ${data.newOrders} Click & Collect orders`,
-      });
-    },
-    onError: (error: any) => {
-      toast({
-        title: 'Backfill failed',
-        description: error.message,
-        variant: 'destructive',
-      });
-    },
-  });
-
   const handleEdit = (template: SMSTemplate) => {
     setEditingTemplate(template);
     setFormData({
@@ -261,41 +242,6 @@ export default function ClickCollectSettings() {
               : 'Master switch is OFF. All SMS notifications are paused regardless of individual template settings.'}
           </CardDescription>
         </CardHeader>
-      </Card>
-
-      <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Download className="h-5 w-5 text-blue-600" />
-            Import Historical Orders
-          </CardTitle>
-          <CardDescription>
-            Import all Ship to Store / Click & Collect orders from October 22, 2025 onwards
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            onClick={() => backfillMutation.mutate('2025-10-22T00:00:00Z')}
-            disabled={backfillMutation.isPending}
-            data-testid="button-backfill-orders"
-          >
-            {backfillMutation.isPending ? (
-              <>
-                <Settings className="h-4 w-4 mr-2 animate-spin" />
-                Importing Orders...
-              </>
-            ) : (
-              <>
-                <Download className="h-4 w-4 mr-2" />
-                Import Orders from Oct 22
-              </>
-            )}
-          </Button>
-          <p className="text-xs text-gray-500 mt-2">
-            This will scan all orders since October 22 and create Click & Collect records for Ship to Store orders.
-            Existing orders won't be duplicated.
-          </p>
-        </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
