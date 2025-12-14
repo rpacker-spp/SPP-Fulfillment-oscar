@@ -131,6 +131,25 @@ export default function ClickCollectSettings() {
     },
   });
 
+  const toggleTemplateMutation = useMutation({
+    mutationFn: async ({ id, isActive }: { id: number; isActive: boolean }) => {
+      return apiRequest('PATCH', `/api/click-collect/sms-templates/${id}`, { isActive });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/sms-templates'] });
+      toast({
+        title: variables.isActive ? 'Template enabled' : 'Template disabled',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to update template',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
   const backfillMutation = useMutation({
     mutationFn: async (startDate: string) => {
       return apiRequest('POST', '/api/click-collect/backfill', { startDate });
@@ -238,8 +257,8 @@ export default function ClickCollectSettings() {
           </CardTitle>
           <CardDescription>
             {smsEnabledSetting
-              ? 'All automated SMS reminders are currently active. Toggle off to disable all notifications.'
-              : 'SMS notifications are currently disabled. No automated reminders will be sent.'}
+              ? 'Master switch is ON. Individual templates below can be enabled/disabled separately.'
+              : 'Master switch is OFF. All SMS notifications are paused regardless of individual template settings.'}
           </CardDescription>
         </CardHeader>
       </Card>
@@ -421,7 +440,7 @@ export default function ClickCollectSettings() {
                   <TableRow>
                     <TableHead>Name</TableHead>
                     <TableHead>Trigger Rule</TableHead>
-                    <TableHead>Status</TableHead>
+                    <TableHead>Enabled</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -433,11 +452,21 @@ export default function ClickCollectSettings() {
                         {formatTriggerRule(template)}
                       </TableCell>
                       <TableCell>
-                        {template.isActive ? (
-                          <span className="text-green-600 text-sm">Active</span>
-                        ) : (
-                          <span className="text-gray-400 text-sm">Inactive</span>
-                        )}
+                        <div
+                          className="relative inline-flex h-5 w-9 items-center rounded-full cursor-pointer"
+                          style={{
+                            backgroundColor: template.isActive ? 'hsl(142, 76%, 36%)' : 'hsl(0, 0%, 80%)',
+                          }}
+                          onClick={() => toggleTemplateMutation.mutate({ id: template.id, isActive: !template.isActive })}
+                          data-testid={`switch-template-active-${template.id}`}
+                        >
+                          <span
+                            className="inline-block h-3.5 w-3.5 transform rounded-full bg-white transition"
+                            style={{
+                              transform: template.isActive ? 'translateX(18px)' : 'translateX(3px)',
+                            }}
+                          />
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex gap-2">
