@@ -5907,11 +5907,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           bigCommerceOrdersCreated = allOrders.length;
           console.log(`Found ${bigCommerceOrdersCreated} total BigCommerce orders created between ${fromDate} and ${toDate} (${page - 1} pages fetched)`);
         } else {
-          console.log('Missing BigCommerce credentials:', { 
-            hasClientId: !!clientId, 
-            hasAccessToken: !!accessToken, 
-            hasStoreHash: !!storeHash 
-          });
+          console.log('BigCommerce credentials not configured');
         }
       } catch (error) {
         console.error('Error fetching BigCommerce orders count:', error);
