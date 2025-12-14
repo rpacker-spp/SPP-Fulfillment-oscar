@@ -1,16 +1,18 @@
 import { invoiceQueueService } from './invoice-queue-service';
 import { sendInvoice } from './invoice-service';
-import { launchBrowser, isChromiumPrewarmed } from './chromium-manager';
+import { launchBrowser, isChromiumPrewarmed, cleanupOrphanedChromium } from './chromium-manager';
 import { InvoiceJob } from '@shared/schema';
 
 const POLL_INTERVAL_MS = 10 * 1000; // 10 seconds
 const CHROMIUM_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
+const CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 class InvoiceWorker {
   private isRunning = false;
   private pollTimer: NodeJS.Timeout | null = null;
   private chromiumReady = false;
   private chromiumCheckTimer: NodeJS.Timeout | null = null;
+  private cleanupTimer: NodeJS.Timeout | null = null;
   private processingCount = 0;
   private maxConcurrent = 1; // Process one at a time to avoid Chromium contention
 
@@ -34,6 +36,7 @@ class InvoiceWorker {
 
     this.startPolling();
     this.startChromiumHealthCheck();
+    this.startOrphanedProcessCleanup();
 
     console.log('✅ Invoice worker started successfully');
   }
@@ -49,6 +52,11 @@ class InvoiceWorker {
     if (this.chromiumCheckTimer) {
       clearInterval(this.chromiumCheckTimer);
       this.chromiumCheckTimer = null;
+    }
+    
+    if (this.cleanupTimer) {
+      clearInterval(this.cleanupTimer);
+      this.cleanupTimer = null;
     }
 
     console.log('🛑 Invoice worker stopped');
@@ -78,6 +86,8 @@ class InvoiceWorker {
     } catch (error: any) {
       this.chromiumReady = false;
       console.warn('⚠️ Chromium not ready:', error.message);
+      // Immediately cleanup orphaned processes when Chromium fails
+      cleanupOrphanedChromium();
       return false;
     }
   }
@@ -88,6 +98,15 @@ class InvoiceWorker {
         await this.checkChromiumReadiness();
       }
     }, CHROMIUM_CHECK_INTERVAL_MS);
+  }
+
+  private startOrphanedProcessCleanup(): void {
+    // Periodically check for and clean up orphaned Chromium processes
+    this.cleanupTimer = setInterval(() => {
+      if (this.isRunning) {
+        cleanupOrphanedChromium();
+      }
+    }, CLEANUP_INTERVAL_MS);
   }
 
   private startPolling(): void {
@@ -191,6 +210,8 @@ class InvoiceWorker {
       if (errorMessage.includes('Chromium') || errorMessage.includes('browser') || errorMessage.includes('TimeoutError')) {
         this.chromiumReady = false;
         console.log('🔴 Chromium marked as not ready due to error');
+        // Immediately cleanup orphaned processes when Chromium fails
+        cleanupOrphanedChromium();
       }
 
       await invoiceQueueService.markFailed(

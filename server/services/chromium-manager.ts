@@ -3,6 +3,46 @@ import type { Browser } from 'puppeteer';
 import { execSync } from 'child_process';
 
 let isInitializing = false;
+let orphanedBrowserCount = 0;
+
+/**
+ * Cleanup orphaned Chromium processes that may have been left behind
+ * after timeouts or crashes. Should be called sparingly.
+ */
+export function cleanupOrphanedChromium(): void {
+  try {
+    // Count chromium processes owned by current user
+    const countResult = execSync('pgrep -c -f "chromium" 2>/dev/null || echo "0"', {
+      encoding: 'utf8',
+      timeout: 5000
+    }).trim();
+    
+    const processCount = parseInt(countResult, 10) || 0;
+    
+    // If there are more than 5 chromium processes, something is wrong
+    if (processCount > 5) {
+      console.warn(`⚠️ Found ${processCount} Chromium processes, cleaning up orphans...`);
+      orphanedBrowserCount++;
+      
+      // Kill all chromium processes (aggressive cleanup)
+      try {
+        execSync('pkill -9 -f "chromium" 2>/dev/null || true', {
+          timeout: 5000,
+          stdio: 'ignore'
+        });
+        console.log('✅ Orphaned Chromium processes killed');
+      } catch {
+        // Ignore kill errors
+      }
+    }
+  } catch (error) {
+    // Ignore errors in cleanup - it's best effort
+  }
+}
+
+export function getOrphanedBrowserCount(): number {
+  return orphanedBrowserCount;
+}
 let initializationPromise: Promise<void> | null = null;
 let chromiumPath: string | null = null;
 let chromiumPrewarmed = false;
@@ -68,25 +108,7 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 3: Check Playwright installed Chromium (production)
-      const playwrightPaths = [
-        `${process.env.HOME}/.cache/ms-playwright/chromium-1194/chrome-linux/chrome`,
-        `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell`,
-        '/home/runner/.cache/ms-playwright/chromium-1194/chrome-linux/chrome',
-      ];
-      
-      for (const path of playwrightPaths) {
-        try {
-          execSync(`test -x "${path}"`, { stdio: 'ignore' });
-          chromiumPath = path;
-          console.log(`✅ Found Playwright Chromium at: ${chromiumPath}`);
-          return;
-        } catch {
-          // Path doesn't exist, try next
-        }
-      }
-      
-      // Strategy 4: Check common Nix store paths
+      // Strategy 3: Check common Nix store paths
       const nixPaths = [
         '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium-browser',
         '/usr/bin/chromium-browser',
@@ -104,7 +126,7 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 4: Let Puppeteer find its own browser
+      // Strategy 4: Let Puppeteer find its own browser (fallback)
       console.log('ℹ️ No Chromium found, will let Puppeteer use bundled browser...');
       chromiumPath = 'auto';
       

@@ -216,7 +216,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const { execSync } = await import('child_process');
       const fs = await import('fs');
-      const path = await import('path');
+      const { isChromiumPrewarmed } = await import('./services/chromium-manager');
       
       // Check environment and paths WITHOUT launching browser
       const diagnostics: any = {
@@ -224,50 +224,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
         environment: process.env.NODE_ENV,
         home: process.env.HOME,
         user: process.env.USER,
-        playwrightPath: process.env.PLAYWRIGHT_BROWSERS_PATH,
-        paths: {}
+        chromiumPrewarmed: isChromiumPrewarmed()
       };
       
-      // Check common Playwright paths
-      const playwrightPaths = [
-        `${process.env.HOME}/.cache/ms-playwright`,
-        '/home/runner/.cache/ms-playwright',
-        '/home/runner/workspace/.cache/ms-playwright',
-        `${process.cwd()}/.cache/ms-playwright`
-      ];
-      
-      for (const p of playwrightPaths) {
-        try {
-          const exists = fs.existsSync(p);
-          let chromiumVersion = null;
-          if (exists) {
-            const contents = fs.readdirSync(p);
-            chromiumVersion = contents.filter(c => c.startsWith('chromium'));
-          }
-          diagnostics.paths[p] = { exists, chromiumVersion };
-        } catch (e: any) {
-          diagnostics.paths[p] = { error: e.message };
-        }
-      }
-      
-      // Check system chromium
+      // Check system chromium (primary method)
       try {
         const whichResult = execSync('which chromium-browser || which chromium 2>/dev/null || echo "not found"', { 
           encoding: 'utf8',
           timeout: 5000
         }).trim();
         diagnostics.systemChromium = whichResult;
+        diagnostics.systemChromiumExists = whichResult !== 'not found' && fs.existsSync(whichResult);
       } catch (e: any) {
         diagnostics.systemChromium = 'error: ' + e.message;
-      }
-      
-      // Check if Playwright executable path is available
-      try {
-        const playwright = await import('playwright');
-        diagnostics.playwrightExecutablePath = playwright.chromium.executablePath();
-        diagnostics.playwrightExecutableExists = fs.existsSync(diagnostics.playwrightExecutablePath);
-      } catch (e: any) {
-        diagnostics.playwrightError = e.message;
+        diagnostics.systemChromiumExists = false;
       }
       
       // Optional: Try to launch browser if ?launch=true
@@ -284,8 +254,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
+      // Health is based on Nix Chromium availability and prewarm status
+      const isHealthy = diagnostics.systemChromiumExists || diagnostics.chromiumPrewarmed;
+      
       res.json({
-        status: diagnostics.playwrightExecutableExists ? 'healthy' : 'unhealthy',
+        status: isHealthy ? 'healthy' : 'unhealthy',
         diagnostics
       });
     } catch (error) {
