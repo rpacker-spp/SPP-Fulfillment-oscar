@@ -8,7 +8,7 @@ packages = ["jq", "chromium", "glib", "gtk3", "nss", "alsa-lib", "mesa", "xorg.l
 
 [deployment]
 deploymentTarget = "gce"
-build = ["sh", "-c", "./scripts/build-with-playwright.sh"]
+build = ["npm", "run", "build"]
 run = ["npm", "run", "start"]
 
 [[ports]]

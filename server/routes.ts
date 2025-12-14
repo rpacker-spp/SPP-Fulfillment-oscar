@@ -6476,8 +6476,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Tanda API test endpoint
   app.get('/api/roster/test', isAuthenticated, async (req, res) => {
     try {
-      console.log('Testing Tanda API with token:', process.env.TANDA_API_TOKEN ? 'Token present' : 'No token');
-      
       const tandaResponse = await fetch('https://my.tanda.co/api/v2/users/me', {
         headers: {
           'Authorization': `Bearer ${process.env.TANDA_API_TOKEN}`,
