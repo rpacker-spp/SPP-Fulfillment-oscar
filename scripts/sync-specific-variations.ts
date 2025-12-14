@@ -6,7 +6,8 @@
  */
 
 import { db } from "../server/db";
-import { sql } from "drizzle-orm";
+import { products } from "../shared/schema";
+import { eq, sql } from "drizzle-orm";
 
 async function syncSpecificVariations() {
   try {
@@ -65,10 +66,13 @@ async function syncSpecificVariations() {
       
       for (const variation of variations) {
         try {
-          // Check if already exists
-          const existsQuery = `SELECT COUNT(*) as count FROM products WHERE sku = '${variation.sku.replace(/'/g, "''")}'`;
-          const existsResult = await db.execute(sql.raw(existsQuery));
-          const exists = parseInt(existsResult.rows[0].count) > 0;
+          // Check if already exists using Drizzle query builder
+          const existingProducts = await db
+            .select({ count: sql<number>`count(*)` })
+            .from(products)
+            .where(eq(products.sku, variation.sku));
+          
+          const exists = existingProducts[0]?.count > 0;
           
           if (exists) {
             console.log(`     ⚠️ SKU "${variation.sku}" already exists`);
@@ -83,44 +87,27 @@ async function syncSpecificVariations() {
               .join(', ');
           }
           
-          // Use a simple integer for bigcommerce_id (just the variation ID)
-          const bigcommerceId = variation.id.toString();
-          const escapedName = `${mainProduct.name} - ${variantDescription}`.replace(/'/g, "''");
-          const escapedSku = variation.sku.replace(/'/g, "''");
-          const escapedDesc = (mainProduct.description || '').replace(/'/g, "''");
-          const binPickingNum = variation.bin_picking_number ? 
-            `'${variation.bin_picking_number.replace(/'/g, "''")}'` : 'NULL';
-          
-          // Insert variation as a product
-          const insertQuery = `
-            INSERT INTO products (
-              bigcommerce_id, name, sku, description, price, sale_price, 
-              inventory_level, upc, gtin, bin_picking_number, images, 
-              custom_url, variant_options, last_synced_at, 
-              bigcommerce_modified_at, is_active, created_at, updated_at
-            ) VALUES (
-              '${bigcommerceId}',
-              '${escapedName}',
-              '${escapedSku}',
-              '${escapedDesc}',
-              '${variation.price?.toString() || '0'}',
-              ${variation.sale_price ? `'${variation.sale_price.toString()}'` : 'NULL'},
-              '${variation.inventory_level || 0}',
-              ${variation.upc ? `'${variation.upc.replace(/'/g, "''")}'` : 'NULL'},
-              ${variation.gtin ? `'${variation.gtin.replace(/'/g, "''")}'` : 'NULL'},
-              ${binPickingNum},
-              '${JSON.stringify(variation.image_url ? [{ url_standard: variation.image_url }] : []).replace(/'/g, "''")}',
-              NULL,
-              '${JSON.stringify(variation.option_values || []).replace(/'/g, "''")}',
-              NOW(),
-              ${variation.date_modified ? `'${variation.date_modified}'` : 'NULL'},
-              true,
-              NOW(),
-              NOW()
-            )
-          `;
-          
-          await db.execute(sql.raw(insertQuery));
+          // Insert variation as a product using Drizzle query builder
+          await db.insert(products).values({
+            bigcommerceId: variation.id,
+            name: `${mainProduct.name} - ${variantDescription}`,
+            sku: variation.sku,
+            description: mainProduct.description || '',
+            price: variation.price?.toString() || '0',
+            salePrice: variation.sale_price?.toString() || null,
+            inventoryLevel: variation.inventory_level || 0,
+            upc: variation.upc || null,
+            gtin: variation.gtin || null,
+            binPickingNumber: variation.bin_picking_number || null,
+            images: variation.image_url ? [{ url_standard: variation.image_url }] : [],
+            customUrl: null,
+            variantOptions: variation.option_values || [],
+            lastSyncedAt: new Date(),
+            bigcommerceModifiedAt: variation.date_modified ? new Date(variation.date_modified) : null,
+            isActive: true,
+            createdAt: new Date(),
+            updatedAt: new Date(),
+          });
           
           console.log(`     ✅ Added: SKU="${variation.sku}", Bin="${variation.bin_picking_number || 'NOT SET'}"`);
           totalAdded++;
@@ -135,15 +122,17 @@ async function syncSpecificVariations() {
     
     console.log(`\n📊 Results: ${totalAdded} variations added successfully`);
     
-    // Test our target SKUs
+    // Test our target SKUs using Drizzle query builder
     console.log(`\n🔍 Testing target SKUs:`);
     for (const testSku of ['195-GEN', '195-HCC', '11083', '11966']) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db
+        .select({ sku: products.sku, binPickingNumber: products.binPickingNumber })
+        .from(products)
+        .where(eq(products.sku, testSku));
       
-      if (testResult.rows.length > 0) {
-        const product = testResult.rows[0];
-        console.log(`   ✅ ${testSku}: Bin="${product.bin_picking_number || 'NOT SET'}"`);
+      if (testResult.length > 0) {
+        const product = testResult[0];
+        console.log(`   ✅ ${testSku}: Bin="${product.binPickingNumber || 'NOT SET'}"`);
       } else {
         console.log(`   ❌ Still missing: ${testSku}`);
       }
