@@ -7935,8 +7935,6 @@ Date Calculation Details:
       
       console.log('=== B2B Get Available Shipping Rates Request (Fallback) ===');
       console.log('Endpoint:', endpoint);
-      console.log('Auth Token Present:', !!b2bAccessToken);
-      console.log('Store Hash Present:', !!storeHash);
       console.log('Cart mapping attempted:', cartMappingFound);
       console.log('Cart ID found:', cartId);
       
@@ -8236,8 +8234,6 @@ Date Calculation Details:
       const endpoint = 'https://api-b2b.bigcommerce.com/api/v3/io/rfq/custom/shipping-methods';
       console.log('🚀 USING CORRECT B2B EDITION API:');
       console.log('- Endpoint:', endpoint);
-      console.log('- Auth Token Present:', !!b2bAccessToken);
-      console.log('- Store Hash Present:', !!storeHash);
       
       const response = await fetch(endpoint, {
         headers: {
