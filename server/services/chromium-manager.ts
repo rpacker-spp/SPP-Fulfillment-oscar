@@ -68,7 +68,25 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 3: Check common Nix store paths
+      // Strategy 3: Check Playwright installed Chromium (production)
+      const playwrightPaths = [
+        `${process.env.HOME}/.cache/ms-playwright/chromium-1194/chrome-linux/chrome`,
+        `${process.env.HOME}/.cache/ms-playwright/chromium_headless_shell-1194/chrome-linux/headless_shell`,
+        '/home/runner/.cache/ms-playwright/chromium-1194/chrome-linux/chrome',
+      ];
+      
+      for (const path of playwrightPaths) {
+        try {
+          execSync(`test -x "${path}"`, { stdio: 'ignore' });
+          chromiumPath = path;
+          console.log(`✅ Found Playwright Chromium at: ${chromiumPath}`);
+          return;
+        } catch {
+          // Path doesn't exist, try next
+        }
+      }
+      
+      // Strategy 4: Check common Nix store paths
       const nixPaths = [
         '/nix/store/zi4f80l169xlmivz8vja8wlphq74qqk0-chromium-125.0.6422.141/bin/chromium-browser',
         '/usr/bin/chromium-browser',

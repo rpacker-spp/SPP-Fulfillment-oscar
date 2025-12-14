@@ -54,6 +54,16 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Helper to resolve public assets correctly in both dev and production
+  // In production (Reserved VM), files are at dist/public relative to the bundle
+  // In development, files are at ./public relative to cwd
+  const resolvePublicAsset = (filename: string): string => {
+    if (process.env.NODE_ENV === "production") {
+      return path.resolve(import.meta.dirname, "public", filename);
+    }
+    return path.resolve(process.cwd(), "public", filename);
+  };
+
   // Serve PWA files with correct MIME types before other middleware
   
   // Recovery service worker - NEVER cache this
@@ -63,8 +73,7 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    const swPath = path.resolve(process.cwd(), "public", "sw-recovery.js");
-    res.sendFile(swPath);
+    res.sendFile(resolvePublicAsset("sw-recovery.js"));
   });
 
   // Recovery page - NEVER cache this
@@ -73,23 +82,20 @@ app.use((req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
     res.setHeader('Pragma', 'no-cache');
     res.setHeader('Expires', '0');
-    const recoveryPath = path.resolve(process.cwd(), "public", "recovery.html");
-    res.sendFile(recoveryPath);
+    res.sendFile(resolvePublicAsset("recovery.html"));
   });
   
   app.get('/sw.js', (req, res) => {
     res.setHeader('Content-Type', 'application/javascript');
     res.setHeader('Service-Worker-Allowed', '/');
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    const swPath = path.resolve(process.cwd(), "public", "sw.js");
-    res.sendFile(swPath);
+    res.sendFile(resolvePublicAsset("sw.js"));
   });
 
   app.get('/manifest.json', (req, res) => {
     res.setHeader('Content-Type', 'application/json');
     res.setHeader('Cache-Control', 'no-cache');
-    const manifestPath = path.resolve(process.cwd(), "public", "manifest.json");
-    res.sendFile(manifestPath);
+    res.sendFile(resolvePublicAsset("manifest.json"));
   });
 
   // Add cache control headers for static assets in production
@@ -180,8 +186,12 @@ app.use((req, res, next) => {
   const server = await registerRoutes(app);
 
   // Start delayed order processor
-  const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
-  delayedOrderProcessor.start();
+  try {
+    const { delayedOrderProcessor } = await import('./services/delayed-order-processor');
+    delayedOrderProcessor.start();
+  } catch (error) {
+    console.error('❌ Failed to start delayed order processor:', error);
+  }
 
   // Start invoice sweep service (fallback mechanism)
   try {
@@ -224,7 +234,13 @@ app.use((req, res, next) => {
       throw error;
     }
   } else {
-    serveStatic(app);
+    try {
+      serveStatic(app);
+      console.log('✅ Static file serving initialized');
+    } catch (error) {
+      console.error('❌ Failed to initialize static file serving:', error);
+      throw error; // This is critical - can't serve frontend without it
+    }
   }
 
   // ALWAYS serve the app on port 5000
