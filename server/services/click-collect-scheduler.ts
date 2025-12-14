@@ -2,10 +2,10 @@ import { clickCollectSMSService } from './click-collect-sms';
 
 export class ClickCollectScheduler {
   private interval: NodeJS.Timeout | null = null;
-  private readonly CHECK_INTERVAL = 24 * 60 * 60 * 1000; // 24 hours
+  private readonly CHECK_INTERVAL = 30 * 60 * 1000; // 30 minutes - to support hour-based triggers
 
   async start() {
-    console.log('📅 Starting Click & Collect reminder scheduler (daily)');
+    console.log('📅 Starting Click & Collect reminder scheduler (every 30 minutes)');
 
     // Wait for SMS service to be fully initialized before processing
     await clickCollectSMSService.waitForInit();
@@ -13,7 +13,7 @@ export class ClickCollectScheduler {
     // Run immediately on startup (after service is ready)
     this.processReminders();
 
-    // Run daily
+    // Run every 30 minutes to support hour-based triggers
     this.interval = setInterval(() => {
       this.processReminders();
     }, this.CHECK_INTERVAL);

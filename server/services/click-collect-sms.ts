@@ -6,6 +6,10 @@ interface SMSTemplate {
   name: string;
   content: string;
   triggerDay: number;
+  triggerStatus: string;
+  delayAmount: number;
+  delayUnit: string;
+  isActive: boolean | null;
 }
 
 interface ClickCollectOrder {
@@ -18,8 +22,10 @@ interface ClickCollectOrder {
   status: string;
   isDownstairs: boolean | null;
   remindersSent: number | null;
+  sentTemplateIds: number[] | null;
   createdAt: Date;
   readyForCollectionAt?: Date | null;
+  collectedAt?: Date | null;
 }
 
 export class ClickCollectSMSService {
@@ -76,7 +82,8 @@ export class ClickCollectSMSService {
   async sendNotification(
     phoneNumber: string,
     message: string,
-    orderId?: number
+    orderId?: number,
+    templateId?: number
   ): Promise<{ success: boolean; message?: string }> {
     if (!this.smsClient) {
       console.warn('⚠️ SMSGlobal not available - cannot send SMS');
@@ -100,6 +107,7 @@ export class ClickCollectSMSService {
       if (orderId) {
         await storage.createClickCollectSmsLog({
           orderId,
+          templateId: templateId || null,
           phoneNumber: normalizedPhone,
           message,
           status: result.success ? 'sent' : 'failed',
@@ -118,6 +126,7 @@ export class ClickCollectSMSService {
       if (orderId) {
         await storage.createClickCollectSmsLog({
           orderId,
+          templateId: templateId || null,
           phoneNumber,
           message,
           status: 'failed',
@@ -127,6 +136,31 @@ export class ClickCollectSMSService {
       }
 
       return { success: false, message: error.message };
+    }
+  }
+
+  private convertDelayToMs(amount: number, unit: string): number {
+    switch (unit) {
+      case 'minutes':
+        return amount * 60 * 1000;
+      case 'hours':
+        return amount * 60 * 60 * 1000;
+      case 'days':
+        return amount * 24 * 60 * 60 * 1000;
+      default:
+        return amount * 24 * 60 * 60 * 1000;
+    }
+  }
+
+  private getStatusTimestamp(order: ClickCollectOrder, triggerStatus: string): Date | null {
+    switch (triggerStatus) {
+      case 'ready_for_collection':
+      case 'overdue':
+        return order.readyForCollectionAt ? new Date(order.readyForCollectionAt) : null;
+      case 'collected':
+        return order.collectedAt ? new Date(order.collectedAt) : null;
+      default:
+        return null;
     }
   }
 
@@ -144,9 +178,15 @@ export class ClickCollectSMSService {
       return { success: false, message: 'Order not found' };
     }
 
-    if (currentOrder.status !== 'ready_for_collection' && currentOrder.status !== 'overdue') {
-      console.log(`⏭️ Order ${order.orderNumber} status is ${currentOrder.status} - skipping SMS`);
-      return { success: false, message: `Order status is ${currentOrder.status} - SMS not sent` };
+    const sentTemplateIds = currentOrder.sentTemplateIds || [];
+    if (sentTemplateIds.includes(template.id)) {
+      console.log(`⏭️ Template ${template.name} already sent to order ${order.orderNumber} - skipping`);
+      return { success: false, message: 'Template already sent' };
+    }
+
+    if (currentOrder.status !== template.triggerStatus) {
+      console.log(`⏭️ Order ${order.orderNumber} status is ${currentOrder.status}, template requires ${template.triggerStatus} - skipping SMS`);
+      return { success: false, message: `Order status mismatch - SMS not sent` };
     }
 
     const message = this.buildMessageFromTemplate(template.content, order);
@@ -154,13 +194,18 @@ export class ClickCollectSMSService {
     const result = await this.sendNotification(
       order.customerPhone,
       message,
-      order.id
+      order.id,
+      template.id
     );
 
     if (result.success) {
       const currentRemindersSent = order.remindersSent ?? 0;
+      const updatedTemplateIds = [...sentTemplateIds, template.id];
+      
       await storage.updateClickCollectOrder(order.id, {
         remindersSent: currentRemindersSent + 1,
+        sentTemplateIds: updatedTemplateIds,
+        lastReminderSentAt: new Date(),
       });
 
       await storage.createClickCollectActivity({
@@ -169,7 +214,7 @@ export class ClickCollectSMSService {
         performedByEmail: 'system',
         details: {
           smsTemplate: template.name,
-          smsContent: this.buildMessageFromTemplate(template.content, order),
+          smsContent: message,
         },
       });
     }
@@ -190,71 +235,108 @@ export class ClickCollectSMSService {
       }
 
       const templates = await storage.getClickCollectSmsTemplates();
+      const activeTemplates = templates.filter((t: SMSTemplate) => t.isActive !== false);
       
-      if (templates.length === 0) {
-        console.log('ℹ️ No SMS templates configured');
+      if (activeTemplates.length === 0) {
+        console.log('ℹ️ No active SMS templates configured');
         return;
       }
 
+      const templatesByStatus = activeTemplates.reduce((acc: Record<string, SMSTemplate[]>, t: SMSTemplate) => {
+        const status = t.triggerStatus || 'ready_for_collection';
+        if (!acc[status]) acc[status] = [];
+        acc[status].push(t);
+        return acc;
+      }, {});
+
+      console.log(`📋 Active templates by status: ${Object.entries(templatesByStatus).map(([s, t]) => `${s}(${(t as SMSTemplate[]).length})`).join(', ')}`);
+
       const orders = await storage.getClickCollectOrders();
-      const activeOrders = orders.filter(
-        (o: ClickCollectOrder) => 
-          (o.status === 'ready_for_collection' || o.status === 'overdue') && 
-          o.customerPhone
+      
+      const relevantStatuses = Object.keys(templatesByStatus);
+      const relevantOrders = orders.filter(
+        (o: ClickCollectOrder) => relevantStatuses.includes(o.status) && o.customerPhone
       );
 
-      console.log(`📋 Found ${activeOrders.length} active orders to check`);
+      console.log(`📋 Found ${relevantOrders.length} orders with phone numbers in relevant statuses`);
 
-      for (const order of activeOrders) {
+      for (const order of relevantOrders) {
         const orderData = await storage.getClickCollectOrder(order.id);
-        if (!orderData?.readyForCollectionAt) {
-          console.log(`⏭️ Skipping order ${order.orderNumber} - no readyForCollectionAt timestamp`);
-          continue;
-        }
+        if (!orderData) continue;
 
-        const daysSinceReady = Math.floor(
-          (Date.now() - new Date(orderData.readyForCollectionAt).getTime()) / (1000 * 60 * 60 * 24)
-        );
+        const statusTemplates = templatesByStatus[order.status] || [];
+        const sentTemplateIds = orderData.sentTemplateIds || [];
 
-        for (const template of templates) {
-          if (template.triggerDay === 0) {
+        for (const template of statusTemplates) {
+          if (template.delayAmount === 0 && template.triggerStatus === 'ready_for_collection') {
             continue;
           }
 
-          const shouldSend = 
-            template.triggerDay === daysSinceReady &&
-            (order.remindersSent || 0) < 4;
+          if (sentTemplateIds.includes(template.id)) {
+            continue;
+          }
 
-          if (shouldSend) {
+          const statusTimestamp = this.getStatusTimestamp(orderData as ClickCollectOrder, template.triggerStatus);
+          if (!statusTimestamp) {
+            console.log(`⏭️ Skipping order ${order.orderNumber} - no timestamp for ${template.triggerStatus}`);
+            continue;
+          }
+
+          const elapsedMs = Date.now() - statusTimestamp.getTime();
+          const requiredDelayMs = this.convertDelayToMs(template.delayAmount, template.delayUnit);
+
+          if (elapsedMs >= requiredDelayMs) {
+            const elapsedFormatted = this.formatElapsed(elapsedMs, template.delayUnit);
             console.log(
-              `📤 Sending ${template.name} to order ${order.orderNumber} (${daysSinceReady} days since ready)`
+              `📤 Sending "${template.name}" to order ${order.orderNumber} (${elapsedFormatted} since ${template.triggerStatus})`
             );
 
-            await this.sendOrderReminder(order as any, template);
+            await this.sendOrderReminder(orderData as ClickCollectOrder, template);
           }
         }
 
-        if (daysSinceReady > 28 && order.status !== 'overdue') {
-          await storage.updateClickCollectOrder(order.id, {
-            status: 'overdue',
-          });
+        if (order.status === 'ready_for_collection') {
+          const readyTimestamp = orderData.readyForCollectionAt;
+          if (readyTimestamp) {
+            const daysSinceReady = Math.floor(
+              (Date.now() - new Date(readyTimestamp).getTime()) / (1000 * 60 * 60 * 24)
+            );
+            
+            if (daysSinceReady > 28) {
+              await storage.updateClickCollectOrder(order.id, {
+                status: 'overdue',
+              });
 
-          await storage.createClickCollectActivity({
-            orderId: order.id,
-            action: 'marked_overdue',
-            performedByEmail: 'system',
-            details: {
-              noteContent: `Order marked as overdue after ${daysSinceReady} days since ready for collection`,
-            },
-          });
+              await storage.createClickCollectActivity({
+                orderId: order.id,
+                action: 'marked_overdue',
+                performedByEmail: 'system',
+                details: {
+                  noteContent: `Order marked as overdue after ${daysSinceReady} days since ready for collection`,
+                },
+              });
 
-          console.log(`⏰ Order ${order.orderNumber} marked as overdue`);
+              console.log(`⏰ Order ${order.orderNumber} marked as overdue`);
+            }
+          }
         }
       }
 
       console.log('✅ SMS reminder processing complete');
     } catch (error) {
       console.error('❌ Error processing SMS reminders:', error);
+    }
+  }
+
+  private formatElapsed(ms: number, unit: string): string {
+    switch (unit) {
+      case 'minutes':
+        return `${Math.floor(ms / 60000)} minutes`;
+      case 'hours':
+        return `${Math.floor(ms / 3600000)} hours`;
+      case 'days':
+      default:
+        return `${Math.floor(ms / 86400000)} days`;
     }
   }
 
