@@ -14,7 +14,6 @@ async function testBigCommerceAPI() {
     console.log('🔧 BigCommerce API Configuration:');
     console.log(`Store Hash: ${storeHash ? '✓ Set' : '❌ Missing'}`);
     console.log(`Client ID: ${clientId ? '✓ Set' : '❌ Missing'}`);
-    console.log(`Access Token: ${accessToken ? '✓ Set' : '❌ Missing'}`);
     
     if (!storeHash || !accessToken) {
       console.log('❌ Missing required BigCommerce credentials');
