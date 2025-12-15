@@ -94,8 +94,7 @@ async function syncMissingProducts() {
         for (const variation of variations) {
           try {
             // Check if this variation SKU already exists in our database
-            const existsQuery = `SELECT COUNT(*) as count FROM products WHERE sku = '${variation.sku.replace(/'/g, "''")}'`;
-            const existsResult = await db.execute(sql.raw(existsQuery));
+            const existsResult = await db.execute(sql`SELECT COUNT(*) as count FROM products WHERE sku = ${variation.sku}`);
             const exists = parseInt(existsResult.rows[0].count) > 0;
             
             if (exists) {
