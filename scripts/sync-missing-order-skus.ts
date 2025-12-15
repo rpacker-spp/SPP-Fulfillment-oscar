@@ -22,7 +22,7 @@ async function syncMissingOrderSKUs() {
     };
 
     // Get all SKUs from orders that don't exist in our products table
-    const missingSkusQuery = `
+    const result = await db.execute(sql`
       WITH order_skus AS (
         SELECT DISTINCT
           jsonb_array_elements(o.items::jsonb)->>'sku' as sku,
@@ -38,9 +38,7 @@ async function syncMissingOrderSKUs() {
         AND product_id IS NOT NULL
       ORDER BY product_id
       LIMIT 100
-    `;
-
-    const result = await db.execute(sql.raw(missingSkusQuery));
+    `);
     const missingSKUs = result.rows.map((row: any) => ({
       sku: row.sku,
       productId: row.product_id,
@@ -118,41 +116,36 @@ async function syncMissingOrderSKUs() {
             }
             
             const productName = mainProduct ? mainProduct.name : item.productName;
-            const escapedName = `${productName} - ${variantDescription}`.replace(/'/g, "''");
-            const escapedSku = matchingVariation.sku.replace(/'/g, "''");
-            const binPickingNum = matchingVariation.bin_picking_number ? 
-              `'${matchingVariation.bin_picking_number.replace(/'/g, "''")}'` : 'NULL';
+            const fullName = `${productName} - ${variantDescription}`;
             
-            // Insert the missing SKU as a product
-            const insertQuery = `
+            // Insert the missing SKU as a product using parameterized query
+            await db.execute(sql`
               INSERT INTO products (
                 bigcommerce_id, name, sku, description, price, sale_price, 
                 inventory_level, upc, gtin, bin_picking_number, images, 
                 custom_url, variant_options, last_synced_at, 
                 bigcommerce_modified_at, is_active, created_at, updated_at
               ) VALUES (
-                '${matchingVariation.id}',
-                '${escapedName}',
-                '${escapedSku}',
+                ${String(matchingVariation.id)},
+                ${fullName},
+                ${matchingVariation.sku},
                 '',
-                '${matchingVariation.price?.toString() || '0'}',
-                ${matchingVariation.sale_price ? `'${matchingVariation.sale_price.toString()}'` : 'NULL'},
-                '${matchingVariation.inventory_level || 0}',
-                ${matchingVariation.upc ? `'${matchingVariation.upc.replace(/'/g, "''")}'` : 'NULL'},
-                ${matchingVariation.gtin ? `'${matchingVariation.gtin.replace(/'/g, "''")}'` : 'NULL'},
-                ${binPickingNum},
+                ${matchingVariation.price?.toString() || '0'},
+                ${matchingVariation.sale_price ? matchingVariation.sale_price.toString() : null},
+                ${matchingVariation.inventory_level || 0},
+                ${matchingVariation.upc || null},
+                ${matchingVariation.gtin || null},
+                ${matchingVariation.bin_picking_number || null},
                 '[]',
                 NULL,
-                '${JSON.stringify(matchingVariation.option_values || []).replace(/'/g, "''")}',
+                ${JSON.stringify(matchingVariation.option_values || [])},
                 NOW(),
                 NULL,
                 true,
                 NOW(),
                 NOW()
               )
-            `;
-            
-            await db.execute(sql.raw(insertQuery));
+            `);
             
             totalAdded++;
             if (matchingVariation.bin_picking_number) {
@@ -183,15 +176,13 @@ async function syncMissingOrderSKUs() {
     console.log(`❌ Errors: ${totalErrors}`);
     
     // Show updated statistics
-    const statsQuery = `
+    const statsResult = await db.execute(sql`
       SELECT 
         COUNT(*) as total_products,
         COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END) as with_bins,
         ROUND((COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END)::numeric / COUNT(*)::numeric) * 100, 1) as percentage
       FROM products
-    `;
-    
-    const statsResult = await db.execute(sql.raw(statsQuery));
+    `);
     const stats = statsResult.rows[0];
     
     console.log(`\n🏢 UPDATED DATABASE STATS:`);
@@ -203,8 +194,7 @@ async function syncMissingOrderSKUs() {
     const testSKUs = ['10743', '2257610', '77400-29', '5164-GE', '1485', '16903'];
     
     for (const testSku of testSKUs) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db.execute(sql`SELECT sku, bin_picking_number FROM products WHERE sku = ${testSku}`);
       
       if (testResult.rows.length > 0) {
         const product = testResult.rows[0];
