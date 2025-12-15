@@ -60,14 +60,11 @@ async function restoreBinNumbers() {
         const bcProduct = await productResponse.json();
         
         if (bcProduct.bin_picking_number) {
-          const escapedBin = bcProduct.bin_picking_number.replace(/'/g, "''");
-          const updateQuery = `
+          await db.execute(sql`
             UPDATE products 
-            SET bin_picking_number = '${escapedBin}', updated_at = NOW()
-            WHERE bigcommerce_id = '${product.bigcommerceId}'
-          `;
-          
-          await db.execute(sql.raw(updateQuery));
+            SET bin_picking_number = ${bcProduct.bin_picking_number}, updated_at = NOW()
+            WHERE bigcommerce_id = ${product.bigcommerceId}
+          `);
           updated++;
           foundBins++;
           console.log(`   ✅ Updated ${product.sku}: "${bcProduct.bin_picking_number}"`);
@@ -111,8 +108,7 @@ async function restoreBinNumbers() {
     const testSKUs = ['195-GEN', '195-HCC', '8744', '1485', '16903', '430163'];
     
     for (const testSku of testSKUs) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db.execute(sql`SELECT sku, bin_picking_number FROM products WHERE sku = ${testSku}`);
       
       if (testResult.rows.length > 0) {
         const product = testResult.rows[0];
