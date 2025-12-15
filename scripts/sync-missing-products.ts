@@ -22,7 +22,7 @@ async function syncMissingProducts() {
     };
 
     // Get all unique product IDs from orders where SKUs are not found in our products table
-    const missingProductsQuery = `
+    const result = await db.execute(sql`
       WITH order_items AS (
         SELECT DISTINCT
           (jsonb_array_elements(o.items::jsonb)->>'product_id')::int as product_id,
@@ -40,9 +40,7 @@ async function syncMissingProducts() {
         AND order_sku NOT IN (SELECT sku FROM products WHERE sku IS NOT NULL)
       ORDER BY product_id
       LIMIT 50
-    `;
-
-    const result = await db.execute(sql.raw(missingProductsQuery));
+    `);
     const missingProducts = result.rows.map((row: any) => ({
       productId: row.product_id,
       orderSku: row.order_sku,
@@ -95,7 +93,7 @@ async function syncMissingProducts() {
           try {
             // Check if this variation SKU already exists in our database
             const existsResult = await db.execute(sql`SELECT COUNT(*) as count FROM products WHERE sku = ${variation.sku}`);
-            const exists = parseInt(existsResult.rows[0].count) > 0;
+            const exists = parseInt(String(existsResult.rows[0].count)) > 0;
             
             if (exists) {
               console.log(`     ⚠️ Variation SKU "${variation.sku}" already exists, skipping`);
@@ -110,43 +108,48 @@ async function syncMissingProducts() {
                 .join(', ');
             }
             
-            // Escape strings for SQL
-            const escapedName = `${mainProduct.name} - ${variantDescription}`.replace(/'/g, "''");
-            const escapedSku = variation.sku.replace(/'/g, "''");
-            const escapedDesc = (mainProduct.description || '').replace(/'/g, "''");
-            const binPickingNum = variation.bin_picking_number ? 
-              `'${variation.bin_picking_number.replace(/'/g, "''")}'` : 'NULL';
+            // Prepare values for parameterized insert
+            const productName = `${mainProduct.name} - ${variantDescription}`;
+            const bigcommerceId = `${item.productId}_var_${variation.id}`;
+            const description = mainProduct.description || '';
+            const price = variation.price?.toString() || '0';
+            const salePrice = variation.sale_price?.toString() || null;
+            const inventoryLevel = variation.inventory_level || 0;
+            const upc = variation.upc || null;
+            const gtin = variation.gtin || null;
+            const binPickingNumber = variation.bin_picking_number || null;
+            const images = JSON.stringify(variation.image_url ? [{ url_standard: variation.image_url }] : []);
+            const variantOptions = JSON.stringify(variation.option_values || []);
+            const dateModified = variation.date_modified || null;
             
-            // Insert variation as a product
-            const insertQuery = `
+            // Insert variation as a product using parameterized query
+            await db.execute(sql`
               INSERT INTO products (
                 bigcommerce_id, name, sku, description, price, sale_price, 
                 inventory_level, upc, gtin, bin_picking_number, images, 
                 custom_url, variant_options, last_synced_at, 
                 bigcommerce_modified_at, is_active, created_at, updated_at
               ) VALUES (
-                '${item.productId}_var_${variation.id}',
-                '${escapedName}',
-                '${escapedSku}',
-                '${escapedDesc}',
-                '${variation.price?.toString() || '0'}',
-                ${variation.sale_price ? `'${variation.sale_price.toString()}'` : 'NULL'},
-                '${variation.inventory_level || 0}',
-                ${variation.upc ? `'${variation.upc.replace(/'/g, "''")}'` : 'NULL'},
-                ${variation.gtin ? `'${variation.gtin.replace(/'/g, "''")}'` : 'NULL'},
-                ${binPickingNum},
-                '${JSON.stringify(variation.image_url ? [{ url_standard: variation.image_url }] : []).replace(/'/g, "''")}',
+                ${bigcommerceId},
+                ${productName},
+                ${variation.sku},
+                ${description},
+                ${price},
+                ${salePrice},
+                ${inventoryLevel},
+                ${upc},
+                ${gtin},
+                ${binPickingNumber},
+                ${images},
                 NULL,
-                '${JSON.stringify(variation.option_values || []).replace(/'/g, "''")}',
+                ${variantOptions},
                 NOW(),
-                ${variation.date_modified ? `'${variation.date_modified}'` : 'NULL'},
+                ${dateModified},
                 true,
                 NOW(),
                 NOW()
               )
-            `;
-            
-            await db.execute(sql.raw(insertQuery));
+            `);
             
             console.log(`     ✅ Added variation: SKU="${variation.sku}", Bin="${variation.bin_picking_number || 'NOT SET'}"`);
             totalVariationsAdded++;
@@ -171,16 +174,14 @@ async function syncMissingProducts() {
     console.log(`❌ Errors: ${totalErrors}`);
     
     // Show updated statistics
-    const statsQuery = `
+    const statsResult = await db.execute(sql`
       SELECT 
         COUNT(*) as total_products,
         COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END) as with_bins,
         COUNT(CASE WHEN sku ~ '^[0-9]+-[A-Z]+$' OR sku ~ '^[A-Z]+-' THEN 1 END) as variation_skus
       FROM products
-    `;
-    
-    const statsResult = await db.execute(sql.raw(statsQuery));
-    const stats = statsResult.rows[0];
+    `);
+    const stats = statsResult.rows[0] as { total_products: string; with_bins: string; variation_skus: string };
     const binPercentage = Math.round((parseInt(stats.with_bins) / parseInt(stats.total_products)) * 100);
     
     console.log(`\n🏢 UPDATED DATABASE STATS:`);
@@ -193,8 +194,7 @@ async function syncMissingProducts() {
     const testSKUs = ['195-GEN', '195-HCC', '10743', '2257610'];
     
     for (const testSku of testSKUs) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db.execute(sql`SELECT sku, bin_picking_number FROM products WHERE sku = ${testSku}`);
       
       if (testResult.rows.length > 0) {
         const product = testResult.rows[0];
