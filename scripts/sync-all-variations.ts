@@ -6,7 +6,8 @@
  */
 
 import { db } from "../server/db";
-import { sql } from "drizzle-orm";
+import { products } from "../shared/schema";
+import { sql, eq, lt, isNotNull, count } from "drizzle-orm";
 
 async function syncAllVariations() {
   try {
@@ -22,17 +23,14 @@ async function syncAllVariations() {
     };
 
     // Get all main product IDs from our database to check their variations
-    const productsQuery = `
-      SELECT DISTINCT bigcommerce_id 
-      FROM products 
-      WHERE bigcommerce_id IS NOT NULL 
-        AND bigcommerce_id < 10000  -- Only main products (variations have higher IDs)
-      ORDER BY bigcommerce_id
-      LIMIT 100  -- Process more products
-    `;
+    const mainProducts = await db
+      .selectDistinct({ bigcommerceId: products.bigcommerceId })
+      .from(products)
+      .where(sql`${products.bigcommerceId} IS NOT NULL AND ${products.bigcommerceId} < 10000`)
+      .orderBy(products.bigcommerceId)
+      .limit(100);
 
-    const result = await db.execute(sql.raw(productsQuery));
-    const productIds = result.rows.map((row: any) => row.bigcommerce_id);
+    const productIds = mainProducts.map((row) => row.bigcommerceId);
 
     console.log(`Found ${productIds.length} main products to check for variations`);
 
@@ -84,10 +82,13 @@ async function syncAllVariations() {
         let variationsAddedForProduct = 0;
         for (const variation of variations) {
           try {
-            // Check if this variation SKU already exists
-            const existsQuery = `SELECT COUNT(*) as count FROM products WHERE sku = '${variation.sku.replace(/'/g, "''")}'`;
-            const existsResult = await db.execute(sql.raw(existsQuery));
-            const exists = parseInt(existsResult.rows[0].count) > 0;
+            // Check if this variation SKU already exists using parameterized query
+            const existsResult = await db
+              .select({ count: count() })
+              .from(products)
+              .where(eq(products.sku, variation.sku));
+            
+            const exists = existsResult[0].count > 0;
             
             if (exists) {
               continue; // Skip existing variations
@@ -102,41 +103,27 @@ async function syncAllVariations() {
             }
             
             const productName = mainProduct ? mainProduct.name : `Product ${productId}`;
-            const escapedName = `${productName} - ${variantDescription}`.replace(/'/g, "''");
-            const escapedSku = variation.sku.replace(/'/g, "''");
-            const binPickingNum = variation.bin_picking_number ? 
-              `'${variation.bin_picking_number.replace(/'/g, "''")}'` : 'NULL';
+            const fullName = `${productName} - ${variantDescription}`;
             
-            // Insert variation as a product
-            const insertQuery = `
-              INSERT INTO products (
-                bigcommerce_id, name, sku, description, price, sale_price, 
-                inventory_level, upc, gtin, bin_picking_number, images, 
-                custom_url, variant_options, last_synced_at, 
-                bigcommerce_modified_at, is_active, created_at, updated_at
-              ) VALUES (
-                '${variation.id}',
-                '${escapedName}',
-                '${escapedSku}',
-                '',
-                '${variation.price?.toString() || '0'}',
-                ${variation.sale_price ? `'${variation.sale_price.toString()}'` : 'NULL'},
-                '${variation.inventory_level || 0}',
-                ${variation.upc ? `'${variation.upc.replace(/'/g, "''")}'` : 'NULL'},
-                ${variation.gtin ? `'${variation.gtin.replace(/'/g, "''")}'` : 'NULL'},
-                ${binPickingNum},
-                '${JSON.stringify([]).replace(/'/g, "''")}',
-                NULL,
-                '${JSON.stringify(variation.option_values || []).replace(/'/g, "''")}',
-                NOW(),
-                NULL,
-                true,
-                NOW(),
-                NOW()
-              )
-            `;
-            
-            await db.execute(sql.raw(insertQuery));
+            // Insert variation as a product using Drizzle query builder
+            await db.insert(products).values({
+              bigcommerceId: variation.id,
+              name: fullName,
+              sku: variation.sku,
+              description: '',
+              price: variation.price?.toString() || '0',
+              salePrice: variation.sale_price?.toString() || null,
+              inventoryLevel: variation.inventory_level || 0,
+              upc: variation.upc || null,
+              gtin: variation.gtin || null,
+              binPickingNumber: variation.bin_picking_number || null,
+              images: [],
+              customUrl: null,
+              variantOptions: variation.option_values || [],
+              lastSyncedAt: new Date(),
+              bigcommerceModifiedAt: null,
+              isActive: true,
+            });
             
             if (variation.bin_picking_number) {
               console.log(`     ✅ Added variation: SKU="${variation.sku}", Bin="${variation.bin_picking_number}"`);
@@ -169,17 +156,15 @@ async function syncAllVariations() {
     console.log(`✅ Variations added: ${totalVariationsAdded}`);
     console.log(`❌ Errors: ${totalErrors}`);
     
-    // Show updated statistics
-    const statsQuery = `
+    // Show updated statistics using parameterized sql template literal
+    const statsResult = await db.execute(sql`
       SELECT 
         COUNT(*) as total_products,
         COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END) as with_bins,
         ROUND((COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END)::numeric / COUNT(*)::numeric) * 100, 1) as percentage
       FROM products
-    `;
-    
-    const statsResult = await db.execute(sql.raw(statsQuery));
-    const stats = statsResult.rows[0];
+    `);
+    const stats = statsResult.rows[0] as { total_products: string; with_bins: string; percentage: string };
     
     console.log(`\n🏢 UPDATED DATABASE STATS:`);
     console.log(`Total products: ${stats.total_products}`);
