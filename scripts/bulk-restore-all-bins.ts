@@ -22,14 +22,12 @@ async function bulkRestoreAllBins() {
     };
 
     // Get all products that need bin number updates (all products really)
-    const productsQuery = `
+    const result = await db.execute(sql`
       SELECT bigcommerce_id, sku, name
       FROM products 
       WHERE bigcommerce_id IS NOT NULL 
       ORDER BY bigcommerce_id::int
-    `;
-
-    const result = await db.execute(sql.raw(productsQuery));
+    `);
     const allProducts = result.rows.map((row: any) => ({
       bigcommerceId: row.bigcommerce_id,
       sku: row.sku,
@@ -75,17 +73,14 @@ async function bulkRestoreAllBins() {
           
           // Update the product with bin picking number (even if null/empty)
           const binValue = bcProduct.bin_picking_number || null;
-          const escapedBin = binValue ? `'${binValue.replace(/'/g, "''")}'` : 'NULL';
           
-          const updateQuery = `
+          await db.execute(sql`
             UPDATE products 
-            SET bin_picking_number = ${escapedBin}, 
+            SET bin_picking_number = ${binValue}, 
                 last_synced_at = NOW(),
                 updated_at = NOW()
-            WHERE bigcommerce_id = '${product.bigcommerceId}'
-          `;
-          
-          await db.execute(sql.raw(updateQuery));
+            WHERE bigcommerce_id = ${product.bigcommerceId}
+          `);
           updated++;
           batchUpdated++;
           
@@ -114,15 +109,13 @@ async function bulkRestoreAllBins() {
     console.log(`✅ Bin numbers found: ${foundBins}`);
     
     // Show final statistics
-    const statsQuery = `
+    const statsResult = await db.execute(sql`
       SELECT 
         COUNT(*) as total_products,
         COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END) as with_bins,
         ROUND((COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END)::numeric / COUNT(*)::numeric) * 100, 1) as percentage
       FROM products
-    `;
-    
-    const statsResult = await db.execute(sql.raw(statsQuery));
+    `);
     const stats = statsResult.rows[0];
     
     console.log(`\n🏢 FINAL DATABASE STATS:`);
@@ -134,8 +127,7 @@ async function bulkRestoreAllBins() {
     const testSKUs = ['195-GEN', '195-HCC', '8744', '1485', '16903', '430163', '10743', '2257610'];
     
     for (const testSku of testSKUs) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db.execute(sql`SELECT sku, bin_picking_number FROM products WHERE sku = ${testSku}`);
       
       if (testResult.rows.length > 0) {
         const product = testResult.rows[0];
@@ -147,16 +139,14 @@ async function bulkRestoreAllBins() {
     }
     
     // Show some examples of products with bin numbers
-    const examplesQuery = `
+    const examplesResult = await db.execute(sql`
       SELECT sku, bin_picking_number
       FROM products 
       WHERE bin_picking_number IS NOT NULL 
         AND bin_picking_number != ''
       ORDER BY updated_at DESC
       LIMIT 15
-    `;
-    
-    const examplesResult = await db.execute(sql.raw(examplesQuery));
+    `);
     console.log(`\n📋 RECENT BIN NUMBER EXAMPLES:`);
     for (const example of examplesResult.rows) {
       console.log(`   ${example.sku}: "${example.bin_picking_number}"`);
