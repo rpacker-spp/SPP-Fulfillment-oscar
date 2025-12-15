@@ -33,8 +33,7 @@ async function finalBinSync() {
         console.log(`\n🔍 Processing SKU: ${targetSKU}`);
         
         // First, check if it exists in our database
-        const existsQuery = `SELECT bigcommerce_id, sku, name FROM products WHERE sku = '${targetSKU}'`;
-        const existsResult = await db.execute(sql.raw(existsQuery));
+        const existsResult = await db.execute(sql`SELECT bigcommerce_id, sku, name FROM products WHERE sku = ${targetSKU}`);
         
         if (existsResult.rows.length === 0) {
           console.log(`   ❌ SKU not found in local database`);
@@ -116,14 +115,11 @@ async function finalBinSync() {
         
         // Update the product if we found a bin number
         if (binPickingNumber) {
-          const escapedBin = binPickingNumber.replace(/'/g, "''");
-          const updateQuery = `
+          await db.execute(sql`
             UPDATE products 
-            SET bin_picking_number = '${escapedBin}', updated_at = NOW()
-            WHERE sku = '${targetSKU}'
-          `;
-          
-          await db.execute(sql.raw(updateQuery));
+            SET bin_picking_number = ${binPickingNumber}, updated_at = NOW()
+            WHERE sku = ${targetSKU}
+          `);
           console.log(`   ✅ Updated SKU ${targetSKU} with bin: "${binPickingNumber}"`);
           resolved++;
         } else {
@@ -142,15 +138,13 @@ async function finalBinSync() {
     console.log(`✅ SKUs resolved: ${resolved}/${targetSKUs.length}`);
     
     // Show final statistics
-    const statsQuery = `
+    const statsResult = await db.execute(sql`
       SELECT 
         COUNT(*) as total_products,
         COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END) as with_bins,
         ROUND((COUNT(CASE WHEN bin_picking_number IS NOT NULL AND bin_picking_number != '' THEN 1 END)::numeric / COUNT(*)::numeric) * 100, 1) as percentage
       FROM products
-    `;
-    
-    const statsResult = await db.execute(sql.raw(statsQuery));
+    `);
     const stats = statsResult.rows[0];
     
     console.log(`\n🏢 FINAL COVERAGE STATS:`);
@@ -160,8 +154,7 @@ async function finalBinSync() {
     // Final verification of target SKUs
     console.log(`\n🔍 FINAL VERIFICATION:`);
     for (const testSku of targetSKUs) {
-      const testQuery = `SELECT sku, bin_picking_number FROM products WHERE sku = '${testSku}'`;
-      const testResult = await db.execute(sql.raw(testQuery));
+      const testResult = await db.execute(sql`SELECT sku, bin_picking_number FROM products WHERE sku = ${testSku}`);
       
       if (testResult.rows.length > 0) {
         const product = testResult.rows[0];
