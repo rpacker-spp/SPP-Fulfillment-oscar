@@ -135,11 +135,18 @@ export class WebhookManager {
       const existingWebhooks = await this.getExistingWebhooks();
       
       for (const config of requiredWebhooks) {
-        // Check if webhook exists with exact scope and destination match
-        const correctWebhook = existingWebhooks.find(webhook => 
+        // Check if webhook exists with exact scope and destination match (active)
+        const activeCorrectWebhook = existingWebhooks.find(webhook => 
           webhook.scope === config.scope && 
           webhook.destination === config.destination &&
           webhook.is_active
+        );
+
+        // Check if webhook exists with correct destination but INACTIVE
+        const inactiveCorrectWebhook = existingWebhooks.find(webhook => 
+          webhook.scope === config.scope && 
+          webhook.destination === config.destination &&
+          !webhook.is_active
         );
 
         // Check if webhook exists with same scope but wrong destination
@@ -159,7 +166,20 @@ export class WebhookManager {
           }
         }
 
-        if (!correctWebhook) {
+        if (activeCorrectWebhook) {
+          // Webhook is already active and correct
+          console.log(`✅ Webhook active: ${config.description}`);
+        } else if (inactiveCorrectWebhook) {
+          // Webhook exists but is INACTIVE - reactivate it
+          console.log(`🔄 Reactivating inactive webhook: ${config.description} (ID: ${inactiveCorrectWebhook.id})`);
+          try {
+            await this.updateWebhook(inactiveCorrectWebhook.id, { is_active: true });
+            console.log(`✅ Reactivated webhook: ${config.description}`);
+          } catch (error: any) {
+            console.error(`❌ Failed to reactivate webhook ${config.description}:`, error.message);
+          }
+        } else {
+          // No webhook exists - create new one
           console.log(`📝 Creating webhook: ${config.description} → ${config.destination}`);
           try {
             await this.createWebhook(config);
@@ -171,8 +191,6 @@ export class WebhookManager {
               console.error(`❌ Failed to create webhook ${config.description}:`, error.message);
             }
           }
-        } else {
-          console.log(`✅ Webhook exists with correct URL: ${config.description}`);
         }
       }
     } catch (error) {
@@ -298,6 +316,39 @@ export class WebhookManager {
     const result = await response.json();
     console.log(`✅ Created webhook: ${config.description} (ID: ${result.data?.id})`);
     return result.data;
+  }
+
+  /**
+   * Update an existing webhook in BigCommerce (e.g., to reactivate it)
+   */
+  private async updateWebhook(webhookId: number, updates: { is_active?: boolean }): Promise<void> {
+    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+    if (!storeHash || !accessToken) {
+      throw new Error('BigCommerce credentials not configured');
+    }
+
+    const response = await fetch(
+      `https://api.bigcommerce.com/stores/${storeHash}/v3/hooks/${webhookId}`,
+      {
+        method: 'PUT',
+        headers: {
+          'X-Auth-Client': process.env.BIGCOMMERCE_CLIENT_ID || '',
+          'X-Auth-Token': accessToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        },
+        body: JSON.stringify(updates)
+      }
+    );
+
+    if (!response.ok) {
+      const errorData = await response.json().catch(() => ({}));
+      throw new Error(`Failed to update webhook ${webhookId}: ${errorData.title || response.statusText}`);
+    }
+
+    console.log(`✅ Updated webhook ID: ${webhookId} with:`, updates);
   }
 
   /**
