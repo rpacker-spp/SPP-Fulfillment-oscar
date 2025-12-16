@@ -1622,12 +1622,13 @@ export default function B2BQuotes() {
           firstName: 'Quote',
           lastName: 'Request',
           company: '',
-          street: extractedData.shippingAddress.street,
-          street2: extractedData.shippingAddress.street2 || '',
-          city: extractedData.shippingAddress.city,
-          state: extractedData.shippingAddress.state,
-          zipCode: extractedData.shippingAddress.zipCode,
-          country: extractedData.shippingAddress.country || 'Australia'
+          // FIX: Added optional chaining (?.) and fallbacks to prevent undefined errors
+          street: extractedData.shippingAddress?.street || '',
+          street2: extractedData.shippingAddress?.street2 || '',
+          city: extractedData.shippingAddress?.city || '',
+          state: extractedData.shippingAddress?.state || '',
+          zipCode: extractedData.shippingAddress?.zipCode || '',
+          country: extractedData.shippingAddress?.country || 'Australia'
         }
       };
 
@@ -1740,8 +1741,9 @@ export default function B2BQuotes() {
       setShippingRates(rates);
       
       // Step 3: Clean up temporary quote (optional, non-blocking)
-      // Only clean up if we're not in the process of creating the final quote
-      if (quoteId && !extractedData.quoteId) {
+      // FIX: Removed extractedData.quoteId check - quoteId doesn't exist on ExtractedData
+      // Original check: if (quoteId && !extractedData.quoteId)
+      if (quoteId) {
         console.log("Step 3: Cleaning up temporary quote");
         fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { 
           method: 'DELETE',
@@ -2263,15 +2265,9 @@ export default function B2BQuotes() {
 
     // Enhanced buyer contact information validation with fallbacks
     if (!extractedData.buyerEmail) {
-      // Try to derive email from addresses as fallback
-      const fallbackEmail = extractedData.shippingAddress?.email || extractedData.billingAddress?.email;
-      if (fallbackEmail) {
-        console.log("Using fallback email from address:", fallbackEmail);
-        setExtractedData(prev => ({ ...prev, buyerEmail: fallbackEmail }));
-        warnings.push("• Contact Email: Using email from shipping/billing address");
-      } else {
-        missingFields.push("• Buyer Email: Required for quote creation and communication");
-      }
+      // FIX: Removed address email fallback - addresses don't have email field in the interface
+      // Original code tried: extractedData.shippingAddress?.email || extractedData.billingAddress?.email
+      missingFields.push("• Buyer Email: Required for quote creation and communication");
     }
     
     // Check buyer name with smart fallbacks
@@ -3988,7 +3984,8 @@ export default function B2BQuotes() {
                         const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId;
                         if (quoteId) {
                           // Use comprehensive email extraction for new quotes
-                          const buyerEmail = extractedData.buyerEmail || extractedData.companyEmail || "";
+                          // FIX: Removed extractedData.companyEmail - property doesn't exist on ExtractedData
+                          const buyerEmail = extractedData.buyerEmail || "";
                           const buyerName = extractedData.buyerName || extractedData.companyName || "";
                           
                           console.log("Setting up email for new quote:", { quoteId, buyerEmail, buyerName, extractedData });
@@ -4043,8 +4040,9 @@ export default function B2BQuotes() {
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="all">All Companies</SelectItem>
+                        {/* FIX: Removed quote.company - property doesn't exist on Quote interface */}
                         {quotes && Array.from(new Set(quotes.map(quote => 
-                          quote.contactInfo?.company || quote.companyName || quote.company || 'No Company'
+                          quote.contactInfo?.company || quote.companyName || quote.companyInfo?.companyName || 'No Company'
                         ).filter(Boolean))).sort().map(company => (
                           <SelectItem key={company} value={company}>
                             {company}
@@ -4162,8 +4160,9 @@ export default function B2BQuotes() {
                     // Apply search and company filters
                     const filteredQuotes = quotes.filter((quote) => {
                       // Company filter
+                      // FIX: Removed quote.company - property doesn't exist on Quote interface
                       if (companyFilter !== "all") {
-                        const quoteCompany = quote.contactInfo?.company || quote.companyName || quote.company || 'No Company';
+                        const quoteCompany = quote.contactInfo?.company || quote.companyName || quote.companyInfo?.companyName || 'No Company';
                         if (quoteCompany !== companyFilter) {
                           return false;
                         }
@@ -4182,7 +4181,8 @@ export default function B2BQuotes() {
                           quote.buyerEmail,
                           quote.contactInfo?.company,
                           quote.companyName,
-                          quote.company,
+                          // FIX: Removed quote.company - property doesn't exist on Quote interface
+                          quote.companyInfo?.companyName,
                           quote.poNumber
                         ].filter(Boolean).map(field => field?.toString().toLowerCase());
                         
@@ -4246,7 +4246,8 @@ export default function B2BQuotes() {
                       
                       // Use the contact email from correct B2B API field, not the sales rep email
                       const buyerEmail = quote.userEmail || quote.contactInfo?.email || quote.billingAddress?.email || quote.buyerEmail || '';
-                      const companyName = quote.companyInfo?.companyName || quote.contactInfo?.company || quote.billingAddress?.company || quote.company || quote.companyName || 'No Company';
+                      // FIX: Removed quote.company - property doesn't exist on Quote interface
+                      const companyName = quote.companyInfo?.companyName || quote.contactInfo?.company || quote.billingAddress?.company || quote.companyName || 'No Company';
                       // Calculate total including shipping for OSCAR display (always show complete total to user)
                       const subtotal = quote.subtotal || 0;
                       const shippingCost = (quote.shippingMethod?.cost || quote.shipping?.cost || 0);
@@ -4310,39 +4311,52 @@ export default function B2BQuotes() {
                                 <div>
                                   <h4 className="font-medium text-sm mb-2 text-gray-700">Products ({products.length} items)</h4>
                                   <div className="space-y-2">
-                                    {products.map((product, index) => (
+                                    {/* FIX: Use type casting for union type - products may have productName/name, offeredPrice/price, options */}
+                                    {products.map((product, index) => {
+                                      const p = product as any; // Safe cast for union type access
+                                      const productName = p.productName || p.name || '';
+                                      const options = p.options || [];
+                                      const unitPrice = p.offeredPrice ?? p.price ?? 0;
+                                      return (
                                       <div key={index} className="flex items-center justify-between p-2 bg-gray-50 rounded">
                                         <div className="flex-1">
                                           <div className="font-medium text-sm">
-                                            {product.quantity}x {product.sku || 'No SKU'} {product.productName ? `(${product.productName})` : ''}
-                                            {product.options && product.options.length > 0 && (
+                                            {product.quantity}x {product.sku || 'No SKU'} {productName ? `(${productName})` : ''}
+                                            {options.length > 0 && (
                                               <span className="text-muted-foreground ml-1">
-                                                ({product.options.map(opt => `${opt.option_display_name || opt.optionName || 'Option'}: ${opt.label || opt.optionLabel || 'Unknown'}`).join(', ')})
+                                                ({options.map((opt: any) => `${opt.option_display_name || opt.optionName || 'Option'}: ${opt.label || opt.optionLabel || 'Unknown'}`).join(', ')})
                                               </span>
                                             )}
                                           </div>
                                         </div>
                                         <div className="text-sm font-medium">
-                                          ${Number((product.offeredPrice || product.price || 0) * product.quantity).toFixed(2)}
+                                          ${Number(unitPrice * product.quantity).toFixed(2)}
                                         </div>
                                       </div>
-                                    ))}
+                                      );
+                                    })}
                                   </div>
                                 </div>
                               )}
                               
                               {/* Shipping Section */}
-                              {shipping && (
+                              {/* FIX: Use type casting for union type - shipping may have name/method, type, estimatedDays */}
+                              {shipping && (() => {
+                                const s = shipping as any; // Safe cast for union type access
+                                const shippingName = s.name || s.method || 'Shipping';
+                                const shippingType = s.type;
+                                const estDays = s.estimatedDays;
+                                return (
                                 <div>
                                   <h4 className="font-medium text-sm mb-2 text-gray-700">Shipping</h4>
                                   <div className="flex items-center justify-between p-2 bg-blue-50 rounded">
                                     <div className="flex-1">
                                       <div className="font-medium text-sm">
-                                        {shipping.name || shipping.method || 'Shipping'}
+                                        {shippingName}
                                       </div>
                                       <div className="text-xs text-muted-foreground">
-                                        {shipping.type && <span>Type: {shipping.type}</span>}
-                                        {shipping.estimatedDays && <span> • {shipping.estimatedDays} days</span>}
+                                        {shippingType && <span>Type: {shippingType}</span>}
+                                        {estDays && <span> • {estDays} days</span>}
                                       </div>
                                     </div>
                                     <div className="text-sm font-medium">
@@ -4350,7 +4364,8 @@ export default function B2BQuotes() {
                                     </div>
                                   </div>
                                 </div>
-                              )}
+                                );
+                              })()}
                               
                               {/* Totals Section */}
                               <div className="border-t pt-3">
