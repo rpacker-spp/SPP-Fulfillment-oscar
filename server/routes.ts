@@ -15452,9 +15452,15 @@ ${urls}`
       // CRITICAL FIX: Exclude the current webhook hash from the duplicate check to prevent
       // blocking legitimate statusUpdated webhooks that arrive alongside updated webhooks
       const recentWebhooks = await storage.getRecentWebhookEvents(orderId, 10); // Last 10 seconds (tighter window)
+      // CRITICAL FIX: Exclude placeholder events (orderStatus='pending' or null) from duplicate check
+      // These are created when webhooks arrive but haven't been fully processed yet
+      // Without this fix, the first real statusUpdated/created event gets blocked as "duplicate"
+      // because it matches a placeholder event that never actually generated an invoice
+      // Note: We check orderStatus is set AND not 'pending' to identify fully processed events
       const sameTypeRecent = recentWebhooks.filter((w: any) => 
         w.eventType === eventType && 
         w.webhookHash !== webhookHash && // Exclude current event from duplicate check
+        w.orderStatus && w.orderStatus.toLowerCase() !== 'pending' && // Exclude placeholder events - only count events with real status
         w.createdAt && (Date.now() - new Date(w.createdAt).getTime()) < 10000 // Within 10s
       );
       
