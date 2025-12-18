@@ -1393,6 +1393,15 @@ export default function B2BQuotes() {
         
         setExtractedData(data.extractedData);
         
+        // CRITICAL: Reset company selection when new data is extracted
+        // This prevents the previous quote's company from persisting in the dropdown
+        setSelectedCompanyId("");
+        setSelectedBillingAddressId("");
+        setSelectedShippingAddressId("");
+        
+        // Also reset editing state since this is a new extraction
+        setEditingQuoteId(null);
+        
         // Check for extraction warnings (missing products)
         const summary = data.extractedData.extractionSummary;
         if (summary && !summary.extractionSuccess) {
@@ -2974,7 +2983,9 @@ export default function B2BQuotes() {
                               >
                                 {selectedCompanyId === "no-company" 
                                   ? "No Company (Manual Quote)" 
-                                  : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name || "Search and select a company..."
+                                  : selectedCompanyId && companies?.find(c => c.id === selectedCompanyId)?.name 
+                                    || extractedData.companyName 
+                                    || "Search and select a company..."
                                 }
                                 <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                               </Button>
