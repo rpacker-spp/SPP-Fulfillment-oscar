@@ -65,9 +65,10 @@ export class WebhookManager {
    */
   verifyWebhookSignature(rawBody: Buffer, signature: string): boolean {
     // BigCommerce signs webhooks with the app client secret, not a custom webhook secret
-    const clientSecret = process.env.BIGCOMMERCE_CLIENT_SECRET;
+    // Try BIGCOMMERCE_V3_B2B_CLIENT_SECRET first (Replit secrets naming), then fallback
+    const clientSecret = process.env.BIGCOMMERCE_V3_B2B_CLIENT_SECRET || process.env.BIGCOMMERCE_CLIENT_SECRET;
     if (!clientSecret) {
-      console.error('❌ BigCommerce client secret not configured for webhook verification');
+      console.error('❌ BigCommerce client secret not configured for webhook verification (checked BIGCOMMERCE_V3_B2B_CLIENT_SECRET and BIGCOMMERCE_CLIENT_SECRET)');
       return false;
     }
 
