@@ -616,6 +616,8 @@ interface B2BAddress {
   label?: string;
   type: 'billing' | 'shipping' | 'both';
   isDefault?: boolean;
+  isDefaultBilling?: boolean;
+  isDefaultShipping?: boolean;
   firstName?: string;
   lastName?: string;
   company?: string;
@@ -2633,11 +2635,14 @@ export default function B2BQuotes() {
     if (selectedCompanyId && selectedCompanyId !== "no-company" && companyAddresses && companyAddresses.length > 0) {
       // Only auto-select if no address is already selected
       if (!selectedBillingAddressId) {
-        // Find default billing address
+        // Find default billing address - prioritize isDefaultBilling flag, then fall back to isDefault
         const defaultBillingAddr = companyAddresses.find(addr => 
+          addr.isDefaultBilling && (addr.type === 'billing' || addr.type === 'both')
+        ) || companyAddresses.find(addr => 
           addr.isDefault && (addr.type === 'billing' || addr.type === 'both')
         );
         if (defaultBillingAddr) {
+          console.log(`🏢 Auto-selecting default billing address: ${defaultBillingAddr.street}, ${defaultBillingAddr.city}`);
           handleAddressSelect('billing', defaultBillingAddr.id);
         }
       }
@@ -2648,11 +2653,14 @@ export default function B2BQuotes() {
         (extractedData.shippingAddress.street || extractedData.shippingAddress.city);
       
       if (!selectedShippingAddressId && !hasExtractedShippingAddress) {
-        // Find default shipping address
+        // Find default shipping address - prioritize isDefaultShipping flag, then fall back to isDefault
         const defaultShippingAddr = companyAddresses.find(addr => 
+          addr.isDefaultShipping && (addr.type === 'shipping' || addr.type === 'both')
+        ) || companyAddresses.find(addr => 
           addr.isDefault && (addr.type === 'shipping' || addr.type === 'both')
         );
         if (defaultShippingAddr) {
+          console.log(`🏢 Auto-selecting default shipping address: ${defaultShippingAddr.street}, ${defaultShippingAddr.city}`);
           handleAddressSelect('shipping', defaultShippingAddr.id);
         }
       }

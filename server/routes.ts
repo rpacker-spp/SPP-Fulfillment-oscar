@@ -9108,7 +9108,10 @@ Date Calculation Details:
           type: (addr.isBilling && addr.isShipping) ? 'both' : 
                 addr.isBilling ? 'billing' : 
                 addr.isShipping ? 'shipping' : 'both',
+          // Keep isDefault for backwards compatibility but add specific flags
           isDefault: addr.isDefaultBilling || addr.isDefaultShipping || false,
+          isDefaultBilling: addr.isDefaultBilling || false,
+          isDefaultShipping: addr.isDefaultShipping || false,
           firstName: addr.firstName || '',
           lastName: addr.lastName || '',
           company: addr.company || '',
@@ -11977,6 +11980,7 @@ Should you have any further questions regarding your quote / order, please let u
     try {
       const { companyId } = req.params;
       const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bAccessToken) {
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
@@ -11984,7 +11988,8 @@ Should you have any further questions regarding your quote / order, please let u
 
       console.log(`Fetching BigCommerce B2B company details for ID: ${companyId}`);
 
-      const response = await fetch(
+      // Fetch company details
+      const companyResponse = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
         {
           headers: {
@@ -11995,32 +12000,135 @@ Should you have any further questions regarding your quote / order, please let u
         }
       );
 
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error("BigCommerce B2B company API error:", response.status, errorText);
-        return res.status(response.status).json({ 
+      if (!companyResponse.ok) {
+        const errorText = await companyResponse.text();
+        console.error("BigCommerce B2B company API error:", companyResponse.status, errorText);
+        return res.status(companyResponse.status).json({ 
           message: "Failed to fetch company from BigCommerce B2B",
           error: errorText 
         });
       }
 
-      const data = await response.json();
-      const company = data.data || data;
+      const companyData = await companyResponse.json();
+      const company = companyData.data || companyData;
       
       console.log("BigCommerce B2B company details:", JSON.stringify(company, null, 2));
       
-      // Map company data including billing address
+      // Also fetch addresses from the separate address API to get the default billing address
+      let defaultBillingAddress = null;
+      let defaultShippingAddress = null;
+      
+      try {
+        console.log(`Fetching addresses for company ${companyId} from separate address API...`);
+        const addressResponse = await fetch(
+          `https://api-b2b.bigcommerce.com/api/v3/io/addresses?companyId=${companyId}&limit=100`,
+          {
+            headers: {
+              'X-Auth-Token': b2bAccessToken,
+              'X-Store-Hash': storeHash || '',
+              'Accept': 'application/json',
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+        
+        if (addressResponse.ok) {
+          const addressData = await addressResponse.json();
+          const addresses = addressData.data || [];
+          console.log(`Found ${addresses.length} addresses for company ${companyId}`);
+          
+          // Find the default billing address
+          const defaultBilling = addresses.find((addr: any) => addr.isDefaultBilling === true);
+          if (defaultBilling) {
+            console.log(`Found default billing address: ${defaultBilling.addressLine1}, ${defaultBilling.city}`);
+            defaultBillingAddress = {
+              addressId: defaultBilling.addressId,
+              firstName: defaultBilling.firstName || '',
+              lastName: defaultBilling.lastName || '',
+              company: defaultBilling.company || '',
+              addressLine1: defaultBilling.addressLine1 || '',
+              addressLine2: defaultBilling.addressLine2 || '',
+              street: defaultBilling.addressLine1 || '',
+              street2: defaultBilling.addressLine2 || '',
+              city: defaultBilling.city || '',
+              state: defaultBilling.stateName || defaultBilling.stateCode || '',
+              zipCode: defaultBilling.zipCode || '',
+              postalCode: defaultBilling.zipCode || '',
+              country: defaultBilling.countryName || defaultBilling.countryCode || 'Australia',
+              phone: defaultBilling.phoneNumber || '',
+              isDefaultBilling: true
+            };
+          } else {
+            console.log('No default billing address found, checking for any billing address...');
+            // Fallback: use first billing address if no default is set
+            const anyBilling = addresses.find((addr: any) => addr.isBilling === true);
+            if (anyBilling) {
+              console.log(`Using first billing address: ${anyBilling.addressLine1}, ${anyBilling.city}`);
+              defaultBillingAddress = {
+                addressId: anyBilling.addressId,
+                firstName: anyBilling.firstName || '',
+                lastName: anyBilling.lastName || '',
+                company: anyBilling.company || '',
+                addressLine1: anyBilling.addressLine1 || '',
+                addressLine2: anyBilling.addressLine2 || '',
+                street: anyBilling.addressLine1 || '',
+                street2: anyBilling.addressLine2 || '',
+                city: anyBilling.city || '',
+                state: anyBilling.stateName || anyBilling.stateCode || '',
+                zipCode: anyBilling.zipCode || '',
+                postalCode: anyBilling.zipCode || '',
+                country: anyBilling.countryName || anyBilling.countryCode || 'Australia',
+                phone: anyBilling.phoneNumber || '',
+                isDefaultBilling: false
+              };
+            }
+          }
+          
+          // Find the default shipping address
+          const defaultShipping = addresses.find((addr: any) => addr.isDefaultShipping === true);
+          if (defaultShipping) {
+            defaultShippingAddress = {
+              addressId: defaultShipping.addressId,
+              firstName: defaultShipping.firstName || '',
+              lastName: defaultShipping.lastName || '',
+              company: defaultShipping.company || '',
+              addressLine1: defaultShipping.addressLine1 || '',
+              addressLine2: defaultShipping.addressLine2 || '',
+              street: defaultShipping.addressLine1 || '',
+              street2: defaultShipping.addressLine2 || '',
+              city: defaultShipping.city || '',
+              state: defaultShipping.stateName || defaultShipping.stateCode || '',
+              zipCode: defaultShipping.zipCode || '',
+              postalCode: defaultShipping.zipCode || '',
+              country: defaultShipping.countryName || defaultShipping.countryCode || 'Australia',
+              phone: defaultShipping.phoneNumber || '',
+              isDefaultShipping: true
+            };
+          }
+        } else {
+          console.warn(`Failed to fetch addresses: ${addressResponse.status}`);
+        }
+      } catch (addrError) {
+        console.error("Error fetching company addresses:", addrError);
+        // Continue without addresses - don't fail the whole request
+      }
+      
+      // Map company data including billing address from the address API
       const mappedCompany = {
         companyId: company.id || company.companyId,
         companyName: company.companyName || company.name,
         contactInfo: company.contactInfo || {},
-        billingAddress: company.billingAddress || company.defaultBillingAddress || null,
+        // Use the default billing address from the address API
+        billingAddress: defaultBillingAddress,
+        defaultBillingAddress: defaultBillingAddress,
+        defaultShippingAddress: defaultShippingAddress,
         shippingAddresses: company.shippingAddresses || [],
         defaultCustomerId: company.defaultCustomerId || company.customerId,
         // Include all original data for debugging
         originalData: company
       };
 
+      console.log(`Returning company with billingAddress:`, defaultBillingAddress ? 'found' : 'null');
       res.json(mappedCompany);
     } catch (error) {
       console.error("Error fetching B2B company:", error);
