@@ -3130,15 +3130,16 @@ export default function B2BQuotes() {
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="text-lg font-medium">Billing Address</h3>
-                    {(isManualMode || extractedData.buyerEmail) && selectedCompanyId && selectedCompanyId !== "no-company" && (
+                    {/* Show dropdown whenever a company is selected - allows user to change billing address */}
+                    {selectedCompanyId && selectedCompanyId !== "no-company" && (
                       <Select
                         value={selectedBillingAddressId}
                         onValueChange={(value) => handleAddressSelect('billing', value)}
                       >
-                        <SelectTrigger className="w-[200px]">
-                          <SelectValue placeholder="Select saved address">
+                        <SelectTrigger className="w-[250px]" data-testid="select-billing-address">
+                          <SelectValue placeholder="Select billing address">
                             <MapPin className="mr-2 h-4 w-4 inline" />
-                            Saved Addresses
+                            {selectedBillingAddressId ? 'Change Address' : 'Select Billing Address'}
                           </SelectValue>
                         </SelectTrigger>
                         <SelectContent>
@@ -3155,14 +3156,14 @@ export default function B2BQuotes() {
                             companyAddresses
                               .filter(a => a.type === 'billing' || a.type === 'both')
                               .map((address) => (
-                                <SelectItem key={address.id} value={address.id}>
-                                  {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
+                                <SelectItem key={address.id} value={address.id} data-testid={`billing-address-${address.id}`}>
+                                  {(address.isDefaultBilling || address.isDefault) && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
                                   {address.firstName} {address.lastName} - {address.street}, {address.city}
                                 </SelectItem>
                               ))
                           ) : (
                             <SelectItem value="no-addresses" disabled>
-                              No saved addresses found ({companyAddresses?.length || 0} total) - enter manually below
+                              No saved billing addresses found ({companyAddresses?.length || 0} total) - enter manually below
                             </SelectItem>
                           )}
                         </SelectContent>
