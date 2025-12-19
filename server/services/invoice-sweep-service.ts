@@ -88,6 +88,34 @@ export class InvoiceSweepService {
   }
 
   /**
+   * Get the actual running status of the sweep service
+   * This checks whether the timer is actually running, not just the config
+   */
+  getStatus(): {
+    timerActive: boolean;
+    isCurrentlyRunning: boolean;
+    lastSweepTime: Date | null;
+    timeSinceLastSweep: string | null;
+  } {
+    const lastSweep = this.lastSweepTime;
+    let timeSinceLastSweep: string | null = null;
+    
+    if (lastSweep) {
+      const diffMs = Date.now() - lastSweep.getTime();
+      const diffMinutes = Math.floor(diffMs / 60000);
+      const diffSeconds = Math.floor((diffMs % 60000) / 1000);
+      timeSinceLastSweep = `${diffMinutes}m ${diffSeconds}s ago`;
+    }
+    
+    return {
+      timerActive: this.sweepTimer !== null,
+      isCurrentlyRunning: this.isRunning,
+      lastSweepTime: this.lastSweepTime,
+      timeSinceLastSweep
+    };
+  }
+
+  /**
    * Safely parse integer with bounds checking and fallback
    */
   private safeParseInt(value: string | undefined, defaultValue: number, min: number, max: number): number {
@@ -636,22 +664,6 @@ export class InvoiceSweepService {
 
     result.processingTimeMs = Date.now() - startTime;
     return result;
-  }
-
-  /**
-   * Get sweep status and statistics
-   */
-  getStatus(): {
-    isRunning: boolean;
-    lastSweepTime: Date | null;
-    isEnabled: boolean;
-    nextSweepIn?: number;
-  } {
-    return {
-      isRunning: this.isRunning,
-      lastSweepTime: this.lastSweepTime,
-      isEnabled: this.sweepTimer !== null
-    };
   }
 
   /**

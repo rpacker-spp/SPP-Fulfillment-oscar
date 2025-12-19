@@ -332,18 +332,34 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const uptimeHours = Math.floor(uptime / 3600);
       const uptimeMinutes = Math.floor((uptime % 3600) / 60);
       
-      // Check sweep service status
+      // Check sweep service status - get ACTUAL running state, not just config
       const { invoiceSweepService } = await import('./services/invoice-sweep-service');
       const sweepService = invoiceSweepService;
+      const sweepStatus = sweepService.getStatus();
       const sweepConfig = await storage.getInvoiceSetting('sweep_enabled');
       const sweepInterval = await storage.getInvoiceSetting('sweep_interval_minutes');
+      
+      // Determine actual sweep status
+      const sweepEnabled = sweepConfig?.value === 'true' || sweepConfig?.value === true;
+      let sweepActualStatus = 'unknown';
+      if (!sweepEnabled) {
+        sweepActualStatus = 'disabled_by_config';
+      } else if (sweepStatus.timerActive) {
+        sweepActualStatus = sweepStatus.isCurrentlyRunning ? 'running_now' : 'timer_active';
+      } else {
+        sweepActualStatus = 'timer_NOT_running';
+      }
       
       // Check background services
       const services = {
         invoiceSweep: {
-          enabled: sweepConfig?.value === 'true' || sweepConfig?.value === true,
-          intervalMinutes: parseInt(String(sweepInterval?.value || '30')),
-          status: sweepConfig?.value ? 'running' : 'disabled'
+          configEnabled: sweepEnabled,
+          timerActive: sweepStatus.timerActive,
+          isCurrentlyRunning: sweepStatus.isCurrentlyRunning,
+          lastSweepTime: sweepStatus.lastSweepTime,
+          timeSinceLastSweep: sweepStatus.timeSinceLastSweep,
+          intervalMinutes: parseInt(String(sweepInterval?.value || '10')),
+          status: sweepActualStatus
         },
         b2bQuotePolling: {
           enabled: true,
@@ -365,8 +381,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         recommendations.push('Application recently restarted - monitor for stability');
       }
       
-      if (!services.invoiceSweep.enabled) {
-        recommendations.push('Invoice sweep service is DISABLED - invoices will not be sent automatically');
+      if (!services.invoiceSweep.configEnabled) {
+        recommendations.push('Invoice sweep service is DISABLED by config - invoices will not be sent automatically');
+      } else if (!services.invoiceSweep.timerActive) {
+        recommendations.push('⚠️ CRITICAL: Invoice sweep timer is NOT running - sweep service failed to start');
       }
       
       // Check if we're likely on a Reserved VM (uptime > 24h in production)
@@ -14652,12 +14670,18 @@ ${urls}`
 
       const { invoiceSweepService } = await import('./services/invoice-sweep-service');
       const status = invoiceSweepService.getStatus();
+      const sweepConfig = await storage.getInvoiceSetting('sweep_enabled');
+      const configEnabled = sweepConfig?.value === 'true' || sweepConfig?.value === true;
       
       // Transform response to match frontend expectations
+      // Keep 'enabled' for backwards compatibility (represents config state)
       res.json({
-        enabled: status.isEnabled,
-        isRunning: status.isRunning,
-        lastSweepTime: status.lastSweepTime?.toISOString()
+        enabled: configEnabled,
+        configEnabled: configEnabled,
+        timerActive: status.timerActive,
+        isRunning: status.isCurrentlyRunning,
+        lastSweepTime: status.lastSweepTime?.toISOString(),
+        timeSinceLastSweep: status.timeSinceLastSweep
       });
     } catch (error: any) {
       console.error('Error getting sweep status:', error);
