@@ -2973,7 +2973,8 @@ export default function B2BQuotes() {
                     {/* Company Field - Top Position */}
                     <div className="space-y-2">
                       <Label htmlFor="company-name">Company</Label>
-                      {(isManualMode || activeTab === "review") ? (
+                      {/* Always show searchable dropdown when there's data to work with - allows user to change company */}
+                      {(isManualMode || extractedData.companyName || extractedData.buyerEmail || selectedCompanyId) ? (
                         companiesError ? (
                           <div className="border border-red-300 bg-red-50 rounded-md p-3">
                             <p className="text-sm text-red-800">
@@ -2988,6 +2989,7 @@ export default function B2BQuotes() {
                                 role="combobox"
                                 aria-expanded={companyDropdownOpen}
                                 className="w-full justify-between"
+                                data-testid="select-company"
                               >
                                 {selectedCompanyId === "no-company" 
                                   ? "No Company (Manual Quote)" 
