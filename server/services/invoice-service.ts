@@ -7,6 +7,7 @@ import * as path from "path";
 import * as fs from "fs/promises";
 import { db } from "../db";
 import { sql } from "drizzle-orm";
+import { getStoreHash, getAccessToken } from "./bigcommerce-config";
 
 // Helper function to check if email is from eBay
 function isEbayEmail(email: string): boolean {
@@ -86,10 +87,21 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
     throw new Error('Cannot fetch BigCommerce data for SHOPIFY orders');
   }
   
-  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+  // Use shared helper to get store hash with fallback to BIGCOMMERCE_API_PATH extraction
+  const storeHash = getStoreHash();
+  const accessToken = getAccessToken();
   
   if (!storeHash || !accessToken) {
+    console.error('❌ BigCommerce credentials missing:', {
+      hasStoreHash: !!storeHash,
+      hasAccessToken: !!accessToken,
+      envVars: {
+        BIGCOMMERCE_STORE_HASH: !!process.env.BIGCOMMERCE_STORE_HASH,
+        BC_STORE_HASH: !!process.env.BC_STORE_HASH,
+        BIGCOMMERCE_API_PATH: !!process.env.BIGCOMMERCE_API_PATH,
+        BIGCOMMERCE_ACCESS_TOKEN: !!process.env.BIGCOMMERCE_ACCESS_TOKEN
+      }
+    });
     throw new Error('BigCommerce API credentials not configured');
   }
   
