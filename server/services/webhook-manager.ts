@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { storage } from '../storage';
+import { getStoreHash, getAccessToken } from './bigcommerce-config';
 
 export interface WebhookConfig {
   scope: string;
@@ -248,8 +249,8 @@ export class WebhookManager {
    * Get existing webhooks from BigCommerce
    */
   private async getExistingWebhooks(): Promise<any[]> {
-    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+    const storeHash = getStoreHash();
+    const accessToken = getAccessToken();
 
     if (!storeHash || !accessToken) {
       throw new Error('BigCommerce credentials not configured');
@@ -279,8 +280,8 @@ export class WebhookManager {
    * Create a new webhook in BigCommerce
    */
   private async createWebhook(config: WebhookConfig): Promise<any> {
-    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+    const storeHash = getStoreHash();
+    const accessToken = getAccessToken();
 
     if (!storeHash || !accessToken) {
       throw new Error('BigCommerce credentials not configured');
@@ -323,8 +324,8 @@ export class WebhookManager {
    * Update an existing webhook in BigCommerce (e.g., to reactivate it)
    */
   private async updateWebhook(webhookId: number, updates: { is_active?: boolean }): Promise<void> {
-    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+    const storeHash = getStoreHash();
+    const accessToken = getAccessToken();
 
     if (!storeHash || !accessToken) {
       throw new Error('BigCommerce credentials not configured');
@@ -356,8 +357,8 @@ export class WebhookManager {
    * Delete a webhook from BigCommerce
    */
   private async deleteWebhook(webhookId: string): Promise<void> {
-    const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-    const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+    const storeHash = getStoreHash();
+    const accessToken = getAccessToken();
 
     if (!storeHash || !accessToken) {
       throw new Error('BigCommerce credentials not configured');
