@@ -208,22 +208,36 @@ async function initializeBackgroundServices() {
     console.error('❌ Failed to validate BigCommerce configuration:', error);
   }
 
-  // PRE-WARM CHROMIUM: Initialize browser in background (non-blocking)
+  // PRE-WARM CHROMIUM: Initialize browser in background with retries
   (async () => {
-    try {
-      console.log('🔥 Pre-warming Chromium browser for PDF generation (background)...');
-      const { launchBrowser, markChromiumPrewarmed } = await import('./services/chromium-manager');
-      
-      const timeoutPromise = new Promise<never>((_, reject) => 
-        setTimeout(() => reject(new Error('Chromium pre-warm timeout after 30s')), 30000)
-      );
-      
-      const browser = await Promise.race([launchBrowser(), timeoutPromise]);
-      await browser.close();
-      markChromiumPrewarmed();
-      console.log('✅ Chromium pre-warmed and ready for PDF generation');
-    } catch (error) {
-      console.error('⚠️ Failed to pre-warm Chromium (PDF generation may be delayed on first use):', error);
+    const MAX_PREWARM_ATTEMPTS = 3;
+    const PREWARM_TIMEOUT_MS = 60000; // 60 seconds per attempt
+    
+    for (let attempt = 1; attempt <= MAX_PREWARM_ATTEMPTS; attempt++) {
+      try {
+        console.log(`🔥 Pre-warming Chromium browser for PDF generation (attempt ${attempt}/${MAX_PREWARM_ATTEMPTS})...`);
+        const { launchBrowser, markChromiumPrewarmed } = await import('./services/chromium-manager');
+        
+        const timeoutPromise = new Promise<never>((_, reject) => 
+          setTimeout(() => reject(new Error(`Chromium pre-warm timeout after ${PREWARM_TIMEOUT_MS/1000}s`)), PREWARM_TIMEOUT_MS)
+        );
+        
+        const browser = await Promise.race([launchBrowser(), timeoutPromise]);
+        await browser.close();
+        markChromiumPrewarmed();
+        console.log('✅ Chromium pre-warmed and ready for PDF generation');
+        return; // Success - exit the retry loop
+      } catch (error: any) {
+        console.error(`⚠️ Failed to pre-warm Chromium (attempt ${attempt}/${MAX_PREWARM_ATTEMPTS}):`, error.message);
+        
+        if (attempt < MAX_PREWARM_ATTEMPTS) {
+          const backoffMs = attempt * 5000; // 5s, 10s backoff
+          console.log(`   Retrying in ${backoffMs/1000}s...`);
+          await new Promise(resolve => setTimeout(resolve, backoffMs));
+        } else {
+          console.error('❌ All Chromium pre-warm attempts failed. Invoice worker will retry when processing jobs.');
+        }
+      }
     }
   })();
 

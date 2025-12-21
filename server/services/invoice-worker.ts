@@ -63,6 +63,9 @@ class InvoiceWorker {
   }
 
   private async checkChromiumReadiness(): Promise<boolean> {
+    const MAX_RETRIES = 3;
+    const TIMEOUT_MS = 45000; // 45 seconds per attempt
+    
     try {
       console.log('🔍 Checking Chromium readiness...');
       
@@ -72,21 +75,38 @@ class InvoiceWorker {
         return true;
       }
       
-      const browser = await Promise.race([
-        launchBrowser(),
-        new Promise<never>((_, reject) => 
-          setTimeout(() => reject(new Error('Chromium check timeout')), 15000)
-        )
-      ]);
+      // Try multiple times with increasing timeout
+      for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        try {
+          console.log(`   Chromium launch attempt ${attempt}/${MAX_RETRIES}...`);
+          
+          const browser = await Promise.race([
+            launchBrowser(),
+            new Promise<never>((_, reject) => 
+              setTimeout(() => reject(new Error(`Chromium check timeout after ${TIMEOUT_MS/1000}s`)), TIMEOUT_MS)
+            )
+          ]);
+          
+          await browser.close();
+          this.chromiumReady = true;
+          console.log('✅ Chromium is ready for PDF generation');
+          return true;
+        } catch (attemptError: any) {
+          console.warn(`⚠️ Chromium attempt ${attempt} failed:`, attemptError.message);
+          
+          if (attempt < MAX_RETRIES) {
+            // Cleanup before retry
+            cleanupOrphanedChromium();
+            await new Promise(resolve => setTimeout(resolve, 2000)); // 2s between retries
+          }
+        }
+      }
       
-      await browser.close();
-      this.chromiumReady = true;
-      console.log('✅ Chromium is ready for PDF generation');
-      return true;
+      // All attempts failed
+      throw new Error('All Chromium initialization attempts failed');
     } catch (error: any) {
       this.chromiumReady = false;
-      console.warn('⚠️ Chromium not ready:', error.message);
-      // Immediately cleanup orphaned processes when Chromium fails
+      console.warn('⚠️ Chromium not ready after all retries:', error.message);
       cleanupOrphanedChromium();
       return false;
     }
@@ -110,6 +130,9 @@ class InvoiceWorker {
   }
 
   private startPolling(): void {
+    let chromiumCheckAttempts = 0;
+    const MAX_SILENT_CHECKS = 6; // After 6 failed checks (60s), start logging
+    
     const poll = async () => {
       if (!this.isRunning) return;
 
@@ -119,11 +142,21 @@ class InvoiceWorker {
         // Check global prewarm state to sync faster than the health check interval
         if (!this.chromiumReady && isChromiumPrewarmed()) {
           this.chromiumReady = true;
+          chromiumCheckAttempts = 0;
           console.log('✅ Chromium is now ready (synced from prewarm)');
         }
 
         if (!this.chromiumReady) {
-          // Only log occasionally to reduce noise
+          chromiumCheckAttempts++;
+          
+          // Actively try to initialize Chromium if not ready
+          if (chromiumCheckAttempts >= MAX_SILENT_CHECKS) {
+            console.log(`⏳ Chromium still not ready after ${chromiumCheckAttempts * POLL_INTERVAL_MS / 1000}s, attempting initialization...`);
+            const ready = await this.checkChromiumReadiness();
+            if (ready) {
+              chromiumCheckAttempts = 0;
+            }
+          }
         } else if (this.processingCount < this.maxConcurrent) {
           await this.processNextJob();
         }
