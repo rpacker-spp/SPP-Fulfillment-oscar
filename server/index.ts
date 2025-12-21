@@ -184,6 +184,30 @@ app.use((req, res, next) => {
 
 // Initialize all background services (runs after server is listening)
 async function initializeBackgroundServices() {
+  // Log BigCommerce configuration status at startup
+  try {
+    const { getStoreHash, getAccessToken, validateBigCommerceCredentials } = await import('./services/bigcommerce-config');
+    const validation = validateBigCommerceCredentials();
+    
+    console.log('🔧 BigCommerce Configuration Check:');
+    console.log(`   Store Hash: ${validation.storeHash ? `✅ Found (${validation.storeHash.substring(0, 4)}...)` : '❌ Missing'}`);
+    console.log(`   Access Token: ${validation.accessToken ? '✅ Found' : '❌ Missing'}`);
+    console.log(`   Environment variables:`);
+    console.log(`     - BIGCOMMERCE_STORE_HASH: ${process.env.BIGCOMMERCE_STORE_HASH ? '✅' : '❌'}`);
+    console.log(`     - BC_STORE_HASH: ${process.env.BC_STORE_HASH ? '✅' : '❌'}`);
+    console.log(`     - BIGCOMMERCE_API_PATH: ${process.env.BIGCOMMERCE_API_PATH ? '✅' : '❌'}`);
+    console.log(`     - BIGCOMMERCE_ACCESS_TOKEN: ${process.env.BIGCOMMERCE_ACCESS_TOKEN ? '✅' : '❌'}`);
+    
+    if (!validation.isValid) {
+      console.error('❌ BigCommerce credentials incomplete! Missing:', validation.missingFields.join(', '));
+      console.error('   Invoice generation and webhooks will fail until credentials are configured.');
+    } else {
+      console.log('✅ BigCommerce credentials validated - invoice generation ready');
+    }
+  } catch (error) {
+    console.error('❌ Failed to validate BigCommerce configuration:', error);
+  }
+
   // PRE-WARM CHROMIUM: Initialize browser in background (non-blocking)
   (async () => {
     try {
