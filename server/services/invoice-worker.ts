@@ -218,7 +218,7 @@ class InvoiceWorker {
         orderId,
         undefined, // toEmail - will use billing email from order
         undefined, // ccEmail
-        true,      // allowDraft - bypass age check since job is fresh
+        false,     // allowDraft - do NOT allow incomplete orders (they should be retried)
         'invoice-worker', // performedBy
         false      // manualOverride
       );
@@ -228,7 +228,18 @@ class InvoiceWorker {
       if (result.success) {
         console.log(`✅ Job ${job.id} completed successfully in ${duration}ms`);
         await invoiceQueueService.markCompleted(job.id, result.invoice?.id);
+      } else if (result.retriableFailure) {
+        // Retriable failures (e.g., Incomplete order) should be marked as failed
+        // so they can be retried when order status changes
+        console.log(`⏸️ Job ${job.id} deferred (retriable): ${result.message}`);
+        await invoiceQueueService.markFailed(
+          job.id,
+          result.message || 'Retriable failure - will retry on status change',
+          job.attempts,
+          job.maxAttempts
+        );
       } else if (result.expectedFailure) {
+        // Expected permanent failures (eBay, SHOPIFY, old orders) - mark as completed
         console.log(`⏭️ Job ${job.id} skipped (expected): ${result.message}`);
         await invoiceQueueService.markCompleted(job.id);
       } else {

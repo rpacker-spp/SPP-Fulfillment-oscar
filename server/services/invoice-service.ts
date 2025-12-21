@@ -343,7 +343,8 @@ export async function createInvoice(orderId: string, manualEmail?: string, allow
       if (!allowDraft) {
         return {
           success: false,
-          message: `Cannot generate invoice for order ${orderId}. Order status is "Incomplete". Use allowDraft=true to create draft invoices for incomplete orders.`
+          message: `Cannot generate invoice for order ${orderId}. Order status is "Incomplete". Use allowDraft=true to create draft invoices for incomplete orders.`,
+          isIncompleteOrder: true  // Explicit flag for retriable failure handling
         };
       }
       console.log(`📝 Creating draft invoice for incomplete order ${orderId}`);
@@ -734,6 +735,18 @@ export async function sendInvoice(
     invoiceResult = await createInvoice(orderId, toEmail, allowDraft);
     
     if (!invoiceResult.success || !invoiceResult.invoice) {
+      // Check if this is a retriable failure (Incomplete order status)
+      // These should fail the job so they can be retried when order status changes
+      // Use explicit flag from createInvoice instead of substring matching
+      if ((invoiceResult as any).isIncompleteOrder) {
+        console.log(`⏸️ Order ${orderId} is Incomplete - job will retry when status changes`);
+        return {
+          success: false,
+          message: invoiceResult.message,
+          retriableFailure: true // This allows the job to be retried later
+        };
+      }
+      
       // Send error notification - invoice creation failure is unexpected
       const { sendErrorNotification } = await import('./invoice-email');
       await sendErrorNotification(

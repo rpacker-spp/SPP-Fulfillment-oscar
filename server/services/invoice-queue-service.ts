@@ -37,12 +37,53 @@ export class InvoiceQueueService {
         const job = existingJob[0];
         
         if (job.status === 'completed') {
-          console.log(`📋 Job already completed for order ${orderId}, skipping`);
+          // CRITICAL FIX: Check if the invoice was actually generated successfully
+          // If the invoice has no PDF, the job should be requeued (not skipped)
+          // This happens when orders arrive as "Incomplete" and get placeholder jobs
+          const { storage } = await import('../storage');
+          const invoice = await storage.getInvoiceByOrderId(orderId);
+          
+          if (!invoice || !invoice.pdfPath) {
+            console.log(`📋 Job "completed" but invoice missing PDF for order ${orderId} - requeuing`);
+            const [updatedJob] = await db
+              .update(invoiceJobs)
+              .set({
+                status: 'pending',
+                nextRunAt: new Date(),
+                updatedAt: new Date(),
+                lastError: null,
+                attempts: 0, // Reset attempts for fresh retry
+              })
+              .where(eq(invoiceJobs.id, job.id))
+              .returning();
+            return updatedJob;
+          }
+          
+          console.log(`📋 Job already completed with PDF for order ${orderId}, skipping`);
           return job;
         }
         
-        if (job.status === 'pending' || job.status === 'processing') {
-          console.log(`📋 Job already ${job.status} for order ${orderId}, skipping`);
+        if (job.status === 'pending') {
+          // If triggered by webhook (status change), reset the job to run immediately
+          // This handles the case where an order transitions from Incomplete to Complete
+          if (payload.source === 'webhook') {
+            console.log(`📋 Job pending for order ${orderId}, resetting to run immediately due to new webhook`);
+            const [updatedJob] = await db
+              .update(invoiceJobs)
+              .set({
+                nextRunAt: new Date(),
+                updatedAt: new Date(),
+              })
+              .where(eq(invoiceJobs.id, job.id))
+              .returning();
+            return updatedJob;
+          }
+          console.log(`📋 Job already pending for order ${orderId}, skipping`);
+          return job;
+        }
+        
+        if (job.status === 'processing') {
+          console.log(`📋 Job already processing for order ${orderId}, skipping`);
           return job;
         }
         
