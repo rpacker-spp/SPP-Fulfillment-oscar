@@ -47,6 +47,7 @@ Preferred communication style: Simple, everyday language.
   - `/api/health` - Basic health check (database connection, server status)
   - `/api/health/pdf` - PDF generation service health (Chromium browser status)
   - `/api/health/deployment` - Deployment status (uptime, Reserved VM detection, background services)
+  - `/api/health/workers` - Background workers health (invoice worker, sweep service, Chromium status, all services)
   - `/api/health/webhooks` - Webhook delivery health (last 24h stats, alerts)
   - `/api/health/webhooks/detailed` - Enhanced webhook monitoring dashboard (hourly breakdowns, failures)
   - `/api/webhooks/test` - Webhook testing tool (simulates webhooks for debugging)
@@ -57,7 +58,7 @@ Preferred communication style: Simple, everyday language.
 - **Performance**: Highly optimized with sub-second response times, leveraging local database caching.
 - **Security**: Secure authentication, password management, protected API endpoints, and **Replit Secrets for sensitive credentials** (Fred API keys stored encrypted, never in database).
 - **Scalability**: PostgreSQL designed for growing data volumes with efficient indexing and batch operations.
-- **Reserved VM Optimizations**: Database connection pooling, environment-aware cookie security, and increased timeouts for stability. **CRITICAL**: Background services (invoice sweep, B2B polling, Click & Collect scheduler) use `setInterval()` which requires Reserved VM deployment to run continuously. Autoscale deployments will NOT run these services when idle.
+- **Reserved VM Optimizations**: Database connection pooling, environment-aware cookie security, and increased timeouts for stability. **CRITICAL**: Background services (invoice sweep, B2B polling, Click & Collect scheduler) use `setInterval()` which requires Reserved VM deployment to run continuously. Autoscale deployments will NOT run these services when idle. **Background Services Architecture (Dec 2025)**: All background services are now initialized via `server/background-services.ts` using STATIC imports (not dynamic) to ensure esbuild doesn't tree-shake them during production bundling. This fixed an issue where production builds were not starting background workers because dynamic imports were being optimized out.
 
 ## External Dependencies
 - **BigCommerce API**: REST API v2, B2B V3 Access Token (unified for Store API, B2B Management API v3, and B2B Storefront API v2).
