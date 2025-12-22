@@ -1395,14 +1395,16 @@ export default function B2BQuotes() {
         
         setExtractedData(data.extractedData);
         
-        // CRITICAL: Reset company selection when new data is extracted
-        // This prevents the previous quote's company from persisting in the dropdown
-        setSelectedCompanyId("");
+        // Reset address selections when new data is extracted
         setSelectedBillingAddressId("");
         setSelectedShippingAddressId("");
         
         // Also reset editing state since this is a new extraction
         setEditingQuoteId(null);
+        
+        // Note: Company auto-matching is handled by useEffect below
+        // We reset selectedCompanyId here to trigger the auto-match logic
+        setSelectedCompanyId("");
         
         // Check for extraction warnings (missing products)
         const summary = data.extractedData.extractionSummary;
@@ -2207,7 +2209,65 @@ export default function B2BQuotes() {
     );
   }) || [];
 
-
+  // Auto-match extracted company name/email to B2B company and set selectedCompanyId
+  // This enables the billing address dropdown to appear after email extraction
+  useEffect(() => {
+    // Only auto-match if we have extracted data but no company selected yet
+    if (!selectedCompanyId && allCompanies && allCompanies.length > 0 && 
+        (extractedData.companyName || extractedData.buyerEmail)) {
+      
+      const extractedCompanyName = extractedData.companyName?.toLowerCase().trim() || '';
+      const extractedEmail = extractedData.buyerEmail?.toLowerCase().trim() || '';
+      const emailDomain = extractedEmail.includes('@') ? extractedEmail.split('@')[1] : '';
+      
+      console.log('🔍 Auto-matching company:', { extractedCompanyName, extractedEmail, emailDomain });
+      
+      // Try to find a matching company
+      let matchedCompany = null;
+      
+      // 1. First try exact company name match
+      if (extractedCompanyName) {
+        matchedCompany = allCompanies.find(c => 
+          c.name?.toLowerCase().trim() === extractedCompanyName
+        );
+        if (matchedCompany) {
+          console.log('✅ Exact company name match found:', matchedCompany.name);
+        }
+      }
+      
+      // 2. If no exact match, try partial company name match (company name contains extracted name or vice versa)
+      if (!matchedCompany && extractedCompanyName) {
+        matchedCompany = allCompanies.find(c => {
+          const companyNameLower = c.name?.toLowerCase().trim() || '';
+          return companyNameLower.includes(extractedCompanyName) || 
+                 extractedCompanyName.includes(companyNameLower);
+        });
+        if (matchedCompany) {
+          console.log('✅ Partial company name match found:', matchedCompany.name);
+        }
+      }
+      
+      // 3. If still no match, try email domain match
+      if (!matchedCompany && emailDomain) {
+        matchedCompany = allCompanies.find(c => {
+          const companyEmail = c.email?.toLowerCase().trim() || '';
+          const companyEmailDomain = companyEmail.includes('@') ? companyEmail.split('@')[1] : '';
+          return companyEmailDomain === emailDomain;
+        });
+        if (matchedCompany) {
+          console.log('✅ Email domain match found:', matchedCompany.name);
+        }
+      }
+      
+      // Set the matched company ID to enable address dropdown
+      if (matchedCompany) {
+        console.log('🏢 Auto-selecting B2B company:', matchedCompany.id, matchedCompany.name);
+        setSelectedCompanyId(matchedCompany.id);
+      } else {
+        console.log('⚠️ No matching B2B company found for:', extractedCompanyName || extractedEmail);
+      }
+    }
+  }, [selectedCompanyId, allCompanies, extractedData.companyName, extractedData.buyerEmail]);
 
   const handleExtractData = () => {
     if (!emailText.trim()) {
