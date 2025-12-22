@@ -201,7 +201,6 @@ export async function bootstrapBackgroundServices(): Promise<void> {
     
     console.log('🔧 BigCommerce Configuration Check:');
     console.log(`   Store Hash: ${validation.storeHash ? `✅ Found (${validation.storeHash.substring(0, 4)}...)` : '❌ Missing'}`);
-    console.log(`   Access Token: ${validation.accessToken ? '✅ Found' : '❌ Missing'}`);
     console.log(`   Environment variables:`);
     console.log(`     - BIGCOMMERCE_STORE_HASH: ${process.env.BIGCOMMERCE_STORE_HASH ? '✅' : '❌'}`);
     console.log(`     - BC_STORE_HASH: ${process.env.BC_STORE_HASH ? '✅' : '❌'}`);
