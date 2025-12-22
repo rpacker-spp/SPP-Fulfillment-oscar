@@ -8712,7 +8712,7 @@ Date Calculation Details:
       // 3. Get B2B custom shipping methods from B2B companies (if configured)
       try {
         console.log("Step 3: Checking for B2B company-specific shipping methods...");
-        const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+        const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
         
         if (b2bApiToken && companyId) {
           // B2B Edition uses company-specific shipping methods
@@ -8898,7 +8898,7 @@ Date Calculation Details:
   // Test B2B API connection
   app.get("/api/b2b-test", isAuthenticated, async (req, res) => {
     try {
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!b2bApiToken) {
         return res.status(500).json({ 
@@ -8912,7 +8912,8 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/auth/token`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json'
           }
         }
@@ -8942,10 +8943,15 @@ Date Calculation Details:
   // Get B2B companies/customers from BigCommerce
   app.get("/api/b2b-companies", isAuthenticated, async (req, res) => {
     try {
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
-      if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+      if (!b2bAccessToken) {
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
+      }
+
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce configuration missing. Please set BIGCOMMERCE_STORE_HASH." });
       }
 
       // Fetch all companies without search filter - get all pages
@@ -8958,7 +8964,8 @@ Date Calculation Details:
         
         const response = await fetch(apiUrl, {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bAccessToken,
+            'X-Store-Hash': storeHash,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -9197,7 +9204,8 @@ Date Calculation Details:
             `https://api-b2b.bigcommerce.com/api/v3/io/companies/${companyId}`,
             {
               headers: {
-                'authToken': b2bAccessToken,
+                'X-Auth-Token': b2bAccessToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               }
@@ -9306,17 +9314,23 @@ Date Calculation Details:
   // Get all quotes from BigCommerce B2B
   app.get("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
+      }
+
+      if (!storeHash) {
+        return res.status(500).json({ message: "BigCommerce configuration missing. Please set BIGCOMMERCE_STORE_HASH." });
       }
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': storeHash,
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -9430,7 +9444,8 @@ Date Calculation Details:
             `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}`,
             {
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Token': b2bApiToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               }
@@ -9625,10 +9640,11 @@ Date Calculation Details:
   app.get("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       console.log(`🔍 Fetching quote details for ID: ${id} using Get Quote Details API`);
@@ -9638,7 +9654,8 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': storeHash || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -9674,10 +9691,11 @@ Date Calculation Details:
   app.post("/api/b2b-quotes/:id/duplicate", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       // First, get the original quote
@@ -9685,7 +9703,8 @@ Date Calculation Details:
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': storeHash || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -9722,7 +9741,8 @@ Date Calculation Details:
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -9972,15 +9992,15 @@ Date Calculation Details:
   // Create new quote in BigCommerce B2B
   app.post("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       console.log("=== B2B Quote Creation ===");
       console.log("User:", req.user?.email || 'Unknown');
       console.log("Request body:", JSON.stringify(req.body, null, 2));
       
       if (!b2bApiToken) {
-        console.error("Missing BC_B2B_API_TOKEN");
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        console.error("Missing BIGCOMMERCE_V3_B2B_ACCESS_TOKEN");
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       // Calculate totals and format products with ALL required B2B fields
@@ -10492,7 +10512,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -10547,7 +10568,8 @@ Should you have any further questions regarding your quote / order, please let u
             `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${createdQuoteId}`,
             {
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Token': b2bApiToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json'
               }
             }
@@ -10584,10 +10606,10 @@ Should you have any further questions regarding your quote / order, please let u
   app.patch("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       // Transform update data to BigCommerce B2B format
@@ -10611,7 +10633,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'PATCH',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -10640,10 +10663,10 @@ Should you have any further questions regarding your quote / order, please let u
   app.delete("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       const response = await fetch(
@@ -10651,7 +10674,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'DELETE',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }
@@ -10678,7 +10702,7 @@ Should you have any further questions regarding your quote / order, please let u
   app.put("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       console.log("=== B2B Quote Update ===");
       console.log("Quote ID:", id);
@@ -10686,8 +10710,8 @@ Should you have any further questions regarding your quote / order, please let u
       console.log("Request body:", JSON.stringify(req.body, null, 2));
       
       if (!b2bApiToken) {
-        console.error("Missing BC_B2B_API_TOKEN");
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        console.error("Missing BIGCOMMERCE_V3_B2B_ACCESS_TOKEN");
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       // Format the update data similar to create
@@ -10724,7 +10748,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'PUT',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -10778,9 +10803,9 @@ Should you have any further questions regarding your quote / order, please let u
         return res.status(400).json({ message: "quoteIds must be a non-empty array" });
       }
 
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       const results = [];
@@ -10797,7 +10822,8 @@ Should you have any further questions regarding your quote / order, please let u
             {
               method: 'DELETE',
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Token': b2bApiToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               }
@@ -10844,10 +10870,10 @@ Should you have any further questions regarding your quote / order, please let u
       }
 
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!storeHash || !b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       const results = [];
@@ -10869,7 +10895,8 @@ Should you have any further questions regarding your quote / order, please let u
             {
               method: 'POST',
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Token': b2bApiToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               },
@@ -10911,10 +10938,10 @@ Should you have any further questions regarding your quote / order, please let u
       }
 
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!storeHash || !b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       const results = [];
@@ -10928,7 +10955,8 @@ Should you have any further questions regarding your quote / order, please let u
             {
               method: 'PATCH',
               headers: {
-                'authToken': b2bApiToken,
+                'X-Auth-Token': b2bApiToken,
+                'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               },
@@ -10968,10 +10996,10 @@ Should you have any further questions regarding your quote / order, please let u
       const { id } = req.params;
       const items = req.body.items;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!storeHash || !b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       // Transform items to BigCommerce B2B format
@@ -10989,7 +11017,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'POST',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -11020,10 +11049,10 @@ Should you have any further questions regarding your quote / order, please let u
       const { quoteId, itemId } = req.params;
       const updates = req.body;
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const b2bApiToken = process.env.BC_B2B_API_TOKEN;
+      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
       if (!storeHash || !b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BC_B2B_API_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
       const response = await fetch(
@@ -11031,7 +11060,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'PATCH',
           headers: {
-            'authToken': b2bApiToken,
+            'X-Auth-Token': b2bApiToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -11072,7 +11102,8 @@ Should you have any further questions regarding your quote / order, please let u
         {
           method: 'DELETE',
           headers: {
-            'authToken': b2bAccessToken,
+            'X-Auth-Token': b2bAccessToken,
+            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           }

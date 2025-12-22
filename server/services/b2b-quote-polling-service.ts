@@ -32,13 +32,15 @@ export class B2BQuotePollingService {
   private lastPollTime: Date;
   private isPolling: boolean = false;
   private b2bApiToken: string;
+  private storeHash: string;
 
   private constructor() {
     this.storage = new DatabaseStorage();
     this.automationService = new B2BAutomationService();
     // Look back 24 hours on first startup to catch recent quotes
     this.lastPollTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    this.b2bApiToken = process.env.BC_B2B_API_TOKEN || '';
+    this.b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_API_TOKEN || '';
+    this.storeHash = process.env.BIGCOMMERCE_STORE_HASH || '';
   }
 
   static getInstance(): B2BQuotePollingService {
@@ -58,7 +60,7 @@ export class B2BQuotePollingService {
     }
 
     if (!this.b2bApiToken) {
-      console.error('❌ Cannot start B2B quote polling: BC_B2B_API_TOKEN not configured');
+      console.error('❌ Cannot start B2B quote polling: BIGCOMMERCE_V3_B2B_ACCESS_TOKEN not configured');
       return;
     }
 
@@ -173,7 +175,8 @@ export class B2BQuotePollingService {
             `https://api-b2b.bigcommerce.com/api/v3/io/rfq?page=${page}&limit=${limit}`,
             {
               headers: {
-                'authToken': this.b2bApiToken,
+                'X-Auth-Token': this.b2bApiToken,
+                'X-Store-Hash': this.storeHash,
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               },
