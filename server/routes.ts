@@ -427,6 +427,66 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Background workers health endpoint - monitors all background services
+  app.get('/api/health/workers', async (req, res) => {
+    try {
+      const { getBackgroundServicesStatus, isAllServicesRunning } = await import('./background-services');
+      const { invoiceWorker } = await import('./services/invoice-worker');
+      const { invoiceSweepService } = await import('./services/invoice-sweep-service');
+      const { isChromiumPrewarmed } = await import('./services/chromium-manager');
+      
+      const serviceStatuses = getBackgroundServicesStatus();
+      const allRunning = isAllServicesRunning();
+      
+      // Get detailed status from specific services
+      const workerStatus = await invoiceWorker.getStatus();
+      const sweepStatus = invoiceSweepService.getStatus();
+      
+      const uptime = process.uptime();
+      const uptimeMinutes = Math.floor(uptime / 60);
+      
+      res.json({
+        status: allRunning ? 'healthy' : 'degraded',
+        timestamp: new Date().toISOString(),
+        environment: process.env.NODE_ENV || 'development',
+        uptime: {
+          seconds: Math.floor(uptime),
+          minutes: uptimeMinutes,
+          formatted: `${Math.floor(uptime / 3600)}h ${Math.floor((uptime % 3600) / 60)}m`
+        },
+        chromium: {
+          prewarmed: isChromiumPrewarmed(),
+          status: isChromiumPrewarmed() ? 'ready' : 'not_initialized'
+        },
+        invoiceWorker: {
+          running: workerStatus.running,
+          chromiumReady: workerStatus.chromiumReady,
+          processingCount: workerStatus.processingCount,
+          queueStats: workerStatus.queueStats
+        },
+        invoiceSweepService: {
+          timerActive: sweepStatus.timerActive,
+          isCurrentlyRunning: sweepStatus.isCurrentlyRunning,
+          lastSweepTime: sweepStatus.lastSweepTime,
+          timeSinceLastSweep: sweepStatus.timeSinceLastSweep
+        },
+        services: serviceStatuses,
+        diagnostics: {
+          staticImportsUsed: true,
+          esbuildCompatible: true,
+          backgroundServicesModule: 'server/background-services.ts'
+        }
+      });
+    } catch (error) {
+      res.status(503).json({
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        error: error instanceof Error ? error.message : 'Unknown error',
+        hint: 'Background services module may not have initialized'
+      });
+    }
+  });
+
   // Enhanced webhook monitoring dashboard
   app.get('/api/health/webhooks/detailed', isAuthenticated, async (req, res) => {
     try {
