@@ -2,6 +2,9 @@ import puppeteer from 'puppeteer';
 import type { Browser } from 'puppeteer';
 import { execSync } from 'child_process';
 
+// @sparticuz/chromium for serverless/production environments
+let sparticuzChromium: any = null;
+
 let isInitializing = false;
 let orphanedBrowserCount = 0;
 
@@ -77,8 +80,32 @@ async function initializeChromium(): Promise<void> {
   initializationPromise = (async () => {
     try {
       console.log('🔄 Initializing Chromium...');
+      const isProduction = process.env.NODE_ENV === 'production';
+      console.log(`   Environment: ${isProduction ? 'production' : 'development'}`);
       
-      // Strategy 1: Use native Nix Chromium via 'which' (most reliable in Replit)
+      // Strategy 0 (PRODUCTION PRIORITY): Use @sparticuz/chromium for serverless/Reserved VM
+      // This package provides a Chromium binary that works in containerized environments
+      // where the Nix-provided Chromium is not available
+      if (isProduction) {
+        try {
+          console.log('🔍 Production mode: Attempting to load @sparticuz/chromium...');
+          sparticuzChromium = await import('@sparticuz/chromium');
+          
+          // Get the executable path from @sparticuz/chromium
+          const sparticuzPath = await sparticuzChromium.default.executablePath();
+          
+          if (sparticuzPath) {
+            chromiumPath = sparticuzPath;
+            console.log(`✅ Using @sparticuz/chromium for production: ${chromiumPath}`);
+            return;
+          }
+        } catch (sparticuzError: any) {
+          console.warn(`⚠️ @sparticuz/chromium not available: ${sparticuzError.message}`);
+          console.log('   Falling back to other Chromium detection methods...');
+        }
+      }
+      
+      // Strategy 1: Use native Nix Chromium via 'which' (most reliable in Replit development)
       try {
         const whichResult = execSync('which chromium-browser || which chromium', { 
           encoding: 'utf8',
@@ -126,7 +153,25 @@ async function initializeChromium(): Promise<void> {
         }
       }
       
-      // Strategy 4: Let Puppeteer find its own browser (fallback)
+      // Strategy 4: In production, try @sparticuz/chromium as absolute last resort
+      // (even if not explicitly production mode - some deployments may not set NODE_ENV)
+      if (!sparticuzChromium) {
+        try {
+          console.log('🔍 Last resort: Attempting to load @sparticuz/chromium...');
+          sparticuzChromium = await import('@sparticuz/chromium');
+          const sparticuzPath = await sparticuzChromium.default.executablePath();
+          
+          if (sparticuzPath) {
+            chromiumPath = sparticuzPath;
+            console.log(`✅ Using @sparticuz/chromium (fallback): ${chromiumPath}`);
+            return;
+          }
+        } catch (sparticuzError: any) {
+          console.warn(`⚠️ @sparticuz/chromium fallback failed: ${sparticuzError.message}`);
+        }
+      }
+      
+      // Strategy 5: Let Puppeteer find its own browser (final fallback)
       console.log('ℹ️ No Chromium found, will let Puppeteer use bundled browser...');
       chromiumPath = 'auto';
       
@@ -157,11 +202,15 @@ async function processLaunchQueue(): Promise<void> {
     try {
       await new Promise(resolve => setTimeout(resolve, 200));
 
-      const launchOptions: any = {
-        headless: true,
-        timeout: 60000,
-        dumpio: false,
-        args: [
+      // Use @sparticuz/chromium's recommended args when available
+      let launchArgs: string[];
+      if (sparticuzChromium && sparticuzChromium.default?.args) {
+        // @sparticuz/chromium provides optimized args for serverless environments
+        launchArgs = sparticuzChromium.default.args;
+        console.log('🔧 Using @sparticuz/chromium optimized args');
+      } else {
+        // Fallback to standard Puppeteer args
+        launchArgs = [
           '--no-sandbox',
           '--disable-setuid-sandbox',
           '--disable-dev-shm-usage',
@@ -170,7 +219,14 @@ async function processLaunchQueue(): Promise<void> {
           '--no-zygote',
           '--single-process',
           '--disable-extensions',
-        ],
+        ];
+      }
+
+      const launchOptions: any = {
+        headless: sparticuzChromium ? 'shell' : true, // @sparticuz recommends 'shell' mode
+        timeout: 60000,
+        dumpio: false,
+        args: launchArgs,
       };
 
       // Only set executablePath if we found a specific Chromium
