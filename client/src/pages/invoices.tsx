@@ -880,6 +880,8 @@ SuperPharmacyPlus Team`;
         icon: Send,
         onClick: () => {
           setSelectedInvoice(invoice);
+          setToEmail(invoice.billingEmail || '');
+          setCcEmail('onlineinvoices@superpharmacyplus.com.au');
           setSendDialogOpen(true);
         },
         className: ""
@@ -2001,7 +2003,7 @@ SuperPharmacyPlus Team`;
               <Input
                 id="send-to"
                 type="email"
-                defaultValue={selectedInvoice?.billingEmail}
+                value={toEmail}
                 onChange={(e) => setToEmail(e.target.value)}
               />
             </div>
@@ -2257,9 +2259,9 @@ SuperPharmacyPlus Team`;
                   <Button 
                     variant="outline"
                     onClick={() => {
-                      setSendDialogOpen(true);
-                      setToEmail(selectedInvoice.customerEmail || '');
+                      setToEmail(selectedInvoice.billingEmail || '');
                       setCcEmail('onlineinvoices@superpharmacyplus.com.au');
+                      setSendDialogOpen(true);
                     }}
                   >
                     <Send className="h-4 w-4 mr-2" />
