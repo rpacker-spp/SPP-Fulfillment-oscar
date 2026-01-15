@@ -24,6 +24,7 @@ import {
   b2bQuotes,
   invoices,
   invoiceHistory,
+  invoiceJobs,
   syncStatus
 } from "@shared/schema";
 import { sql, inArray, eq } from "drizzle-orm";
@@ -14265,6 +14266,168 @@ ${urls}`
       });
     }
   });
+
+  // Regenerate PDF only - fetches fresh BC data, generates new PDF, preserves invoice record and history
+  app.post("/api/invoices/:id/regenerate-pdf", isAuthenticated, async (req, res) => {
+    try {
+      const invoiceId = parseInt(req.params.id);
+      if (isNaN(invoiceId)) {
+        return res.status(400).json({ success: false, message: 'Invalid invoice ID' });
+      }
+      
+      // Get existing invoice
+      const existingInvoice = await storage.getInvoice(invoiceId);
+      if (!existingInvoice) {
+        return res.status(404).json({ success: false, message: `Invoice ${invoiceId} not found` });
+      }
+      
+      const orderId = existingInvoice.orderId;
+      console.log(`🔄 Regenerating PDF only for invoice ${invoiceId} (order ${orderId})`);
+      
+      // Prevent regenerating PDFs for SHOPIFY orders
+      if (orderId.startsWith('SHOPIFY-')) {
+        return res.status(400).json({ 
+          success: false, 
+          message: 'Cannot regenerate PDF for SHOPIFY orders' 
+        });
+      }
+      
+      // Import necessary functions
+      const { fetchBigCommerceOrder } = await import('./services/invoice-service');
+      const { generateInvoicePDF, saveInvoicePDF } = await import('./services/invoice-pdf');
+      const { getPaymentStatusString } = await import('./utils/payment-status');
+      
+      // Fetch fresh data from BigCommerce
+      console.log(`📡 Fetching fresh order data from BigCommerce for order ${orderId}`);
+      const order = await fetchBigCommerceOrder(orderId);
+      
+      // Build invoice data from fresh BC data
+      const invoiceData = {
+        orderId: order.id.toString(),
+        orderDate: new Date(order.date_created),
+        billingDetails: {
+          firstName: order.billing_address.first_name,
+          lastName: order.billing_address.last_name,
+          company: order.billing_address.company,
+          street1: order.billing_address.street_1,
+          street2: order.billing_address.street_2,
+          city: order.billing_address.city,
+          state: order.billing_address.state,
+          zipCode: order.billing_address.zip,
+          country: order.billing_address.country || 'Australia',
+          phone: order.billing_address.phone
+        },
+        shippingDetails: (order.shipping_addresses?.[0] ? {
+          firstName: order.shipping_addresses[0].first_name,
+          lastName: order.shipping_addresses[0].last_name,
+          company: order.shipping_addresses[0].company,
+          street1: order.shipping_addresses[0].street_1,
+          street2: order.shipping_addresses[0].street_2,
+          city: order.shipping_addresses[0].city,
+          state: order.shipping_addresses[0].state,
+          zipCode: order.shipping_addresses[0].zip,
+          country: order.shipping_addresses[0].country || 'Australia',
+          phone: order.shipping_addresses[0].phone
+        } : {
+          firstName: order.billing_address.first_name,
+          lastName: order.billing_address.last_name,
+          company: order.billing_address.company,
+          street1: order.billing_address.street_1,
+          street2: order.billing_address.street_2,
+          city: order.billing_address.city,
+          state: order.billing_address.state,
+          zipCode: order.billing_address.zip,
+          country: order.billing_address.country || 'Australia',
+          phone: order.billing_address.phone
+        }),
+        lineItems: order.products.map((product: any) => ({
+          sku: product.sku,
+          name: product.name,
+          quantity: product.quantity,
+          priceExTax: parseFloat(product.price_ex_tax),
+          priceIncTax: parseFloat(product.price_inc_tax),
+          totalExTax: parseFloat(product.total_ex_tax),
+          totalIncTax: parseFloat(product.total_inc_tax)
+        })),
+        totals: {
+          subtotalExTax: parseFloat(order.subtotal_ex_tax || '0'),
+          subtotalIncTax: parseFloat(order.subtotal_inc_tax || '0'),
+          shippingExTax: parseFloat(order.shipping_cost_ex_tax || order.base_shipping_cost || '0'),
+          shippingIncTax: parseFloat(order.shipping_cost_inc_tax || order.shipping_cost || '0'),
+          discountAmount: parseFloat(order.discount_amount || order.coupon_discount || '0'),
+          taxTotal: parseFloat(order.total_tax || '0'),
+          grandTotal: parseFloat(order.total_inc_tax || '0')
+        },
+        shippingMethod: order.shipping_method || order.shipping_description || 'Standard Shipping',
+        paymentMethod: order.payment_method,
+        paymentStatus: order.payment_status as string | undefined,
+        comments: order.customer_message?.trim() || undefined,
+        amountPaid: 0 as number,
+        amountOwing: parseFloat(order.total_inc_tax || '0') as number
+      };
+      
+      // Determine payment status
+      const paymentStatus = getPaymentStatusString(invoiceData.paymentMethod, existingInvoice.billingEmail || order.billing_address.email);
+      invoiceData.paymentStatus = paymentStatus;
+      if (paymentStatus === 'paid') {
+        invoiceData.amountPaid = invoiceData.totals.grandTotal;
+        invoiceData.amountOwing = 0;
+      } else {
+        invoiceData.amountOwing = invoiceData.totals.grandTotal;
+        invoiceData.amountPaid = 0;
+      }
+      
+      // Generate new PDF
+      console.log(`🎨 Generating new PDF for order ${orderId}`);
+      const { pdfBuffer, fileName } = await generateInvoicePDF(invoiceData);
+      
+      // Save PDF
+      console.log(`💾 Saving PDF for order ${orderId}`);
+      const saveResult = await saveInvoicePDF(pdfBuffer, fileName);
+      const baseUrl = process.env.BASE_URL || '';
+      const pdfUrl = baseUrl ? `${baseUrl}/api/invoices/pdf/${saveResult.token}` : `/api/invoices/pdf/${saveResult.token}`;
+      
+      // Update invoice with new PDF info and fresh data
+      const updatedInvoice = await storage.updateInvoice(invoiceId, {
+        billingDetails: invoiceData.billingDetails,
+        shippingDetails: invoiceData.shippingDetails,
+        lineItems: invoiceData.lineItems,
+        totals: invoiceData.totals,
+        paymentMethod: invoiceData.paymentMethod,
+        paymentStatus: invoiceData.paymentStatus || 'pending',
+        amountPaid: String(invoiceData.amountPaid ?? 0),
+        amountOwing: String(invoiceData.amountOwing ?? invoiceData.totals?.grandTotal ?? 0),
+        pdfUrl,
+        pdfPath: saveResult.path,
+        pdfToken: saveResult.token,
+        externalPdfUrl: pdfUrl
+      });
+      
+      // Record in history
+      await storage.createInvoiceHistory({
+        invoiceId: invoiceId,
+        action: 'pdf_regenerated',
+        performedBy: req.user?.email || 'system',
+        notes: 'PDF regenerated with fresh BigCommerce data'
+      });
+      
+      console.log(`✅ PDF regenerated successfully for invoice ${invoiceId} (order ${orderId})`);
+      
+      return res.status(200).json({
+        success: true,
+        message: `PDF regenerated successfully for order ${orderId}`,
+        invoice: updatedInvoice
+      });
+      
+    } catch (error: any) {
+      console.error('❌ Regenerate PDF error:', error);
+      return res.status(500).json({ 
+        success: false,
+        message: 'Failed to regenerate PDF',
+        error: error.message 
+      });
+    }
+  });
   
   // Resend invoice email
   app.post('/api/invoices/:id/resend', isAuthenticated, async (req, res) => {
@@ -14406,10 +14569,13 @@ ${urls}`
           // Manually handle cascade deletion to avoid foreign key constraint issues
           const invoiceId = parseInt(id);
           
-          // First delete related invoice history records
+          // First delete related invoice jobs to avoid FK constraint
+          await db.delete(invoiceJobs).where(eq(invoiceJobs.invoiceId, invoiceId));
+          
+          // Then delete related invoice history records
           await db.delete(invoiceHistory).where(eq(invoiceHistory.invoiceId, invoiceId));
           
-          // Then delete the invoice itself
+          // Finally delete the invoice itself
           await db.delete(invoices).where(eq(invoices.id, invoiceId));
           
           results.push({ id, success: true });

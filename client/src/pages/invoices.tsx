@@ -456,6 +456,34 @@ SuperPharmacyPlus Team`;
       });
     },
   });
+
+  // Regenerate PDF mutation - fetches fresh BC data, generates new PDF, preserves history
+  const regeneratePdf = useMutation({
+    mutationFn: async (invoiceId: number) => {
+      const response = await fetch(`/api/invoices/${invoiceId}/regenerate-pdf`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to regenerate PDF');
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/invoices'] });
+      toast({
+        title: "PDF Regenerated",
+        description: `PDF updated with fresh data for order ${data.invoice?.orderId || 'unknown'}`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to regenerate PDF",
+        variant: "destructive",
+      });
+    },
+  });
   
   // Delete invoice mutation
   const deleteInvoice = useMutation({
@@ -909,6 +937,14 @@ SuperPharmacyPlus Team`;
           setShowHistory(true);
         },
         className: ""
+      },
+      {
+        label: "Regenerate PDF",
+        icon: RefreshCw,
+        onClick: () => {
+          regeneratePdf.mutate(invoice.id);
+        },
+        className: "text-blue-600 hover:text-blue-700"
       },
       {
         label: "Delete",

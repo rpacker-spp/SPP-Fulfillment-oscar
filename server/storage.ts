@@ -72,6 +72,7 @@ import {
   invoiceSettings,
   type InvoiceSettings,
   type InsertInvoiceSettings,
+  invoiceJobs,
   backupLogs,
   type BackupLog,
   type InsertBackupLog,
@@ -2175,10 +2176,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async deleteInvoice(id: number): Promise<void> {
-    // First delete all related invoice history records to avoid foreign key constraint violation
+    // First delete all related invoice jobs to avoid foreign key constraint violation
+    await db.delete(invoiceJobs).where(eq(invoiceJobs.invoiceId, id));
+    
+    // Then delete all related invoice history records
     await db.delete(invoiceHistory).where(eq(invoiceHistory.invoiceId, id));
     
-    // Then delete the invoice itself
+    // Finally delete the invoice itself
     await db.delete(invoices).where(eq(invoices.id, id));
   }
 
