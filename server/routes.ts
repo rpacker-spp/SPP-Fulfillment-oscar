@@ -666,6 +666,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const authorizedUser = req.user;
       // Debug logging disabled for production
       
+      // Get user permissions
+      const userPermissions = await storage.getUserPermissions(authorizedUser.id);
+      
       // Convert to User format for frontend
       const userId = authorizedUser.id.toString();
       const user = {
@@ -675,6 +678,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         lastName: authorizedUser.name ? authorizedUser.name.split(' ').slice(1).join(' ') : null,
         profileImageUrl: authorizedUser.profilePicture || null,
         role: authorizedUser.role, // Include the role from authorized_users table
+        permissions: userPermissions, // Include user permissions for frontend access control
         createdAt: authorizedUser.createdAt,
         updatedAt: new Date()
       };

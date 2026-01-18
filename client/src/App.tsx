@@ -201,7 +201,7 @@ function Router() {
         <ProtectedRoute><ClickCollectManagement /></ProtectedRoute>
       </Route>
       <Route path="/click-collect-kiosk">
-        <ProtectedRoute><ClickCollectKiosk /></ProtectedRoute>
+        <ProtectedRoute allowKioskOnly={true}><ClickCollectKiosk /></ProtectedRoute>
       </Route>
       <Route path="/click-collect-settings">
         <ProtectedRoute><ClickCollectSettings /></ProtectedRoute>

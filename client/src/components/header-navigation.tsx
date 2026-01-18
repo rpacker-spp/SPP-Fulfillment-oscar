@@ -8,7 +8,7 @@ import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package
 
 export function HeaderNavigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user } = useAuth();
+  const { user, isKioskOnly } = useAuth();
 
   // Check if user is admin
   const { data: isAdmin } = useQuery({
@@ -21,12 +21,37 @@ export function HeaderNavigation() {
         return false;
       }
     },
-    enabled: !!user,
+    enabled: !!user && !isKioskOnly,
     retry: false,
   });
 
   // Check if user has backup access (admin users)
   const hasBackupAccess = user?.email === 'rpacker@gmail.com' || user?.email === 'superpharmacyplus@gmail.com';
+  
+  // For kiosk-only users, show minimal header with just logo and logout
+  if (isKioskOnly) {
+    return (
+      <header className="bg-primary text-white shadow-lg">
+        <div className="container mx-auto px-4 py-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center space-x-3">
+              <SupermanLogo className="animate-bounce" />
+              <h1 className="text-xl font-bold">OSCAR - Click & Collect Kiosk</h1>
+            </div>
+            <div className="flex items-center space-x-2">
+              <span className="text-sm text-white/80 mr-2">{user?.email}</span>
+              <a href="/api/logout">
+                <Button variant="ghost" size="sm" className="text-white hover:bg-primary-dark">
+                  <LogOut className="h-4 w-4 mr-1" />
+                  Logout
+                </Button>
+              </a>
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   const mainNavItems = [
     { href: '/search', icon: Search, label: 'Orders' },

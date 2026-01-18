@@ -377,6 +377,12 @@ export const PERMISSIONS = [
   // System
   'system.backup.access',
   'system.sync.manage',
+  
+  // Click & Collect
+  'click_collect.view',
+  'click_collect.manage',
+  'click_collect.settings',
+  'click_collect.kiosk_only', // Users with ONLY this permission are restricted to kiosk view only
 ] as const;
 
 export type Permission = typeof PERMISSIONS[number];
