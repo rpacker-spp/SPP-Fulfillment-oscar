@@ -7350,43 +7350,40 @@ Date Calculation Details:
           // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
           let bigcommerceId = item.bigcommerce_id || item.productId || item.bigcommerceId || 0;
           
-          // If no valid product ID found, use SKU to look up the actual product ID  
+          // Track variantId before any lookups
+          let variantIdFromItem = item.variant_id || item.variantId || 0;
+          
+          // If no valid product ID found, use fetchVariantOptionsBySku to get both productId and variantId
           if ((bigcommerceId === 0 || (typeof bigcommerceId === 'string' && /^\d+$/.test(bigcommerceId))) && item.sku) {
-            console.log(`⚠️  [Shipping Calc] No valid product ID found (${bigcommerceId}). Looking up BigCommerce ID using SKU: ${item.sku}...`);
+            console.log(`⚠️  [Shipping Calc] No valid product ID found (${bigcommerceId}). Looking up BigCommerce IDs using SKU: ${item.sku}...`);
             
             try {
-              // Try to fetch the actual product by SKU to get the real BigCommerce ID
-              const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
-              const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-              const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+              // Use fetchVariantOptionsBySku which handles both product and variant SKUs
+              const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
+                await fetchVariantOptionsBySku(item.sku);
               
-              if (clientId && accessToken && storeHash) {
-                const response = await fetch(
-                  `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${item.sku}`,
-                  {
-                    headers: {
-                      'X-Auth-Client': clientId,
-                      'X-Auth-Token': accessToken,
-                      'Accept': 'application/json'
-                    }
-                  }
-                );
-                
-                if (response.ok) {
-                  const data = await response.json();
-                  if (data.data && data.data.length > 0) {
-                    const actualProductId = data.data[0].id;
-                    console.log(`✅ Found actual BigCommerce ID ${actualProductId} for SKU ${item.sku}`);
-                    bigcommerceId = actualProductId;
-                  }
-                }
+              if (fetchedProductId > 0) {
+                bigcommerceId = fetchedProductId;
+                console.log(`✅ [Shipping] Found BigCommerce product ID: ${bigcommerceId} for SKU: ${item.sku}`);
+              }
+              
+              // Also use fetched variantId if we don't have one
+              if (fetchedVariantId > 0 && (!variantIdFromItem || variantIdFromItem === 0 || variantIdFromItem === '0')) {
+                variantIdFromItem = fetchedVariantId;
+                console.log(`✅ [Shipping] Found BigCommerce variant ID: ${variantIdFromItem} for SKU: ${item.sku}`);
+              }
+              
+              // Store fetched option values for later use
+              if (fetchedOptions && fetchedOptions.length > 0) {
+                item._fetchedOptionValues = fetchedOptions;
+                console.log(`✅ [Shipping] Retrieved ${fetchedOptions.length} option values for variant SKU: ${item.sku}`);
               }
             } catch (e) {
               console.error(`❌ Error looking up product ID for SKU ${item.sku}:`, e);
             }
           }
           
-          const variantId = item.variant_id || item.variantId || 0;
+          const variantId = variantIdFromItem;
           
           const productData: any = {
             sku: item.sku || `SKU-${bigcommerceId}`,
@@ -7405,14 +7402,22 @@ Date Calculation Details:
           };
 
           // 🎯 SHIPPING CALC FIX: Include variant options if this product has them
-          if (item.b2bProductData?.option_values && item.b2bProductData.option_values.length > 0) {
-            console.log(`🔧 [Shipping] Product ${item.sku} has variants - including option values:`, item.b2bProductData.option_values);
-            productData.options = item.b2bProductData.option_values.map((opt: any) => ({
-              optionId: opt.option_id,
-              optionName: opt.option_display_name,  // ✅ Fixed: Using optionName for B2B API
-              optionLabel: opt.label,
-              optionValue: opt.id  // ✅ Fixed: Using optionValue for B2B API
+          // Check multiple sources: item.options (from frontend), item._fetchedOptionValues (from SKU lookup), item.b2bProductData?.option_values
+          const itemOptions = item.options || item._fetchedOptionValues || item.b2bProductData?.option_values;
+          if (itemOptions && itemOptions.length > 0) {
+            console.log(`🔧 [Shipping] Product ${item.sku} has ${itemOptions.length} variant options:`, itemOptions);
+            // Handle both formats: frontend sends optionId/optionValueId, b2bProductData has option_id/id
+            productData.options = itemOptions.map((opt: any) => ({
+              optionId: opt.optionId || opt.option_id,
+              optionName: opt.optionDisplayName || opt.option_display_name,
+              optionLabel: opt.optionLabel || opt.label,
+              optionValue: opt.optionValueId || opt.id
             }));
+            
+            // Warn if we have options but no variantId
+            if (productData.variantId === 0) {
+              console.warn(`⚠️ [Shipping] Product ${item.sku} has options but variantId is 0 - variant may not work correctly!`);
+            }
           }
           
           console.log(`Product ${index + 1} data for B2B API:`, {
@@ -10045,48 +10050,46 @@ Date Calculation Details:
         // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
         let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
         
-        // If no valid product ID found, use SKU to look up the actual product ID
+        // Track variantId from b2bProductData before any lookups
+        let variantIdFromB2B = product.b2bProductData?.variantId || 0;
+        
+        // If no valid product ID found, use fetchVariantOptionsBySku to get both productId and variantId
         if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
-          console.log(`⚠️  [Quote Creation] No valid product ID found (${bigcommerceId}). Looking up BigCommerce ID using SKU: ${product.sku}...`);
+          console.log(`⚠️  [Quote Creation] No valid product ID found (${bigcommerceId}). Looking up BigCommerce IDs using SKU: ${product.sku}...`);
           
           try {
-            // Try to fetch the actual product by SKU to get the real BigCommerce ID
-            const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
-            const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
-            const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+            // Use fetchVariantOptionsBySku which handles both product and variant SKUs
+            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
+              await fetchVariantOptionsBySku(product.sku);
             
-            if (clientId && accessToken && storeHash) {
-              const response = await fetch(
-                `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${product.sku}`,
-                {
-                  headers: {
-                    'X-Auth-Client': clientId,
-                    'X-Auth-Token': accessToken,
-                    'Accept': 'application/json'
-                  }
-                }
-              );
-              
-              if (response.ok) {
-                const apiData = await response.json();
-                if (apiData.data && apiData.data.length > 0) {
-                  const actualProductId = apiData.data[0].id;
-                  console.log(`✅ Found actual BigCommerce product ID: ${actualProductId} for SKU: ${product.sku}`);
-                  bigcommerceId = actualProductId;
-                } else {
-                  console.warn(`⚠️  No product found for SKU: ${product.sku}, using 0`);
-                  bigcommerceId = 0;
-                }
-              }
+            if (fetchedProductId > 0) {
+              bigcommerceId = fetchedProductId;
+              console.log(`✅ Found BigCommerce product ID: ${bigcommerceId} for SKU: ${product.sku}`);
+            }
+            
+            // Also use fetched variantId if we don't have one
+            if (fetchedVariantId > 0 && (!variantIdFromB2B || variantIdFromB2B === 0 || variantIdFromB2B === '0')) {
+              variantIdFromB2B = fetchedVariantId;
+              console.log(`✅ Found BigCommerce variant ID: ${variantIdFromB2B} for SKU: ${product.sku}`);
+            }
+            
+            // Store fetched option values for later use
+            if (fetchedOptions && fetchedOptions.length > 0) {
+              product._fetchedOptionValues = fetchedOptions;
+              console.log(`✅ Retrieved ${fetchedOptions.length} option values for variant SKU: ${product.sku}`);
             }
           } catch (error) {
             console.error(`❌ Error looking up product ID for SKU ${product.sku}:`, error);
           }
         }
         
-        const variantId = product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
+        // Use the tracked variantIdFromB2B which may have been enriched from SKU lookup
+        const variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
         
         console.log(`📦 Product IDs for ${product.sku}:`, {
+          fromB2BData_variantId: product.b2bProductData?.variantId,
+          tracked_variantIdFromB2B: variantIdFromB2B,
+          final_variantId: variantId,
           fromB2BData: {
             productId: product.b2bProductData?.productId,
             variantId: product.b2bProductData?.variantId
@@ -10134,13 +10137,19 @@ Date Calculation Details:
 
         // 📊 VARIANT OPTIONS LOGGING: BigCommerce stores variant details via variantId
         // When the quote is retrieved, BigCommerce returns the complete variant information
-        if (product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0) {
-          console.log(`📊 Product ${product.sku} has ${product.b2bProductData.option_values.length} variant options (implied by variantId ${productData.variantId}):`, 
-            JSON.stringify(product.b2bProductData.option_values.map((opt: any) => ({
+        const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+        if (optionValues.length > 0) {
+          console.log(`📊 Product ${product.sku} has ${optionValues.length} variant options (implied by variantId ${productData.variantId}):`, 
+            JSON.stringify(optionValues.map((opt: any) => ({
               option_name: opt.option_display_name,
               option_value: opt.label
             })), null, 2)
           );
+          
+          // 🔧 CRITICAL: Ensure variantId is set when we have option values
+          if (productData.variantId === 0 && optionValues.length > 0) {
+            console.warn(`⚠️ WARNING: Product ${product.sku} has option values but variantId is 0 - variant may not be selected correctly in BigCommerce!`);
+          }
         }
 
         // 📋 DEBUGGING: Log what we're sending to B2B API
@@ -10151,7 +10160,10 @@ Date Calculation Details:
           hasModifiers: !!productData.option_selections,
           modifierCount: productData.option_selections?.length || 0,
           modifierSelections: productData.option_selections || 'none',
-          note: productData.variantId ? 'Variant options implied by variantId' : 'Simple product or custom item'
+          hasVariantOptions: optionValues.length > 0,
+          variantOptionCount: optionValues.length,
+          variantOptions: optionValues.map((opt: any) => `${opt.option_display_name}: ${opt.label}`).join(', ') || 'none',
+          note: productData.variantId > 0 ? 'Variant options implied by variantId' : 'Simple product or custom item'
         };
         console.log(`📤 Final product data for B2B API (${product.sku}):`, JSON.stringify(debugInfo, null, 2));
 
