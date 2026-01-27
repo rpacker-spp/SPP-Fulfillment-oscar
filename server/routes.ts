@@ -7396,44 +7396,36 @@ Date Calculation Details:
           
           const variantId = variantIdFromItem;
           
-          // Get option values for this item (fetched earlier or from item data)
+          // Get option values for this item (for logging and Cart API later, NOT for B2B Quote API)
           const fetchedOpts = item._fetchedOptionValues || item.options || [];
           
+          // 🎯 B2B Quote API: Per BigCommerce documentation, productList only supports:
+          // sku, productId, basePrice, discount, offeredPrice, quantity
+          // Note: variantId is NOT documented but may work. Options/labels are NOT supported.
+          // The variant is identified by SKU (which should be unique per variant)
           const productData: any = {
             sku: item.sku || `SKU-${bigcommerceId}`,
             productId: parseInt(bigcommerceId) || 0,
+            // Note: variantId is not officially documented in B2B Quote API productList
+            // but we include it as it may be used internally by BigCommerce
             variantId: parseInt(variantId) || 0,
             // BigCommerce B2B API requires these fields for shipping calculation
             basePrice: price,
             discount: 0,
             offeredPrice: price,
-            quantity: quantity,
-            // Add product name for complete details
-            productName: item.name || item.productName || `Product ${item.sku}`,
-            // Add optional product details if available
-            ...(item.imageUrl && { imageUrl: item.imageUrl }),
-            ...(item.productUrl && { productUrl: item.productUrl })
+            quantity: quantity
           };
 
-          // 🎯 B2B Quote API: For variant products, include options array with labels
-          // This ensures the option labels (Size: Large, Color: Blue) are visible in the quote
+          // Log variant info for debugging (options are NOT sent to B2B Quote API)
           if (fetchedOpts.length > 0) {
-            // Format options for B2B Quote API - include all option details
-            productData.options = fetchedOpts.map((opt: any) => ({
-              option_id: opt.option_id || opt.optionId || opt.id,
-              option_display_name: opt.option_display_name || opt.optionDisplayName || opt.name || 'Option',
-              value_id: opt.id || opt.value_id || opt.valueId,
-              label: opt.label || opt.value || ''
-            }));
-            
-            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} with options:`, 
+            console.log(`📋 B2B Quote: Product ${item.sku} (variantId=${productData.variantId}) has variant options:`, 
               fetchedOpts.map((o: any) => `${o.option_display_name || o.name}=${o.label || o.value}`).join(', '));
+            console.log(`   Note: Option labels NOT sent to B2B Quote API (not supported). Variant identified by SKU.`);
           } else if (productData.variantId && productData.variantId !== 0) {
-            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} (no option labels available)`);
+            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId}`);
           }
           
           if (!productData.variantId && item._fetchedOptionValues && item._fetchedOptionValues.length > 0) {
-            // We have options but no variantId - this is a problem
             console.warn(`⚠️ [B2B Quote] Product ${item.sku} has options but variantId is 0 - variant may not work correctly!`);
           }
           
