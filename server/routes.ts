@@ -7396,6 +7396,9 @@ Date Calculation Details:
           
           const variantId = variantIdFromItem;
           
+          // Get option values for this item (fetched earlier or from item data)
+          const fetchedOpts = item._fetchedOptionValues || item.options || [];
+          
           const productData: any = {
             sku: item.sku || `SKU-${bigcommerceId}`,
             productId: parseInt(bigcommerceId) || 0,
@@ -7412,22 +7415,24 @@ Date Calculation Details:
             ...(item.productUrl && { productUrl: item.productUrl })
           };
 
-          // 🎯 B2B Quote API: For variant products, only use variantId (NOT optionSelections)
-          // Per BigCommerce documentation, the B2B Quote API productList doesn't support optionSelections
-          // Instead, we rely on the variantId to identify the specific variant
-          // The productData already has variantId set from earlier in this function
-          
-          // Log variant info for debugging
-          if (productData.variantId && productData.variantId !== 0) {
-            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} (no optionSelections needed)`);
+          // 🎯 B2B Quote API: For variant products, include options array with labels
+          // This ensures the option labels (Size: Large, Color: Blue) are visible in the quote
+          if (fetchedOpts.length > 0) {
+            // Format options for B2B Quote API - include all option details
+            productData.options = fetchedOpts.map((opt: any) => ({
+              option_id: opt.option_id || opt.optionId || opt.id,
+              option_display_name: opt.option_display_name || opt.optionDisplayName || opt.name || 'Option',
+              value_id: opt.id || opt.value_id || opt.valueId,
+              label: opt.label || opt.value || ''
+            }));
             
-            // Store option values for cart creation later (but don't send to B2B Quote API)
-            const fetchedOpts = item._fetchedOptionValues || [];
-            if (fetchedOpts.length > 0) {
-              console.log(`📋 B2B Quote: Product ${item.sku} has ${fetchedOpts.length} options for Cart API:`, 
-                fetchedOpts.map((o: any) => `${o.option_display_name}=${o.label}`).join(', '));
-            }
-          } else if (item._fetchedOptionValues && item._fetchedOptionValues.length > 0) {
+            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} with options:`, 
+              fetchedOpts.map((o: any) => `${o.option_display_name || o.name}=${o.label || o.value}`).join(', '));
+          } else if (productData.variantId && productData.variantId !== 0) {
+            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} (no option labels available)`);
+          }
+          
+          if (!productData.variantId && item._fetchedOptionValues && item._fetchedOptionValues.length > 0) {
             // We have options but no variantId - this is a problem
             console.warn(`⚠️ [B2B Quote] Product ${item.sku} has options but variantId is 0 - variant may not work correctly!`);
           }
