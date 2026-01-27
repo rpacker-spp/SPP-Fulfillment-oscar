@@ -52,6 +52,8 @@ declare global {
     interface User extends AuthorizedUser {}
     interface Request {
       user?: User;
+      session: import('express-session').Session & Partial<import('express-session').SessionData>;
+      sessionID: string;
     }
   }
 }
@@ -1262,31 +1264,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const primaryShipping = shippingData && shippingData.length > 0 ? shippingData[0] : null;
       const firstShipment = shipmentData && shipmentData.length > 0 ? shipmentData[0] : null;
       
+      const orderItems: OrderItem[] = await Promise.all(productsData.map(async product => {
+        // Look up bin picking number from our products table
+        let binPickingNumber = null;
+        const localProduct = await storage.getProductBySku(product.sku);
+        if (localProduct) {
+          binPickingNumber = localProduct.binPickingNumber;
+        }
+        
+        return {
+          sku: product.sku,
+          name: product.name,
+          quantity: product.quantity,
+          productId: product.product_id.toString(),
+          product_id: product.product_id.toString(),
+          price_inc_tax: product.price_inc_tax,
+          price_ex_tax: product.price_ex_tax,
+          total_inc_tax: (product as any).total_inc_tax,
+          total_ex_tax: (product as any).total_ex_tax,
+          binPickingNumber: binPickingNumber
+        } as OrderItem;
+      }));
+      
       const orderToInsert = insertOrderSchema.parse({
         bigcommerceOrderId: orderId,
         customerName: `${orderData.billing_address.first_name} ${orderData.billing_address.last_name}`,
         customerEmail: orderData.billing_address.email,
-        items: await Promise.all(productsData.map(async product => {
-          // Look up bin picking number from our products table
-          let binPickingNumber = null;
-          const localProduct = await storage.getProductBySku(product.sku);
-          if (localProduct) {
-            binPickingNumber = localProduct.binPickingNumber;
-          }
-          
-          return {
-            sku: product.sku,
-            name: product.name,
-            quantity: product.quantity,
-            productId: product.product_id.toString(),
-            product_id: product.product_id.toString(),
-            price_inc_tax: product.price_inc_tax,
-            price_ex_tax: product.price_ex_tax,
-            total_inc_tax: (product as any).total_inc_tax,
-            total_ex_tax: (product as any).total_ex_tax,
-            binPickingNumber: binPickingNumber
-          } as OrderItem;
-        })) as OrderItem[],
+        items: orderItems,
         orderStatus: orderData.status,
         orderTotal: (orderData as any).total_inc_tax,
         shippingMethod: primaryShipping?.shipping_method || null,
@@ -1328,7 +1332,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
         dateModified: (orderData as any).date_modified ? new Date((orderData as any).date_modified) : null
       });
 
-      const savedOrder = await storage.createOrder(orderToInsert);
+      const savedOrder = await storage.createOrder({
+        ...orderToInsert,
+        items: orderItems
+      });
       
       // Enhanced response with shipping information
       const enhancedOrder = {
@@ -2142,7 +2149,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Create fulfillment log
   app.post("/api/fulfillment-logs", isAuthenticated, async (req, res) => {
     try {
-      const logData = insertFulfillmentLogSchema.parse(req.body);
+      const parsedData = insertFulfillmentLogSchema.parse(req.body);
+      const logData = {
+        ...parsedData,
+        items: parsedData.items as FulfillmentItem[]
+      };
       
       // Check if this is a manual Shopify order (starts with SHOPIFY-)
       if (logData.orderId.startsWith('SHOPIFY-')) {
@@ -12974,7 +12985,7 @@ ${urls}`
 
       // Extract order numbers from query using regex
       const orderNumberPattern = /\b\d{6,7}\b/g;
-      const orderNumbers = query.match(orderNumberPattern) || [];
+      const orderNumbers: string[] = query.match(orderNumberPattern) || [];
 
       // Search for relevant orders based on query content
       let relevantOrders: any[] = [];
@@ -14935,7 +14946,7 @@ ${urls}`
             actionDetails: { 
               originalEventTimestamp: timestamp,
               deliveryConfirmed: true 
-            },
+            } as Record<string, any>,
             performedBy: 'system'
           } as InsertInvoiceHistory);
           break;
@@ -14974,7 +14985,7 @@ ${urls}`
               originalEventTimestamp: timestamp,
               isFirstRead,
               readCount: currentReadCount + 1
-            },
+            } as Record<string, any>,
             performedBy: 'recipient'
           } as InsertInvoiceHistory);
           break;
@@ -15003,7 +15014,7 @@ ${urls}`
               originalEventTimestamp: timestamp,
               clickedUrl: url,
               totalClicks: currentClickCount + 1
-            },
+            } as Record<string, any>,
             performedBy: 'recipient'
           } as InsertInvoiceHistory);
           break;
