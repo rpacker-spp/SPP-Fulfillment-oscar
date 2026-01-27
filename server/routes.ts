@@ -7412,37 +7412,24 @@ Date Calculation Details:
             ...(item.productUrl && { productUrl: item.productUrl })
           };
 
-          // 🎯 B2B Quote API: Include variant optionSelections if this product has them
-          // PRIORITY: _fetchedOptionValues has correct option_id from BigCommerce API
-          // item.options from frontend may be missing option_id
-          const fetchedOpts = item._fetchedOptionValues || [];
-          const frontendOpts = item.options || [];
-          const b2bOpts = item.b2bProductData?.option_values || [];
+          // 🎯 B2B Quote API: For variant products, only use variantId (NOT optionSelections)
+          // Per BigCommerce documentation, the B2B Quote API productList doesn't support optionSelections
+          // Instead, we rely on the variantId to identify the specific variant
+          // The productData already has variantId set from earlier in this function
           
-          // Prefer _fetchedOptionValues which has complete option_id data
-          let quotItemOptions: any[] = [];
-          if (fetchedOpts.length > 0) {
-            quotItemOptions = fetchedOpts;
-            console.log(`📋 B2B Quote: Using fetched options for ${item.sku} (has option_id):`, fetchedOpts.map((o: any) => `option_id=${o.option_id}, id=${o.id}, label=${o.label}`).join(', '));
-          } else if (frontendOpts.length > 0 || b2bOpts.length > 0) {
-            quotItemOptions = frontendOpts.length > 0 ? frontendOpts : b2bOpts;
-            console.log(`⚠️ B2B Quote: Using frontend/b2b options for ${item.sku}:`, JSON.stringify(quotItemOptions));
-          }
-          
-          if (quotItemOptions.length > 0) {
-            // B2B Quote API uses optionSelections array with optionId, optionValue, optionLabel
-            productData.optionSelections = quotItemOptions.map((opt: any) => ({
-              optionId: opt.option_id || opt.optionId,
-              optionValue: opt.id || opt.optionValueId || opt.option_value,
-              optionLabel: opt.label || opt.optionLabel || opt.option_display_name || opt.optionDisplayName
-            })).filter((o: any) => o.optionId && o.optionValue);
+          // Log variant info for debugging
+          if (productData.variantId && productData.variantId !== 0) {
+            console.log(`📋 B2B Quote: Product ${item.sku} using variantId=${productData.variantId} (no optionSelections needed)`);
             
-            console.log(`🔧 [B2B Quote] Product ${item.sku} optionSelections:`, JSON.stringify(productData.optionSelections));
-            
-            // Warn if we have options but no variantId
-            if (productData.variantId === 0) {
-              console.warn(`⚠️ [B2B Quote] Product ${item.sku} has optionSelections but variantId is 0 - variant may not work correctly!`);
+            // Store option values for cart creation later (but don't send to B2B Quote API)
+            const fetchedOpts = item._fetchedOptionValues || [];
+            if (fetchedOpts.length > 0) {
+              console.log(`📋 B2B Quote: Product ${item.sku} has ${fetchedOpts.length} options for Cart API:`, 
+                fetchedOpts.map((o: any) => `${o.option_display_name}=${o.label}`).join(', '));
             }
+          } else if (item._fetchedOptionValues && item._fetchedOptionValues.length > 0) {
+            // We have options but no variantId - this is a problem
+            console.warn(`⚠️ [B2B Quote] Product ${item.sku} has options but variantId is 0 - variant may not work correctly!`);
           }
           
           console.log(`Product ${index + 1} data for B2B API:`, {
@@ -7783,7 +7770,22 @@ Date Calculation Details:
         } else {
           const cartError = await cartResponse.text();
           console.error("❌ Cart creation failed:", cartResponse.status, cartError);
-          cartCreationError = cartError;
+          
+          // Check for stock-related errors and provide clearer feedback
+          try {
+            const errorData = JSON.parse(cartError);
+            const errorTitle = errorData?.title || '';
+            if (errorTitle.toLowerCase().includes('stock') || 
+                errorTitle.toLowerCase().includes('insufficient')) {
+              console.error("🚨 STOCK ERROR: Cart creation failed due to insufficient stock");
+              console.error("Affected product:", errorTitle);
+              cartCreationError = `STOCK_ERROR: ${errorTitle}`;
+            } else {
+              cartCreationError = cartError;
+            }
+          } catch {
+            cartCreationError = cartError;
+          }
         }
         
       } catch (error: any) {
@@ -8162,6 +8164,40 @@ Date Calculation Details:
         console.error('Status:', response.status);
         console.error('Status Text:', response.statusText);
         console.error('Error Response:', responseText);
+        
+        // === CHECK FOR STOCK-RELATED ERRORS ===
+        // BigCommerce B2B returns 422 with specific error when products have insufficient stock
+        try {
+          const errorData = JSON.parse(responseText);
+          const errorMessage = errorData?.data?.errMsg || errorData?.meta?.message || '';
+          
+          if (errorMessage.toLowerCase().includes('stock') || 
+              errorMessage.toLowerCase().includes('insufficient') ||
+              errorMessage.toLowerCase().includes('inventory')) {
+            console.error('🚨 STOCK ERROR DETECTED - BigCommerce B2B cannot calculate shipping for out-of-stock products');
+            console.error('Stock Error Message:', errorMessage);
+            
+            // Return a clear stock-related error to the frontend
+            return res.status(422).json({
+              error: 'Insufficient stock for shipping calculation',
+              message: errorMessage,
+              errorType: 'STOCK_INSUFFICIENT',
+              details: {
+                quoteId: quoteId,
+                bigCommerceError: errorMessage,
+                suggestion: 'One or more products in this quote do not have sufficient stock. You can still create the quote using Custom Shipping to manually enter shipping costs.',
+                suggestedActions: [
+                  'Use "Custom Shipping" to manually enter shipping costs',
+                  'Remove out-of-stock products and recalculate',
+                  'Contact warehouse to check product availability'
+                ]
+              }
+            });
+          }
+        } catch (parseError) {
+          // Not JSON or couldn't parse, continue with general error handling
+        }
+        
         console.error('🔍 DIAGNOSTIC INFO:');
         console.error('- Quote ID used:', quoteId);
         console.error('- Failed endpoint:', endpoint);
