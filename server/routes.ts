@@ -7644,10 +7644,10 @@ Date Calculation Details:
         console.log("Creating cart with data:", JSON.stringify(cartData, null, 2));
         
         // Create BigCommerce cart using Store Management API with dedicated B2B token
-        const b2bAccessToken = process.env.BC_B2B_ACCESS_TOKEN;
+        const b2bAccessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_ACCESS_TOKEN;
         
         if (!b2bAccessToken) {
-          throw new Error('BC_B2B_ACCESS_TOKEN not configured for B2B cart operations');
+          throw new Error('BIGCOMMERCE_V3_B2B_ACCESS_TOKEN not configured for B2B cart operations');
         }
         
         console.log('🛒 CREATING B2B CART with dedicated token');
@@ -8812,7 +8812,7 @@ Date Calculation Details:
           method: 'POST',
           headers: {
             'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-            'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '', // Using dedicated B2B access token
+            'X-Auth-Token': process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_ACCESS_TOKEN || '', // Using dedicated B2B access token
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
@@ -8889,7 +8889,7 @@ Date Calculation Details:
             method: 'DELETE',
             headers: {
               'X-Auth-Client': process.env.BC_CLIENT_ID || '',
-              'X-Auth-Token': process.env.BC_B2B_ACCESS_TOKEN || '' // Using dedicated B2B access token
+              'X-Auth-Token': process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_ACCESS_TOKEN || '' // Using dedicated B2B access token
             }
           }
         );

@@ -37,10 +37,34 @@ export class B2BQuotePollingService {
   private constructor() {
     this.storage = new DatabaseStorage();
     this.automationService = new B2BAutomationService();
-    // Look back 24 hours on first startup to catch recent quotes
-    this.lastPollTime = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    // Will be initialized from database in start(), fallback to 1 hour ago
+    this.lastPollTime = new Date(Date.now() - 60 * 60 * 1000);
     this.b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BC_B2B_API_TOKEN || '';
     this.storeHash = process.env.BIGCOMMERCE_STORE_HASH || '';
+  }
+
+  /**
+   * Initialize lastPollTime from database to prevent re-processing quotes after restart
+   */
+  private async initializeLastPollTime(): Promise<void> {
+    try {
+      // Get the most recent automation log to determine where to start polling from
+      const recentLogs = await this.storage.getB2bAutomationLogs(1);
+      
+      if (recentLogs && recentLogs.length > 0 && recentLogs[0].processedAt) {
+        // Start from the last processed time, subtract 5 minutes for safety margin
+        const lastProcessedTime = new Date(recentLogs[0].processedAt);
+        this.lastPollTime = new Date(lastProcessedTime.getTime() - 5 * 60 * 1000);
+        console.log(`📅 B2B Quote Polling: Initialized from database - last processed: ${lastProcessedTime.toISOString()}`);
+      } else {
+        // No previous logs, only look back 1 hour to avoid processing too many old quotes
+        this.lastPollTime = new Date(Date.now() - 60 * 60 * 1000);
+        console.log(`📅 B2B Quote Polling: No previous logs found, starting from 1 hour ago`);
+      }
+    } catch (error) {
+      console.error('⚠️ Failed to initialize lastPollTime from database, using default:', error);
+      // Keep the default 1 hour lookback
+    }
   }
 
   static getInstance(): B2BQuotePollingService {
@@ -65,6 +89,9 @@ export class B2BQuotePollingService {
     }
 
     console.log('🔄 Starting B2B quote polling service (5-minute interval)');
+    
+    // Initialize lastPollTime from database before first poll
+    await this.initializeLastPollTime();
     
     // Run initial poll asynchronously to avoid blocking server startup
     setImmediate(async () => {
