@@ -7412,22 +7412,36 @@ Date Calculation Details:
             ...(item.productUrl && { productUrl: item.productUrl })
           };
 
-          // 🎯 SHIPPING CALC FIX: Include variant options if this product has them
-          // Check multiple sources: item.options (from frontend), item._fetchedOptionValues (from SKU lookup), item.b2bProductData?.option_values
-          const itemOptions = item.options || item._fetchedOptionValues || item.b2bProductData?.option_values;
-          if (itemOptions && itemOptions.length > 0) {
-            console.log(`🔧 [Shipping] Product ${item.sku} has ${itemOptions.length} variant options:`, itemOptions);
-            // Handle both formats: frontend sends optionId/optionValueId, b2bProductData has option_id/id
-            productData.options = itemOptions.map((opt: any) => ({
-              optionId: opt.optionId || opt.option_id,
-              optionName: opt.optionDisplayName || opt.option_display_name,
-              optionLabel: opt.optionLabel || opt.label,
-              optionValue: opt.optionValueId || opt.id
-            }));
+          // 🎯 B2B Quote API: Include variant optionSelections if this product has them
+          // PRIORITY: _fetchedOptionValues has correct option_id from BigCommerce API
+          // item.options from frontend may be missing option_id
+          const fetchedOpts = item._fetchedOptionValues || [];
+          const frontendOpts = item.options || [];
+          const b2bOpts = item.b2bProductData?.option_values || [];
+          
+          // Prefer _fetchedOptionValues which has complete option_id data
+          let quotItemOptions: any[] = [];
+          if (fetchedOpts.length > 0) {
+            quotItemOptions = fetchedOpts;
+            console.log(`📋 B2B Quote: Using fetched options for ${item.sku} (has option_id):`, fetchedOpts.map((o: any) => `option_id=${o.option_id}, id=${o.id}, label=${o.label}`).join(', '));
+          } else if (frontendOpts.length > 0 || b2bOpts.length > 0) {
+            quotItemOptions = frontendOpts.length > 0 ? frontendOpts : b2bOpts;
+            console.log(`⚠️ B2B Quote: Using frontend/b2b options for ${item.sku}:`, JSON.stringify(quotItemOptions));
+          }
+          
+          if (quotItemOptions.length > 0) {
+            // B2B Quote API uses optionSelections array with optionId, optionValue, optionLabel
+            productData.optionSelections = quotItemOptions.map((opt: any) => ({
+              optionId: opt.option_id || opt.optionId,
+              optionValue: opt.id || opt.optionValueId || opt.option_value,
+              optionLabel: opt.label || opt.optionLabel || opt.option_display_name || opt.optionDisplayName
+            })).filter((o: any) => o.optionId && o.optionValue);
+            
+            console.log(`🔧 [B2B Quote] Product ${item.sku} optionSelections:`, JSON.stringify(productData.optionSelections));
             
             // Warn if we have options but no variantId
             if (productData.variantId === 0) {
-              console.warn(`⚠️ [Shipping] Product ${item.sku} has options but variantId is 0 - variant may not work correctly!`);
+              console.warn(`⚠️ [B2B Quote] Product ${item.sku} has optionSelections but variantId is 0 - variant may not work correctly!`);
             }
           }
           
@@ -7639,12 +7653,91 @@ Date Calculation Details:
         console.log(`📦 Cart creation: ${purchasableItems.length}/${lineItems.length} products are purchasable`);
         
         // Prepare cart data with only purchasable items
-        const cartLineItems = purchasableItems.map((item: any) => ({
-          quantity: parseInt(item.quantity) || 1,
-          product_id: parseInt(item.productId),
-          variant_id: item.variantId ? parseInt(item.variantId) : undefined,
-          list_price: parseFloat(item.price) || 0
-        }));
+        // Include option_selections for products with variant options/modifiers (required by Cart API)
+        const cartLineItems = purchasableItems.map((item: any) => {
+          const lineItem: any = {
+            quantity: parseInt(item.quantity) || 1,
+            product_id: parseInt(item.productId),
+            list_price: parseFloat(item.price) || 0
+          };
+          
+          // Check for variant options/modifiers
+          // PRIORITY: _fetchedOptionValues has correct option_id from BigCommerce API
+          // item.options from frontend may be missing option_id, only has optionValueId
+          // We need option_id for Cart API to work correctly!
+          
+          // Prefer _fetchedOptionValues which has the complete option_id data
+          const fetchedOptions = item._fetchedOptionValues || [];
+          const frontendOptions = item.options || [];
+          
+          // Use _fetchedOptionValues if available (has option_id), otherwise try to enrich frontend options
+          let itemOptions: any[] = [];
+          
+          if (fetchedOptions.length > 0) {
+            // Use fetched options which have the correct option_id
+            itemOptions = fetchedOptions;
+            console.log(`📋 Cart: Using fetched options for ${item.sku} (has option_id):`, fetchedOptions.map((o: any) => `option_id=${o.option_id}, id=${o.id}`).join(', '));
+          } else if (frontendOptions.length > 0) {
+            // Frontend options - try to enrich with option_id by matching optionValueId
+            console.log(`⚠️ Cart: Frontend options for ${item.sku} may be missing option_id:`, JSON.stringify(frontendOptions));
+            
+            // If we have b2bProductData with option_values, try to find matching option_id
+            const b2bOptions = item.b2bProductData?.option_values || [];
+            itemOptions = frontendOptions.map((frontendOpt: any) => {
+              const optionValueId = frontendOpt.optionValueId || frontendOpt.id;
+              // Try to find matching option in b2bProductData by value ID
+              const matchingB2bOpt = b2bOptions.find((b2bOpt: any) => 
+                b2bOpt.id === optionValueId || b2bOpt.option_value_id === optionValueId
+              );
+              
+              return {
+                ...frontendOpt,
+                option_id: frontendOpt.optionId || frontendOpt.option_id || matchingB2bOpt?.option_id || 0,
+                id: optionValueId
+              };
+            });
+          }
+          
+          if (itemOptions && itemOptions.length > 0) {
+            // Convert from internal format to Cart API format
+            // Preserve option_value type (can be number, string, boolean, or object for dates)
+            const optionSelections = itemOptions
+              .map((opt: any) => {
+                const optionId = parseInt(opt.option_id || opt.optionId);
+                // Preserve the original value type - don't force parseInt
+                // Cart API accepts: integer (for dropdowns/radio), string (for text), 0/1 (for checkbox), object (for dates)
+                let optionValue = opt.id || opt.optionValueId || opt.option_value_id || opt.optionValue || opt.option_value;
+                
+                // Only parseInt if the value is a numeric string (for dropdown/radio selections)
+                if (typeof optionValue === 'string' && /^\d+$/.test(optionValue)) {
+                  optionValue = parseInt(optionValue);
+                }
+                
+                console.log(`🔍 Cart option for ${item.sku}: option_id=${optionId}, option_value=${optionValue}`);
+                
+                return {
+                  option_id: optionId,
+                  option_value: optionValue
+                };
+              })
+              .filter((sel: any) => sel.option_id && sel.option_value !== undefined && sel.option_value !== null);
+            
+            if (optionSelections.length > 0) {
+              lineItem.option_selections = optionSelections;
+              // Per BigCommerce docs: when modifiers are present, omit variant_id
+              // The option_selections define the variant/modifiers explicitly
+              console.log(`🔧 Adding option_selections for ${item.sku} (omitting variant_id):`, JSON.stringify(optionSelections));
+            } else if (item.variantId) {
+              // No valid option selections, use variant_id instead
+              lineItem.variant_id = parseInt(item.variantId);
+            }
+          } else if (item.variantId) {
+            // No options, include variant_id if present
+            lineItem.variant_id = parseInt(item.variantId);
+          }
+          
+          return lineItem;
+        });
         
         const cartData = {
           line_items: cartLineItems,
