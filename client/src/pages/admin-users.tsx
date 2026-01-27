@@ -621,6 +621,7 @@ export default function AdminUsers() {
                                   onClick={() => handleUpdateUser({
                                     name: editingUser.name,
                                     role: editingUser.role,
+                                    roleId: editingUser.roleId,
                                     isActive: editingUser.isActive
                                   })}
                                   disabled={updateUserMutation.isPending}
