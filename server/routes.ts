@@ -10223,6 +10223,22 @@ Date Calculation Details:
         // Use the tracked variantIdFromB2B which may have been enriched from SKU lookup
         const variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
         
+        // CRITICAL FIX: Always fetch option values for variant products (when we have a variantId but no options)
+        // This ensures the options array is populated even when we already had a valid productId
+        if (variantId > 0 && !product._fetchedOptionValues && !product.b2bProductData?.option_values?.length) {
+          console.log(`🔍 Fetching option values for variant product ${product.sku} (variantId: ${variantId})...`);
+          try {
+            const { optionValues: fetchedOptions } = await fetchVariantOptionsBySku(product.sku);
+            if (fetchedOptions && fetchedOptions.length > 0) {
+              product._fetchedOptionValues = fetchedOptions;
+              console.log(`✅ Retrieved ${fetchedOptions.length} option values for variant SKU: ${product.sku}`, 
+                JSON.stringify(fetchedOptions, null, 2));
+            }
+          } catch (error) {
+            console.error(`⚠️ Could not fetch option values for ${product.sku}:`, error);
+          }
+        }
+        
         console.log(`📦 Product IDs for ${product.sku}:`, {
           fromB2BData_variantId: product.b2bProductData?.variantId,
           tracked_variantIdFromB2B: variantIdFromB2B,
@@ -10303,7 +10319,7 @@ Date Calculation Details:
               
               return {
                 optionId: parseInt(String(optionId)),
-                optionValue: String(valueId),
+                optionValue: parseInt(String(valueId)),  // Must be NUMBER per BigCommerce B2B API
                 optionLabel: valueLabel,
                 optionName: optionName
               };
