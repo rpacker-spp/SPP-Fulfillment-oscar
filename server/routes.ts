@@ -10288,71 +10288,101 @@ Date Calculation Details:
           console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
         }
 
-        // 📊 VARIANT OPTIONS: Add options array with camelCase field names per B2B Quote API docs
-        // Per BigCommerce B2B Quote API: options array required for line items with variant options
-        // Fields: optionId (option identifier), optionValue (selected value ID), optionLabel (value name), optionName (option name)
+        // 📊 VARIANT/MODIFIER HANDLING - Per BigCommerce API Documentation:
         // 
-        // Data sources and their field structures:
-        // - _fetchedOptionValues (from fetchVariantOptionsBySku): {id, label, option_id, option_display_name}
-        //   where: id = value ID, option_id = option ID, label = value name, option_display_name = option name
-        // - b2bProductData.option_values: may have similar structure
+        // KEY RULE: The API behaves differently based on product type:
+        // 1. VARIANT-ONLY products: Send ONLY variantId - it already encapsulates all option selections
+        //    (do NOT include options array - that's a response-only field with labels/names)
+        // 2. MODIFIER-ONLY products: Use option_selections array (already handled above)
+        // 3. VARIANT + MODIFIER products: OMIT variantId, use option_selections for ALL selections
+        //
+        // Labels (optionLabel, optionName) are RESPONSE-ONLY fields - do NOT include in POST/PUT requests!
+        
+        const hasModifiers = productData.option_selections && productData.option_selections.length > 0;
+        const hasVariant = productData.variantId > 0;
         const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
-        if (optionValues.length > 0) {
-          // Normalize and validate option data before mapping
-          const validOptions = optionValues
-            .map((opt: any) => {
-              // Extract fields with clear semantics
-              // option_id = the option identifier (e.g., "Color" option ID)
-              // id = the selected value identifier (e.g., "Ocean" value ID)
-              // label = the value display name (e.g., "Ocean")
-              // option_display_name = the option display name (e.g., "Color")
-              const optionId = opt.option_id;
-              const valueId = opt.id || opt.value_id;
-              const valueLabel = opt.label || opt.value || '';
-              const optionName = opt.option_display_name || opt.name || '';
-              
-              // Validate required fields are present
-              if (!optionId || !valueId) {
-                console.warn(`⚠️ Skipping malformed option for ${product.sku}: missing option_id or value id`, opt);
-                return null;
-              }
-              
-              return {
-                optionId: parseInt(String(optionId)),
-                optionValue: parseInt(String(valueId)),  // Must be NUMBER per BigCommerce B2B API
-                optionLabel: valueLabel,
-                optionName: optionName
-              };
-            })
-            .filter((opt: any) => opt !== null);
+        
+        // Determine product classification for logging
+        const productClassification = 
+          hasModifiers && hasVariant ? 'VARIANT+MODIFIER' :
+          hasModifiers ? 'MODIFIER-ONLY' :
+          hasVariant ? 'VARIANT-ONLY' :
+          'SIMPLE';
+        
+        console.log(`🔍 Product ${product.sku} classification: ${productClassification} (hasVariant=${hasVariant}, hasModifiers=${hasModifiers}, optionValuesCount=${optionValues.length})`);
+        
+        if (hasModifiers && hasVariant) {
+          // CASE 3: Product has BOTH variant AND modifiers
+          // Per BigCommerce docs: OMIT variantId, use option_selections for ALL selections
+          console.log(`🎯 Product ${product.sku} is VARIANT+MODIFIER - must remove variantId and use option_selections`);
           
-          if (validOptions.length > 0) {
-            productData.options = validOptions;
-            console.log(`📊 Product ${product.sku} has ${validOptions.length} variant options - adding to quote:`, 
-              JSON.stringify(productData.options, null, 2)
-            );
+          if (optionValues.length > 0) {
+            // We have variant option data - convert to option_selections and merge with modifiers
+            const variantOptionSelections = optionValues
+              .map((opt: any) => {
+                const optionId = opt.option_id;
+                const valueId = opt.id || opt.value_id;
+                
+                if (!optionId || !valueId) {
+                  console.warn(`⚠️ Skipping malformed variant option for ${product.sku}: missing option_id or value id`, opt);
+                  return null;
+                }
+                
+                return {
+                  option_id: parseInt(String(optionId)),
+                  option_value: parseInt(String(valueId))
+                };
+              })
+              .filter((opt: any) => opt !== null);
+            
+            // Merge variant selections with modifier selections
+            const originalModifierCount = productData.option_selections.length;
+            productData.option_selections = [...variantOptionSelections, ...productData.option_selections];
+            
+            console.log(`✅ Product ${product.sku}: Merged ${variantOptionSelections.length} variant options + ${originalModifierCount} modifiers into option_selections`);
+            console.log(`📤 Final option_selections:`, JSON.stringify(productData.option_selections));
           } else {
-            console.warn(`⚠️ Product ${product.sku} had ${optionValues.length} options but none were valid (missing option_id or value id)`);
+            // No variant option data available but we have modifiers - still remove variantId
+            // This is critical: BigCommerce API will reject having both variantId AND option_selections
+            console.warn(`⚠️ Product ${product.sku}: Has modifiers but variant options not pre-fetched. Removing variantId and keeping modifiers only.`);
+            console.log(`📤 Using modifier selections only:`, JSON.stringify(productData.option_selections));
           }
           
-          // 🔧 CRITICAL: Ensure variantId is set when we have option values
-          if (productData.variantId === 0 && validOptions.length > 0) {
-            console.warn(`⚠️ WARNING: Product ${product.sku} has option values but variantId is 0 - variant may not be selected correctly in BigCommerce!`);
+          // CRITICAL: Always remove variantId when modifiers are present
+          delete productData.variantId;
+          console.log(`🔧 Removed variantId for ${product.sku} (now using option_selections)`);
+          
+        } else if (hasModifiers && !hasVariant) {
+          // CASE 2: Modifier-only product (no variant)
+          // option_selections already set above from modifierSelections, variantId is 0 or absent - this is correct
+          console.log(`✅ Product ${product.sku} is MODIFIER-ONLY - using option_selections (no variantId needed)`);
+          console.log(`📤 Modifier selections:`, JSON.stringify(productData.option_selections));
+          
+        } else if (hasVariant && !hasModifiers) {
+          // CASE 1: Variant-only product - just use variantId, no options array needed
+          console.log(`✅ Product ${product.sku} is VARIANT-ONLY - using variantId=${productData.variantId} (no options array needed)`);
+          // variantId is already set, no additional processing needed
+          // DO NOT add options array - labels/names are response-only fields
+          
+        } else {
+          // CASE 0: Simple product - neither variant nor modifiers
+          console.log(`✅ Product ${product.sku} is SIMPLE - no variant or modifier handling needed`);
+          if (optionValues.length > 0) {
+            console.warn(`⚠️ WARNING: Product ${product.sku} has ${optionValues.length} option values but variantId is 0 and no modifiers - may be misconfigured`);
           }
         }
 
         // 📋 DEBUGGING: Log what we're sending to B2B API
         const debugInfo = {
           productId: productData.productId,
-          variantId: productData.variantId,
+          variantId: productData.variantId ?? 'OMITTED',
           sku: productData.sku,
-          hasModifiers: !!productData.option_selections,
-          modifierCount: productData.option_selections?.length || 0,
-          modifierSelections: productData.option_selections || 'none',
-          hasVariantOptions: !!productData.options,
-          variantOptionCount: productData.options?.length || 0,
-          variantOptions: productData.options || 'none (simple product)',
-          note: productData.variantId > 0 ? 'Variant options included via options array' : 'Simple product or custom item'
+          classification: productClassification,
+          optionSelectionsCount: productData.option_selections?.length || 0,
+          optionSelections: productData.option_selections || 'none',
+          apiStrategy: productData.variantId ? 'Using variantId only' : 
+                       productData.option_selections?.length > 0 ? 'Using option_selections (variantId removed)' : 
+                       'Simple product (no variant/modifier handling)'
         };
         console.log(`📤 Final product data for B2B API (${product.sku}):`, JSON.stringify(debugInfo, null, 2));
 
