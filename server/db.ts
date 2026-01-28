@@ -1,11 +1,9 @@
 import { Pool, neonConfig } from '@neondatabase/serverless';
-import { drizzle } from 'drizzle-orm/neon-serverless';
+import { neon } from '@neondatabase/serverless';
+import { drizzle as drizzleNeon } from 'drizzle-orm/neon-serverless';
+import { drizzle as drizzleHttp } from 'drizzle-orm/neon-http';
 import ws from "ws";
 import * as schema from "@shared/schema";
-
-// Configure WebSocket with better error handling for Reserved VM
-neonConfig.webSocketConstructor = ws;
-neonConfig.pipelineConnect = false; // Disable pipelining for stability
 
 if (!process.env.DATABASE_URL) {
   throw new Error(
@@ -13,29 +11,46 @@ if (!process.env.DATABASE_URL) {
   );
 }
 
-// Optimize connection string for Reserved VM - relax channel_binding for WebSocket compatibility
+// Determine if running in production (Reserved VM/Autoscale)
+const isProduction = process.env.NODE_ENV === 'production';
+
+// Optimize connection string for compatibility
 const connectionString = process.env.DATABASE_URL.replace('channel_binding=require', 'channel_binding=prefer');
 
-// Configure pool for Reserved VM deployment with proper connection limits and timeouts
-export const pool = new Pool({ 
-  connectionString,
-  max: 10, // Maximum pool size for Reserved VM
-  idleTimeoutMillis: 30000, // Close idle connections after 30s
-  connectionTimeoutMillis: 20000, // Increased connection timeout for Reserved VM
-  keepAlive: true, // Enable TCP keep-alive
-  keepAliveInitialDelayMillis: 10000, // Keep-alive delay
-});
+// Use HTTP driver for production (more stable for Reserved VM/Autoscale)
+// Use WebSocket pooling for development (better for long-running connections)
+let pool: Pool | null = null;
 
-// Increase max listeners for WebSocket to prevent memory leak warnings
-pool.on('connect', (client) => {
-  if (client && typeof client.setMaxListeners === 'function') {
-    client.setMaxListeners(20);
-  }
-});
+if (isProduction) {
+  console.log('📡 Using Neon HTTP driver for production stability');
+} else {
+  // Configure WebSocket for development
+  neonConfig.webSocketConstructor = ws;
+  neonConfig.pipelineConnect = false;
+  
+  pool = new Pool({ 
+    connectionString,
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 20000,
+    keepAlive: true,
+    keepAliveInitialDelayMillis: 10000,
+  });
 
-// Handle connection errors gracefully
-pool.on('error', (err) => {
-  console.error('⚠️ Database pool error:', err.message);
-});
+  pool.on('connect', (client) => {
+    if (client && typeof client.setMaxListeners === 'function') {
+      client.setMaxListeners(20);
+    }
+  });
 
-export const db = drizzle({ client: pool, schema });
+  pool.on('error', (err) => {
+    console.error('⚠️ Database pool error:', err.message);
+  });
+}
+
+// Create the appropriate drizzle instance
+export const db = isProduction
+  ? drizzleHttp(neon(connectionString), { schema })
+  : drizzleNeon({ client: pool!, schema });
+
+export { pool };

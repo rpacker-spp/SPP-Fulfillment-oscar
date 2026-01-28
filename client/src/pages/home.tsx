@@ -29,6 +29,14 @@ export default function Home() {
   
   const isAdmin = userProfile?.role === 'admin';
   
+  // Check specific permissions
+  const hasAdminToolsAccess = userProfile?.role === 'admin' || 
+    userProfile?.permissions?.includes('admin.tools.access');
+  const hasTeamManagement = userProfile?.role === 'admin' || 
+    userProfile?.permissions?.includes('admin.users.manage');
+  const isKioskOnly = userProfile?.permissions?.includes('click_collect.kiosk_only') && 
+    !userProfile?.permissions?.includes('orders.view');
+  
   // Fetch Click & Collect stats
   const { data: clickCollectStats } = useQuery<{
     total: number;
@@ -41,11 +49,6 @@ export default function Home() {
     retry: false,
   });
   
-  // Debug logging
-  console.log('DEBUG - User:', user);
-  console.log('DEBUG - UserProfile:', userProfile);
-  console.log('DEBUG - isAdmin:', isAdmin);
-  console.log('DEBUG - isMobile:', isMobile);
 
   if (isMobile) {
     return (
@@ -62,6 +65,43 @@ export default function Home() {
 
           {/* Main Actions */}
           <div className="grid gap-6 mb-8 grid-cols-1">
+            {/* Kiosk-only mode: Show only Click & Collect */}
+            {isKioskOnly ? (
+              <SlideIn direction="up" delay={100}>
+                <Link href="/click-collect">
+                  <HoverLift intensity="medium">
+                    <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-green-500/50">
+                      <CardContent className="p-8 text-center">
+                        <div className="transition-transform duration-300 hover:scale-110">
+                          <Store className="h-12 w-12 text-green-600 mb-4 mx-auto" />
+                        </div>
+                        <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                          Click & Collect
+                        </h3>
+                        <p className="text-secondary/70 text-base mb-3">
+                          Manage in-store pickup orders with signature collection
+                        </p>
+                        {clickCollectStats && (
+                          <div className="flex justify-center gap-4 text-sm">
+                            <div className="flex items-center gap-1">
+                              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
+                              <span className="text-green-700 font-medium">{clickCollectStats.readyForCollection || 0} Ready</span>
+                            </div>
+                            {clickCollectStats.overdue > 0 && (
+                              <div className="flex items-center gap-1">
+                                <div className="w-2 h-2 bg-red-500 rounded-full"></div>
+                                <span className="text-red-700 font-medium">{clickCollectStats.overdue} Overdue</span>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </HoverLift>
+                </Link>
+              </SlideIn>
+            ) : (
+              <>
             <SlideIn direction="up" delay={100}>
               <Link href="/search">
                 <HoverLift intensity="medium">
@@ -252,36 +292,39 @@ export default function Home() {
               </Link>
             </SlideIn>
 
-            {/* Admin-only sections */}
-            {isAdmin && (
-              <>
-                <Link href="/admin/users">
-                  <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-orange-200 bg-orange-50">
-                    <CardContent className="p-8 text-center">
-                      <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
-                      <h3 className="font-semibold text-orange-900 mb-2 text-2xl">
-                        Team Management
-                      </h3>
-                      <p className="text-orange-700 text-base">
-                        Manage authorized users and access permissions for the warehouse system
-                      </p>
-                    </CardContent>
-                  </Card>
-                </Link>
+            {/* Team Management - for users with admin.users.manage permission */}
+            {hasTeamManagement && (
+              <Link href="/admin/users">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-orange-200 bg-orange-50">
+                  <CardContent className="p-8 text-center">
+                    <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                    <h3 className="font-semibold text-orange-900 mb-2 text-2xl">
+                      Team Management
+                    </h3>
+                    <p className="text-orange-700 text-base">
+                      Manage authorized users and access permissions for the warehouse system
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            )}
 
-                <Link href="/admin-tools">
-                  <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-purple-200 bg-purple-50">
-                    <CardContent className="p-8 text-center">
-                      <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
-                      <h3 className="font-semibold text-purple-900 mb-2 text-2xl">
-                        Admin Tools
-                      </h3>
-                      <p className="text-purple-700 text-base">
-                        AP Manifest processing and Geat2Go reconciliation tools
-                      </p>
-                    </CardContent>
-                  </Card>
-                </Link>
+            {/* Admin Tools - for users with admin.tools.access permission */}
+            {hasAdminToolsAccess && (
+              <Link href="/admin-tools">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target border-purple-200 bg-purple-50">
+                  <CardContent className="p-8 text-center">
+                    <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
+                    <h3 className="font-semibold text-purple-900 mb-2 text-2xl">
+                      Admin Tools
+                    </h3>
+                    <p className="text-purple-700 text-base">
+                      AP Manifest processing and Geat2Go reconciliation tools
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            )}
               </>
             )}
           </div>
@@ -320,14 +363,6 @@ export default function Home() {
             <p className="text-secondary/70">
               Welcome back, {user?.firstName || user?.email || 'User'}
             </p>
-            {/* DEBUG INFO */}
-            <div className="mt-4 p-4 bg-gray-100 text-left text-sm font-mono rounded">
-              <div><strong>Debug Info:</strong></div>
-              <div>User Email: {userProfile?.email || 'N/A'}</div>
-              <div>User Role: {userProfile?.role || 'N/A'}</div>
-              <div>Is Admin: {isAdmin ? 'YES' : 'NO'}</div>
-              <div>Auth Status: {user ? 'Authenticated' : 'Not Authenticated'}</div>
-            </div>
           </div>
           <div className="flex gap-2">
             <Link href="/profile">
@@ -506,37 +541,38 @@ export default function Home() {
             </Card>
           </Link>
 
-          {/* Admin-only sections */}
-          {isAdmin && (
-            <>
-              <Link href="/admin/users">
-                <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-orange-200 bg-orange-50">
-                  <CardContent className="p-6 text-center flex flex-col h-full">
-                    <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
-                    <h3 className="text-xl font-semibold text-orange-900 mb-2">
-                      Team Management
-                    </h3>
-                    <p className="text-orange-700 text-sm flex-1">
-                      Manage authorized users and access permissions for the warehouse system
-                    </p>
-                  </CardContent>
-                </Card>
-              </Link>
+          {/* Team Management - for users with admin.users.manage permission */}
+          {hasTeamManagement && (
+            <Link href="/admin/users">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-orange-200 bg-orange-50">
+                <CardContent className="p-6 text-center flex flex-col h-full">
+                  <Shield className="h-12 w-12 text-orange-600 mb-4 mx-auto" />
+                  <h3 className="text-xl font-semibold text-orange-900 mb-2">
+                    Team Management
+                  </h3>
+                  <p className="text-orange-700 text-sm flex-1">
+                    Manage authorized users and access permissions for the warehouse system
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+          )}
 
-              <Link href="/admin-tools">
-                <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-purple-200 bg-purple-50">
-                  <CardContent className="p-6 text-center flex flex-col h-full">
-                    <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
-                    <h3 className="text-xl font-semibold text-purple-900 mb-2">
-                      Admin Tools
-                    </h3>
-                    <p className="text-purple-700 text-sm flex-1">
-                      AP Manifest processing and Geat2Go reconciliation tools
-                    </p>
-                  </CardContent>
-                </Card>
-              </Link>
-            </>
+          {/* Admin Tools - for users with admin.tools.access permission */}
+          {hasAdminToolsAccess && (
+            <Link href="/admin-tools">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-purple-200 bg-purple-50">
+                <CardContent className="p-6 text-center flex flex-col h-full">
+                  <FileSpreadsheet className="h-12 w-12 text-purple-600 mb-4 mx-auto" />
+                  <h3 className="text-xl font-semibold text-purple-900 mb-2">
+                    Admin Tools
+                  </h3>
+                  <p className="text-purple-700 text-sm flex-1">
+                    AP Manifest processing and Geat2Go reconciliation tools
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
           )}
         </div>
         
