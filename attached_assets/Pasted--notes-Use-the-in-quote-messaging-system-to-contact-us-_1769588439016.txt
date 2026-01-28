@@ -1,0 +1,78 @@
+{
+  "notes": "Use the in-quote messaging system to contact us about products, pricing, or other quote information.",
+  "legalTerms": "Thank you for the opportunity to provide this quote! Please note the following:\n - Quotes are valid for 30 days unless otherwise stated.\n - Pricing is subject to change at any time.\n - Please note, the shipping and tax quoted are estimates only. Final shipping and tax will be calculated during checkout and may be billed post sale.\n - Due to fluctuating shipping rates, LTL shipping calculations are only estimates. Final LTL rates will be determined by quote upon shipment and may be billed post sale. Also, if a lift gate is required an additional fee will apply if not included in this quote.\n - Please contact your Technical Sales Representative, call 877-567-3598, or email sales.rep@mybcstore.com for assistance.",
+  "message": "Hello Marie! I have submitted the quote you requested. Please review the notes and terms, and don't hesitate to reach out with any questions.",
+  "grandTotal": 1495,
+  "discount": 0,
+  "totalAmount": 1495,
+  "subtotal": 1495,
+  "referenceNumber": "03302025-0001",
+  "userEmail": "hero@mybcstore.com",
+  "quoteTitle": "Plant and Planter Bulk Order",
+  "expiredAt": "05/07/2025",
+  "channelId": 1,
+  "companyId": 11111111,
+  "displayDiscount": "false,",
+  "allowCheckout": true,
+  "shippingAddress": {
+    "address": "512 Bluebonnet Lane",
+    "apartment": "Building 100",
+    "city": "Austin",
+    "state": "Texas",
+    "zipCode": "78704",
+    "country": "United States"
+  },
+  "contactInfo": {
+    "name": "Marie Curie",
+    "email": "mcurie@greatbuysinc.com",
+    "companyName": "Great Buys Incorporated",
+    "phoneNumber": "512-200-1234"
+  },
+  "currency": {
+    "token": "$",
+    "currencyCode": "USD",
+    "location": "left",
+    "decimalToken": ".",
+    "decimalPlaces": 2,
+    "thousandsToken": ","
+  },
+  "extraFields": {
+    "fieldName": "I want a sales representative to call me at the provided phone number.",
+    "fieldValue": "Yes"
+  },
+  "productList": [
+    {
+      "sku": "SAN-PL",
+      "basePrice": 25,
+      "discount": 20,
+      "offeredPrice": 20,
+      "quantity": 50,
+      "productId": 54321,
+      "variantId": 12345,
+      "imageUrl": "https://mybcstore.com/sansiveria.jpg",
+      "orderQuantityMaximum": 0,
+      "orderQuantityMinimum": 0,
+      "productName": "Sansiveria Plant",
+      "options": []
+    },
+    {
+      "sku": "CER-POT-2-GR",
+      "basePrice": 55,
+      "discount": 10,
+      "offeredPrice": 49.5,
+      "quantity": 10,
+      "imageUrl": "https://mybcstore.com/ocean-planter.jpg",
+      "productId": 63261,
+      "variantId": 54321,
+      "productName": "The Planter by Rustic Roots",
+      "options": [
+        {
+          "optionId": 1234,
+          "optionName": "Color",
+          "optionLabel": "Ocean",
+          "optionValue": 98765
+        }
+      ]
+    }
+  ]
+}
