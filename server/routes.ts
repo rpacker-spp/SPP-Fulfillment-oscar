@@ -10221,21 +10221,58 @@ Date Calculation Details:
         }
         
         // Use the tracked variantIdFromB2B which may have been enriched from SKU lookup
-        const variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
+        // Note: Using 'let' so we can update from fetchVariantOptionsBySku() if we get a better value
+        let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
         
-        // CRITICAL FIX: Always fetch option values for variant products (when we have a variantId but no options)
-        // This ensures the options array is populated even when we already had a valid productId
-        if (variantId > 0 && !product._fetchedOptionValues && !product.b2bProductData?.option_values?.length) {
-          console.log(`🔍 Fetching option values for variant product ${product.sku} (variantId: ${variantId})...`);
+        // 🔧 ENHANCED FIX: ALWAYS fetch option values for variant products from BigCommerce
+        // This ensures we have accurate, up-to-date option labels regardless of what frontend sent
+        // The B2B Quote API requires the options array with optionLabel/optionName for display
+        const existingOptionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+        const hasExistingOptions = existingOptionValues.length > 0;
+        
+        console.log(`🔍 [Options Check] Product ${product.sku}: variantId=${variantId}, existingOptions=${hasExistingOptions ? existingOptionValues.length : 'none'}`);
+        
+        // ALWAYS fetch if we have a variant SKU, to ensure we get proper option labels
+        if (variantId > 0 || product.sku?.includes('-')) {
+          console.log(`📡 Fetching option values from BigCommerce for ${product.sku}...`);
           try {
-            const { optionValues: fetchedOptions } = await fetchVariantOptionsBySku(product.sku);
+            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
+              await fetchVariantOptionsBySku(product.sku);
+            
+            console.log(`📥 BigCommerce returned for ${product.sku}:`, {
+              productId: fetchedProductId,
+              variantId: fetchedVariantId,
+              optionCount: fetchedOptions?.length || 0,
+              options: fetchedOptions
+            });
+            
             if (fetchedOptions && fetchedOptions.length > 0) {
+              // Always use freshly fetched options for accuracy
               product._fetchedOptionValues = fetchedOptions;
-              console.log(`✅ Retrieved ${fetchedOptions.length} option values for variant SKU: ${product.sku}`, 
-                JSON.stringify(fetchedOptions, null, 2));
+              console.log(`✅ Using ${fetchedOptions.length} fetched option values for SKU: ${product.sku}`);
+            } else if (hasExistingOptions) {
+              console.log(`ℹ️ No options fetched for ${product.sku}, keeping existing ${existingOptionValues.length} options`);
+              product._fetchedOptionValues = existingOptionValues;
+            } else {
+              console.log(`⚠️ No options available for ${product.sku} - variant display may be incomplete`);
+            }
+            
+            // CRITICAL: Update variantId if we found a better one from BigCommerce
+            // This ensures hasVariant will be true and options array will be built
+            if (fetchedVariantId > 0) {
+              if (variantId === 0) {
+                console.log(`✅ Updated variantId from ${variantId} to ${fetchedVariantId} for ${product.sku}`);
+              } else if (variantId !== fetchedVariantId) {
+                console.log(`ℹ️ Confirmed variantId ${fetchedVariantId} (was ${variantId}) for ${product.sku}`);
+              }
+              variantId = fetchedVariantId;  // Always use fetched variantId for accuracy
             }
           } catch (error) {
-            console.error(`⚠️ Could not fetch option values for ${product.sku}:`, error);
+            console.error(`❌ Error fetching option values for ${product.sku}:`, error);
+            // Keep existing options if fetch failed
+            if (hasExistingOptions) {
+              product._fetchedOptionValues = existingOptionValues;
+            }
           }
         }
         
@@ -10788,6 +10825,15 @@ Should you have any further questions regarding your quote / order, please let u
       console.log(`   Sent grand total: ${quoteData.grandTotal} (should match products only)`);
       console.log(`   Sent total amount: ${(quoteData as any).totalAmount} (complete total with shipping)`);
       console.log(`   ✅ Grand Total Match: ${Math.abs((calculatedSubtotal - quoteData.discount) - quoteData.grandTotal) < 0.01}`);
+
+      // 🔧 CRITICAL DEBUG: Log product options specifically for variant display issue
+      console.log("\n🎯 PRODUCT OPTIONS VERIFICATION (for variant display in BigCommerce):");
+      quoteData.productList.forEach((p: any, idx: number) => {
+        console.log(`  Product ${idx + 1}: ${p.sku}`);
+        console.log(`    - productId: ${p.productId}, variantId: ${p.variantId}`);
+        console.log(`    - options array: ${p.options ? JSON.stringify(p.options) : 'NOT SET (will show empty in BigCommerce)'}`);
+        console.log(`    - option_selections: ${p.option_selections ? JSON.stringify(p.option_selections) : 'NOT SET'}`);
+      });
 
       console.log("\n📦 Request payload to BigCommerce:");
       console.log(JSON.stringify(quoteData, null, 2));
