@@ -10272,19 +10272,55 @@ Date Calculation Details:
           console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
         }
 
-        // 📊 VARIANT OPTIONS LOGGING: BigCommerce stores variant details via variantId
-        // When the quote is retrieved, BigCommerce returns the complete variant information
+        // 📊 VARIANT OPTIONS: Add options array with camelCase field names per B2B Quote API docs
+        // Per BigCommerce B2B Quote API: options array required for line items with variant options
+        // Fields: optionId (option identifier), optionValue (selected value ID), optionLabel (value name), optionName (option name)
+        // 
+        // Data sources and their field structures:
+        // - _fetchedOptionValues (from fetchVariantOptionsBySku): {id, label, option_id, option_display_name}
+        //   where: id = value ID, option_id = option ID, label = value name, option_display_name = option name
+        // - b2bProductData.option_values: may have similar structure
         const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
         if (optionValues.length > 0) {
-          console.log(`📊 Product ${product.sku} has ${optionValues.length} variant options (implied by variantId ${productData.variantId}):`, 
-            JSON.stringify(optionValues.map((opt: any) => ({
-              option_name: opt.option_display_name,
-              option_value: opt.label
-            })), null, 2)
-          );
+          // Normalize and validate option data before mapping
+          const validOptions = optionValues
+            .map((opt: any) => {
+              // Extract fields with clear semantics
+              // option_id = the option identifier (e.g., "Color" option ID)
+              // id = the selected value identifier (e.g., "Ocean" value ID)
+              // label = the value display name (e.g., "Ocean")
+              // option_display_name = the option display name (e.g., "Color")
+              const optionId = opt.option_id;
+              const valueId = opt.id || opt.value_id;
+              const valueLabel = opt.label || opt.value || '';
+              const optionName = opt.option_display_name || opt.name || '';
+              
+              // Validate required fields are present
+              if (!optionId || !valueId) {
+                console.warn(`⚠️ Skipping malformed option for ${product.sku}: missing option_id or value id`, opt);
+                return null;
+              }
+              
+              return {
+                optionId: parseInt(String(optionId)),
+                optionValue: String(valueId),
+                optionLabel: valueLabel,
+                optionName: optionName
+              };
+            })
+            .filter((opt: any) => opt !== null);
+          
+          if (validOptions.length > 0) {
+            productData.options = validOptions;
+            console.log(`📊 Product ${product.sku} has ${validOptions.length} variant options - adding to quote:`, 
+              JSON.stringify(productData.options, null, 2)
+            );
+          } else {
+            console.warn(`⚠️ Product ${product.sku} had ${optionValues.length} options but none were valid (missing option_id or value id)`);
+          }
           
           // 🔧 CRITICAL: Ensure variantId is set when we have option values
-          if (productData.variantId === 0 && optionValues.length > 0) {
+          if (productData.variantId === 0 && validOptions.length > 0) {
             console.warn(`⚠️ WARNING: Product ${product.sku} has option values but variantId is 0 - variant may not be selected correctly in BigCommerce!`);
           }
         }
@@ -10297,10 +10333,10 @@ Date Calculation Details:
           hasModifiers: !!productData.option_selections,
           modifierCount: productData.option_selections?.length || 0,
           modifierSelections: productData.option_selections || 'none',
-          hasVariantOptions: optionValues.length > 0,
-          variantOptionCount: optionValues.length,
-          variantOptions: optionValues.map((opt: any) => `${opt.option_display_name}: ${opt.label}`).join(', ') || 'none',
-          note: productData.variantId > 0 ? 'Variant options implied by variantId' : 'Simple product or custom item'
+          hasVariantOptions: !!productData.options,
+          variantOptionCount: productData.options?.length || 0,
+          variantOptions: productData.options || 'none (simple product)',
+          note: productData.variantId > 0 ? 'Variant options included via options array' : 'Simple product or custom item'
         };
         console.log(`📤 Final product data for B2B API (${product.sku}):`, JSON.stringify(debugInfo, null, 2));
 
