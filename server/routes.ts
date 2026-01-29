@@ -4298,19 +4298,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // AP Manifest Correction endpoints
-  app.post('/api/admin/ap-manifest-process', isAuthenticated, async (req, res) => {
+  app.post('/api/admin/ap-manifest-process', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       // Handle file upload without multer - expect base64 or text data
       const { csvContent } = req.body;
       
@@ -4554,18 +4543,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // New efficient AP Manifest endpoint using shipments lookup
-  app.post('/api/admin/ap-manifest-fast', isAuthenticated, async (req, res) => {
+  app.post('/api/admin/ap-manifest-fast', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { csvContent, shipmentsCsvContent } = req.body;
       
       if (!csvContent) {
@@ -5180,19 +5159,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get('/api/admin/ap-manifest-checked', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/ap-manifest-checked', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { orderIds } = req.query;
       if (!orderIds) {
         return res.json({});
@@ -5209,19 +5177,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Update checked status for an order
-  app.post('/api/admin/ap-manifest-checked', isAuthenticated, async (req, res) => {
+  app.post('/api/admin/ap-manifest-checked', isAuthenticated, requirePermission('admin.ap_manifest'), async (req, res) => {
     try {
       const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { orderId, isChecked } = req.body;
       
       if (!orderId) {
@@ -5238,19 +5196,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Order Status CSV endpoints
-  app.post('/api/admin/order-status-batch', isAuthenticated, async (req, res) => {
+  app.post('/api/admin/order-status-batch', isAuthenticated, requirePermission('admin.shipments'), async (req, res) => {
     try {
       const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      // Check if current user is an admin
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { csvContent, fileName } = req.body;
       if (!csvContent || !fileName) {
         return res.status(400).json({ message: "CSV content and filename are required" });
@@ -5470,18 +5418,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get order status batches
-  app.get('/api/admin/order-status-batches', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/order-status-batches', isAuthenticated, requirePermission('admin.shipments'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { userId } = req.query;
       const batches = await storage.getOrderStatusBatches(userId ? Number(userId) : undefined);
       
@@ -15274,19 +15212,10 @@ ${urls}`
     }
   });
 
-  app.post('/api/invoices/sweep/trigger', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/sweep/trigger', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = (req as any).user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
-
-      console.log('🔧 Manual sweep triggered by admin:', user.email);
+      console.log('🔧 Manual sweep triggered by admin:', user?.email);
       
       const { invoiceSweepService } = await import('./services/invoice-sweep-service');
       const result = await invoiceSweepService.triggerManualSweep();
@@ -15305,22 +15234,14 @@ ${urls}`
     }
   });
 
-  app.post('/api/invoices/sweep/configure', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/sweep/configure', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = (req as any).user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
-
+      
       // Strict validation for configuration values
       const { enabled, intervalMinutes, maxOrdersPerSweep, lookbackDays, rateLimitMs } = req.body;
       
-      console.log('⚙️ Sweep configuration update by admin:', user.email, req.body);
+      console.log('⚙️ Sweep configuration update by admin:', user?.email, req.body);
 
       const updates: any = {};
       
@@ -15435,19 +15356,10 @@ ${urls}`
   });
 
   // Manually retry a failed job
-  app.post('/api/invoices/queue/retry/:jobId', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/queue/retry/:jobId', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = (req as any).user;
       const { jobId } = req.params;
-      
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || !['admin', 'manager'].includes(authorizedUser.role || '')) {
-        return res.status(403).json({ error: 'Admin or Manager access required' });
-      }
       
       const { invoiceQueueService } = await import('./services/invoice-queue-service');
       const success = await invoiceQueueService.retryJob(parseInt(jobId, 10));
@@ -15468,18 +15380,9 @@ ${urls}`
   });
 
   // Clear all failed/dead jobs
-  app.post('/api/invoices/queue/clear-failed', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/queue/clear-failed', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = (req as any).user;
-      
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
       
       const { invoiceQueueService } = await import('./services/invoice-queue-service');
       const cleared = await invoiceQueueService.clearFailedJobs();
@@ -15496,20 +15399,10 @@ ${urls}`
   });
 
   // Re-register webhooks using webhook manager (improved reliability)
-  app.post('/api/webhooks/reregister', isAuthenticated, async (req, res) => {
+  app.post('/api/webhooks/reregister', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = (req as any).user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      // Restrict to admin users
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
-
-      console.log('🔄 Manual webhook re-registration requested by admin');
+      console.log('🔄 Manual webhook re-registration requested by admin:', user?.email);
       
       const { webhookManager } = await import('./services/webhook-manager');
       await webhookManager.reregisterWebhooks();
@@ -17074,19 +16967,10 @@ ${urls}`
   });
 
   // Invoice backfill endpoint for missing invoices
-  app.post('/api/invoices/backfill', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/backfill', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = req.user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      // Restrict backfill to admin users
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required for invoice backfill' });
-      }
-
+      
       // CSRF protection - require specific header for admin operations
       const adminToken = req.headers['x-admin-operation'];
       if (!adminToken || adminToken !== 'invoice-backfill') {
@@ -17272,19 +17156,10 @@ ${urls}`
   });
 
   // Direct BigCommerce invoice backfill - fetches orders directly from API
-  app.post('/api/invoices/direct-bc-backfill', isAuthenticated, async (req, res) => {
+  app.post('/api/invoices/direct-bc-backfill', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
       const user = req.user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      // Restrict to admin users
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
-
+      
       const { 
         startDate, 
         endDate, 
