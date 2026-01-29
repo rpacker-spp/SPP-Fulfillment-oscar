@@ -664,9 +664,27 @@ export default function ClickCollectManagement() {
           <Button 
             variant="outline" 
             data-testid="button-export-csv"
-            onClick={() => {
-              const statuses = 'ready_for_collection,order_confirmed';
-              window.location.href = `/api/click-collect/export?statuses=${statuses}`;
+            onClick={async () => {
+              try {
+                const statuses = 'ready_for_collection,order_confirmed';
+                const response = await fetch(`/api/click-collect/export?statuses=${statuses}`, {
+                  credentials: 'include'
+                });
+                if (!response.ok) {
+                  throw new Error('Export failed');
+                }
+                const blob = await response.blob();
+                const url = window.URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `click-collect-export-${new Date().toISOString().split('T')[0]}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                window.URL.revokeObjectURL(url);
+                document.body.removeChild(a);
+              } catch (error) {
+                console.error('Export failed:', error);
+              }
             }}
           >
             <Download className="h-4 w-4 mr-2" />
