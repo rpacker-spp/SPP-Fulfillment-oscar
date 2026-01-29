@@ -2257,6 +2257,146 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  // Bulk mark orders as complete
+  app.post("/api/fulfillment-logs/bulk-mark-complete", isAuthenticated, async (req, res) => {
+    try {
+      const { orderIds } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ message: "Order IDs array is required" });
+      }
+
+      const results: { orderId: string; success: boolean; error?: string }[] = [];
+
+      for (const orderId of orderIds) {
+        try {
+          const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+          
+          if (existingLogs.length === 0) {
+            results.push({ orderId, success: false, error: "No fulfillment logs found" });
+            continue;
+          }
+
+          const mostRecentLog = existingLogs[0];
+
+          const completeItems = mostRecentLog.items.map(item => ({
+            sku: item.sku,
+            expected: item.expected,
+            scanned: item.expected,
+            manual: 0
+          }));
+
+          const completionLogData = {
+            orderId: orderId,
+            items: completeItems,
+            status: 'fulfilled' as const,
+            completedBy: String(user.id),
+            notes: 'Manually marked as complete (bulk action)'
+          };
+
+          await storage.createFulfillmentLog(completionLogData);
+          results.push({ orderId, success: true });
+        } catch (error: any) {
+          results.push({ orderId, success: false, error: error.message || "Unknown error" });
+        }
+      }
+
+      const successCount = results.filter(r => r.success).length;
+      const failedCount = results.filter(r => !r.success).length;
+
+      res.status(200).json({ 
+        message: `Completed: ${successCount} orders marked complete, ${failedCount} failed`,
+        results,
+        successCount,
+        failedCount
+      });
+    } catch (error) {
+      console.error('Error bulk marking orders as complete:', error);
+      res.status(500).json({ message: "Failed to bulk mark orders as complete" });
+    }
+  });
+
+  // Bulk mark orders as refunded
+  app.post("/api/fulfillment-logs/bulk-mark-refunded", isAuthenticated, async (req, res) => {
+    try {
+      const { orderIds } = req.body;
+      const user = req.user;
+
+      if (!user) {
+        return res.status(401).json({ message: "User not authenticated" });
+      }
+
+      if (!Array.isArray(orderIds) || orderIds.length === 0) {
+        return res.status(400).json({ message: "Order IDs array is required" });
+      }
+
+      const currentUserEmail = user.email;
+      if (!currentUserEmail) {
+        return res.status(401).json({ message: "User email not found" });
+      }
+
+      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
+      if (!currentUser) {
+        return res.status(401).json({ message: "User not found" });
+      }
+
+      const results: { orderId: string; success: boolean; error?: string }[] = [];
+
+      for (const orderId of orderIds) {
+        try {
+          const logs = await storage.getFulfillmentLogsByOrderId(orderId);
+          
+          if (logs.length === 0) {
+            results.push({ orderId, success: false, error: "Order not found" });
+            continue;
+          }
+
+          const latestLog = logs[logs.length - 1];
+          
+          const updatedItems = latestLog.items.map(item => ({
+            ...item,
+            isRefunded: true
+          }));
+
+          const logToInsert = insertFulfillmentLogSchema.parse({
+            orderId: orderId,
+            items: updatedItems as FulfillmentItem[],
+            status: 'refunded',
+            completedBy: currentUser.id.toString(),
+            notes: latestLog.notes || 'Marked as refunded (bulk action)'
+          });
+
+          await storage.createFulfillmentLog({
+            ...logToInsert,
+            items: logToInsert.items as FulfillmentItem[]
+          });
+          
+          results.push({ orderId, success: true });
+        } catch (error: any) {
+          results.push({ orderId, success: false, error: error.message || "Unknown error" });
+        }
+      }
+
+      const successCount = results.filter(r => r.success).length;
+      const failedCount = results.filter(r => !r.success).length;
+
+      res.status(200).json({ 
+        message: `Completed: ${successCount} orders marked as refunded, ${failedCount} failed`,
+        results,
+        successCount,
+        failedCount
+      });
+    } catch (error) {
+      console.error('Error bulk marking orders as refunded:', error);
+      res.status(500).json({ message: "Failed to bulk mark orders as refunded" });
+    }
+  });
+
   // Update order notes (updates the most recent fulfillment log notes)
   app.patch("/api/fulfillment-logs/order/:orderId/notes", isAuthenticated, async (req, res) => {
     try {
