@@ -65,6 +65,7 @@ import {
   XCircle,
   Clock,
   Send,
+  Download,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { Link } from 'wouter';
@@ -660,6 +661,17 @@ export default function ClickCollectManagement() {
               SMS Settings
             </Button>
           </Link>
+          <Button 
+            variant="outline" 
+            data-testid="button-export-csv"
+            onClick={() => {
+              const statuses = 'ready_for_collection,order_confirmed';
+              window.location.href = `/api/click-collect/export?statuses=${statuses}`;
+            }}
+          >
+            <Download className="h-4 w-4 mr-2" />
+            Export CSV
+          </Button>
         </div>
       </div>
 

@@ -18387,6 +18387,99 @@ ${urls}`
     }
   });
 
+  // Export Click & Collect orders to CSV for auditing
+  app.get('/api/click-collect/export', isAuthenticated, async (req, res) => {
+    try {
+      const { statuses } = req.query;
+      const statusFilter = statuses ? (statuses as string).split(',') : ['ready_for_collection', 'order_confirmed'];
+      
+      const allOrders = await storage.getAllClickCollectOrders();
+      
+      // Filter orders by status
+      const filteredOrders = allOrders.filter(order => statusFilter.includes(order.status));
+      
+      // Get last SMS sent date for each order
+      const orderSmsData: Record<number, Date | null> = {};
+      for (const order of filteredOrders) {
+        const smsLogs = await storage.getClickCollectSmsLogs(order.id);
+        if (smsLogs && smsLogs.length > 0) {
+          const lastSent = smsLogs.reduce((latest, log) => {
+            const logDate = new Date(log.sentAt);
+            return logDate > latest ? logDate : latest;
+          }, new Date(0));
+          orderSmsData[order.id] = lastSent.getTime() > 0 ? lastSent : null;
+        }
+      }
+      
+      // Calculate days waiting for ready_for_collection orders
+      const now = new Date();
+      
+      // Build CSV content
+      const headers = [
+        'Order Number',
+        'Customer Name',
+        'Phone',
+        'Email',
+        'Status',
+        'Ready Date',
+        'Days Waiting',
+        'Downstairs',
+        'Last SMS Sent',
+        'Reminders Sent',
+        'Notes',
+        'Created Date'
+      ];
+      
+      // Helper function to escape CSV cell values
+      const escapeCSV = (value: string): string => {
+        if (value === null || value === undefined) return '';
+        const str = String(value);
+        // Escape double quotes by doubling them
+        return str.replace(/"/g, '""');
+      };
+      
+      const rows = filteredOrders.map(order => {
+        const readyDate = order.readyForCollectionAt ? new Date(order.readyForCollectionAt) : null;
+        // Only calculate days waiting for orders that are ready for collection
+        const daysWaiting = (readyDate && order.status === 'ready_for_collection') 
+          ? Math.floor((now.getTime() - readyDate.getTime()) / (1000 * 60 * 60 * 24)) 
+          : '';
+        const lastSmsSent = orderSmsData[order.id] ? orderSmsData[order.id]!.toISOString().split('T')[0] : '';
+        
+        return [
+          escapeCSV(order.orderNumber),
+          escapeCSV(order.customerName),
+          escapeCSV(order.customerPhone || ''),
+          escapeCSV(order.customerEmail || ''),
+          escapeCSV(order.status.replace(/_/g, ' ')),
+          readyDate ? readyDate.toISOString().split('T')[0] : '',
+          daysWaiting.toString(),
+          order.isDownstairs ? 'Yes' : 'No',
+          lastSmsSent,
+          (order.remindersSent || 0).toString(),
+          escapeCSV(order.notes || ''),
+          order.createdAt ? new Date(order.createdAt).toISOString().split('T')[0] : ''
+        ];
+      });
+      
+      // Create CSV string with proper quoting
+      const csvContent = [
+        headers.join(','),
+        ...rows.map(row => row.map(cell => `"${cell}"`).join(','))
+      ].join('\n');
+      
+      // Set headers for CSV download
+      const filename = `click-collect-export-${new Date().toISOString().split('T')[0]}.csv`;
+      res.setHeader('Content-Type', 'text/csv');
+      res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+      res.send(csvContent);
+      
+    } catch (error) {
+      console.error('Error exporting Click & Collect orders:', error);
+      res.status(500).json({ message: 'Failed to export orders' });
+    }
+  });
+
   // Get BigCommerce order details for Click & Collect orders
   app.get('/api/click-collect/order-details', isAuthenticated, async (req, res) => {
     try {
