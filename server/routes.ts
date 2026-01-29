@@ -3301,7 +3301,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         periodStart: periodStart ? periodStart.toISOString().split("T")[0] : null,
         periodEnd: periodEnd ? periodEnd.toISOString().split("T")[0] : null,
         totalAmount: totalAmount.toFixed(2),
-        uploadedBy: currentUser.id,
+        uploadedBy: req.user?.id || 0,
         status: "pending",
       });
 
@@ -3707,7 +3707,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Create a new upload record in the database
       const uploadRecord = await storage.createGeat2goUpload({
         fileName: fileName || 'geat2go_upload.csv',
-        uploadedBy: currentUserEmail,
+        uploadedBy: req.user?.email || 'unknown',
         totalRows: transactions.length,
         status: 'processing'
       });
@@ -5186,7 +5186,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Order ID is required" });
       }
 
-      await storage.updateAPManifestCheckedStatus(orderId, isChecked, currentUser.id);
+      await storage.updateAPManifestCheckedStatus(orderId, isChecked, req.user?.id || 0);
       
       res.json({ success: true });
     } catch (error) {
@@ -5256,7 +5256,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         batchId,
         fileName,
         totalItems: lines.length - 1,
-        uploadedBy: currentUser.id
+        uploadedBy: req.user?.id || 0
       });
 
       // Parse CSV items and lookup orders in BigCommerce
@@ -5431,18 +5431,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get order status items for a batch
-  app.get('/api/admin/order-status-items/:batchId', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/order-status-items/:batchId', isAuthenticated, requirePermission('admin.shipments'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { batchId } = req.params;
       const items = await storage.getOrderStatusItems(batchId);
       
@@ -15179,18 +15169,8 @@ ${urls}`
   }
   
   // Invoice sweep management endpoints
-  app.get('/api/invoices/sweep/status', isAuthenticated, async (req, res) => {
+  app.get('/api/invoices/sweep/status', isAuthenticated, requirePermission('admin.invoice_settings'), async (req, res) => {
     try {
-      const user = (req as any).user;
-      if (!user) {
-        return res.status(401).json({ error: 'Authentication required' });
-      }
-
-      const authorizedUser = await storage.getAuthorizedUserByEmail(user.email);
-      if (!authorizedUser || authorizedUser.role !== 'admin') {
-        return res.status(403).json({ error: 'Admin access required' });
-      }
-
       const { invoiceSweepService } = await import('./services/invoice-sweep-service');
       const status = invoiceSweepService.getStatus();
       const sweepConfig = await storage.getInvoiceSetting('sweep_enabled');
@@ -17003,7 +16983,7 @@ ${urls}`
         return res.status(400).json({ error: 'Start date must be before end date' });
       }
 
-      console.log(`🔄 Invoice backfill requested by ${user.email} for ${start.toISOString()} to ${end.toISOString()}`);
+      console.log(`🔄 Invoice backfill requested by ${user?.email} for ${start.toISOString()} to ${end.toISOString()}`);
 
       // Get total count first
       const totalOrdersWithoutInvoices = await storage.countOrdersWithoutInvoices(start, end);
@@ -17170,7 +17150,7 @@ ${urls}`
         return res.status(400).json({ error: 'Start date and end date are required' });
       }
 
-      console.log(`📦 Direct BigCommerce backfill requested by ${user.email}`);
+      console.log(`📦 Direct BigCommerce backfill requested by ${user?.email}`);
       console.log(`📅 Date range: ${startDate} to ${endDate}`);
 
       // Fetch orders directly from BigCommerce API
