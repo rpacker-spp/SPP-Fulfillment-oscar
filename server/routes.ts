@@ -3086,18 +3086,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Geat2Go Reconciliation endpoints
-  app.get("/api/admin/geat2go/statements", isAuthenticated, async (req, res) => {
+  app.get("/api/admin/geat2go/statements", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const statements = await storage.getGeat2goStatements();
       res.json(statements);
     } catch (error) {
@@ -3107,18 +3097,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete individual Geat2Go statement
-  app.delete("/api/admin/geat2go/statement/:id", isAuthenticated, async (req, res) => {
+  app.delete("/api/admin/geat2go/statement/:id", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const statementId = parseInt(req.params.id, 10);
       if (isNaN(statementId)) {
         return res.status(400).json({ error: "Invalid statement ID" });
@@ -3133,18 +3113,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Delete all Geat2Go statements
-  app.delete("/api/admin/geat2go/statements/all", isAuthenticated, async (req, res) => {
+  app.delete("/api/admin/geat2go/statements/all", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       await storage.deleteAllGeat2goStatements();
       res.json({ success: true, message: "All statements deleted successfully" });
     } catch (error) {
@@ -3153,18 +3123,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/admin/geat2go/upload", isAuthenticated, async (req, res) => {
+  app.post("/api/admin/geat2go/upload", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { csvContent, fileName } = req.body;
       
       if (!csvContent) {
@@ -3362,18 +3322,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.get("/api/admin/geat2go/transactions/:statementId", isAuthenticated, async (req, res) => {
+  app.get("/api/admin/geat2go/transactions/:statementId", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const statementId = parseInt(req.params.statementId);
       const transactions = await storage.getGeat2goTransactions(statementId);
       res.json(transactions);
@@ -3547,18 +3497,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Fetch Geat2Go orders directly from BigCommerce
-  app.post("/api/admin/geat2go/fetch-orders", isAuthenticated, async (req, res) => {
+  app.post("/api/admin/geat2go/fetch-orders", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { dateRange = 'last3Months' } = req.body;
       
       // Calculate date range
@@ -3748,22 +3688,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/admin/geat2go/match-orders", isAuthenticated, async (req, res) => {
+  app.post("/api/admin/geat2go/match-orders", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
       console.log("🔧 GEAT2GO MATCHING STARTED - Request received");
       console.log("Request body keys:", Object.keys(req.body));
       console.log("StatementId:", req.body.statementId);
       console.log("DateRange:", req.body.dateRange);
-      
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
       
       console.log("🔧 User authenticated, proceeding with matching");
 
@@ -4176,18 +4106,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.put("/api/admin/geat2go/transaction/:id", isAuthenticated, async (req, res) => {
+  app.put("/api/admin/geat2go/transaction/:id", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const transactionId = parseInt(req.params.id);
       const updates = req.body;
       
@@ -4200,18 +4120,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Get historical unmatched orders
-  app.get("/api/admin/geat2go/historical-unmatched", isAuthenticated, async (req, res) => {
+  app.get("/api/admin/geat2go/historical-unmatched", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const limit = parseInt(req.query.limit as string) || 100;
       const historicalUnmatched = await storage.getGeat2goHistoricalUnmatched(limit);
       const uploadHistory = await storage.getGeat2goUploadHistory();
@@ -4226,18 +4136,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post("/api/admin/geat2go/export-unmatched", isAuthenticated, async (req, res) => {
+  app.post("/api/admin/geat2go/export-unmatched", isAuthenticated, requirePermission('admin.geat2go'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { unmatchedOrders } = req.body;
       
       if (!unmatchedOrders || !Array.isArray(unmatchedOrders)) {
@@ -4306,18 +4206,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Fast Movers Analytics endpoint
-  app.get('/api/admin/fast-movers', isAuthenticated, async (req, res) => {
+  app.get('/api/admin/fast-movers', isAuthenticated, requirePermission('reporting.fast_movers'), async (req, res) => {
     try {
-      const currentUserEmail = req.user?.email;
-      if (!currentUserEmail) {
-        return res.status(401).json({ message: "Unauthorized" });
-      }
-
-      const currentUser = await storage.getAuthorizedUserByEmail(currentUserEmail);
-      if (!currentUser || currentUser.role !== 'admin') {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
       const { startDate, endDate } = req.query;
       
       if (!startDate || !endDate) {
