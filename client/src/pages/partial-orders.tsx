@@ -1026,16 +1026,34 @@ export default function PartialOrders() {
             </Card>
           ) : (
             <div className="space-y-4">
+              {/* Mobile Select All */}
+              <div className="flex items-center gap-3 px-2 py-2 bg-gray-50 rounded-lg">
+                <Checkbox
+                  checked={paginatedOrders.length > 0 && paginatedOrders.every((item: any) => selectedOrderIds.has(item.orderId))}
+                  onCheckedChange={(checked) => handleSelectAll(checked === true)}
+                  aria-label="Select all orders"
+                />
+                <span className="text-sm text-gray-600">
+                  Select all ({paginatedOrders.length} orders)
+                </span>
+              </div>
               {paginatedOrders.map((item: any) => (
                 <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2`}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
-                      <button 
-                        onClick={() => handleOrderClick(item.orderId)}
-                        className="font-semibold text-lg text-blue-600 hover:text-blue-800 hover:underline"
-                      >
-                        Order #{item.orderId}
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <Checkbox
+                          checked={selectedOrderIds.has(item.orderId)}
+                          onCheckedChange={(checked) => handleSelectOrder(item.orderId, checked === true)}
+                          aria-label={`Select order ${item.orderId}`}
+                        />
+                        <button 
+                          onClick={() => handleOrderClick(item.orderId)}
+                          className="font-semibold text-lg text-blue-600 hover:text-blue-800 hover:underline"
+                        >
+                          Order #{item.orderId}
+                        </button>
+                      </div>
                       <div className="flex items-center gap-2">
                         <Badge className="bg-yellow-100 text-yellow-800">
                           Partial
@@ -1527,7 +1545,14 @@ export default function PartialOrders() {
         <Card className="bg-surface">
           <CardContent className="p-6">
             <div className="w-full">
-              <div className="grid grid-cols-11 gap-2 px-4 py-3 border-b border-gray-200 text-sm font-semibold text-gray-700">
+              <div className="grid grid-cols-12 gap-2 px-4 py-3 border-b border-gray-200 text-sm font-semibold text-gray-700">
+                <div className="col-span-1 flex items-center justify-center">
+                  <Checkbox
+                    checked={paginatedOrders.length > 0 && paginatedOrders.every((item: any) => selectedOrderIds.has(item.orderId))}
+                    onCheckedChange={(checked) => handleSelectAll(checked === true)}
+                    aria-label="Select all orders"
+                  />
+                </div>
                 <div className="col-span-1">
                   <button
                     onClick={() => handleSort('orderId')}
@@ -1610,19 +1635,27 @@ export default function PartialOrders() {
                 return (
                   <AccordionItem key={item.id} value={item.id.toString()}>
                     <div className={`relative hover:bg-gray-50 ${getCommunicationStatusColor(order?.communicationStatus || "Not Contacted")}`}>
-                      <AccordionTrigger className="px-4 py-3 pr-12">
-                        <div className="grid grid-cols-9 gap-3 w-full text-left items-center">
-                          <div className="col-span-1">
-                            <span
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleOrderClick(item.orderId);
-                              }}
-                              className="font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
-                            >
-                              #{item.orderId}
-                            </span>
-                          </div>
+                      <div className="flex items-center">
+                        <div className="flex items-center justify-center px-4" onClick={(e) => e.stopPropagation()}>
+                          <Checkbox
+                            checked={selectedOrderIds.has(item.orderId)}
+                            onCheckedChange={(checked) => handleSelectOrder(item.orderId, checked === true)}
+                            aria-label={`Select order ${item.orderId}`}
+                          />
+                        </div>
+                        <AccordionTrigger className="flex-1 py-3 pr-12">
+                          <div className="grid grid-cols-9 gap-3 w-full text-left items-center">
+                            <div className="col-span-1">
+                              <span
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleOrderClick(item.orderId);
+                                }}
+                                className="font-medium text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                              >
+                                #{item.orderId}
+                              </span>
+                            </div>
                           <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
                             {order?.customerName || "—"}
                           </div>
@@ -1687,8 +1720,9 @@ export default function PartialOrders() {
                               {getUserInitials(item.completedBy)}
                             </span>
                           </div>
-                        </div>
-                      </AccordionTrigger>
+                          </div>
+                        </AccordionTrigger>
+                      </div>
                       <div className="absolute right-4 top-0 h-full flex items-center gap-2">
                         {item.notes && item.notes.trim() ? (
                           <button
@@ -2145,6 +2179,53 @@ export default function PartialOrders() {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Floating Bulk Action Bar */}
+      {selectedOrderIds.size > 0 && (
+        <div className="fixed bottom-4 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-lg shadow-xl z-50 flex items-center gap-4">
+          <span className="font-medium">
+            {selectedOrderIds.size} order{selectedOrderIds.size !== 1 ? 's' : ''} selected
+          </span>
+          <div className="h-6 w-px bg-gray-600" />
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleBulkMarkComplete}
+            disabled={bulkActionInProgress}
+            className="bg-green-600 hover:bg-green-700 text-white"
+          >
+            {bulkActionInProgress ? (
+              <Loader2 size={14} className="animate-spin mr-2" />
+            ) : (
+              <Check size={14} className="mr-2" />
+            )}
+            Mark Complete
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            onClick={handleBulkMarkRefunded}
+            disabled={bulkActionInProgress}
+            className="bg-orange-600 hover:bg-orange-700 text-white"
+          >
+            {bulkActionInProgress ? (
+              <Loader2 size={14} className="animate-spin mr-2" />
+            ) : (
+              <DollarSign size={14} className="mr-2" />
+            )}
+            Mark Refunded
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => setSelectedOrderIds(new Set())}
+            className="text-gray-300 hover:text-white hover:bg-gray-800"
+          >
+            <X size={14} className="mr-1" />
+            Clear
+          </Button>
+        </div>
+      )}
 
     </div>
   );
