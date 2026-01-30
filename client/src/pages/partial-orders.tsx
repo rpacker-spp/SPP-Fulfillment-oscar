@@ -67,6 +67,9 @@ export default function PartialOrders() {
   // Mobile expandable orders state
   const [expandedMobileOrders, setExpandedMobileOrders] = useState<Set<number>>(new Set());
   
+  // Bulk selection state
+  const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
+  const [bulkActionInProgress, setBulkActionInProgress] = useState(false);
 
   
   const { toast } = useToast();
@@ -271,7 +274,103 @@ export default function PartialOrders() {
     }
   });
 
+  // Bulk mark complete mutation
+  const bulkMarkCompleteMutation = useMutation({
+    mutationFn: async (orderIds: string[]) => {
+      return apiRequest("POST", `/api/fulfillment-logs/bulk-mark-complete`, { orderIds });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      setSelectedOrderIds(new Set());
+      toast({
+        title: "Bulk Action Complete",
+        description: data.message || `${data.successCount} orders marked as complete`,
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to bulk mark orders as complete",
+        variant: "destructive"
+      });
+    }
+  });
 
+  // Bulk mark refunded mutation
+  const bulkMarkRefundedMutation = useMutation({
+    mutationFn: async (orderIds: string[]) => {
+      return apiRequest("POST", `/api/fulfillment-logs/bulk-mark-refunded`, { orderIds });
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      setSelectedOrderIds(new Set());
+      toast({
+        title: "Bulk Action Complete",
+        description: data.message || `${data.successCount} orders marked as refunded`,
+        variant: "default"
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to bulk mark orders as refunded",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Bulk selection handlers
+  const handleSelectOrder = (orderId: string, selected: boolean) => {
+    setSelectedOrderIds(prev => {
+      const newSet = new Set(prev);
+      if (selected) {
+        newSet.add(orderId);
+      } else {
+        newSet.delete(orderId);
+      }
+      return newSet;
+    });
+  };
+
+  const handleSelectAll = (selected: boolean) => {
+    if (selected) {
+      const allOrderIds = paginatedOrders.map((item: any) => item.orderId);
+      setSelectedOrderIds(new Set(allOrderIds));
+    } else {
+      setSelectedOrderIds(new Set());
+    }
+  };
+
+  const handleBulkMarkComplete = async () => {
+    const orderIds = Array.from(selectedOrderIds);
+    if (orderIds.length === 0) return;
+    
+    if (confirm(`Are you sure you want to mark ${orderIds.length} orders as complete?`)) {
+      setBulkActionInProgress(true);
+      try {
+        await bulkMarkCompleteMutation.mutateAsync(orderIds);
+      } finally {
+        setBulkActionInProgress(false);
+      }
+    }
+  };
+
+  const handleBulkMarkRefunded = async () => {
+    const orderIds = Array.from(selectedOrderIds);
+    if (orderIds.length === 0) return;
+    
+    if (confirm(`Are you sure you want to mark ${orderIds.length} orders as refunded?`)) {
+      setBulkActionInProgress(true);
+      try {
+        await bulkMarkRefundedMutation.mutateAsync(orderIds);
+      } finally {
+        setBulkActionInProgress(false);
+      }
+    }
+  };
 
   // Helper functions for modals and actions
   const openNoteModal = (order: FulfillmentLog) => {
