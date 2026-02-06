@@ -13,6 +13,26 @@ import {
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from '@/components/ui/accordion';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table';
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from '@/components/ui/tabs';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
 import {
@@ -27,6 +47,15 @@ import {
   FileSignature,
   XCircle,
   RefreshCw,
+  History,
+  MessageSquare,
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  Send,
+  DollarSign,
+  FileText,
+  CreditCard,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -51,6 +80,11 @@ interface OrderDetails {
   id: number;
   total_inc_tax: string;
   items_total: number;
+  status?: string;
+  payment_method?: string;
+  shipping_first_name?: string;
+  shipping_last_name?: string;
+  shipping_company?: string;
   products: Array<{
     id: number;
     name: string;
@@ -64,6 +98,29 @@ interface OrderDetails {
 interface SignatureData {
   orderId: number;
   signatureBase64: string;
+}
+
+interface Activity {
+  id: number;
+  orderId: number;
+  action: string;
+  performedByEmail: string;
+  details: any;
+  timestamp: string;
+}
+
+interface SmsLog {
+  id: number;
+  orderId: number;
+  phoneNumber: string;
+  message: string;
+  provider: string;
+  status: string;
+  sentAt: string;
+  deliveredAt: string | null;
+  failedAt: string | null;
+  errorMessage: string | null;
+  providerResponse: any;
 }
 
 const statusColors: Record<string, string> = {
@@ -98,15 +155,41 @@ export default function ClickCollectKiosk() {
   const [staffInitials, setStaffInitials] = useState('');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
+  const [fulfillSearchTerm, setFulfillSearchTerm] = useState('');
+  const [completedSearchTerm, setCompletedSearchTerm] = useState('');
+  const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
+  const [showLogsDialog, setShowLogsDialog] = useState(false);
 
-  // Fetch order details for selected order
+  const { data: orders = [] } = useQuery<ClickCollectOrder[]>({
+    queryKey: ['/api/click-collect/orders'],
+  });
+
   const { data: orderDetailsMap = {} } = useQuery<Record<string, OrderDetails>>({
     queryKey: ['/api/click-collect/order-details'],
-    enabled: searchResults.length > 0,
+    enabled: orders.length > 0 || searchResults.length > 0,
     staleTime: 5 * 60 * 1000,
   });
 
-  // Search mutation
+  const { data: activities = [] } = useQuery<Activity[]>({
+    queryKey: ['/api/click-collect/activities', viewingLogsOrderId],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/click-collect/activities/${viewingLogsOrderId}`, { signal });
+      if (!response.ok) throw new Error('Failed to fetch activities');
+      return response.json();
+    },
+    enabled: viewingLogsOrderId !== null,
+  });
+
+  const { data: smsLogs = [] } = useQuery<SmsLog[]>({
+    queryKey: ['/api/click-collect/sms-logs-order', viewingLogsOrderId],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`/api/click-collect/orders/${viewingLogsOrderId}/sms-logs`, { signal });
+      if (!response.ok) throw new Error('Failed to fetch SMS logs');
+      return response.json();
+    },
+    enabled: viewingLogsOrderId !== null,
+  });
+
   const searchMutation = useMutation({
     mutationFn: async (query: string) => {
       const response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`);
@@ -134,7 +217,6 @@ export default function ClickCollectKiosk() {
     },
   });
 
-  // Mark as collected mutation
   const collectOrderMutation = useMutation({
     mutationFn: async ({ 
       orderId, 
@@ -149,14 +231,12 @@ export default function ClickCollectKiosk() {
       collectorName?: string;
       staffInitials?: string;
     }) => {
-      // Save signature first if provided
       let signatureId: number | null = null;
       if (signatureData) {
         const savedSignature: any = await apiRequest('POST', '/api/click-collect/signatures', signatureData);
         signatureId = savedSignature.id;
       }
 
-      // Update order status with signature ID
       await apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, {
         status: 'collected',
         isDownstairs,
@@ -191,6 +271,38 @@ export default function ClickCollectKiosk() {
       });
     },
   });
+
+  const updateOrderMutation = useMutation({
+    mutationFn: async ({ orderId, data }: { orderId: number; data: any }) => {
+      return apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
+      toast({ title: 'Order updated successfully' });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to update order',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const ordersToFulfill = orders.filter((order) => order.status === 'order_confirmed');
+  const completedOrders = orders.filter((order) => ['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status));
+
+  const filteredOrdersToFulfill = ordersToFulfill.filter((order) =>
+    order.orderNumber.toLowerCase().includes(fulfillSearchTerm.toLowerCase()) ||
+    order.customerName.toLowerCase().includes(fulfillSearchTerm.toLowerCase()) ||
+    order.customerPhone?.toLowerCase().includes(fulfillSearchTerm.toLowerCase())
+  );
+
+  const filteredCompletedOrders = completedOrders.filter((order) =>
+    order.orderNumber.toLowerCase().includes(completedSearchTerm.toLowerCase()) ||
+    order.customerName.toLowerCase().includes(completedSearchTerm.toLowerCase()) ||
+    order.customerPhone?.toLowerCase().includes(completedSearchTerm.toLowerCase())
+  );
 
   const handleSearch = () => {
     if (!searchTerm.trim()) {
@@ -253,7 +365,11 @@ export default function ClickCollectKiosk() {
     });
   };
 
-  // Signature pad functions
+  const openLogsDialog = (orderId: number) => {
+    setViewingLogsOrderId(orderId);
+    setShowLogsDialog(true);
+  };
+
   const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -306,19 +422,54 @@ export default function ClickCollectKiosk() {
     const scaleY = canvas.height / rect.height;
 
     if ('touches' in e) {
-      // Touch event
       const touch = e.touches[0];
       return {
         offsetX: (touch.clientX - rect.left) * scaleX,
         offsetY: (touch.clientY - rect.top) * scaleY,
       };
     } else {
-      // Mouse event
       return {
         offsetX: (e.clientX - rect.left) * scaleX,
         offsetY: (e.clientY - rect.top) * scaleY,
       };
     }
+  };
+
+  const renderProductTable = (orderDetails: OrderDetails | undefined) => {
+    if (!orderDetails?.products || orderDetails.products.length === 0) {
+      return <p className="text-sm text-gray-500 py-2">No product details available</p>;
+    }
+
+    return (
+      <div className="border rounded overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Product</TableHead>
+              <TableHead>SKU</TableHead>
+              <TableHead className="text-center">Qty</TableHead>
+              <TableHead className="text-right">Price</TableHead>
+              <TableHead className="text-right">Total</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {orderDetails.products.map((product) => (
+              <TableRow key={product.id}>
+                <TableCell className="font-medium text-sm">{product.name}</TableCell>
+                <TableCell className="text-sm text-gray-500">{product.sku}</TableCell>
+                <TableCell className="text-center">{product.quantity}</TableCell>
+                <TableCell className="text-right">${parseFloat(product.base_price).toFixed(2)}</TableCell>
+                <TableCell className="text-right font-medium">${parseFloat(product.total_inc_tax).toFixed(2)}</TableCell>
+              </TableRow>
+            ))}
+            <TableRow className="bg-gray-50 font-bold">
+              <TableCell colSpan={4} className="text-right">Order Total:</TableCell>
+              <TableCell className="text-right text-green-600">${parseFloat(orderDetails.total_inc_tax).toFixed(2)}</TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
+      </div>
+    );
   };
 
   return (
@@ -373,7 +524,7 @@ export default function ClickCollectKiosk() {
 
       {/* Search Results */}
       {searchResults.length > 0 && (
-        <Card>
+        <Card className="mb-6">
           <CardHeader>
             <CardTitle>Search Results ({searchResults.length})</CardTitle>
             <CardDescription>Select an order to mark as collected</CardDescription>
@@ -480,6 +631,202 @@ export default function ClickCollectKiosk() {
           </CardContent>
         </Card>
       )}
+
+      {/* Orders Awaiting Fulfillment */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Clock className="h-5 w-5 text-blue-500" />
+            Orders Awaiting Fulfillment ({ordersToFulfill.length})
+          </CardTitle>
+          <CardDescription>Orders confirmed and waiting to be prepared for collection</CardDescription>
+          <div className="relative mt-2">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input
+              placeholder="Search by order number, name, or phone..."
+              value={fulfillSearchTerm}
+              onChange={(e) => setFulfillSearchTerm(e.target.value)}
+              className="pl-9 h-9"
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredOrdersToFulfill.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <CheckCircle2 className="h-10 w-10 mx-auto mb-3 opacity-50 text-green-500" />
+              <p className="font-medium">No orders awaiting fulfillment</p>
+            </div>
+          ) : (
+            <Accordion type="single" collapsible className="w-full">
+              {filteredOrdersToFulfill.map((order) => {
+                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
+                return (
+                  <AccordionItem key={order.id} value={`fulfill-${order.id}`} className="border rounded-lg mb-3 px-4">
+                    <AccordionTrigger className="hover:no-underline py-3">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="text-left space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="font-bold text-base cursor-pointer hover:text-blue-600 transition-colors"
+                              title="Click to copy order number"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(order.orderNumber);
+                                toast({ title: `Order #${order.orderNumber} copied` });
+                              }}
+                            >#{order.orderNumber}</span>
+                            <span className="text-gray-400">-</span>
+                            <span className="font-medium text-gray-700">{order.customerName}</span>
+                            <span className="text-gray-400 hidden sm:inline">|</span>
+                            <span className="text-xs text-gray-500 flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                            </span>
+                            <Badge className={`${statusColors[order.status]} text-white text-xs`}>
+                              {statusLabels[order.status] || order.status}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-4 pt-2">
+                        {renderProductTable(orderDetails)}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                          <div className="flex items-center gap-2 text-gray-700">
+                            <User className="h-4 w-4 text-blue-600" />
+                            <span className="font-medium">{order.customerName}</span>
+                          </div>
+                          {order.customerPhone && (
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Phone className="h-4 w-4 text-blue-600" />
+                              <span>{order.customerPhone}</span>
+                            </div>
+                          )}
+                          {order.customerEmail && (
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Mail className="h-4 w-4 text-blue-600" />
+                              <span className="truncate">{order.customerEmail}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-2 text-gray-500">
+                            <Calendar className="h-4 w-4" />
+                            <span>{format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end pt-2">
+                          <Button
+                            onClick={() => updateOrderMutation.mutate({ orderId: order.id, data: { status: 'ready_for_collection' } })}
+                            disabled={updateOrderMutation.isPending}
+                          >
+                            {updateOrderMutation.isPending ? (
+                              <>
+                                <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
+                                Updating...
+                              </>
+                            ) : (
+                              <>
+                                <CheckCircle2 className="h-4 w-4 mr-2" />
+                                Mark Ready for Collection
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* Completed Orders */}
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <CheckCircle className="h-5 w-5 text-gray-500" />
+            Completed Orders ({completedOrders.length})
+          </CardTitle>
+          <CardDescription>Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
+          <div className="relative mt-2">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input
+              placeholder="Search by order number, name, or phone..."
+              value={completedSearchTerm}
+              onChange={(e) => setCompletedSearchTerm(e.target.value)}
+              className="pl-9 h-9"
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredCompletedOrders.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <Package className="h-10 w-10 mx-auto mb-3 opacity-50" />
+              <p className="font-medium">No completed orders found</p>
+            </div>
+          ) : (
+            <Accordion type="single" collapsible className="w-full">
+              {filteredCompletedOrders.map((order) => {
+                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
+                return (
+                  <AccordionItem key={order.id} value={`completed-${order.id}`} className="border rounded-lg mb-3 px-4">
+                    <AccordionTrigger className="hover:no-underline py-3">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="text-left space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="font-bold text-base cursor-pointer hover:text-blue-600 transition-colors"
+                              title="Click to copy order number"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(order.orderNumber);
+                                toast({ title: `Order #${order.orderNumber} copied` });
+                              }}
+                            >#{order.orderNumber}</span>
+                            <span className="text-gray-400">-</span>
+                            <span className="font-medium text-gray-700">{order.customerName}</span>
+                            <span className="text-gray-400 hidden sm:inline">|</span>
+                            <span className="text-xs text-gray-500 flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                            </span>
+                            <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white text-xs`}>
+                              {statusLabels[order.status] || order.status}
+                            </Badge>
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-4 pt-2">
+                        {renderProductTable(orderDetails)}
+
+                        <div className="flex items-center justify-between pt-2">
+                          <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white`}>
+                            {statusLabels[order.status] || order.status}
+                          </Badge>
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openLogsDialog(order.id)}
+                          >
+                            <History className="h-4 w-4 mr-2" />
+                            View Logs
+                          </Button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+          )}
+        </CardContent>
+      </Card>
 
       {/* Collection Dialog */}
       <Dialog open={showCollectionDialog} onOpenChange={setShowCollectionDialog}>
@@ -654,6 +1001,170 @@ export default function ClickCollectKiosk() {
               </div>
             </div>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Logs Dialog */}
+      <Dialog open={showLogsDialog} onOpenChange={setShowLogsDialog}>
+        <DialogContent className="max-w-3xl max-h-[80vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Order Logs</DialogTitle>
+            <DialogDescription>View activity history and SMS delivery status</DialogDescription>
+          </DialogHeader>
+          
+          <Tabs defaultValue="activities" className="w-full">
+            <TabsList className="grid w-full grid-cols-2">
+              <TabsTrigger value="activities" data-testid="tab-activities">
+                <History className="h-4 w-4 mr-2" />
+                Activities ({activities.length})
+              </TabsTrigger>
+              <TabsTrigger value="sms" data-testid="tab-sms">
+                <MessageSquare className="h-4 w-4 mr-2" />
+                SMS Logs ({smsLogs.length})
+              </TabsTrigger>
+            </TabsList>
+            
+            <TabsContent value="activities" className="mt-4">
+              <div className="space-y-3">
+                {activities.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No activity logs found</p>
+                ) : (
+                  activities.map((activity) => {
+                    const getActivityDescription = () => {
+                      const details = activity.details || {};
+                      
+                      switch (activity.action) {
+                        case 'order_created':
+                          return `Order created with status: ${statusLabels[details.newStatus] || details.newStatus}`;
+                        
+                        case 'status_updated':
+                          return `Status changed from "${statusLabels[details.previousStatus] || details.previousStatus}" to "${statusLabels[details.newStatus] || details.newStatus}"`;
+                        
+                        case 'downstairs_flag_updated':
+                          return `Location changed from ${details.previousStatus} to ${details.newStatus}`;
+                        
+                        case 'order_collected':
+                          const collectorInfo: string[] = [];
+                          if (details.collectorName) {
+                            collectorInfo.push(`Collected by: ${details.collectorName}${details.isThirdParty ? ' (Third Party)' : ''}`);
+                          }
+                          if (details.staffInitials) {
+                            collectorInfo.push(`Staff: ${details.staffInitials}`);
+                          }
+                          if (details.signatureId) {
+                            collectorInfo.push(`✓ Signature captured (ID: ${details.signatureId})`);
+                          }
+                          return `Order collected${collectorInfo.length > 0 ? ' - ' + collectorInfo.join(' • ') : ''}`;
+                        
+                        case 'sms_sent':
+                          return `Automated SMS reminder sent (Template: ${details.smsTemplate || 'N/A'})`;
+                        
+                        case 'manual_sms_sent':
+                          return `Manual SMS sent: "${details.smsContent || 'N/A'}"`;
+                        
+                        case 'manual_sms_failed':
+                          return `Manual SMS failed: ${details.error || 'Unknown error'}`;
+                        
+                        case 'marked_overdue':
+                          return details.noteContent || 'Order marked as overdue';
+                        
+                        default:
+                          return activity.action.replace(/_/g, ' ');
+                      }
+                    };
+
+                    return (
+                      <Card key={activity.id} className="p-4">
+                        <div className="flex items-start justify-between">
+                          <div className="flex-1">
+                            <div className="font-medium text-sm text-gray-900 capitalize">
+                              {activity.action.replace(/_/g, ' ')}
+                            </div>
+                            <div className="text-sm text-gray-700 mt-1">
+                              {getActivityDescription()}
+                            </div>
+                            <div className="text-xs text-gray-500 mt-2">
+                              {activity.performedByEmail === 'system' ? 'System' : activity.performedByEmail} • {format(new Date(activity.timestamp), 'dd/MM/yyyy h:mm a')}
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })
+                )}
+              </div>
+            </TabsContent>
+            
+            <TabsContent value="sms" className="mt-4">
+              <div className="space-y-3">
+                {smsLogs.length === 0 ? (
+                  <p className="text-gray-500 text-center py-8">No SMS logs found for this order</p>
+                ) : (
+                  smsLogs.map((log) => {
+                    const getStatusIcon = () => {
+                      switch (log.status) {
+                        case 'sent':
+                        case 'delivered':
+                          return <CheckCircle className="h-5 w-5 text-green-500" />;
+                        case 'failed':
+                          return <XCircle className="h-5 w-5 text-red-500" />;
+                        case 'pending':
+                          return <Clock className="h-5 w-5 text-yellow-500" />;
+                        default:
+                          return <Send className="h-5 w-5 text-gray-400" />;
+                      }
+                    };
+
+                    const getStatusBadge = () => {
+                      switch (log.status) {
+                        case 'sent':
+                          return <Badge className="bg-green-100 text-green-800">Sent</Badge>;
+                        case 'delivered':
+                          return <Badge className="bg-green-100 text-green-800">Delivered</Badge>;
+                        case 'failed':
+                          return <Badge variant="destructive">Failed</Badge>;
+                        case 'pending':
+                          return <Badge className="bg-yellow-100 text-yellow-800">Pending</Badge>;
+                        default:
+                          return <Badge variant="secondary">{log.status}</Badge>;
+                      }
+                    };
+
+                    return (
+                      <Card key={log.id} className="p-4">
+                        <div className="flex items-start gap-3">
+                          <div className="mt-0.5">{getStatusIcon()}</div>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              {getStatusBadge()}
+                              <span className="text-xs text-gray-500">
+                                via {log.provider === 'smsglobal' ? 'SMSGlobal' : log.provider}
+                              </span>
+                            </div>
+                            <div className="text-sm text-gray-600 mt-2">
+                              <span className="font-medium">To:</span> {log.phoneNumber}
+                            </div>
+                            <div className="text-sm text-gray-700 mt-1 bg-gray-50 p-2 rounded border">
+                              {log.message}
+                            </div>
+                            {log.errorMessage && (
+                              <div className="text-sm text-red-600 mt-2 flex items-center gap-1">
+                                <AlertCircle className="h-4 w-4" />
+                                {log.errorMessage}
+                              </div>
+                            )}
+                            <div className="text-xs text-gray-500 mt-2">
+                              {format(new Date(log.sentAt), 'dd/MM/yyyy h:mm:ss a')}
+                            </div>
+                          </div>
+                        </div>
+                      </Card>
+                    );
+                  })
+                )}
+              </div>
+            </TabsContent>
+          </Tabs>
         </DialogContent>
       </Dialog>
     </div>
