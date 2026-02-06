@@ -2186,6 +2186,26 @@ export type ClickCollectSmsTemplate = typeof clickCollectSmsTemplates.$inferSele
 export type ClickCollectSmsLog = typeof clickCollectSmsLog.$inferSelect;
 export type ClickCollectSignature = typeof clickCollectSignatures.$inferSelect;
 
+// Click & Collect Automation Rules
+export const clickCollectAutomationRules = pgTable("click_collect_automation_rules", {
+  id: serial("id").primaryKey(),
+  ruleKey: text("rule_key").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description"),
+  enabled: boolean("enabled").notNull().default(false),
+  config: jsonb("config").$type<Record<string, any>>(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+export const insertClickCollectAutomationRuleSchema = createInsertSchema(clickCollectAutomationRules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertClickCollectAutomationRule = z.infer<typeof insertClickCollectAutomationRuleSchema>;
+export type ClickCollectAutomationRule = typeof clickCollectAutomationRules.$inferSelect;
+
 // Order Status Change Audit Log
 export const orderStatusChanges = pgTable("order_status_changes", {
   id: serial("id").primaryKey(),

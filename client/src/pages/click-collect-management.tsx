@@ -684,7 +684,7 @@ export default function ClickCollectManagement() {
           <Link href="/click-collect-settings">
             <Button variant="outline" data-testid="button-settings">
               <Settings className="h-4 w-4 mr-2" />
-              SMS Settings
+              Settings
             </Button>
           </Link>
           <Button 

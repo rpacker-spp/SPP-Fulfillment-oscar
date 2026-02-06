@@ -39,7 +39,6 @@ class ClickCollectPoller {
     try {
       console.log('🔄 Polling for new Click & Collect orders...');
       
-      // Poll for orders created in the last 15 minutes (with overlap to catch any missed)
       const minDateCreated = new Date(Date.now() - 15 * 60 * 1000).toISOString();
       const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded', 'Awaiting Payment'];
       
@@ -60,6 +59,7 @@ class ClickCollectPoller {
       if (!responseText || responseText.trim() === '') {
         console.log('✅ Click & Collect polling complete: 0 new orders detected (empty response)');
         this.isRunning = false;
+        await this.checkBCStatusSync(STORE_HASH, ACCESS_TOKEN);
         return;
       }
 
@@ -67,12 +67,10 @@ class ClickCollectPoller {
       let newOrders = 0;
 
       for (const order of orders) {
-        // Skip excluded statuses
         if (excludedStatuses.includes(order.status)) {
           continue;
         }
 
-        // Fetch shipping addresses separately (v2 API only returns URL reference, not actual data)
         let shippingMethod = '';
         try {
           const shippingUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipping_addresses`;
@@ -91,15 +89,12 @@ class ClickCollectPoller {
           console.error(`⚠️ Failed to fetch shipping addresses for order ${order.id}:`, error);
         }
 
-        // Check if this is a Click & Collect order
         const isClickCollect = /ship\s*to\s*store|click\s*and\s*collect|click\s*&\s*collect/i.test(shippingMethod);
 
         if (isClickCollect) {
-          // Check if already exists
           const exists = await storage.getClickCollectOrderByBigCommerceId(order.id.toString());
           
           if (!exists) {
-            // Create new Click & Collect order
             const customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
             const customerEmail = order.billing_address?.email || '';
             const customerPhone = order.shipping_addresses?.[0]?.phone || order.billing_address?.phone || '';
@@ -134,10 +129,72 @@ class ClickCollectPoller {
 
       this.lastCheck = new Date();
       console.log(`✅ Click & Collect polling complete: ${newOrders} new orders detected`);
+
+      await this.checkBCStatusSync(STORE_HASH, ACCESS_TOKEN);
     } catch (error) {
       console.error('❌ Click & Collect polling error:', error);
     } finally {
       this.isRunning = false;
+    }
+  }
+
+  private async checkBCStatusSync(storeHash: string, accessToken: string) {
+    try {
+      const rule = await storage.getClickCollectAutomationRule('bc_to_oscar_status');
+      if (!rule?.enabled) {
+        return;
+      }
+
+      const confirmedOrders = await storage.getClickCollectOrders('order_confirmed');
+      const pendingDispatchOrders = await storage.getClickCollectOrders('pending_dispatch');
+      const ccOrders = [...(confirmedOrders || []), ...(pendingDispatchOrders || [])];
+      if (ccOrders.length === 0) {
+        return;
+      }
+
+      console.log(`🔄 Checking ${ccOrders.length} eligible orders for BC status sync...`);
+      let syncedCount = 0;
+
+      for (const ccOrder of ccOrders) {
+        try {
+          const bcUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${ccOrder.bigcommerceOrderId}`;
+          const bcResponse = await fetch(bcUrl, {
+            headers: {
+              'X-Auth-Token': accessToken,
+              'Accept': 'application/json',
+            },
+          });
+
+          if (!bcResponse.ok) {
+            console.warn(`⚠️ Could not fetch BC order ${ccOrder.bigcommerceOrderId}: ${bcResponse.status}`);
+            continue;
+          }
+
+          const bcOrder = await bcResponse.json();
+          const bcStatus = bcOrder.status;
+
+          if (bcStatus === 'Shipped' || bcStatus === 'Partially Shipped') {
+            const { clickCollectBCSync } = await import('./click-collect-bc-sync');
+            const result = await clickCollectBCSync.checkAndSyncBCStatusToOscar(
+              ccOrder.bigcommerceOrderId,
+              bcStatus,
+              ccOrder.id,
+              ccOrder.status
+            );
+            if (result.synced) {
+              syncedCount++;
+            }
+          }
+        } catch (error) {
+          console.error(`❌ Error checking BC status for order ${ccOrder.bigcommerceOrderId}:`, error);
+        }
+      }
+
+      if (syncedCount > 0) {
+        console.log(`✅ BC → OSCAR status sync: ${syncedCount} orders updated to ready_for_collection`);
+      }
+    } catch (error) {
+      console.error('❌ Error in BC status sync check:', error);
     }
   }
 
@@ -149,13 +206,11 @@ class ClickCollectPoller {
 
     console.log('🚀 Starting Click & Collect polling service (10-minute interval)');
     
-    // Run immediately on start
     this.pollForOrders();
     
-    // Then run every 10 minutes
     this.intervalId = setInterval(() => {
       this.pollForOrders();
-    }, 10 * 60 * 1000); // 10 minutes
+    }, 10 * 60 * 1000);
 
     console.log('✅ Click & Collect poller started');
   }

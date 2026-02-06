@@ -159,6 +159,9 @@ import {
   clickCollectSignatures,
   type ClickCollectSignature,
   type InsertClickCollectSignature,
+  clickCollectAutomationRules,
+  type ClickCollectAutomationRule,
+  type InsertClickCollectAutomationRule,
   orderStatusChanges,
   type OrderStatusChange,
   type InsertOrderStatusChange,
@@ -530,6 +533,12 @@ export interface IStorage {
   getClickCollectSignature(orderId: number): Promise<ClickCollectSignature | undefined>;
   getClickCollectSignatureByOrderId(orderId: number): Promise<ClickCollectSignature | undefined>;
   
+  // Click & Collect automation rules operations
+  getClickCollectAutomationRules(): Promise<ClickCollectAutomationRule[]>;
+  getClickCollectAutomationRule(ruleKey: string): Promise<ClickCollectAutomationRule | undefined>;
+  upsertClickCollectAutomationRule(rule: InsertClickCollectAutomationRule): Promise<ClickCollectAutomationRule>;
+  updateClickCollectAutomationRule(id: number, updates: Partial<InsertClickCollectAutomationRule>): Promise<ClickCollectAutomationRule>;
+
   // Order status change audit log operations
   createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange>;
   getOrderStatusChanges(orderId: string, limit?: number): Promise<OrderStatusChange[]>;
@@ -3770,6 +3779,45 @@ export class DatabaseStorage implements IStorage {
     return this.getClickCollectSignature(orderId);
   }
   
+  // Click & Collect automation rules operations
+  async getClickCollectAutomationRules(): Promise<ClickCollectAutomationRule[]> {
+    return db.select().from(clickCollectAutomationRules).orderBy(clickCollectAutomationRules.id);
+  }
+
+  async getClickCollectAutomationRule(ruleKey: string): Promise<ClickCollectAutomationRule | undefined> {
+    const [rule] = await db
+      .select()
+      .from(clickCollectAutomationRules)
+      .where(eq(clickCollectAutomationRules.ruleKey, ruleKey));
+    return rule;
+  }
+
+  async upsertClickCollectAutomationRule(rule: InsertClickCollectAutomationRule): Promise<ClickCollectAutomationRule> {
+    const existing = await this.getClickCollectAutomationRule(rule.ruleKey);
+    if (existing) {
+      const [updated] = await db
+        .update(clickCollectAutomationRules)
+        .set({ ...rule, updatedAt: new Date() })
+        .where(eq(clickCollectAutomationRules.ruleKey, rule.ruleKey))
+        .returning();
+      return updated;
+    }
+    const [created] = await db
+      .insert(clickCollectAutomationRules)
+      .values(rule)
+      .returning();
+    return created;
+  }
+
+  async updateClickCollectAutomationRule(id: number, updates: Partial<InsertClickCollectAutomationRule>): Promise<ClickCollectAutomationRule> {
+    const [updated] = await db
+      .update(clickCollectAutomationRules)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(clickCollectAutomationRules.id, id))
+      .returning();
+    return updated;
+  }
+
   // Order status change audit log operations
   async createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange> {
     const [newChange] = await db

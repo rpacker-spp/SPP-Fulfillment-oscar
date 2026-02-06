@@ -18575,6 +18575,27 @@ ${urls}`
           } catch (error) {
             console.error('❌ Error sending immediate ready-for-collection SMS:', error);
           }
+
+          // Create BigCommerce shipment (automation rule gated)
+          try {
+            const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
+            const result = await clickCollectBCSync.createShipmentForOrder(originalOrder.bigcommerceOrderId);
+            if (result.success) {
+              console.log(`📦 BC shipment created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+              await storage.createClickCollectActivity({
+                orderId: parseInt(id),
+                action: 'bc_shipment_created',
+                performedByEmail: currentUserEmail,
+                details: {
+                  noteContent: `BigCommerce shipment #${result.shipmentId} created automatically`,
+                },
+              });
+            } else {
+              console.log(`ℹ️ BC shipment not created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+            }
+          } catch (error) {
+            console.error('❌ Error creating BC shipment:', error);
+          }
         }
       }
 
@@ -18685,6 +18706,27 @@ ${urls}`
                 }
               } catch (error) {
                 console.error('❌ Error sending immediate ready-for-collection SMS:', error);
+              }
+
+              // Create BigCommerce shipment (automation rule gated)
+              try {
+                const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
+                const result = await clickCollectBCSync.createShipmentForOrder(originalOrder.bigcommerceOrderId);
+                if (result.success) {
+                  console.log(`📦 BC shipment created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+                  await storage.createClickCollectActivity({
+                    orderId: parseInt(id),
+                    action: 'bc_shipment_created',
+                    performedByEmail: currentUserEmail,
+                    details: {
+                      noteContent: `BigCommerce shipment #${result.shipmentId} created automatically (bulk update)`,
+                    },
+                  });
+                } else {
+                  console.log(`ℹ️ BC shipment not created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+                }
+              } catch (error) {
+                console.error('❌ Error creating BC shipment:', error);
               }
             }
           }
@@ -18998,6 +19040,39 @@ ${urls}`
     } catch (error) {
       console.error('Error fetching SMS balance:', error);
       res.status(500).json({ message: 'Failed to fetch SMS balance' });
+    }
+  });
+
+  // Click & Collect Automation Rules
+  app.get('/api/click-collect/automation-rules', isAuthenticated, async (req, res) => {
+    try {
+      const rules = await storage.getClickCollectAutomationRules();
+      res.json(rules);
+    } catch (error) {
+      console.error('Error fetching automation rules:', error);
+      res.status(500).json({ message: 'Failed to fetch automation rules' });
+    }
+  });
+
+  app.put('/api/click-collect/automation-rules/:id', isAuthenticated, async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { enabled } = req.body;
+
+      if (typeof enabled !== 'boolean') {
+        return res.status(400).json({ message: 'enabled must be a boolean' });
+      }
+
+      const rule = await storage.updateClickCollectAutomationRule(parseInt(id), { enabled });
+      if (!rule) {
+        return res.status(404).json({ message: 'Rule not found' });
+      }
+
+      console.log(`🔄 Click & Collect automation rule "${rule.name}" ${enabled ? 'enabled' : 'disabled'}`);
+      res.json(rule);
+    } catch (error) {
+      console.error('Error updating automation rule:', error);
+      res.status(500).json({ message: 'Failed to update automation rule' });
     }
   });
 

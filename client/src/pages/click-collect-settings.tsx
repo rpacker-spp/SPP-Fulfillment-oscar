@@ -22,8 +22,9 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
-import { Settings, MessageSquare, ArrowLeft, Save } from 'lucide-react';
+import { Settings, MessageSquare, ArrowLeft, Save, Zap, ArrowRightLeft, Loader2 } from 'lucide-react';
 import { Link } from 'wouter';
+import { Switch } from '@/components/ui/switch';
 
 interface SMSTemplate {
   id: number;
@@ -34,6 +35,17 @@ interface SMSTemplate {
   delayUnit: string;
   content: string;
   isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface AutomationRule {
+  id: number;
+  ruleKey: string;
+  name: string;
+  description: string | null;
+  enabled: boolean;
+  config: Record<string, any> | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -69,6 +81,29 @@ export default function ClickCollectSettings() {
   const { data: smsEnabledSetting, isLoading: isLoadingSettings } = useQuery({
     queryKey: ['/api/click-collect/sms-enabled'],
     select: (data: any) => data?.enabled ?? true,
+  });
+
+  const { data: automationRules = [], isLoading: isLoadingRules } = useQuery<AutomationRule[]>({
+    queryKey: ['/api/click-collect/automation-rules'],
+  });
+
+  const toggleRuleMutation = useMutation({
+    mutationFn: async ({ id, enabled }: { id: number; enabled: boolean }) => {
+      return apiRequest('PUT', `/api/click-collect/automation-rules/${id}`, { enabled });
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/automation-rules'] });
+      toast({
+        title: variables.enabled ? 'Automation rule enabled' : 'Automation rule disabled',
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Failed to update automation rule',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
   });
 
   const saveTemplateMutation = useMutation({
@@ -203,9 +238,9 @@ export default function ClickCollectSettings() {
         </div>
         <h1 className="text-3xl font-bold flex items-center gap-2">
           <Settings className="h-8 w-8 text-blue-600" />
-          Click & Collect SMS Settings
+          Click & Collect Settings
         </h1>
-        <p className="text-gray-600 mt-2">Configure automated SMS reminder templates with flexible trigger rules</p>
+        <p className="text-gray-600 mt-2">Configure automation rules and SMS reminder templates</p>
       </div>
 
       <Card className="mb-6">
@@ -242,6 +277,56 @@ export default function ClickCollectSettings() {
               : 'Master switch is OFF. All SMS notifications are paused regardless of individual template settings.'}
           </CardDescription>
         </CardHeader>
+      </Card>
+
+      <Card className="mb-6">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <Zap className="h-5 w-5 text-amber-500" />
+            Automation Rules
+          </CardTitle>
+          <CardDescription>
+            Automatically sync order statuses between OSCAR and BigCommerce when Click & Collect orders are updated.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {isLoadingRules ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+            </div>
+          ) : automationRules.length === 0 ? (
+            <p className="text-center py-4 text-gray-500">No automation rules configured</p>
+          ) : (
+            <div className="space-y-4">
+              {automationRules.map((rule) => (
+                <div
+                  key={rule.id}
+                  className={`flex items-start justify-between p-4 rounded-lg border ${
+                    rule.enabled ? 'border-green-200 bg-green-50' : 'border-gray-200 bg-gray-50'
+                  }`}
+                >
+                  <div className="flex-1 mr-4">
+                    <div className="flex items-center gap-2 mb-1">
+                      <ArrowRightLeft className={`h-4 w-4 ${rule.enabled ? 'text-green-600' : 'text-gray-400'}`} />
+                      <span className="font-medium text-sm">{rule.name}</span>
+                    </div>
+                    <p className="text-sm text-gray-600 ml-6">{rule.description}</p>
+                  </div>
+                  <div className="flex items-center gap-3 pt-1">
+                    <span className="text-xs font-medium text-gray-500">
+                      {rule.enabled ? 'ON' : 'OFF'}
+                    </span>
+                    <Switch
+                      checked={rule.enabled}
+                      onCheckedChange={(checked) => toggleRuleMutation.mutate({ id: rule.id, enabled: checked })}
+                      disabled={toggleRuleMutation.isPending}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </CardContent>
       </Card>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
