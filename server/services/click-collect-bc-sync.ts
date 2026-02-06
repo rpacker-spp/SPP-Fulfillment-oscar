@@ -1,18 +1,7 @@
 import { storage } from '../storage';
 
-interface BCShippingAddress {
-  id: number;
-  order_id: number;
-  shipping_method?: string;
-}
-
-interface BCOrderProduct {
-  id: number;
-  order_id: number;
-  product_id: number;
-  quantity: number;
-  name: string;
-}
+const BC_STATUS_AWAITING_PICKUP = 8;
+const BC_STATUS_COMPLETED = 10;
 
 class ClickCollectBCSync {
   private getCredentials() {
@@ -29,10 +18,27 @@ class ClickCollectBCSync {
     };
   }
 
-  async createShipmentForOrder(bigcommerceOrderId: string): Promise<{ success: boolean; message: string; shipmentId?: number }> {
+  private async updateBCOrderStatus(storeHash: string, accessToken: string, orderId: string, statusId: number): Promise<{ success: boolean; message: string }> {
+    const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`;
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers: this.getHeaders(accessToken),
+      body: JSON.stringify({ status_id: statusId }),
+    });
+
+    if (!response.ok) {
+      const errorText = await response.text();
+      console.error(`❌ BigCommerce status update failed for order ${orderId}: ${response.status} ${errorText}`);
+      return { success: false, message: `BigCommerce API error: ${response.status} - ${errorText}` };
+    }
+
+    return { success: true, message: `Order ${orderId} status updated to status_id ${statusId}` };
+  }
+
+  async updateOrderToAwaitingPickup(bigcommerceOrderId: string): Promise<{ success: boolean; message: string }> {
     const rule = await storage.getClickCollectAutomationRule('oscar_to_bc_shipment');
     if (!rule?.enabled) {
-      return { success: false, message: 'OSCAR → BigCommerce shipment sync rule is disabled' };
+      return { success: false, message: 'OSCAR → BigCommerce status sync rule is disabled' };
     }
 
     const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
@@ -41,55 +47,39 @@ class ClickCollectBCSync {
     }
 
     try {
-      const shippingAddresses = await this.getShippingAddresses(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
-      if (!shippingAddresses || shippingAddresses.length === 0) {
-        return { success: false, message: `No shipping addresses found for order ${bigcommerceOrderId}` };
+      const result = await this.updateBCOrderStatus(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, BC_STATUS_AWAITING_PICKUP);
+      if (result.success) {
+        console.log(`✅ Updated BigCommerce order ${bigcommerceOrderId} to "Awaiting Pickup"`);
       }
-
-      const orderProducts = await this.getOrderProducts(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
-      if (!orderProducts || orderProducts.length === 0) {
-        return { success: false, message: `No products found for order ${bigcommerceOrderId}` };
-      }
-
-      const orderAddressId = shippingAddresses[0].id;
-      const items = orderProducts.map(p => ({
-        order_product_id: p.id,
-        quantity: p.quantity,
-      }));
-
-      const config = rule.config as Record<string, any> || {};
-      const shippingMethod = config.shipping_method || 'Click & Collect';
-
-      const shipmentPayload = {
-        order_address_id: orderAddressId,
-        shipping_provider: '',
-        shipping_method: shippingMethod,
-        tracking_number: `CC-${bigcommerceOrderId}`,
-        comments: 'Click & Collect - Ready for customer pickup',
-        items,
-      };
-
-      const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${bigcommerceOrderId}/shipments`;
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: this.getHeaders(ACCESS_TOKEN),
-        body: JSON.stringify(shipmentPayload),
-      });
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error(`❌ BigCommerce shipment creation failed for order ${bigcommerceOrderId}: ${response.status} ${errorText}`);
-        return { success: false, message: `BigCommerce API error: ${response.status} - ${errorText}` };
-      }
-
-      const shipment = await response.json();
-      console.log(`✅ Created BigCommerce shipment ${shipment.id} for Click & Collect order ${bigcommerceOrderId}`);
-
-      return { success: true, message: `Shipment created successfully`, shipmentId: shipment.id };
+      return result;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`❌ Error creating shipment for order ${bigcommerceOrderId}:`, error);
-      return { success: false, message: `Failed to create shipment: ${errorMsg}` };
+      console.error(`❌ Error updating BC order ${bigcommerceOrderId} to Awaiting Pickup:`, error);
+      return { success: false, message: `Failed to update order status: ${errorMsg}` };
+    }
+  }
+
+  async updateOrderToCompleted(bigcommerceOrderId: string): Promise<{ success: boolean; message: string }> {
+    const rule = await storage.getClickCollectAutomationRule('oscar_to_bc_shipment');
+    if (!rule?.enabled) {
+      return { success: false, message: 'OSCAR → BigCommerce status sync rule is disabled' };
+    }
+
+    const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
+    if (!STORE_HASH || !ACCESS_TOKEN) {
+      return { success: false, message: 'BigCommerce credentials not configured' };
+    }
+
+    try {
+      const result = await this.updateBCOrderStatus(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, BC_STATUS_COMPLETED);
+      if (result.success) {
+        console.log(`✅ Updated BigCommerce order ${bigcommerceOrderId} to "Completed"`);
+      }
+      return result;
+    } catch (error) {
+      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`❌ Error updating BC order ${bigcommerceOrderId} to Completed:`, error);
+      return { success: false, message: `Failed to update order status: ${errorMsg}` };
     }
   }
 
@@ -99,10 +89,10 @@ class ClickCollectBCSync {
       return { synced: false, message: 'BigCommerce → OSCAR status sync rule is disabled' };
     }
 
-    const shippedStatuses = ['Shipped', 'Partially Shipped'];
+    const awaitingPickupStatuses = ['Awaiting Pickup'];
     const eligibleOscarStatuses = ['order_confirmed', 'pending_dispatch'];
 
-    if (shippedStatuses.includes(bcStatus) && eligibleOscarStatuses.includes(currentOscarStatus)) {
+    if (awaitingPickupStatuses.includes(bcStatus) && eligibleOscarStatuses.includes(currentOscarStatus)) {
       await storage.updateClickCollectOrder(ccOrderId, {
         status: 'ready_for_collection',
         readyForCollectionAt: new Date(),
@@ -144,28 +134,6 @@ class ClickCollectBCSync {
     }
 
     return { synced: false, message: 'No sync needed - conditions not met' };
-  }
-
-  private async getShippingAddresses(storeHash: string, accessToken: string, orderId: string): Promise<BCShippingAddress[]> {
-    const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/shipping_addresses`;
-    const response = await fetch(url, {
-      headers: this.getHeaders(accessToken),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to fetch shipping addresses: ${response.status}`);
-    }
-    return response.json();
-  }
-
-  private async getOrderProducts(storeHash: string, accessToken: string, orderId: string): Promise<BCOrderProduct[]> {
-    const url = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/products`;
-    const response = await fetch(url, {
-      headers: this.getHeaders(accessToken),
-    });
-    if (!response.ok) {
-      throw new Error(`Failed to fetch order products: ${response.status}`);
-    }
-    return response.json();
   }
 }
 
