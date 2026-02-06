@@ -459,7 +459,15 @@ export default function ClickCollectManagement() {
                     />
                     <div className="text-left space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-bold text-base">#{order.orderNumber}</span>
+                        <span 
+                          className="font-bold text-base cursor-pointer hover:text-blue-600 transition-colors"
+                          title="Click to copy order number"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            navigator.clipboard.writeText(order.orderNumber);
+                            toast({ title: `Order #${order.orderNumber} copied` });
+                          }}
+                        >#{order.orderNumber}</span>
                         <span className="text-gray-400">-</span>
                         <span className="font-medium text-gray-700">{formatCustomerName(order, orderDetails)}</span>
                         <span className="text-gray-400 hidden sm:inline">|</span>
