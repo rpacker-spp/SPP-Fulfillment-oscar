@@ -18592,9 +18592,28 @@ ${urls}`
               });
             } else {
               console.log(`ℹ️ BC shipment not created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+              if (result.message && !result.message.includes('rule is disabled')) {
+                await storage.createClickCollectActivity({
+                  orderId: parseInt(id),
+                  action: 'bc_shipment_failed',
+                  performedByEmail: 'system',
+                  details: {
+                    noteContent: `BigCommerce shipment creation failed: ${result.message}`,
+                  },
+                });
+              }
             }
           } catch (error) {
+            const errorMsg = error instanceof Error ? error.message : 'Unknown error';
             console.error('❌ Error creating BC shipment:', error);
+            await storage.createClickCollectActivity({
+              orderId: parseInt(id),
+              action: 'bc_shipment_failed',
+              performedByEmail: 'system',
+              details: {
+                noteContent: `BigCommerce shipment creation error: ${errorMsg}`,
+              },
+            });
           }
         }
       }
@@ -18724,9 +18743,28 @@ ${urls}`
                   });
                 } else {
                   console.log(`ℹ️ BC shipment not created for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
+                  if (result.message && !result.message.includes('rule is disabled')) {
+                    await storage.createClickCollectActivity({
+                      orderId: parseInt(id),
+                      action: 'bc_shipment_failed',
+                      performedByEmail: 'system',
+                      details: {
+                        noteContent: `BigCommerce shipment creation failed (bulk update): ${result.message}`,
+                      },
+                    });
+                  }
                 }
               } catch (error) {
+                const errorMsg = error instanceof Error ? error.message : 'Unknown error';
                 console.error('❌ Error creating BC shipment:', error);
+                await storage.createClickCollectActivity({
+                  orderId: parseInt(id),
+                  action: 'bc_shipment_failed',
+                  performedByEmail: 'system',
+                  details: {
+                    noteContent: `BigCommerce shipment creation error (bulk update): ${errorMsg}`,
+                  },
+                });
               }
             }
           }

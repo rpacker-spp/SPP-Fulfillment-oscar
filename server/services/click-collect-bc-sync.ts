@@ -58,12 +58,11 @@ class ClickCollectBCSync {
       }));
 
       const config = rule.config as Record<string, any> || {};
-      const shippingCarrier = config.shipping_carrier || 'click_collect';
       const shippingMethod = config.shipping_method || 'Click & Collect';
 
       const shipmentPayload = {
         order_address_id: orderAddressId,
-        shipping_provider: shippingCarrier,
+        shipping_provider: '',
         shipping_method: shippingMethod,
         tracking_number: `CC-${bigcommerceOrderId}`,
         comments: 'Click & Collect - Ready for customer pickup',
