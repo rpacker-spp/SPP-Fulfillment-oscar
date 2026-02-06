@@ -197,14 +197,14 @@ function Router() {
       <Route path="/admin/cloudtalk-dialpad">
         <ProtectedRoute><CloudTalkDialpad /></ProtectedRoute>
       </Route>
-      <Route path="/click-collect">
-        <ProtectedRoute><ClickCollectManagement /></ProtectedRoute>
-      </Route>
       <Route path="/click-collect-kiosk">
         <ProtectedRoute allowKioskOnly={true}><ClickCollectKiosk /></ProtectedRoute>
       </Route>
       <Route path="/click-collect-settings">
         <ProtectedRoute><ClickCollectSettings /></ProtectedRoute>
+      </Route>
+      <Route path="/click-collect">
+        <ProtectedRoute><ClickCollectManagement /></ProtectedRoute>
       </Route>
       
       {/* Fallback to 404 */}
