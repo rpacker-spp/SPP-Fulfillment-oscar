@@ -157,6 +157,7 @@ export default function ClickCollectKiosk() {
   const [isDrawing, setIsDrawing] = useState(false);
   const [fulfillSearchTerm, setFulfillSearchTerm] = useState('');
   const [completedSearchTerm, setCompletedSearchTerm] = useState('');
+  const [showCompletedOrders, setShowCompletedOrders] = useState(false);
   const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
   const [showLogsDialog, setShowLogsDialog] = useState(false);
 
@@ -746,19 +747,32 @@ export default function ClickCollectKiosk() {
 
       {/* Completed Orders */}
       <Card className="mb-6">
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <CheckCircle className="h-5 w-5 text-gray-500" />
-            Completed Orders ({completedOrders.length})
+        <CardHeader 
+          className="cursor-pointer select-none" 
+          onClick={() => setShowCompletedOrders(!showCompletedOrders)}
+        >
+          <CardTitle className="flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <CheckCircle className="h-5 w-5 text-gray-500" />
+              Completed Orders ({completedOrders.length})
+            </span>
+            <span className={`text-gray-400 transition-transform ${showCompletedOrders ? 'rotate-180' : ''}`}>
+              ▼
+            </span>
           </CardTitle>
           <CardDescription>Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
-          <div className="relative mt-2">
+        </CardHeader>
+        {showCompletedOrders && (
+        <>
+        <CardHeader className="pt-0">
+          <div className="relative">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
             <Input
               placeholder="Search by order number, name, or phone..."
               value={completedSearchTerm}
               onChange={(e) => setCompletedSearchTerm(e.target.value)}
               className="pl-9 h-9"
+              onClick={(e) => e.stopPropagation()}
             />
           </div>
         </CardHeader>
@@ -826,6 +840,8 @@ export default function ClickCollectKiosk() {
             </Accordion>
           )}
         </CardContent>
+        </>
+        )}
       </Card>
 
       {/* Collection Dialog */}
