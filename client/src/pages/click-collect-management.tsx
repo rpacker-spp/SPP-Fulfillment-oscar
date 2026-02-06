@@ -220,7 +220,8 @@ export default function ClickCollectManagement() {
   // Bulk update mutation
   const bulkUpdateMutation = useMutation({
     mutationFn: async ({ orderIds, updates }: { orderIds: number[]; updates: any }) => {
-      return apiRequest('POST', '/api/click-collect/orders/bulk-update', { orderIds, updates });
+      const res = await apiRequest('POST', '/api/click-collect/orders/bulk-update', { orderIds, updates });
+      return res.json();
     },
     onSuccess: (data: any) => {
       queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
