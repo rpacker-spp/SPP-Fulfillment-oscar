@@ -71,6 +71,9 @@ const statusColors: Record<string, string> = {
   ready_for_collection: 'bg-green-500',
   collected: 'bg-gray-500',
   overdue: 'bg-red-500',
+  refunded: 'bg-orange-500',
+  cancelled: 'bg-red-600',
+  shipped: 'bg-indigo-500',
 };
 
 const statusLabels: Record<string, string> = {
@@ -78,6 +81,9 @@ const statusLabels: Record<string, string> = {
   ready_for_collection: 'Ready for Collection',
   collected: 'Collected',
   overdue: 'Overdue',
+  refunded: 'Refunded',
+  cancelled: 'Cancelled',
+  shipped: 'Shipped',
 };
 
 export default function ClickCollectKiosk() {

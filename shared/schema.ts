@@ -2068,7 +2068,7 @@ export const clickCollectOrders = pgTable("click_collect_orders", {
   customerEmail: text("customer_email"),
   customerPhone: text("customer_phone"),
   shippingMethod: text("shipping_method").notNull(),
-  status: text("status").notNull().default("order_confirmed"), // order_confirmed, delayed, ready_for_collection, overdue, refunded, collected
+  status: text("status").notNull().default("order_confirmed"), // order_confirmed, delayed, ready_for_collection, overdue, refunded, cancelled, shipped, collected
   isDownstairs: boolean("is_downstairs").default(false),
   collectorName: text("collector_name"), // Person who collected (may differ from customer)
   collectorIdVerified: boolean("collector_id_verified").default(false),

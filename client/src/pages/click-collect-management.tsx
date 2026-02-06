@@ -154,6 +154,9 @@ const statusColors: Record<string, string> = {
   ready_for_collection: 'bg-green-500',
   collected: 'bg-gray-500',
   overdue: 'bg-red-500',
+  refunded: 'bg-orange-500',
+  cancelled: 'bg-red-600',
+  shipped: 'bg-indigo-500',
 };
 
 const statusLabels: Record<string, string> = {
@@ -161,6 +164,9 @@ const statusLabels: Record<string, string> = {
   ready_for_collection: 'Ready for Collection',
   collected: 'Collected',
   overdue: 'Overdue',
+  refunded: 'Refunded',
+  cancelled: 'Cancelled',
+  shipped: 'Shipped',
 };
 
 export default function ClickCollectManagement() {
@@ -291,7 +297,7 @@ export default function ClickCollectManagement() {
   // Separate orders by status
   const ordersToFulfill = orders.filter((order) => order.status === 'order_confirmed');
   const readyOrders = orders.filter((order) => order.status === 'ready_for_collection' || order.status === 'overdue');
-  const completedOrders = orders.filter((order) => order.status === 'collected');
+  const completedOrders = orders.filter((order) => ['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status));
 
   // Filter orders by search
   const filteredOrdersToFulfill = ordersToFulfill.filter((order) =>
@@ -359,6 +365,12 @@ export default function ClickCollectManagement() {
       updates = { status: 'ready_for_collection' };
     } else if (bulkAction === 'collected') {
       updates = { status: 'collected', collectedAt: new Date().toISOString() };
+    } else if (bulkAction === 'refunded') {
+      updates = { status: 'refunded' };
+    } else if (bulkAction === 'cancelled') {
+      updates = { status: 'cancelled' };
+    } else if (bulkAction === 'shipped') {
+      updates = { status: 'shipped' };
     } else if (bulkAction === 'downstairs') {
       updates = { isDownstairs: true };
     } else if (bulkAction === 'upstairs') {
@@ -455,6 +467,11 @@ export default function ClickCollectManagement() {
                           <Calendar className="h-3 w-3" />
                           {format(new Date(order.createdAt), 'dd/MM/yyyy')}
                         </span>
+                        {['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status) && (
+                          <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white text-xs`}>
+                            {statusLabels[order.status] || order.status}
+                          </Badge>
+                        )}
                         {order.isDownstairs && (
                           <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
                             <MapPin className="h-3 w-3 mr-1" />
@@ -709,6 +726,9 @@ export default function ClickCollectManagement() {
                   <SelectContent>
                     <SelectItem value="ready">Mark Ready for Collection</SelectItem>
                     <SelectItem value="collected">Mark as Collected</SelectItem>
+                    <SelectItem value="refunded">Mark as Refunded</SelectItem>
+                    <SelectItem value="cancelled">Mark as Cancelled</SelectItem>
+                    <SelectItem value="shipped">Mark as Shipped</SelectItem>
                     <SelectItem value="downstairs">Move to Downstairs</SelectItem>
                     <SelectItem value="upstairs">Move to Upstairs</SelectItem>
                   </SelectContent>
@@ -847,7 +867,7 @@ export default function ClickCollectManagement() {
                 <Package className="h-5 w-5 text-gray-600" />
                 Completed Orders
               </CardTitle>
-              <CardDescription>Orders that have been collected</CardDescription>
+              <CardDescription>Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
             </div>
             <Badge className="bg-gray-600 text-white text-lg px-4 py-2">
               {completedOrders.length} orders
