@@ -18371,12 +18371,14 @@ ${urls}`
       const orders = await storage.getAllClickCollectOrders();
       const orderDetailsMap: Record<string, any> = {};
 
-      // Fetch order details from local storage for each order
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+
       for (const order of orders) {
         try {
-          // Try to get from local storage first
           const localOrder = await storage.getOrderByBigCommerceId(order.bigcommerceOrderId);
-          if (localOrder && localOrder.items) {
+          if (localOrder && localOrder.items && Array.isArray(localOrder.items) && localOrder.items.length > 0) {
             orderDetailsMap[order.bigcommerceOrderId] = {
               id: parseInt(order.bigcommerceOrderId),
               total_inc_tax: localOrder.totalIncTax || '0',
@@ -18389,6 +18391,78 @@ ${urls}`
               shipping_last_name: localOrder.shippingLastName || '',
               shipping_company: localOrder.shippingCompany || '',
             };
+          } else if (clientId && accessToken && apiPath) {
+            const v2Path = apiPath.replace('/v3/', '/v2/');
+            const headers = {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+            };
+
+            const [orderResponse, productsResponse] = await Promise.all([
+              fetch(`${v2Path}orders/${order.bigcommerceOrderId}`, { headers }),
+              fetch(`${v2Path}orders/${order.bigcommerceOrderId}/products`, { headers }),
+            ]);
+
+            if (orderResponse.ok) {
+              const orderData = await orderResponse.json();
+              let products: any[] = [];
+              if (productsResponse.ok) {
+                products = await productsResponse.json();
+              }
+
+              const shippingAddr = orderData.shipping_addresses?.url
+                ? null
+                : (Array.isArray(orderData.shipping_addresses) ? orderData.shipping_addresses[0] : null);
+
+              let shippingFirstName = '';
+              let shippingLastName = '';
+              let shippingCompany = '';
+
+              if (shippingAddr) {
+                shippingFirstName = shippingAddr.first_name || '';
+                shippingLastName = shippingAddr.last_name || '';
+                shippingCompany = shippingAddr.company || '';
+              } else {
+                try {
+                  const shippingResponse = await fetch(
+                    `${v2Path}orders/${order.bigcommerceOrderId}/shipping_addresses`,
+                    { headers }
+                  );
+                  if (shippingResponse.ok) {
+                    const shippingData = await shippingResponse.json();
+                    if (Array.isArray(shippingData) && shippingData.length > 0) {
+                      shippingFirstName = shippingData[0].first_name || '';
+                      shippingLastName = shippingData[0].last_name || '';
+                      shippingCompany = shippingData[0].company || '';
+                    }
+                  }
+                } catch (shippingError) {
+                  console.error(`Error fetching shipping for order ${order.bigcommerceOrderId}:`, shippingError);
+                }
+              }
+
+              orderDetailsMap[order.bigcommerceOrderId] = {
+                id: parseInt(order.bigcommerceOrderId),
+                total_inc_tax: orderData.total_inc_tax || '0',
+                items_total: products.length,
+                products: products.map((p: any) => ({
+                  id: p.id,
+                  name: p.name,
+                  quantity: p.quantity,
+                  base_price: p.base_price || '0',
+                  total_inc_tax: p.total_inc_tax || '0',
+                  sku: p.sku || '',
+                })),
+                status_id: orderData.status_id || 0,
+                status: orderData.status || 'Unknown',
+                payment_method: orderData.payment_method || 'N/A',
+                shipping_first_name: shippingFirstName,
+                shipping_last_name: shippingLastName,
+                shipping_company: shippingCompany,
+              };
+            }
           }
         } catch (error) {
           console.error(`Error fetching order ${order.bigcommerceOrderId}:`, error);
