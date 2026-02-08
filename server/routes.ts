@@ -18576,18 +18576,18 @@ ${urls}`
             console.error('❌ Error sending immediate ready-for-collection SMS:', error);
           }
 
-          // Update BigCommerce order status to "Awaiting Pickup" (automation rule gated)
+          // Update BigCommerce order status to "Shipped" (automation rule gated)
           try {
             const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
-            const result = await clickCollectBCSync.updateOrderToAwaitingPickup(originalOrder.bigcommerceOrderId);
+            const result = await clickCollectBCSync.updateOrderToShipped(originalOrder.bigcommerceOrderId);
             if (result.success) {
-              console.log(`📦 BC order ${originalOrder.bigcommerceOrderId} updated to "Awaiting Pickup"`);
+              console.log(`📦 BC order ${originalOrder.bigcommerceOrderId} updated to "Shipped"`);
               await storage.createClickCollectActivity({
                 orderId: parseInt(id),
                 action: 'bc_status_updated',
                 performedByEmail: currentUserEmail,
                 details: {
-                  noteContent: `BigCommerce order status updated to "Awaiting Pickup" automatically`,
+                  noteContent: `BigCommerce order status updated to "Shipped" automatically`,
                 },
               });
             } else {
@@ -18644,48 +18644,6 @@ ${urls}`
             isThirdParty: sanitizedUpdates.collectorName && sanitizedUpdates.collectorName !== order.customerName,
           },
         });
-      }
-
-      // Update BigCommerce order status to "Completed" when collected (automation rule gated)
-      if (sanitizedUpdates.status === 'collected' && originalOrder.status !== 'collected') {
-        try {
-          const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
-          const result = await clickCollectBCSync.updateOrderToCompleted(originalOrder.bigcommerceOrderId);
-          if (result.success) {
-            console.log(`✅ BC order ${originalOrder.bigcommerceOrderId} updated to "Completed"`);
-            await storage.createClickCollectActivity({
-              orderId: parseInt(id),
-              action: 'bc_status_updated',
-              performedByEmail: currentUserEmail,
-              details: {
-                noteContent: `BigCommerce order status updated to "Completed" automatically`,
-              },
-            });
-          } else {
-            console.log(`ℹ️ BC status not updated for order ${originalOrder.bigcommerceOrderId}: ${result.message}`);
-            if (result.message && !result.message.includes('rule is disabled')) {
-              await storage.createClickCollectActivity({
-                orderId: parseInt(id),
-                action: 'bc_sync_failed',
-                performedByEmail: 'system',
-                details: {
-                  noteContent: `BigCommerce status update to "Completed" failed: ${result.message}`,
-                },
-              });
-            }
-          }
-        } catch (error) {
-          const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-          console.error('❌ Error updating BC order to Completed:', error);
-          await storage.createClickCollectActivity({
-            orderId: parseInt(id),
-            action: 'bc_sync_failed',
-            performedByEmail: 'system',
-            details: {
-              noteContent: `BigCommerce status update to "Completed" error: ${errorMsg}`,
-            },
-          });
-        }
       }
 
       res.json(order);
@@ -18769,18 +18727,18 @@ ${urls}`
                 console.error('❌ Error sending immediate ready-for-collection SMS:', error);
               }
 
-              // Update BigCommerce order status to "Awaiting Pickup" (automation rule gated)
+              // Update BigCommerce order status to "Shipped" (automation rule gated)
               try {
                 const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
-                const result = await clickCollectBCSync.updateOrderToAwaitingPickup(originalOrder.bigcommerceOrderId);
+                const result = await clickCollectBCSync.updateOrderToShipped(originalOrder.bigcommerceOrderId);
                 if (result.success) {
-                  console.log(`📦 BC order ${originalOrder.bigcommerceOrderId} updated to "Awaiting Pickup" (bulk update)`);
+                  console.log(`📦 BC order ${originalOrder.bigcommerceOrderId} updated to "Shipped" (bulk update)`);
                   await storage.createClickCollectActivity({
                     orderId: parseInt(id),
                     action: 'bc_status_updated',
                     performedByEmail: currentUserEmail,
                     details: {
-                      noteContent: `BigCommerce order status updated to "Awaiting Pickup" automatically (bulk update)`,
+                      noteContent: `BigCommerce order status updated to "Shipped" automatically (bulk update)`,
                     },
                   });
                 } else {
@@ -18825,44 +18783,6 @@ ${urls}`
             });
           }
 
-          // Update BigCommerce order status to "Completed" when collected (automation rule gated)
-          if (sanitizedUpdates.status === 'collected' && originalOrder.status !== 'collected') {
-            try {
-              const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
-              const result = await clickCollectBCSync.updateOrderToCompleted(originalOrder.bigcommerceOrderId);
-              if (result.success) {
-                console.log(`✅ BC order ${originalOrder.bigcommerceOrderId} updated to "Completed" (bulk update)`);
-                await storage.createClickCollectActivity({
-                  orderId: parseInt(id),
-                  action: 'bc_status_updated',
-                  performedByEmail: currentUserEmail,
-                  details: {
-                    noteContent: `BigCommerce order status updated to "Completed" automatically (bulk update)`,
-                  },
-                });
-              } else if (result.message && !result.message.includes('rule is disabled')) {
-                await storage.createClickCollectActivity({
-                  orderId: parseInt(id),
-                  action: 'bc_sync_failed',
-                  performedByEmail: 'system',
-                  details: {
-                    noteContent: `BigCommerce status update to "Completed" failed (bulk update): ${result.message}`,
-                  },
-                });
-              }
-            } catch (error) {
-              const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-              console.error('❌ Error updating BC order to Completed (bulk):', error);
-              await storage.createClickCollectActivity({
-                orderId: parseInt(id),
-                action: 'bc_sync_failed',
-                performedByEmail: 'system',
-                details: {
-                  noteContent: `BigCommerce status update to "Completed" error (bulk update): ${errorMsg}`,
-                },
-              });
-            }
-          }
         }
       }
 

@@ -1,7 +1,6 @@
 import { storage } from '../storage';
 
-const BC_STATUS_AWAITING_PICKUP = 8;
-const BC_STATUS_COMPLETED = 10;
+const BC_STATUS_SHIPPED = 2;
 
 class ClickCollectBCSync {
   private getCredentials() {
@@ -35,7 +34,7 @@ class ClickCollectBCSync {
     return { success: true, message: `Order ${orderId} status updated to status_id ${statusId}` };
   }
 
-  async updateOrderToAwaitingPickup(bigcommerceOrderId: string): Promise<{ success: boolean; message: string }> {
+  async updateOrderToShipped(bigcommerceOrderId: string): Promise<{ success: boolean; message: string }> {
     const rule = await storage.getClickCollectAutomationRule('oscar_to_bc_shipment');
     if (!rule?.enabled) {
       return { success: false, message: 'OSCAR → BigCommerce status sync rule is disabled' };
@@ -47,38 +46,14 @@ class ClickCollectBCSync {
     }
 
     try {
-      const result = await this.updateBCOrderStatus(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, BC_STATUS_AWAITING_PICKUP);
+      const result = await this.updateBCOrderStatus(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, BC_STATUS_SHIPPED);
       if (result.success) {
-        console.log(`✅ Updated BigCommerce order ${bigcommerceOrderId} to "Awaiting Pickup"`);
+        console.log(`✅ Updated BigCommerce order ${bigcommerceOrderId} to "Shipped"`);
       }
       return result;
     } catch (error) {
       const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`❌ Error updating BC order ${bigcommerceOrderId} to Awaiting Pickup:`, error);
-      return { success: false, message: `Failed to update order status: ${errorMsg}` };
-    }
-  }
-
-  async updateOrderToCompleted(bigcommerceOrderId: string): Promise<{ success: boolean; message: string }> {
-    const rule = await storage.getClickCollectAutomationRule('oscar_to_bc_shipment');
-    if (!rule?.enabled) {
-      return { success: false, message: 'OSCAR → BigCommerce status sync rule is disabled' };
-    }
-
-    const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
-    if (!STORE_HASH || !ACCESS_TOKEN) {
-      return { success: false, message: 'BigCommerce credentials not configured' };
-    }
-
-    try {
-      const result = await this.updateBCOrderStatus(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, BC_STATUS_COMPLETED);
-      if (result.success) {
-        console.log(`✅ Updated BigCommerce order ${bigcommerceOrderId} to "Completed"`);
-      }
-      return result;
-    } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`❌ Error updating BC order ${bigcommerceOrderId} to Completed:`, error);
+      console.error(`❌ Error updating BC order ${bigcommerceOrderId} to Shipped:`, error);
       return { success: false, message: `Failed to update order status: ${errorMsg}` };
     }
   }
@@ -89,10 +64,10 @@ class ClickCollectBCSync {
       return { synced: false, message: 'BigCommerce → OSCAR status sync rule is disabled' };
     }
 
-    const awaitingPickupStatuses = ['Awaiting Pickup'];
+    const shippedStatuses = ['Shipped', 'Partially Shipped'];
     const eligibleOscarStatuses = ['order_confirmed', 'pending_dispatch'];
 
-    if (awaitingPickupStatuses.includes(bcStatus) && eligibleOscarStatuses.includes(currentOscarStatus)) {
+    if (shippedStatuses.includes(bcStatus) && eligibleOscarStatuses.includes(currentOscarStatus)) {
       await storage.updateClickCollectOrder(ccOrderId, {
         status: 'ready_for_collection',
         readyForCollectionAt: new Date(),

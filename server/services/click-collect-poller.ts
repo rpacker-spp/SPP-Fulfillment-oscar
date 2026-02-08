@@ -173,7 +173,7 @@ class ClickCollectPoller {
           const bcOrder = await bcResponse.json();
           const bcStatus = bcOrder.status;
 
-          if (bcStatus === 'Awaiting Pickup') {
+          if (bcStatus === 'Shipped' || bcStatus === 'Partially Shipped') {
             const { clickCollectBCSync } = await import('./click-collect-bc-sync');
             const result = await clickCollectBCSync.checkAndSyncBCStatusToOscar(
               ccOrder.bigcommerceOrderId,
