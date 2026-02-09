@@ -41,7 +41,7 @@ Preferred communication style: Simple, everyday language.
 - **Fast Movers Analytics**: Sales volume tracking and product ranking system.
 - **Refund System**: Individual item and full order refund processing.
 - **CloudTalk Integration**: Telephony integration with automatic contact sync, click-to-call, SMS messaging, communication history tracking, and webhook-based interaction logging.
-- **Status Update Rules**: Automated order status management engine with configurable rules, AEST timezone support, business day calculations, and a scheduled background processor.
+- **Status Update Rules**: Automated order status management engine with configurable rules, AEST timezone support, business day calculations, and a scheduled background processor. Uses BigCommerce custom label mapping (Order Confirmed=11, Pending Dispatch=9). Supports array-based and substring payment method matching.
 - **Click & Collect**: In-store pickup management system with automatic order detection. Features include a dual-view interface (Management + Kiosk), order search, status tracking, canvas-based signature capture, immediate SMS notification via SMSGlobal, automated SMS reminders, activity/audit logging, and automated overdue detection. Includes configurable automation rules for syncing status with BigCommerce.
 - **Observability**: Endpoints for application version, health checks (database, PDF service, deployment, workers, webhooks), and a webhook testing tool.
 
