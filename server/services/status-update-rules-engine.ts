@@ -204,8 +204,13 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
     return;
   }
 
+  const todayAEST = getAESTDate();
+  todayAEST.setHours(0, 0, 0, 0);
+  const todayUTC = new Date(todayAEST.getTime() - 11 * 3600000);
+  const minDateCreated = todayUTC.toISOString();
+
   const response = await fetch(
-    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250`,
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250&min_date_created=${encodeURIComponent(minDateCreated)}`,
     {
       headers: {
         'X-Auth-Token': accessToken,
@@ -376,8 +381,16 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
       return;
     }
 
+    const todayAEST = getAESTDate();
+    todayAEST.setHours(0, 0, 0, 0);
+    const orderCreatedDate = new Date(order.date_created);
+
     for (const rule of webhookRules) {
       try {
+        if (orderCreatedDate < new Date(todayAEST.getTime() - 11 * 3600000)) {
+          continue;
+        }
+
         const { applies, reason } = shouldRuleApplyToOrder(rule, order);
         if (!applies) continue;
 
