@@ -2234,3 +2234,68 @@ export const insertOrderStatusChangeSchema = createInsertSchema(orderStatusChang
 });
 export type InsertOrderStatusChange = z.infer<typeof insertOrderStatusChangeSchema>;
 export type OrderStatusChange = typeof orderStatusChanges.$inferSelect;
+
+// Status Update Rules - Automated order status management
+export const statusUpdateRules = pgTable("status_update_rules", {
+  id: serial("id").primaryKey(),
+  ruleKey: text("rule_key").notNull().unique(),
+  name: text("name").notNull(),
+  description: text("description"),
+  enabled: boolean("enabled").notNull().default(false),
+  triggerType: text("trigger_type").notNull().default("scheduled"), // 'scheduled', 'webhook', 'both'
+  sourceStatus: text("source_status").notNull(), // BigCommerce status to match (e.g. "Order Confirmed")
+  targetStatus: text("target_status").notNull(), // BigCommerce status to set (e.g. "Pending Dispatch")
+  conditions: jsonb("conditions").$type<{
+    shippingMethodContains?: string;
+    shippingMethodNotContains?: string;
+    paymentMethod?: string;
+    orderDaysFilter?: string[]; // Days of week order was placed (AEST): ["Monday","Tuesday",...]
+    businessDayDelay?: number; // Number of business days to wait
+    triggerTimeHour?: number; // Hour of day to trigger (AEST, 24h format, e.g. 17 = 5pm)
+    excludeStatuses?: string[]; // If order has reached any of these, skip
+    excludePreviousStatuses?: string[]; // If order previously had any of these, skip
+  }>().notNull(),
+  sortOrder: integer("sort_order").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull()
+});
+
+export const insertStatusUpdateRuleSchema = createInsertSchema(statusUpdateRules).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true
+});
+export type InsertStatusUpdateRule = z.infer<typeof insertStatusUpdateRuleSchema>;
+export type StatusUpdateRule = typeof statusUpdateRules.$inferSelect;
+
+// Status Update Rule Execution Logs
+export const statusUpdateRuleLogs = pgTable("status_update_rule_logs", {
+  id: serial("id").primaryKey(),
+  ruleId: integer("rule_id").notNull().references(() => statusUpdateRules.id),
+  ruleKey: text("rule_key").notNull(),
+  orderId: text("order_id").notNull(),
+  previousStatus: text("previous_status"),
+  newStatus: text("new_status").notNull(),
+  success: boolean("success").notNull().default(true),
+  errorMessage: text("error_message"),
+  details: jsonb("details").$type<{
+    shippingMethod?: string;
+    paymentMethod?: string;
+    orderCreatedAt?: string;
+    triggerReason?: string;
+    businessDayCalculation?: string;
+    skippedReason?: string;
+  }>(),
+  executedAt: timestamp("executed_at").defaultNow().notNull()
+}, (table) => ({
+  ruleIdIdx: index("status_update_rule_logs_rule_id_idx").on(table.ruleId),
+  orderIdIdx: index("status_update_rule_logs_order_id_idx").on(table.orderId),
+  executedAtIdx: index("status_update_rule_logs_executed_at_idx").on(table.executedAt)
+}));
+
+export const insertStatusUpdateRuleLogSchema = createInsertSchema(statusUpdateRuleLogs).omit({
+  id: true,
+  executedAt: true
+});
+export type InsertStatusUpdateRuleLog = z.infer<typeof insertStatusUpdateRuleLogSchema>;
+export type StatusUpdateRuleLog = typeof statusUpdateRuleLogs.$inferSelect;

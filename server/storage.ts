@@ -165,6 +165,12 @@ import {
   orderStatusChanges,
   type OrderStatusChange,
   type InsertOrderStatusChange,
+  statusUpdateRules,
+  type StatusUpdateRule,
+  type InsertStatusUpdateRule,
+  statusUpdateRuleLogs,
+  type StatusUpdateRuleLog,
+  type InsertStatusUpdateRuleLog,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull } from "drizzle-orm";
@@ -543,6 +549,15 @@ export interface IStorage {
   createOrderStatusChange(change: InsertOrderStatusChange): Promise<OrderStatusChange>;
   getOrderStatusChanges(orderId: string, limit?: number): Promise<OrderStatusChange[]>;
   getRecentOrderStatusChanges(limit?: number): Promise<OrderStatusChange[]>;
+
+  // Status Update Rules operations
+  getStatusUpdateRules(): Promise<StatusUpdateRule[]>;
+  getStatusUpdateRule(ruleKey: string): Promise<StatusUpdateRule | undefined>;
+  getStatusUpdateRuleById(id: number): Promise<StatusUpdateRule | undefined>;
+  upsertStatusUpdateRule(rule: InsertStatusUpdateRule): Promise<StatusUpdateRule>;
+  updateStatusUpdateRule(id: number, updates: Partial<InsertStatusUpdateRule>): Promise<StatusUpdateRule>;
+  createStatusUpdateRuleLog(log: InsertStatusUpdateRuleLog): Promise<StatusUpdateRuleLog>;
+  getStatusUpdateRuleLogs(filters?: { ruleId?: number; orderId?: string; limit?: number }): Promise<StatusUpdateRuleLog[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -3842,6 +3857,85 @@ export class DatabaseStorage implements IStorage {
       .from(orderStatusChanges)
       .orderBy(desc(orderStatusChanges.createdAt))
       .limit(limit);
+  }
+
+  async getStatusUpdateRules(): Promise<StatusUpdateRule[]> {
+    return db
+      .select()
+      .from(statusUpdateRules)
+      .orderBy(statusUpdateRules.sortOrder);
+  }
+
+  async getStatusUpdateRule(ruleKey: string): Promise<StatusUpdateRule | undefined> {
+    const [rule] = await db
+      .select()
+      .from(statusUpdateRules)
+      .where(eq(statusUpdateRules.ruleKey, ruleKey));
+    return rule;
+  }
+
+  async getStatusUpdateRuleById(id: number): Promise<StatusUpdateRule | undefined> {
+    const [rule] = await db
+      .select()
+      .from(statusUpdateRules)
+      .where(eq(statusUpdateRules.id, id));
+    return rule;
+  }
+
+  async upsertStatusUpdateRule(rule: InsertStatusUpdateRule): Promise<StatusUpdateRule> {
+    const existing = await this.getStatusUpdateRule(rule.ruleKey);
+    if (existing) {
+      const [updated] = await db
+        .update(statusUpdateRules)
+        .set({ ...rule, updatedAt: new Date() })
+        .where(eq(statusUpdateRules.id, existing.id))
+        .returning();
+      return updated;
+    }
+    const [created] = await db
+      .insert(statusUpdateRules)
+      .values(rule)
+      .returning();
+    return created;
+  }
+
+  async updateStatusUpdateRule(id: number, updates: Partial<InsertStatusUpdateRule>): Promise<StatusUpdateRule> {
+    const [updated] = await db
+      .update(statusUpdateRules)
+      .set({ ...updates, updatedAt: new Date() })
+      .where(eq(statusUpdateRules.id, id))
+      .returning();
+    return updated;
+  }
+
+  async createStatusUpdateRuleLog(log: InsertStatusUpdateRuleLog): Promise<StatusUpdateRuleLog> {
+    const [created] = await db
+      .insert(statusUpdateRuleLogs)
+      .values(log)
+      .returning();
+    return created;
+  }
+
+  async getStatusUpdateRuleLogs(filters?: { ruleId?: number; orderId?: string; limit?: number }): Promise<StatusUpdateRuleLog[]> {
+    const conditions = [];
+    if (filters?.ruleId) {
+      conditions.push(eq(statusUpdateRuleLogs.ruleId, filters.ruleId));
+    }
+    if (filters?.orderId) {
+      conditions.push(eq(statusUpdateRuleLogs.orderId, filters.orderId));
+    }
+
+    let query = db
+      .select()
+      .from(statusUpdateRuleLogs)
+      .orderBy(desc(statusUpdateRuleLogs.executedAt))
+      .limit(filters?.limit || 100);
+
+    if (conditions.length > 0) {
+      query = query.where(and(...conditions)) as any;
+    }
+
+    return query;
   }
 }
 

@@ -1,6 +1,6 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp, ShoppingCart, Phone, Calculator } from "lucide-react";
+import { Package, FileSpreadsheet, ArrowRight, Search, Bot, RefreshCw, FileText, Settings, TrendingUp, ShoppingCart, Phone, Calculator, Clock } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { Link } from "wouter";
 
@@ -91,6 +91,13 @@ export default function AdminTools() {
       icon: Phone,
       href: "/admin/cloudtalk-dialpad",
       color: "text-teal-600"
+    },
+    {
+      title: "Status Update Rules",
+      description: "Automated order status management with configurable rules for dispatch timing, express post handling, and purchase order confirmation",
+      icon: Clock,
+      href: "/admin/status-update-rules",
+      color: "text-violet-600"
     }
   ];
 

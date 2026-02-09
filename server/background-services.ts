@@ -23,6 +23,7 @@ import { storage } from './storage';
 import { launchBrowser, markChromiumPrewarmed } from './services/chromium-manager';
 import { validateBigCommerceCredentials } from './services/bigcommerce-config';
 import { initializeDefaultQuoteRules } from './init-quote-rules';
+import { statusUpdateRulesProcessor, initializeDefaultRules as initializeStatusUpdateRules } from './services/status-update-rules-engine';
 
 // Store background sync intervals for cleanup
 const backgroundIntervals: NodeJS.Timeout[] = [];
@@ -303,6 +304,19 @@ export async function bootstrapBackgroundServices(): Promise<void> {
   } catch (error: any) {
     console.error('❌ Failed to start B2B quote polling service:', error);
     updateServiceStatus('b2bQuotePolling', false, error.message);
+  }
+
+  // Initialize Status Update Rules Processor
+  console.log('[Background Services] Starting Status Update Rules Processor...');
+  try {
+    await initializeStatusUpdateRules();
+    statusUpdateRulesProcessor.start();
+    shutdownManager.register('Status Update Rules', () => statusUpdateRulesProcessor.stop(), 5);
+    console.log('✅ Status Update Rules processor started');
+    updateServiceStatus('statusUpdateRules', true);
+  } catch (error: any) {
+    console.error('❌ Failed to start Status Update Rules processor:', error);
+    updateServiceStatus('statusUpdateRules', false, error.message);
   }
 
   // Initialize Background Sync Scheduler

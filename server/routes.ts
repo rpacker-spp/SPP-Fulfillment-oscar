@@ -15928,6 +15928,16 @@ ${urls}`
         return res.status(200).json({ message: "Webhook received - unsupported scope" });
       }
 
+      // Evaluate Status Update Rules (fire-and-forget, non-blocking)
+      try {
+        const { evaluateWebhookRules } = await import('./services/status-update-rules-engine');
+        evaluateWebhookRules(orderId).catch(err => {
+          console.error(`⚠️ [Status Rules] Webhook evaluation error for order ${orderId}:`, err.message);
+        });
+      } catch (importErr) {
+        console.error('⚠️ [Status Rules] Failed to import rules engine:', importErr);
+      }
+
       // CRITICAL FIX: Wait for invoice processing to complete before responding
       // This prevents Autoscale containers from suspending mid-PDF-generation
       // BigCommerce webhooks have a generous timeout, so we have time for PDF generation
@@ -19189,6 +19199,57 @@ ${urls}`
     } catch (error) {
       console.error('Error sending test SMS:', error);
       res.status(500).json({ message: 'Failed to send test SMS' });
+    }
+  });
+
+  // ===== STATUS UPDATE RULES API =====
+
+  app.get('/api/status-update-rules', async (req, res) => {
+    try {
+      const rules = await storage.getStatusUpdateRules();
+      res.json(rules);
+    } catch (error) {
+      console.error('Error fetching status update rules:', error);
+      res.status(500).json({ message: 'Failed to fetch status update rules' });
+    }
+  });
+
+  app.put('/api/status-update-rules/:id', async (req, res) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { enabled } = req.body;
+
+      const updated = await storage.updateStatusUpdateRule(id, { enabled });
+      console.log(`📋 [Status Rules] Rule "${updated.name}" ${enabled ? 'enabled' : 'disabled'}`);
+      res.json(updated);
+    } catch (error) {
+      console.error('Error updating status update rule:', error);
+      res.status(500).json({ message: 'Failed to update status update rule' });
+    }
+  });
+
+  app.get('/api/status-update-rules/logs', async (req, res) => {
+    try {
+      const ruleId = req.query.ruleId ? parseInt(req.query.ruleId as string) : undefined;
+      const orderId = req.query.orderId as string | undefined;
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 100;
+
+      const logs = await storage.getStatusUpdateRuleLogs({ ruleId, orderId, limit });
+      res.json(logs);
+    } catch (error) {
+      console.error('Error fetching status update rule logs:', error);
+      res.status(500).json({ message: 'Failed to fetch rule logs' });
+    }
+  });
+
+  app.post('/api/status-update-rules/evaluate', async (req, res) => {
+    try {
+      const { evaluateScheduledRules } = await import('./services/status-update-rules-engine');
+      await evaluateScheduledRules();
+      res.json({ message: 'Scheduled rules evaluated successfully' });
+    } catch (error) {
+      console.error('Error evaluating status update rules:', error);
+      res.status(500).json({ message: 'Failed to evaluate rules' });
     }
   });
 

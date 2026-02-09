@@ -1,0 +1,551 @@
+import { storage } from '../storage';
+import type { StatusUpdateRule } from '@shared/schema';
+
+const BC_STATUS_MAP: Record<string, number> = {
+  'Incomplete': 0,
+  'Pending': 1,
+  'Shipped': 2,
+  'Partially Shipped': 3,
+  'Refunded': 4,
+  'Cancelled': 5,
+  'Declined': 6,
+  'Awaiting Payment': 7,
+  'Awaiting Pickup': 8,
+  'Awaiting Shipment': 9,
+  'Completed': 10,
+  'Awaiting Fulfillment': 11,
+  'Manual Verification Required': 12,
+  'Disputed': 13,
+  'Partially Refunded': 14,
+  'Order Confirmed': 15,
+  'Pending Dispatch': 16,
+};
+
+function getAESTDate(date?: Date): Date {
+  const d = date ? new Date(date) : new Date();
+  const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
+  return new Date(utcMs + 11 * 3600000); // AEST = UTC+11 (AEDT during daylight saving)
+}
+
+function getAESTDayOfWeek(date: Date): string {
+  const aest = getAESTDate(date);
+  const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  return days[aest.getDay()];
+}
+
+function addBusinessDays(startDate: Date, businessDays: number): Date {
+  const aest = getAESTDate(startDate);
+  let remaining = businessDays;
+  const result = new Date(aest);
+
+  while (remaining > 0) {
+    result.setDate(result.getDate() + 1);
+    const dayOfWeek = result.getDay();
+    if (dayOfWeek !== 0 && dayOfWeek !== 6) {
+      remaining--;
+    }
+  }
+  return result;
+}
+
+function getTargetTriggerTime(orderCreatedAt: Date, businessDayDelay: number, triggerHour: number): Date {
+  const targetDay = addBusinessDays(orderCreatedAt, businessDayDelay);
+  targetDay.setHours(triggerHour, 0, 0, 0);
+  return targetDay;
+}
+
+function isCurrentlyPastTriggerTime(orderCreatedAt: Date, businessDayDelay: number, triggerHour: number): boolean {
+  const now = getAESTDate();
+  const target = getTargetTriggerTime(orderCreatedAt, businessDayDelay, triggerHour);
+  return now >= target;
+}
+
+async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
+  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+  if (!storeHash || !accessToken) {
+    throw new Error('BigCommerce credentials not configured');
+  }
+
+  const response = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+    {
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json'
+      }
+    }
+  );
+
+  if (!response.ok) {
+    throw new Error(`BigCommerce API error: ${response.status} ${response.statusText}`);
+  }
+
+  return response.json();
+}
+
+async function updateBigCommerceOrderStatus(orderId: string, statusId: number): Promise<boolean> {
+  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+  if (!storeHash || !accessToken) {
+    throw new Error('BigCommerce credentials not configured');
+  }
+
+  const response = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+    {
+      method: 'PUT',
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({ status_id: statusId })
+    }
+  );
+
+  if (!response.ok) {
+    const errorText = await response.text();
+    throw new Error(`Failed to update order ${orderId} status: ${response.status} - ${errorText}`);
+  }
+
+  return true;
+}
+
+async function hasOrderPreviouslyHadStatus(orderId: string, statuses: string[]): Promise<boolean> {
+  const statusChanges = await storage.getOrderStatusChanges(orderId, 100);
+  const lowerStatuses = statuses.map(s => s.toLowerCase());
+  return statusChanges.some(change =>
+    (change.previousStatus && lowerStatuses.includes(change.previousStatus.toLowerCase())) ||
+    (change.newStatus && lowerStatuses.includes(change.newStatus.toLowerCase()))
+  );
+}
+
+function shouldRuleApplyToOrder(rule: StatusUpdateRule, order: any): { applies: boolean; reason: string } {
+  const conditions = rule.conditions as any;
+
+  if (order.status?.toLowerCase() !== rule.sourceStatus.toLowerCase()) {
+    return { applies: false, reason: `Order status "${order.status}" doesn't match required "${rule.sourceStatus}"` };
+  }
+
+  if (conditions.shippingMethodContains) {
+    const shippingMethod = order.shipping_method || order.shippingMethod || '';
+    if (!shippingMethod.toLowerCase().includes(conditions.shippingMethodContains.toLowerCase())) {
+      return { applies: false, reason: `Shipping method "${shippingMethod}" doesn't contain "${conditions.shippingMethodContains}"` };
+    }
+  }
+
+  if (conditions.shippingMethodNotContains) {
+    const shippingMethod = order.shipping_method || order.shippingMethod || '';
+    if (shippingMethod.toLowerCase().includes(conditions.shippingMethodNotContains.toLowerCase())) {
+      return { applies: false, reason: `Shipping method "${shippingMethod}" contains excluded "${conditions.shippingMethodNotContains}"` };
+    }
+  }
+
+  if (conditions.paymentMethod) {
+    const paymentMethod = order.payment_method || order.paymentMethod || '';
+    if (paymentMethod.toLowerCase() !== conditions.paymentMethod.toLowerCase()) {
+      return { applies: false, reason: `Payment method "${paymentMethod}" doesn't match "${conditions.paymentMethod}"` };
+    }
+  }
+
+  if (conditions.excludeStatuses && conditions.excludeStatuses.length > 0) {
+    const currentStatus = order.status || '';
+    if (conditions.excludeStatuses.some((s: string) => s.toLowerCase() === currentStatus.toLowerCase())) {
+      return { applies: false, reason: `Order status "${currentStatus}" is in exclusion list` };
+    }
+  }
+
+  return { applies: true, reason: 'All conditions met' };
+}
+
+export async function evaluateScheduledRules(): Promise<void> {
+  try {
+    const rules = await storage.getStatusUpdateRules();
+    const enabledRules = rules.filter(r => r.enabled && (r.triggerType === 'scheduled' || r.triggerType === 'both'));
+
+    if (enabledRules.length === 0) return;
+
+    const nowAEST = getAESTDate();
+    console.log(`📋 [Status Rules] Evaluating ${enabledRules.length} scheduled rules at ${nowAEST.toISOString()} AEST`);
+
+    for (const rule of enabledRules) {
+      try {
+        await evaluateScheduledRule(rule);
+      } catch (error: any) {
+        console.error(`❌ [Status Rules] Error evaluating rule "${rule.name}":`, error.message);
+      }
+    }
+  } catch (error: any) {
+    console.error('❌ [Status Rules] Error in scheduled evaluation:', error.message);
+  }
+}
+
+async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
+  const conditions = rule.conditions as any;
+  const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+
+  if (!storeHash || !accessToken) return;
+
+  const sourceStatusId = BC_STATUS_MAP[rule.sourceStatus];
+  if (sourceStatusId === undefined) {
+    console.error(`❌ [Status Rules] Unknown source status: ${rule.sourceStatus}`);
+    return;
+  }
+
+  const response = await fetch(
+    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250`,
+    {
+      headers: {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json'
+      }
+    }
+  );
+
+  if (!response.ok) {
+    console.error(`❌ [Status Rules] Failed to fetch orders with status ${rule.sourceStatus}: ${response.status}`);
+    return;
+  }
+
+  const orders = await response.json();
+  if (!Array.isArray(orders) || orders.length === 0) return;
+
+  console.log(`🔍 [Status Rules] Rule "${rule.name}": Found ${orders.length} orders with status "${rule.sourceStatus}"`);
+
+  let processed = 0;
+  let skipped = 0;
+
+  for (const order of orders) {
+    try {
+      const orderId = order.id?.toString();
+      if (!orderId) continue;
+
+      const { applies, reason } = shouldRuleApplyToOrder(rule, order);
+      if (!applies) {
+        skipped++;
+        continue;
+      }
+
+      const orderCreatedAt = new Date(order.date_created);
+      const orderDay = getAESTDayOfWeek(orderCreatedAt);
+
+      if (conditions.orderDaysFilter && conditions.orderDaysFilter.length > 0) {
+        if (!conditions.orderDaysFilter.includes(orderDay)) {
+          const fridaySatSunDays = ['Friday', 'Saturday', 'Sunday'];
+          if (fridaySatSunDays.includes(orderDay) && rule.ruleKey === 'standard_dispatch') {
+            // Friday/Sat/Sun orders get Tuesday 5pm treatment for standard dispatch
+            // addBusinessDays from Friday = Monday(1), Tuesday(2)
+            // But we want Tuesday specifically, so use 2 business days from Friday
+          } else {
+            skipped++;
+            continue;
+          }
+        }
+      }
+
+      if (conditions.businessDayDelay !== undefined && conditions.triggerTimeHour !== undefined) {
+        let delay = conditions.businessDayDelay;
+
+        if (rule.ruleKey === 'standard_dispatch') {
+          const fridaySatSunDays = ['Friday', 'Saturday', 'Sunday'];
+          if (fridaySatSunDays.includes(orderDay)) {
+            delay = orderDay === 'Friday' ? 2 : (orderDay === 'Saturday' ? 2 : 1);
+          }
+        }
+
+        if (!isCurrentlyPastTriggerTime(orderCreatedAt, delay, conditions.triggerTimeHour)) {
+          skipped++;
+          continue;
+        }
+      }
+
+      if (conditions.excludeStatuses && conditions.excludeStatuses.length > 0) {
+        const hasExcludedStatus = await hasOrderPreviouslyHadStatus(orderId, conditions.excludeStatuses);
+        if (hasExcludedStatus) {
+          skipped++;
+          continue;
+        }
+      }
+
+      if (conditions.excludePreviousStatuses && conditions.excludePreviousStatuses.length > 0) {
+        const hasPrevStatus = await hasOrderPreviouslyHadStatus(orderId, conditions.excludePreviousStatuses);
+        if (hasPrevStatus) {
+          skipped++;
+          continue;
+        }
+      }
+
+      const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 1 });
+      if (existingLogs.length > 0 && existingLogs[0].success) {
+        skipped++;
+        continue;
+      }
+
+      const targetStatusId = BC_STATUS_MAP[rule.targetStatus];
+      if (targetStatusId === undefined) {
+        console.error(`❌ [Status Rules] Unknown target status: ${rule.targetStatus}`);
+        continue;
+      }
+
+      console.log(`📝 [Status Rules] Applying rule "${rule.name}" to order ${orderId}: ${rule.sourceStatus} → ${rule.targetStatus}`);
+
+      try {
+        await updateBigCommerceOrderStatus(orderId, targetStatusId);
+
+        await storage.createStatusUpdateRuleLog({
+          ruleId: rule.id,
+          ruleKey: rule.ruleKey,
+          orderId,
+          previousStatus: order.status,
+          newStatus: rule.targetStatus,
+          success: true,
+          details: {
+            shippingMethod: order.shipping_method || '',
+            paymentMethod: order.payment_method || '',
+            orderCreatedAt: order.date_created,
+            triggerReason: `Scheduled check - ${conditions.businessDayDelay} business day(s) delay at ${conditions.triggerTimeHour}:00 AEST`,
+            businessDayCalculation: `Order placed on ${orderDay}, trigger after ${conditions.businessDayDelay} business day(s)`,
+          }
+        });
+
+        await storage.createOrderStatusChange({
+          orderId,
+          previousStatus: order.status,
+          newStatus: rule.targetStatus,
+          source: 'status_update_rule',
+          metadata: {
+            notes: `Auto-applied rule: ${rule.name}`,
+          }
+        });
+
+        processed++;
+      } catch (updateError: any) {
+        console.error(`❌ [Status Rules] Failed to update order ${orderId}:`, updateError.message);
+
+        await storage.createStatusUpdateRuleLog({
+          ruleId: rule.id,
+          ruleKey: rule.ruleKey,
+          orderId,
+          previousStatus: order.status,
+          newStatus: rule.targetStatus,
+          success: false,
+          errorMessage: updateError.message,
+          details: {
+            shippingMethod: order.shipping_method || '',
+            paymentMethod: order.payment_method || '',
+            orderCreatedAt: order.date_created,
+            triggerReason: 'Scheduled check - update failed',
+          }
+        });
+      }
+    } catch (orderError: any) {
+      console.error(`❌ [Status Rules] Error processing order:`, orderError.message);
+    }
+  }
+
+  if (processed > 0 || skipped > 0) {
+    console.log(`✅ [Status Rules] Rule "${rule.name}": ${processed} updated, ${skipped} skipped`);
+  }
+}
+
+export async function evaluateWebhookRules(orderId: string): Promise<void> {
+  try {
+    const rules = await storage.getStatusUpdateRules();
+    const webhookRules = rules.filter(r => r.enabled && (r.triggerType === 'webhook' || r.triggerType === 'both'));
+
+    if (webhookRules.length === 0) return;
+
+    let order: any;
+    try {
+      order = await fetchOrderFromBigCommerce(orderId);
+    } catch (error: any) {
+      console.error(`❌ [Status Rules] Failed to fetch order ${orderId} for webhook evaluation:`, error.message);
+      return;
+    }
+
+    for (const rule of webhookRules) {
+      try {
+        const { applies, reason } = shouldRuleApplyToOrder(rule, order);
+        if (!applies) continue;
+
+        const conditions = rule.conditions as any;
+
+        if (conditions.excludePreviousStatuses && conditions.excludePreviousStatuses.length > 0) {
+          const hasPrevStatus = await hasOrderPreviouslyHadStatus(orderId, conditions.excludePreviousStatuses);
+          if (hasPrevStatus) continue;
+        }
+
+        const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 1 });
+        if (existingLogs.length > 0 && existingLogs[0].success) continue;
+
+        const targetStatusId = BC_STATUS_MAP[rule.targetStatus];
+        if (targetStatusId === undefined) continue;
+
+        console.log(`📝 [Status Rules] Webhook rule "${rule.name}" applying to order ${orderId}: ${rule.sourceStatus} → ${rule.targetStatus}`);
+
+        await updateBigCommerceOrderStatus(orderId, targetStatusId);
+
+        await storage.createStatusUpdateRuleLog({
+          ruleId: rule.id,
+          ruleKey: rule.ruleKey,
+          orderId,
+          previousStatus: order.status,
+          newStatus: rule.targetStatus,
+          success: true,
+          details: {
+            shippingMethod: order.shipping_method || '',
+            paymentMethod: order.payment_method || '',
+            orderCreatedAt: order.date_created,
+            triggerReason: 'Webhook trigger - immediate evaluation',
+          }
+        });
+
+        await storage.createOrderStatusChange({
+          orderId,
+          previousStatus: order.status,
+          newStatus: rule.targetStatus,
+          source: 'status_update_rule',
+          metadata: {
+            notes: `Auto-applied webhook rule: ${rule.name}`,
+          }
+        });
+
+        console.log(`✅ [Status Rules] Webhook rule "${rule.name}" applied to order ${orderId}`);
+      } catch (ruleError: any) {
+        console.error(`❌ [Status Rules] Webhook rule "${rule.name}" failed for order ${orderId}:`, ruleError.message);
+
+        await storage.createStatusUpdateRuleLog({
+          ruleId: rule.id,
+          ruleKey: rule.ruleKey,
+          orderId,
+          previousStatus: order?.status || 'unknown',
+          newStatus: rule.targetStatus,
+          success: false,
+          errorMessage: ruleError.message,
+          details: {
+            triggerReason: 'Webhook trigger - failed',
+          }
+        });
+      }
+    }
+  } catch (error: any) {
+    console.error('❌ [Status Rules] Error in webhook evaluation:', error.message);
+  }
+}
+
+export async function initializeDefaultRules(): Promise<void> {
+  console.log('📋 [Status Rules] Initializing default status update rules...');
+
+  const defaultRules = [
+    {
+      ruleKey: 'express_post_dispatch',
+      name: 'Pending Express Post Dispatch',
+      description: 'Orders with "Express Post" shipping and "Order Confirmed" status placed Mon-Thu: auto-update to "Pending Dispatch" at 5pm the next business day if not already shipped, pending dispatch, or cancelled.',
+      enabled: true,
+      triggerType: 'scheduled' as const,
+      sourceStatus: 'Order Confirmed',
+      targetStatus: 'Pending Dispatch',
+      conditions: {
+        shippingMethodContains: 'Express Post',
+        orderDaysFilter: ['Monday', 'Tuesday', 'Wednesday', 'Thursday'],
+        businessDayDelay: 1,
+        triggerTimeHour: 17,
+        excludeStatuses: ['Shipped', 'Pending Dispatch', 'Manual Verification Required', 'Cancelled', 'Refunded', 'Partially Refunded', 'Declined'],
+      },
+      sortOrder: 1,
+    },
+    {
+      ruleKey: 'standard_dispatch',
+      name: 'Pending Dispatch (Standard)',
+      description: 'Non-Express Post orders with "Order Confirmed" status: auto-update to "Pending Dispatch" at 5pm after 2 business days (Mon-Thu orders) or Tuesday 5pm (Fri-Sun orders) if not already shipped or cancelled.',
+      enabled: false,
+      triggerType: 'scheduled' as const,
+      sourceStatus: 'Order Confirmed',
+      targetStatus: 'Pending Dispatch',
+      conditions: {
+        shippingMethodNotContains: 'Express Post',
+        orderDaysFilter: ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'],
+        businessDayDelay: 2,
+        triggerTimeHour: 17,
+        excludeStatuses: ['Shipped', 'Pending Dispatch', 'Manual Verification Required', 'Cancelled', 'Refunded', 'Partially Refunded', 'Declined'],
+      },
+      sortOrder: 2,
+    },
+    {
+      ruleKey: 'purchase_order_confirm',
+      name: 'Purchase Order Auto-Confirm',
+      description: 'Orders with "Purchase Order" payment method and "Awaiting Payment" status: auto-update to "Order Confirmed" unless the order has previously been "Shipped".',
+      enabled: true,
+      triggerType: 'webhook' as const,
+      sourceStatus: 'Awaiting Payment',
+      targetStatus: 'Order Confirmed',
+      conditions: {
+        paymentMethod: 'Purchase Order',
+        excludePreviousStatuses: ['Shipped'],
+      },
+      sortOrder: 3,
+    },
+  ];
+
+  for (const rule of defaultRules) {
+    try {
+      const existing = await storage.getStatusUpdateRule(rule.ruleKey);
+      if (!existing) {
+        await storage.upsertStatusUpdateRule(rule);
+        console.log(`✅ [Status Rules] Created rule: ${rule.name} (${rule.enabled ? 'ON' : 'OFF'})`);
+      } else {
+        console.log(`ℹ️ [Status Rules] Rule already exists: ${rule.name}`);
+      }
+    } catch (error: any) {
+      console.error(`❌ [Status Rules] Failed to create rule "${rule.name}":`, error.message);
+    }
+  }
+}
+
+class StatusUpdateRulesProcessor {
+  private interval: NodeJS.Timeout | null = null;
+  private isRunning = false;
+
+  start() {
+    if (this.isRunning) return;
+    this.isRunning = true;
+
+    console.log('🚀 [Status Rules] Starting Status Update Rules Processor (15-minute interval)');
+
+    this.interval = setInterval(() => {
+      evaluateScheduledRules().catch(error => {
+        console.error('❌ [Status Rules] Scheduled evaluation failed:', error);
+      });
+    }, 15 * 60 * 1000);
+
+    setTimeout(() => {
+      evaluateScheduledRules().catch(error => {
+        console.error('❌ [Status Rules] Initial evaluation failed:', error);
+      });
+    }, 60000);
+  }
+
+  stop() {
+    if (!this.isRunning) return;
+    this.isRunning = false;
+
+    if (this.interval) {
+      clearInterval(this.interval);
+      this.interval = null;
+    }
+
+    console.log('⏹️ [Status Rules] Status Update Rules Processor stopped');
+  }
+
+  getStatus() {
+    return {
+      isRunning: this.isRunning,
+    };
+  }
+}
+
+export const statusUpdateRulesProcessor = new StatusUpdateRulesProcessor();

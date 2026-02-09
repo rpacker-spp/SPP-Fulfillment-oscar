@@ -52,6 +52,7 @@ import CloudTalkDialpad from "@/pages/cloudtalk-dialpad";
 import ClickCollectManagement from "@/pages/click-collect-management";
 import ClickCollectKiosk from "@/pages/click-collect-kiosk";
 import ClickCollectSettings from "@/pages/click-collect-settings";
+import StatusUpdateRules from "@/pages/status-update-rules";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
 import AppUpdatePrompt from "@/components/app-update-prompt";
@@ -202,6 +203,9 @@ function Router() {
       </Route>
       <Route path="/click-collect-settings">
         <ProtectedRoute><ClickCollectSettings /></ProtectedRoute>
+      </Route>
+      <Route path="/admin/status-update-rules">
+        <ProtectedRoute><StatusUpdateRules /></ProtectedRoute>
       </Route>
       <Route path="/click-collect">
         <ProtectedRoute><ClickCollectManagement /></ProtectedRoute>
