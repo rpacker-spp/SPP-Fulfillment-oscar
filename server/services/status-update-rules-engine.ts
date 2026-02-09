@@ -12,13 +12,14 @@ const BC_STATUS_MAP: Record<string, number> = {
   'Awaiting Payment': 7,
   'Awaiting Pickup': 8,
   'Awaiting Shipment': 9,
+  'Pending Dispatch': 9,
   'Completed': 10,
+  'External Delivery Complete': 10,
   'Awaiting Fulfillment': 11,
+  'Order Confirmed': 11,
   'Manual Verification Required': 12,
   'Disputed': 13,
   'Partially Refunded': 14,
-  'Order Confirmed': 15,
-  'Pending Dispatch': 16,
 };
 
 function getAESTDate(date?: Date): Date {
@@ -146,8 +147,15 @@ function shouldRuleApplyToOrder(rule: StatusUpdateRule, order: any): { applies: 
 
   if (conditions.paymentMethod) {
     const paymentMethod = order.payment_method || order.paymentMethod || '';
-    if (paymentMethod.toLowerCase() !== conditions.paymentMethod.toLowerCase()) {
-      return { applies: false, reason: `Payment method "${paymentMethod}" doesn't match "${conditions.paymentMethod}"` };
+    const paymentMethodLower = paymentMethod.toLowerCase();
+    const conditionValues = Array.isArray(conditions.paymentMethod)
+      ? conditions.paymentMethod
+      : [conditions.paymentMethod];
+    const matches = conditionValues.some((pm: string) =>
+      paymentMethodLower === pm.toLowerCase() || paymentMethodLower.includes(pm.toLowerCase())
+    );
+    if (!matches) {
+      return { applies: false, reason: `Payment method "${paymentMethod}" doesn't match any of [${conditionValues.join(', ')}]` };
     }
   }
 
@@ -207,7 +215,8 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
   );
 
   if (!response.ok) {
-    console.error(`❌ [Status Rules] Failed to fetch orders with status ${rule.sourceStatus}: ${response.status}`);
+    const errorBody = await response.text().catch(() => 'Unable to read response body');
+    console.error(`❌ [Status Rules] Failed to fetch orders with status ${rule.sourceStatus} (status_id=${sourceStatusId}): ${response.status} - ${errorBody}`);
     return;
   }
 
@@ -478,13 +487,13 @@ export async function initializeDefaultRules(): Promise<void> {
     {
       ruleKey: 'purchase_order_confirm',
       name: 'Purchase Order Auto-Confirm',
-      description: 'Orders with "Purchase Order" payment method and "Awaiting Payment" status: auto-update to "Order Confirmed" unless the order has previously been "Shipped".',
+      description: 'Orders with "Check/Cheque" payment method and "Awaiting Payment" status: auto-update to "Order Confirmed" unless the order has previously been "Shipped".',
       enabled: true,
       triggerType: 'webhook' as const,
       sourceStatus: 'Awaiting Payment',
       targetStatus: 'Order Confirmed',
       conditions: {
-        paymentMethod: 'Purchase Order',
+        paymentMethod: ['Check', 'Cheque'],
         excludePreviousStatuses: ['Shipped'],
       },
       sortOrder: 3,

@@ -80,7 +80,10 @@ function formatConditions(conditions: Record<string, any>): string[] {
     items.push(`Shipping excludes: "${conditions.shippingMethodNotContains}"`);
   }
   if (conditions.paymentMethod) {
-    items.push(`Payment method: "${conditions.paymentMethod}"`);
+    const methods = Array.isArray(conditions.paymentMethod)
+      ? conditions.paymentMethod.join(' / ')
+      : conditions.paymentMethod;
+    items.push(`Payment method: "${methods}"`);
   }
   if (conditions.orderDaysFilter?.length > 0) {
     items.push(`Order days: ${conditions.orderDaysFilter.join(', ')}`);
