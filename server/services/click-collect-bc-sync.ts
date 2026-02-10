@@ -155,10 +155,9 @@ class ClickCollectBCSync {
       const shipmentData: any = {
         order_address_id: orderAddressId,
         items: shippableItems,
-        shipping_method: 'Click & Collect',
+        shipping_method: 'Click_Collect',
         shipping_provider: '',
-        tracking_number: '',
-        comments: 'Click & Collect - Ready for in-store pickup',
+        tracking_number: 'N/A',
       };
 
       const shipmentResult = await this.createShipment(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId, shipmentData);
