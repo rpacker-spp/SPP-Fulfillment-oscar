@@ -83,7 +83,11 @@ export const fulfillmentLogs = pgTable("fulfillment_logs", {
   status: text("status").notNull(), // 'fulfilled', 'partial', 'error', 'refunded'
   completedBy: text("completed_by"),
   notes: text("notes"), // User notes for the order fulfillment
-});
+}, (table) => ({
+  orderIdIdx: index("fulfillment_logs_order_id_idx").on(table.orderId),
+  statusIdx: index("fulfillment_logs_status_idx").on(table.status),
+  timestampIdx: index("fulfillment_logs_timestamp_idx").on(table.timestamp),
+}));
 
 // Pick list item interface (defined early for table reference)
 export interface PickListItem {
@@ -2081,7 +2085,10 @@ export const clickCollectOrders = pgTable("click_collect_orders", {
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
-});
+}, (table) => ({
+  statusIdx: index("click_collect_orders_status_idx").on(table.status),
+  createdAtIdx: index("click_collect_orders_created_at_idx").on(table.createdAt),
+}));
 
 export const clickCollectActivities = pgTable("click_collect_activities", {
   id: serial("id").primaryKey(),
@@ -2103,7 +2110,9 @@ export const clickCollectActivities = pgTable("click_collect_activities", {
     collectorDetails?: string;
   }>(),
   timestamp: timestamp("timestamp").defaultNow().notNull()
-});
+}, (table) => ({
+  orderIdIdx: index("click_collect_activities_order_id_idx").on(table.orderId),
+}));
 
 export const clickCollectSmsTemplates = pgTable("click_collect_sms_templates", {
   id: serial("id").primaryKey(),
@@ -2133,7 +2142,10 @@ export const clickCollectSmsLog = pgTable("click_collect_sms_log", {
   deliveredAt: timestamp("delivered_at"),
   failedAt: timestamp("failed_at"),
   errorMessage: text("error_message")
-});
+}, (table) => ({
+  orderIdIdx: index("click_collect_sms_log_order_id_idx").on(table.orderId),
+  statusIdx: index("click_collect_sms_log_status_idx").on(table.status),
+}));
 
 export const clickCollectSignatures = pgTable("click_collect_signatures", {
   id: serial("id").primaryKey(),

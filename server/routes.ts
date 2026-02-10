@@ -15161,7 +15161,7 @@ ${urls}`
   // Webhook activity logs endpoints
   app.get('/api/webhooks/logs', isAuthenticated, async (req, res) => {
     try {
-      const limit = parseInt(req.query.limit as string) || 50;
+      const limit = Math.min(parseInt(req.query.limit as string) || 50, 500);
       const logs = await storage.getWebhookLogs(limit);
       res.json(logs);
     } catch (error) {
