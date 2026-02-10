@@ -156,7 +156,9 @@ export default function ClickCollectKiosk() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [fulfillSearchTerm, setFulfillSearchTerm] = useState('');
+  const [readySearchTerm, setReadySearchTerm] = useState('');
   const [completedSearchTerm, setCompletedSearchTerm] = useState('');
+  const [showReadyOrders, setShowReadyOrders] = useState(false);
   const [showCompletedOrders, setShowCompletedOrders] = useState(false);
   const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
   const [showLogsDialog, setShowLogsDialog] = useState(false);
@@ -291,12 +293,19 @@ export default function ClickCollectKiosk() {
   });
 
   const ordersToFulfill = orders.filter((order) => order.status === 'order_confirmed');
+  const readyOrders = orders.filter((order) => order.status === 'ready_for_collection' || order.status === 'overdue');
   const completedOrders = orders.filter((order) => ['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status));
 
   const filteredOrdersToFulfill = ordersToFulfill.filter((order) =>
     order.orderNumber.toLowerCase().includes(fulfillSearchTerm.toLowerCase()) ||
     order.customerName.toLowerCase().includes(fulfillSearchTerm.toLowerCase()) ||
     order.customerPhone?.toLowerCase().includes(fulfillSearchTerm.toLowerCase())
+  );
+
+  const filteredReadyOrders = readyOrders.filter((order) =>
+    order.orderNumber.toLowerCase().includes(readySearchTerm.toLowerCase()) ||
+    order.customerName.toLowerCase().includes(readySearchTerm.toLowerCase()) ||
+    order.customerPhone?.toLowerCase().includes(readySearchTerm.toLowerCase())
   );
 
   const filteredCompletedOrders = completedOrders.filter((order) =>
@@ -743,6 +752,138 @@ export default function ClickCollectKiosk() {
             </Accordion>
           )}
         </CardContent>
+      </Card>
+
+      {/* Ready for Collection */}
+      <Card className="mb-6">
+        <CardHeader 
+          className="cursor-pointer select-none" 
+          onClick={() => setShowReadyOrders(!showReadyOrders)}
+        >
+          <CardTitle className="flex items-center justify-between">
+            <span className="flex items-center gap-2">
+              <Package className="h-5 w-5 text-green-500" />
+              Ready for Collection ({readyOrders.length})
+            </span>
+            <span className={`text-gray-400 transition-transform ${showReadyOrders ? 'rotate-180' : ''}`}>
+              ▼
+            </span>
+          </CardTitle>
+          <CardDescription>Orders ready and waiting for customer pickup</CardDescription>
+        </CardHeader>
+        {showReadyOrders && (
+        <>
+        <CardHeader className="pt-0">
+          <div className="relative">
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-gray-400" />
+            <Input
+              placeholder="Search by order number, name, or phone..."
+              value={readySearchTerm}
+              onChange={(e) => setReadySearchTerm(e.target.value)}
+              className="pl-9 h-9"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </div>
+        </CardHeader>
+        <CardContent>
+          {filteredReadyOrders.length === 0 ? (
+            <div className="text-center py-8 text-gray-500">
+              <Package className="h-10 w-10 mx-auto mb-3 opacity-50" />
+              <p className="font-medium">No orders ready for collection</p>
+            </div>
+          ) : (
+            <Accordion type="single" collapsible className="w-full">
+              {filteredReadyOrders.map((order) => {
+                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
+                return (
+                  <AccordionItem key={order.id} value={`ready-${order.id}`} className="border rounded-lg mb-3 px-4">
+                    <AccordionTrigger className="hover:no-underline py-3">
+                      <div className="flex items-center justify-between w-full pr-4">
+                        <div className="text-left space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span
+                              className="font-bold text-base cursor-pointer hover:text-blue-600 transition-colors"
+                              title="Click to copy order number"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                navigator.clipboard.writeText(order.orderNumber);
+                                toast({ title: `Order #${order.orderNumber} copied` });
+                              }}
+                            >#{order.orderNumber}</span>
+                            <span className="text-gray-400">-</span>
+                            <span className="font-medium text-gray-700">{order.customerName}</span>
+                            <span className="text-gray-400 hidden sm:inline">|</span>
+                            <span className="text-xs text-gray-500 flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+                            </span>
+                            <Badge className={`${statusColors[order.status]} text-white text-xs`}>
+                              {statusLabels[order.status] || order.status}
+                            </Badge>
+                            {order.isDownstairs && (
+                              <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
+                                <MapPin className="h-3 w-3 mr-1" />
+                                Downstairs
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </AccordionTrigger>
+                    <AccordionContent>
+                      <div className="space-y-4 pt-2">
+                        {renderProductTable(orderDetails)}
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                          <div className="flex items-center gap-2 text-gray-700">
+                            <User className="h-4 w-4 text-blue-600" />
+                            <span className="font-medium">{order.customerName}</span>
+                          </div>
+                          {order.customerPhone && (
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Phone className="h-4 w-4 text-blue-600" />
+                              <span>{order.customerPhone}</span>
+                            </div>
+                          )}
+                          {order.customerEmail && (
+                            <div className="flex items-center gap-2 text-gray-600">
+                              <Mail className="h-4 w-4 text-blue-600" />
+                              <span className="truncate">{order.customerEmail}</span>
+                            </div>
+                          )}
+                          <div className="flex items-center gap-2 text-gray-500">
+                            <Calendar className="h-4 w-4" />
+                            <span>{format(new Date(order.createdAt), 'dd/MM/yyyy HH:mm')}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex justify-end gap-2 pt-2">
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => openLogsDialog(order.id)}
+                          >
+                            <History className="h-4 w-4 mr-2" />
+                            View Logs
+                          </Button>
+                          <Button
+                            onClick={() => openCollectionDialog(order)}
+                            className="bg-green-600 hover:bg-green-700"
+                          >
+                            <CheckCircle2 className="h-4 w-4 mr-2" />
+                            Collect Order
+                          </Button>
+                        </div>
+                      </div>
+                    </AccordionContent>
+                  </AccordionItem>
+                );
+              })}
+            </Accordion>
+          )}
+        </CardContent>
+        </>
+        )}
       </Card>
 
       {/* Completed Orders */}
