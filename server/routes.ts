@@ -758,12 +758,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Change password route
   app.post('/api/auth/change-password', isAuthenticated, async (req: any, res) => {
     try {
-      const { currentPassword, newPassword } = req.body;
-      const userId = req.user.id;
-
-      if (!currentPassword || !newPassword) {
-        return res.status(400).json({ message: 'Current password and new password are required' });
+      const changePasswordSchema = z.object({
+        currentPassword: z.string().min(1, "Current password is required"),
+        newPassword: z.string().min(8, "New password must be at least 8 characters"),
+      });
+      const parsed = changePasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
       }
+      const { currentPassword, newPassword } = parsed.data;
+      const userId = req.user.id;
 
       // Get current user from authorized users
       const user = await storage.getAuthorizedUsers().then(users => 
@@ -853,7 +857,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Bootstrap setup endpoint - only works when no admin users exist
   app.post('/api/setup/bootstrap-admin', async (req, res) => {
     try {
-      // Check if any admin users already exist
       const existingUsers = await storage.getAuthorizedUsers();
       const adminUsers = existingUsers.filter(u => u.role === 'admin');
       
@@ -863,13 +866,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
 
-      const { email, password, name } = req.body;
-      
-      if (!email || !password) {
-        return res.status(400).json({ 
-          message: 'Email and password are required' 
-        });
+      const bootstrapSchema = z.object({
+        email: z.string().email("Invalid email address").transform(v => v.trim().toLowerCase()),
+        password: z.string().min(8, "Password must be at least 8 characters"),
+        name: z.string().optional(),
+      });
+      const parsed = bootstrapSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
       }
+      const { email, password, name } = parsed.data;
 
       // Create the admin user
       const hashedPassword = await hashPassword(password);
@@ -899,7 +905,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put('/api/profile', isAuthenticated, async (req: any, res) => {
     try {
       const userId = req.user.id;
-      const { firstName, lastName, email } = req.body;
+      const profileSchema = z.object({
+        firstName: z.string().max(100).optional(),
+        lastName: z.string().max(100).optional(),
+        email: z.string().email().optional(),
+      });
+      const parsed = profileSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
+      }
+      const { firstName, lastName, email } = parsed.data;
 
       const updatedUser = await storage.updateUser(userId, {
         firstName,
@@ -2971,7 +2986,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Fast batch product lookup for multiple SKUs (for SKU summary reports)
-  app.post("/api/products/batch-lookup", async (req, res) => {
+  app.post("/api/products/batch-lookup", isAuthenticated, async (req, res) => {
     try {
       const { skus } = req.body;
       console.log(`=== Fast Batch Product Lookup Request ===`);
@@ -6327,11 +6342,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Password Reset API - Public endpoints for password reset functionality
   app.post('/api/auth/request-password-reset', async (req, res) => {
     try {
-      const { email } = req.body;
-      
-      if (!email) {
+      const resetRequestSchema = z.object({
+        email: z.string().email("Invalid email address").transform(v => v.trim().toLowerCase()),
+      });
+      const parsed = resetRequestSchema.safeParse(req.body);
+      if (!parsed.success) {
         return res.status(400).json({ message: "Email is required" });
       }
+      const { email } = parsed.data;
 
       // Check if user exists and is active
       const user = await storage.getAuthorizedUserByEmail(email);
@@ -6364,15 +6382,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/auth/reset-password', async (req, res) => {
     try {
-      const { token, newPassword } = req.body;
-      
-      if (!token || !newPassword) {
-        return res.status(400).json({ message: "Token and new password are required" });
+      const resetPasswordSchema = z.object({
+        token: z.string().min(1, "Token is required"),
+        newPassword: z.string().min(8, "Password must be at least 8 characters"),
+      });
+      const parsed = resetPasswordSchema.safeParse(req.body);
+      if (!parsed.success) {
+        return res.status(400).json({ message: parsed.error.errors[0].message });
       }
-
-      if (newPassword.length < 8) {
-        return res.status(400).json({ message: "Password must be at least 8 characters long" });
-      }
+      const { token, newPassword } = parsed.data;
 
       // Verify reset token
       const user = await storage.verifyPasswordResetToken(token);
@@ -6493,8 +6511,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const roleId = parseInt(req.params.id);
       
-      // TODO: Check if any users are assigned this role before deleting
-      // For now, we'll allow deletion but should add this check
+      const role = await storage.getRoleById(roleId);
+      if (!role) {
+        return res.status(404).json({ message: "Role not found" });
+      }
+      if (role.isSystemRole) {
+        return res.status(400).json({ message: "Cannot delete a system role" });
+      }
+
+      const assignedUsers = await storage.getAuthorizedUsers();
+      const usersWithRole = assignedUsers.filter(u => u.roleId === roleId);
+      if (usersWithRole.length > 0) {
+        return res.status(400).json({ 
+          message: `Cannot delete role "${role.name}" because it is assigned to ${usersWithRole.length} user(s). Please reassign them first.` 
+        });
+      }
       
       await storage.deleteRole(roleId);
       res.json({ message: "Role deleted successfully" });

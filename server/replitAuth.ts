@@ -147,28 +147,9 @@ export async function setupAuth(app: Express) {
 }
 
 export const isAuthenticated: RequestHandler = async (req: any, res, next) => {
-  // Skip authentication for batch-lookup endpoint to allow SKU summary to work
-  if (req.path === '/api/products/batch-lookup') {
-    return next();
-  }
-  
   // Check if user is authenticated via passport OR has a valid session
   const isPassportAuth = req.isAuthenticated && req.isAuthenticated();
   const hasSessionUser = req.session && req.session.passport && req.session.passport.user;
-  
-  // Authentication debugging - enable only if needed for troubleshooting
-  if (req.path.includes('/api/invoices/create')) {
-    console.log('AUTH DEBUG for invoice creation:', { 
-      path: req.path,
-      isAuthenticated: isPassportAuth, 
-      hasUser: !!req.user, 
-      hasSession: !!req.session,
-      hasSessionUser: hasSessionUser,
-      sessionUserId: req.session?.passport?.user,
-      cookies: req.headers.cookie,
-      sessionData: req.session ? 'exists' : 'missing'
-    });
-  }
   
   // If user is authenticated via passport, allow
   if (isPassportAuth && req.user) {
