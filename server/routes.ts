@@ -16343,7 +16343,48 @@ ${urls}`
         // Non-critical error - log but don't block invoice processing
         console.error('⚠️ Click & Collect detection failed (non-critical):', ccError);
       }
-      
+
+      // 📦 Auto-create "New" fulfillment log for orders with eligible statuses
+      // This surfaces orders in the Partials dashboard immediately without manual scanning
+      try {
+        const eligibleStatuses = ['Awaiting Fulfillment', 'Order Confirmed', 'Awaiting Shipment', 'Pending Dispatch'];
+        const excludedStatuses = ['Shipped', 'Awaiting Payment', 'Declined', 'Cancelled', 'Refunded', 'Partially Refunded', 'Incomplete', 'Disputed'];
+        const orderStatus = order.status || '';
+
+        if (eligibleStatuses.some(s => s.toLowerCase() === orderStatus.toLowerCase()) &&
+            !excludedStatuses.some(s => s.toLowerCase() === orderStatus.toLowerCase())) {
+
+          const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+          if (existingLogs.length === 0) {
+            const orderProducts = order.products || [];
+            if (orderProducts.length > 0) {
+              const fulfillmentItems = orderProducts.map((product: any) => ({
+                sku: product.sku || '',
+                expected: product.quantity || 1,
+                scanned: 0,
+                manual: 0,
+              }));
+
+              await storage.createFulfillmentLog({
+                orderId,
+                items: fulfillmentItems,
+                status: 'new',
+                completedBy: 'system',
+                notes: `Auto-created from webhook (${scope}) - status: ${orderStatus}`,
+              });
+
+              console.log(`📦 [Auto-Fulfillment] Created "new" fulfillment log for order ${orderId} with ${orderProducts.length} items`);
+            } else {
+              console.log(`⏭️ [Auto-Fulfillment] Skipped order ${orderId} - no products found`);
+            }
+          } else {
+            console.log(`ℹ️ [Auto-Fulfillment] Order ${orderId} already has ${existingLogs.length} fulfillment log(s) - skipping`);
+          }
+        }
+      } catch (autoFulfillError) {
+        console.error('⚠️ Auto-fulfillment log creation failed (non-critical):', autoFulfillError);
+      }
+
       // CRITICAL EARLY CHECK: Has invoice already been sent for this order?
       // This prevents duplicate sends from status updates (e.g., Pending → Awaiting Fulfillment → Shipped → Completed)
       // Invoice should only send ONCE per order, regardless of status changes

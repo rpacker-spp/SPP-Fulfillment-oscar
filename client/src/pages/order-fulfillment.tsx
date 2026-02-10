@@ -870,7 +870,7 @@ export default function OrderFulfillment() {
   useEffect(() => {
     if (existingLogs.length > 0 && order) {
       const latestLog = existingLogs[0]; // Get the most recent log
-      if ((latestLog.status === 'partial' || latestLog.status === 'incomplete') && latestLog.items && Array.isArray(latestLog.items)) {
+      if ((latestLog.status === 'partial' || latestLog.status === 'incomplete' || latestLog.status === 'new') && latestLog.items && Array.isArray(latestLog.items)) {
         const restoredScanned: Record<string, number> = {};
         const restoredManual: Record<string, number> = {};
         const restoredFlags: Record<string, 'needs_ordering' | 'ordered' | null> = {};
@@ -1647,7 +1647,7 @@ export default function OrderFulfillment() {
       )}
 
       {/* Access Log for Partial Orders */}
-      {existingLogs.length > 1 && existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete') && (
+      {existingLogs.length > 1 && existingLogs.some(log => log.status === 'partial' || log.status === 'incomplete' || log.status === 'new') && (
         <Card className="bg-gray-50 border border-gray-200 rounded-lg mt-4">
           <CardContent className="p-3">
             <h4 className="text-sm font-medium text-gray-700 mb-2">
@@ -1664,6 +1664,8 @@ export default function OrderFulfillment() {
                       return { icon: 'fas fa-exclamation-circle', color: 'text-yellow-600', label: 'Partial' };
                     case 'incomplete':
                       return { icon: 'fas fa-pause-circle', color: 'text-orange-600', label: 'Incomplete' };
+                    case 'new':
+                      return { icon: 'fas fa-star', color: 'text-blue-600', label: 'New' };
                     default:
                       return { icon: 'fas fa-circle', color: 'text-gray-600', label: status };
                   }

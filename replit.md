@@ -25,7 +25,7 @@ Preferred communication style: Simple, everyday language.
 ### Core Features
 - **Order Management**: Search, BigCommerce integration, partial order management with pagination and filtering.
 - **Barcode Scanning**: Real-time input, product verification, quantity tracking, supporting keyboard and camera scanning.
-- **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving.
+- **Fulfillment Tracking**: Progress monitoring, error handling, manual overrides, auto-completion, draft saving. Webhook-based auto-creation of "New" fulfillment logs for orders reaching Order Confirmed or Pending Dispatch status, with duplicate prevention.
 - **Data Storage**: PostgreSQL for orders, fulfillment logs, and session data.
 - **Authentication**: Replit Auth with email/password fallback and authorized user management.
 - **Role-Based Access Control (RBAC)**: Granular permission system with custom role management and feature-level access control.

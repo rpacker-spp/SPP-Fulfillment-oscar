@@ -554,7 +554,7 @@ export default function PartialOrders() {
     const partialLogs = Object.values(mostRecentLogs)
       .filter(log => {
         // Only show orders that are CURRENTLY partial or incomplete, but not refunded
-        return (log.status === 'partial' || log.status === 'incomplete') && log.status !== 'refunded';
+        return (log.status === 'partial' || log.status === 'incomplete' || log.status === 'new') && log.status !== 'refunded';
       });
     
     console.log(`Orders currently partial/incomplete: ${partialLogs.length}`);
@@ -925,6 +925,7 @@ export default function PartialOrders() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="new">New</SelectItem>
                   <SelectItem value="partial">Partial</SelectItem>
                   <SelectItem value="incomplete">Incomplete</SelectItem>
                 </SelectContent>
@@ -1055,8 +1056,8 @@ export default function PartialOrders() {
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Badge className="bg-yellow-100 text-yellow-800">
-                          Partial
+                        <Badge className={item.status === 'new' ? "bg-blue-100 text-blue-800" : "bg-yellow-100 text-yellow-800"}>
+                          {item.status === 'new' ? 'New' : 'Partial'}
                         </Badge>
                         {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                           <Badge className="bg-orange-100 text-orange-800" title="Items need manual ordering">
@@ -1462,6 +1463,7 @@ export default function PartialOrders() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Statuses</SelectItem>
+                  <SelectItem value="new">New</SelectItem>
                   <SelectItem value="partial">Partial</SelectItem>
                   <SelectItem value="incomplete">Incomplete</SelectItem>
                 </SelectContent>
@@ -1673,8 +1675,8 @@ export default function PartialOrders() {
                           </div>
                           <div className="col-span-1 text-center">
                             <div className="flex items-center justify-center gap-1">
-                              <Badge className="bg-yellow-100 text-yellow-800 text-xs">
-                                Partial
+                              <Badge className={item.status === 'new' ? "bg-blue-100 text-blue-800 text-xs" : "bg-yellow-100 text-yellow-800 text-xs"}>
+                                {item.status === 'new' ? 'New' : item.status === 'incomplete' ? 'Incomplete' : 'Partial'}
                               </Badge>
                               {item.items.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
                                 <Badge className="bg-orange-100 text-orange-800 text-xs" title="Items need manual ordering">

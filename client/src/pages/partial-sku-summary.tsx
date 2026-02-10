@@ -311,7 +311,7 @@ export default function PartialSkuSummary() {
       // AND the order falls within the date range
       const latestPartialLogs = latestLogsByOrder.filter(log => {
         // Only include orders with 'partial' or 'incomplete' as their most recent status
-        if (log.status !== 'partial' && log.status !== 'incomplete') return false;
+        if (log.status !== 'partial' && log.status !== 'incomplete' && log.status !== 'new') return false;
         
         // Use order creation date for date range filtering, not log timestamp
         const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
@@ -448,10 +448,10 @@ export default function PartialSkuSummary() {
 
     // Filter for orders that are CURRENTLY partial or incomplete (exclude refunded orders)
     const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
-      log.status === 'partial' || log.status === 'incomplete'
+      log.status === 'partial' || log.status === 'incomplete' || log.status === 'new'
     );
 
-    console.log(`Total orders currently partial/incomplete: ${currentPartialOrders.length}`);
+    console.log(`Total orders currently partial/incomplete/new: ${currentPartialOrders.length}`);
 
     // Filter by order creation date (not by log timestamp) for accuracy
     const latestPartialLogs = currentPartialOrders.filter(log => {
@@ -795,7 +795,7 @@ export default function PartialSkuSummary() {
       item.orderIds.forEach(orderId => {
         // Verify this order is still partial/incomplete
         const latestLog = mostRecentLogs[orderId];
-        if (latestLog && (latestLog.status === 'partial' || latestLog.status === 'incomplete')) {
+        if (latestLog && (latestLog.status === 'partial' || latestLog.status === 'incomplete' || latestLog.status === 'new')) {
           uniqueOrderIds.add(orderId);
         }
       });
