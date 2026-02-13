@@ -204,10 +204,12 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
     return;
   }
 
-  const todayAEST = getAESTDate();
-  todayAEST.setHours(0, 0, 0, 0);
-  const todayUTC = new Date(todayAEST.getTime() - 11 * 3600000);
-  const minDateCreated = todayUTC.toISOString();
+  const nowAEST = getAESTDate();
+  const lookbackAEST = new Date(nowAEST);
+  lookbackAEST.setDate(lookbackAEST.getDate() - 14);
+  lookbackAEST.setHours(0, 0, 0, 0);
+  const lookbackUTC = new Date(lookbackAEST.getTime() - 11 * 3600000);
+  const minDateCreated = lookbackUTC.toISOString();
 
   const response = await fetch(
     `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250&min_date_created=${encodeURIComponent(minDateCreated)}`,
@@ -226,7 +228,10 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
   }
 
   const orders = await response.json();
-  if (!Array.isArray(orders) || orders.length === 0) return;
+  if (!Array.isArray(orders) || orders.length === 0) {
+    console.log(`📋 [Status Rules] Rule "${rule.name}": No orders found with status "${rule.sourceStatus}" (lookback: 14 days)`);
+    return;
+  }
 
   console.log(`🔍 [Status Rules] Rule "${rule.name}": Found ${orders.length} orders with status "${rule.sourceStatus}"`);
 
