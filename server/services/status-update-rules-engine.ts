@@ -566,13 +566,13 @@ export async function initializeDefaultRules(): Promise<void> {
     {
       ruleKey: 'purchase_order_confirm',
       name: 'Purchase Order Auto-Confirm',
-      description: 'Orders with "Check/Cheque" payment method and "Awaiting Payment" status: auto-update to "Order Confirmed" unless the order has previously been "Shipped".',
+      description: 'Orders with Purchase Order/Check/Cheque payment method and "Awaiting Payment" status: auto-update to "Order Confirmed" unless the order has previously been "Shipped".',
       enabled: true,
       triggerType: 'webhook' as const,
       sourceStatus: 'Awaiting Payment',
       targetStatus: 'Order Confirmed',
       conditions: {
-        paymentMethod: ['Check', 'Cheque'],
+        paymentMethod: ['Check', 'Cheque', 'Purchase Order'],
         excludePreviousStatuses: ['Shipped'],
       },
       sortOrder: 3,
