@@ -61,6 +61,27 @@ function isCurrentlyPastTriggerTime(orderCreatedAt: Date, businessDayDelay: numb
   return now >= target;
 }
 
+async function fetchOrderShippingAddresses(orderId: string, storeHash: string, accessToken: string): Promise<any[]> {
+  try {
+    const response = await fetch(
+      `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/shipping_addresses`,
+      {
+        headers: {
+          'X-Auth-Token': accessToken,
+          'Accept': 'application/json'
+        }
+      }
+    );
+
+    if (!response.ok) return [];
+
+    const addresses = await response.json();
+    return Array.isArray(addresses) ? addresses : [];
+  } catch {
+    return [];
+  }
+}
+
 async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
   const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -127,8 +148,16 @@ async function hasOrderPreviouslyHadStatus(orderId: string, statuses: string[]):
 function shouldRuleApplyToOrder(rule: StatusUpdateRule, order: any): { applies: boolean; reason: string } {
   const conditions = rule.conditions as any;
 
-  if (order.status?.toLowerCase() !== rule.sourceStatus.toLowerCase()) {
-    return { applies: false, reason: `Order status "${order.status}" doesn't match required "${rule.sourceStatus}"` };
+  const expectedStatusId = BC_STATUS_MAP[rule.sourceStatus];
+  const orderStatusId = order.status_id;
+  if (expectedStatusId !== undefined) {
+    if (orderStatusId !== expectedStatusId) {
+      return { applies: false, reason: `Order status_id ${orderStatusId} doesn't match required "${rule.sourceStatus}" (id=${expectedStatusId})` };
+    }
+  } else {
+    if (order.status?.toLowerCase() !== rule.sourceStatus.toLowerCase()) {
+      return { applies: false, reason: `Order status "${order.status}" doesn't match required "${rule.sourceStatus}"` };
+    }
   }
 
   if (conditions.shippingMethodContains) {
@@ -161,8 +190,16 @@ function shouldRuleApplyToOrder(rule: StatusUpdateRule, order: any): { applies: 
 
   if (conditions.excludeStatuses && conditions.excludeStatuses.length > 0) {
     const currentStatus = order.status || '';
-    if (conditions.excludeStatuses.some((s: string) => s.toLowerCase() === currentStatus.toLowerCase())) {
-      return { applies: false, reason: `Order status "${currentStatus}" is in exclusion list` };
+    const currentSid = order.status_id;
+    const isExcluded = conditions.excludeStatuses.some((s: string) => {
+      const excludeId = BC_STATUS_MAP[s];
+      if (excludeId !== undefined && currentSid !== undefined) {
+        return currentSid === excludeId;
+      }
+      return s.toLowerCase() === currentStatus.toLowerCase();
+    });
+    if (isExcluded) {
+      return { applies: false, reason: `Order status "${currentStatus}" (id=${currentSid}) is in exclusion list` };
     }
   }
 
@@ -237,15 +274,27 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
 
   let processed = 0;
   let skipped = 0;
+  const skipReasons: Record<string, number> = {};
+
+  const needsShippingCheck = !!(conditions.shippingMethodContains || conditions.shippingMethodNotContains);
 
   for (const order of orders) {
     try {
       const orderId = order.id?.toString();
       if (!orderId) continue;
 
+      if (needsShippingCheck && !order.shipping_method && !order._shippingEnriched) {
+        const addresses = await fetchOrderShippingAddresses(orderId, storeHash, accessToken);
+        if (addresses.length > 0) {
+          order.shipping_method = addresses[0].shipping_method || '';
+        }
+        order._shippingEnriched = true;
+      }
+
       const { applies, reason } = shouldRuleApplyToOrder(rule, order);
       if (!applies) {
         skipped++;
+        skipReasons[reason] = (skipReasons[reason] || 0) + 1;
         continue;
       }
 
@@ -256,11 +305,10 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         if (!conditions.orderDaysFilter.includes(orderDay)) {
           const fridaySatSunDays = ['Friday', 'Saturday', 'Sunday'];
           if (fridaySatSunDays.includes(orderDay) && rule.ruleKey === 'standard_dispatch') {
-            // Friday/Sat/Sun orders get Tuesday 5pm treatment for standard dispatch
-            // addBusinessDays from Friday = Monday(1), Tuesday(2)
-            // But we want Tuesday specifically, so use 2 business days from Friday
           } else {
             skipped++;
+            const r = `Order placed on ${orderDay}, not in allowed days [${conditions.orderDaysFilter.join(', ')}]`;
+            skipReasons[r] = (skipReasons[r] || 0) + 1;
             continue;
           }
         }
@@ -278,6 +326,9 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
 
         if (!isCurrentlyPastTriggerTime(orderCreatedAt, delay, conditions.triggerTimeHour)) {
           skipped++;
+          const target = getTargetTriggerTime(orderCreatedAt, delay, conditions.triggerTimeHour);
+          const r = `Trigger time not reached (target: ${target.toISOString()})`;
+          skipReasons[r] = (skipReasons[r] || 0) + 1;
           continue;
         }
       }
@@ -286,6 +337,7 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         const hasExcludedStatus = await hasOrderPreviouslyHadStatus(orderId, conditions.excludeStatuses);
         if (hasExcludedStatus) {
           skipped++;
+          skipReasons['Previously had excluded status'] = (skipReasons['Previously had excluded status'] || 0) + 1;
           continue;
         }
       }
@@ -294,6 +346,7 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         const hasPrevStatus = await hasOrderPreviouslyHadStatus(orderId, conditions.excludePreviousStatuses);
         if (hasPrevStatus) {
           skipped++;
+          skipReasons['Previously had excluded previous status'] = (skipReasons['Previously had excluded previous status'] || 0) + 1;
           continue;
         }
       }
@@ -301,6 +354,7 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
       const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 1 });
       if (existingLogs.length > 0 && existingLogs[0].success) {
         skipped++;
+        skipReasons['Already processed successfully'] = (skipReasons['Already processed successfully'] || 0) + 1;
         continue;
       }
 
@@ -363,6 +417,13 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
       }
     } catch (orderError: any) {
       console.error(`❌ [Status Rules] Error processing order:`, orderError.message);
+    }
+  }
+
+  if (Object.keys(skipReasons).length > 0) {
+    console.log(`📊 [Status Rules] Rule "${rule.name}" skip breakdown:`);
+    for (const [reason, count] of Object.entries(skipReasons)) {
+      console.log(`   - ${reason}: ${count} order(s)`);
     }
   }
 
