@@ -36,9 +36,13 @@ function getAESTDayOfWeek(date: Date): string {
 
 function addBusinessDays(startDate: Date, businessDays: number): Date {
   const aest = getAESTDate(startDate);
-  let remaining = businessDays;
   const result = new Date(aest);
 
+  const startDay = result.getDay();
+  if (startDay === 6) result.setDate(result.getDate() + 2);
+  else if (startDay === 0) result.setDate(result.getDate() + 1);
+
+  let remaining = businessDays;
   while (remaining > 0) {
     result.setDate(result.getDate() + 1);
     const dayOfWeek = result.getDay();
@@ -303,26 +307,15 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
 
       if (conditions.orderDaysFilter && conditions.orderDaysFilter.length > 0) {
         if (!conditions.orderDaysFilter.includes(orderDay)) {
-          const fridaySatSunDays = ['Friday', 'Saturday', 'Sunday'];
-          if (fridaySatSunDays.includes(orderDay) && rule.ruleKey === 'standard_dispatch') {
-          } else {
-            skipped++;
-            const r = `Order placed on ${orderDay}, not in allowed days [${conditions.orderDaysFilter.join(', ')}]`;
-            skipReasons[r] = (skipReasons[r] || 0) + 1;
-            continue;
-          }
+          skipped++;
+          const r = `Order placed on ${orderDay}, not in allowed days [${conditions.orderDaysFilter.join(', ')}]`;
+          skipReasons[r] = (skipReasons[r] || 0) + 1;
+          continue;
         }
       }
 
       if (conditions.businessDayDelay !== undefined && conditions.triggerTimeHour !== undefined) {
-        let delay = conditions.businessDayDelay;
-
-        if (rule.ruleKey === 'standard_dispatch') {
-          const fridaySatSunDays = ['Friday', 'Saturday', 'Sunday'];
-          if (fridaySatSunDays.includes(orderDay)) {
-            delay = orderDay === 'Friday' ? 2 : (orderDay === 'Saturday' ? 2 : 1);
-          }
-        }
+        const delay = conditions.businessDayDelay;
 
         if (!isCurrentlyPastTriggerTime(orderCreatedAt, delay, conditions.triggerTimeHour)) {
           skipped++;
