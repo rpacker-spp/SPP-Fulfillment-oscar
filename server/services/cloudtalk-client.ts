@@ -1,4 +1,5 @@
 import { storage } from '../storage';
+import { retryWithBackoff, RetryableError } from '../utils/retry-with-backoff';
 
 /**
  * CloudTalk API Client
@@ -111,8 +112,7 @@ export class CloudTalkApiClient {
     body?: any
   ): Promise<T> {
     const url = `${this.apiUrl}${endpoint}`;
-    
-    // Create Basic Auth header
+
     const credentials = Buffer.from(
       `${this.config.accessKeyId}:${this.config.accessKeySecret}`
     ).toString('base64');
@@ -129,43 +129,60 @@ export class CloudTalkApiClient {
       body: body ? JSON.stringify(body) : undefined
     };
 
-    try {
-      const response = await fetch(url, options);
+    return retryWithBackoff<T>(
+      async () => {
+        const response = await fetch(url, options);
 
-      // Handle rate limiting
-      if (response.status === 429) {
-        const resetTime = response.headers.get('X-CloudTalkAPI-ResetTime');
-        throw new Error(`CloudTalk API rate limit exceeded. Reset at: ${resetTime}`);
-      }
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        let errorData: any = {};
-        try {
-          errorData = JSON.parse(errorText);
-        } catch {
-          errorData = { rawError: errorText };
+        if (response.status === 429) {
+          const resetTime = response.headers.get('X-CloudTalkAPI-ResetTime');
+          const retryAfterMs = resetTime
+            ? Math.max(0, new Date(resetTime).getTime() - Date.now())
+            : 30000;
+          throw new RetryableError(
+            `CloudTalk API rate limit exceeded. Reset at: ${resetTime}`,
+            429,
+            retryAfterMs
+          );
         }
-        
-        console.error('CloudTalk API Error Response:', {
-          status: response.status,
-          statusText: response.statusText,
-          body: errorData,
-          url,
-          method,
-        });
-        
-        throw new Error(
-          `CloudTalk API Error ${response.status}: ${errorData.responseData?.message || errorData.message || errorText || response.statusText}`
-        );
-      }
 
-      const data = await response.json();
-      return data.responseData as T;
-    } catch (error) {
-      console.error(`CloudTalk API request failed: ${method} ${endpoint}`, error);
-      throw error;
-    }
+        if (!response.ok) {
+          const errorText = await response.text();
+          let errorData: any = {};
+          try {
+            errorData = JSON.parse(errorText);
+          } catch {
+            errorData = { rawError: errorText };
+          }
+
+          console.error('CloudTalk API Error Response:', {
+            status: response.status,
+            statusText: response.statusText,
+            body: errorData,
+            url,
+            method,
+          });
+
+          const msg = `CloudTalk API Error ${response.status}: ${errorData.responseData?.message || errorData.message || errorText || response.statusText}`;
+
+          if ([500, 502, 503, 504].includes(response.status)) {
+            throw new RetryableError(msg, response.status);
+          }
+
+          throw new Error(msg);
+        }
+
+        const data = await response.json();
+        return data.responseData as T;
+      },
+      {
+        maxRetries: 3,
+        baseDelayMs: 1000,
+        maxDelayMs: 30000,
+        onRetry: (attempt, error, delayMs) => {
+          console.warn(`⚠️ CloudTalk API retry ${attempt}/3 for ${method} ${endpoint} after ${delayMs}ms: ${error.message}`);
+        },
+      }
+    );
   }
 
   /**
@@ -212,40 +229,50 @@ export class CloudTalkApiClient {
     }
   }
 
-  /**
-   * Create a new contact in CloudTalk
-   */
+  private static sanitizeString(value: string | undefined, maxLength: number = 255): string {
+    if (!value) return '';
+    return value.replace(/[^\w\s@._+\-()]/g, '').trim().substring(0, maxLength);
+  }
+
+  private static sanitizePhoneNumber(phone: string | undefined): string {
+    if (!phone) return '';
+    return phone.replace(/[^\d+]/g, '').substring(0, 20);
+  }
+
+  private static sanitizeEmail(email: string | undefined): string {
+    if (!email) return '';
+    const cleaned = email.trim().toLowerCase().substring(0, 254);
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    return emailRegex.test(cleaned) ? cleaned : '';
+  }
+
   async createContact(contact: CloudTalkContact): Promise<{ id: string }> {
-    const payload: any = {
-      firstname: contact.firstname,
-      lastname: contact.lastname
-    };
+    const firstname = CloudTalkApiClient.sanitizeString(contact.firstname) || 'Unknown';
+    const lastname = CloudTalkApiClient.sanitizeString(contact.lastname) || 'Customer';
+    const phone = CloudTalkApiClient.sanitizePhoneNumber(contact.phone_number);
+    const email = CloudTalkApiClient.sanitizeEmail(contact.email);
+    const company = CloudTalkApiClient.sanitizeString(contact.company);
+    const note = CloudTalkApiClient.sanitizeString(contact.note, 1000);
 
-    if (contact.phone_number) {
-      payload.phone_number = contact.phone_number;
-    }
-    if (contact.email) {
-      payload.email = contact.email;
-    }
-    if (contact.company) {
-      payload.company = contact.company;
-    }
-    if (contact.note) {
-      payload.note = contact.note;
-    }
+    const payload: any = { firstname, lastname };
 
-    // Add custom fields if provided
+    if (phone) payload.phone_number = phone;
+    if (email) payload.email = email;
+    if (company) payload.company = company;
+    if (note) payload.note = note;
+
     if (contact.custom_fields) {
       for (const [key, value] of Object.entries(contact.custom_fields)) {
-        payload[key] = value;
+        payload[key] = typeof value === 'string'
+          ? CloudTalkApiClient.sanitizeString(value)
+          : value;
       }
     }
 
-    console.log('📇 Creating CloudTalk contact:', { name: `${contact.firstname} ${contact.lastname}`, phone: contact.phone_number });
-    
+    console.log('📇 Creating CloudTalk contact:', { name: `${firstname} ${lastname}`, phone });
+
     const result = await this.makeRequest<{ id: string }>('PUT', '/contacts/add.json', payload);
-    
-    // Add tags if provided
+
     if (contact.tags && contact.tags.length > 0 && result.id) {
       await this.addTagsToContact(result.id, contact.tags);
     }

@@ -61,8 +61,9 @@ interface FredSettings {
   syncOrderStatuses: string[];
   dryRunMode: boolean;
   syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
-  orderSweepEnabled?: boolean; // Enable automated order status monitoring
-  usingSecrets?: boolean; // Indicates if API key is stored in Replit Secrets
+  orderSweepEnabled?: boolean;
+  lowStockThreshold?: number;
+  usingSecrets?: boolean;
 }
 
 interface SyncStatus {
@@ -713,6 +714,17 @@ export default function FredIntegration() {
                       max="100"
                       value={settings.batchSize || 10}
                       onChange={(e) => setSettings({ ...settings, batchSize: parseInt(e.target.value) })}
+                    />
+                  </div>
+                  <div>
+                    <Label htmlFor="lowStockThreshold">Low Stock Alert Threshold</Label>
+                    <Input
+                      id="lowStockThreshold"
+                      type="number"
+                      min="0"
+                      max="1000"
+                      value={settings.lowStockThreshold ?? 10}
+                      onChange={(e) => setSettings({ ...settings, lowStockThreshold: parseInt(e.target.value) })}
                     />
                   </div>
                 </div>

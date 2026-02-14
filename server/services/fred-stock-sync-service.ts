@@ -135,8 +135,8 @@ export class FredStockSyncService {
 
       console.log(`✅ Fred stock sync completed: ${processedCount} updates in ${duration}ms`);
 
-      // Check for low stock items
-      const lowStockThreshold = 10; // TODO: Make this configurable
+      const settings = await storage.getFredSyncSettings();
+      const lowStockThreshold = settings?.lowStockThreshold ?? 10;
       const lowStockItems = await storage.getFredLowStockItems(lowStockThreshold);
       if (lowStockItems.length > 0) {
         console.log(`⚠️ ${lowStockItems.length} items are low on stock (below ${lowStockThreshold})`);
