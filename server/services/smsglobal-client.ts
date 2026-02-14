@@ -80,22 +80,61 @@ export class SMSGlobalClient {
     return `MAC id="${this.config.apiKey}", ts="${timestamp}", nonce="${nonce}", mac="${mac}"`;
   }
 
-  private normalizePhoneNumber(phone: string): string {
-    let cleaned = phone.replace(/[\s\-\(\)\.]/g, '');
-    
+  /**
+   * Normalise and validate an Australian mobile number for SMSGlobal.
+   * Returns the number as digits-only in international format (e.g. "61412345678")
+   * or an empty string if the number is invalid / not a mobile.
+   *
+   * Valid Australian mobile: 04XX XXX XXX  →  614XXXXXXXX (11 digits)
+   * Rejected: landlines (02/03/07/08), wrong length, garbage data.
+   */
+  normalizeAndValidatePhone(phone: string): { number: string; error?: string } {
+    if (!phone || !phone.trim()) {
+      return { number: '', error: 'Empty phone number' };
+    }
+
+    let cleaned = phone.replace(/[\s\-\(\)\.\/,]/g, '');
+
+    if (cleaned.startsWith('0011')) {
+      cleaned = cleaned.substring(4);
+    } else if (cleaned.startsWith('00') && !cleaned.startsWith('004')) {
+      cleaned = cleaned.substring(2);
+    }
+
     if (cleaned.startsWith('+')) {
       cleaned = cleaned.substring(1);
     }
-    
+
+    cleaned = cleaned.replace(/\D/g, '');
+
     if (cleaned.startsWith('0')) {
       cleaned = '61' + cleaned.substring(1);
     }
-    
-    if (!cleaned.startsWith('61') && cleaned.length === 9) {
+
+    if (!cleaned.startsWith('61') && cleaned.length === 9 && cleaned.startsWith('4')) {
       cleaned = '61' + cleaned;
     }
-    
-    return cleaned;
+
+    if (!cleaned.startsWith('61')) {
+      return { number: '', error: `Not an Australian number (does not start with 61): ${phone}` };
+    }
+
+    const AU_LANDLINE_PREFIXES = ['612', '613', '617', '618'];
+    for (const prefix of AU_LANDLINE_PREFIXES) {
+      if (cleaned.startsWith(prefix)) {
+        return { number: '', error: `Landline number rejected (area code ${prefix.substring(1)}): ${phone}` };
+      }
+    }
+
+    if (!cleaned.startsWith('614')) {
+      return { number: '', error: `Not an Australian mobile (expected 614X): ${phone}` };
+    }
+
+    if (cleaned.length !== 11) {
+      return { number: '', error: `Invalid length (got ${cleaned.length} digits, expected 11): ${phone}` };
+    }
+
+    return { number: cleaned };
   }
 
   async sendSMS(params: SendSMSParams): Promise<{
@@ -106,8 +145,14 @@ export class SMSGlobalClient {
   }> {
     const uri = '/v2/sms';
     const url = `https://${this.apiHost}${uri}`;
-    
-    const normalizedDestination = this.normalizePhoneNumber(params.destination);
+
+    const validation = this.normalizeAndValidatePhone(params.destination);
+    if (!validation.number) {
+      console.warn(`📱 SMSGlobal: Skipping SMS — ${validation.error}`);
+      return { success: false, error: validation.error };
+    }
+
+    const normalizedDestination = validation.number;
     const origin = params.origin || this.config.defaultOrigin;
     
     // SMSGlobal REST API v2 uses JSON payload

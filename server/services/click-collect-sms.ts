@@ -95,9 +95,25 @@ export class ClickCollectSMSService {
     }
 
     try {
-      const normalizedPhone = this.normalizePhoneNumber(phoneNumber);
-      
-      console.log(`📱 SMS DEBUG: recipient=${normalizedPhone}, sender=${this.senderId}`);
+      const validation = this.smsClient.normalizeAndValidatePhone(phoneNumber);
+      if (!validation.number) {
+        console.warn(`📱 SMS skipped for order ${orderId || 'unknown'}: ${validation.error}`);
+        if (orderId) {
+          await storage.createClickCollectSmsLog({
+            orderId,
+            templateId: templateId || null,
+            phoneNumber,
+            message,
+            status: 'failed',
+            provider: 'smsglobal',
+            errorMessage: validation.error || 'Invalid phone number',
+          });
+        }
+        return { success: false, message: validation.error || 'Invalid phone number' };
+      }
+
+      const normalizedPhone = validation.number;
+      console.log(`📱 SMS sending to ${normalizedPhone} (from raw: ${phoneNumber}), sender=${this.senderId}`);
 
       const result = await this.smsClient.sendSMS({
         destination: normalizedPhone,
@@ -344,19 +360,6 @@ export class ClickCollectSMSService {
       .replace(/\{storeName\}/g, 'Super Pharmacy Plus');
   }
 
-  private normalizePhoneNumber(phone: string): string {
-    let normalized = phone.replace(/\D/g, '');
-
-    if (normalized.startsWith('0')) {
-      normalized = '+61' + normalized.substring(1);
-    } else if (normalized.startsWith('61')) {
-      normalized = '+' + normalized;
-    } else if (!normalized.startsWith('+')) {
-      normalized = '+61' + normalized;
-    }
-
-    return normalized;
-  }
 
   async sendManualSMS(
     orderId: number,
