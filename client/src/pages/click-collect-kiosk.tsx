@@ -43,7 +43,6 @@ import {
 import { format } from 'date-fns';
 import {
   type ClickCollectOrder,
-  type OrderDetails,
   type Activity,
   type SmsLog,
   statusColors,
@@ -81,11 +80,6 @@ export default function ClickCollectKiosk() {
     queryKey: ['/api/click-collect/orders'],
   });
 
-  const { data: orderDetailsMap = {} } = useQuery<Record<string, OrderDetails>>({
-    queryKey: ['/api/click-collect/order-details'],
-    enabled: orders.length > 0 || searchResults.length > 0,
-    staleTime: 5 * 60 * 1000,
-  });
 
   const { data: activities = [] } = useQuery<Activity[]>({
     queryKey: ['/api/click-collect/activities', viewingLogsOrderId],
@@ -546,7 +540,6 @@ export default function ClickCollectKiosk() {
           ) : (
             <Accordion type="single" collapsible className="w-full">
               {filteredOrdersToFulfill.map((order) => {
-                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
                 return (
                   <AccordionItem key={order.id} value={`fulfill-${order.id}`} className="border rounded-lg mb-3 px-4">
                     <AccordionTrigger className="hover:no-underline py-3">
@@ -578,7 +571,7 @@ export default function ClickCollectKiosk() {
                     </AccordionTrigger>
                     <AccordionContent>
                       <div className="space-y-4 pt-2">
-                        <ClickCollectProductTable orderDetails={orderDetails} />
+                        <ClickCollectProductTable onDemand bigcommerceOrderId={order.bigcommerceOrderId} />
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                           <div className="flex items-center gap-2 text-gray-700">
@@ -671,7 +664,6 @@ export default function ClickCollectKiosk() {
           ) : (
             <Accordion type="single" collapsible className="w-full">
               {filteredReadyOrders.map((order) => {
-                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
                 return (
                   <AccordionItem key={order.id} value={`ready-${order.id}`} className="border rounded-lg mb-3 px-4">
                     <AccordionTrigger className="hover:no-underline py-3">
@@ -709,7 +701,7 @@ export default function ClickCollectKiosk() {
                     </AccordionTrigger>
                     <AccordionContent>
                       <div className="space-y-4 pt-2">
-                        <ClickCollectProductTable orderDetails={orderDetails} />
+                        <ClickCollectProductTable onDemand bigcommerceOrderId={order.bigcommerceOrderId} />
 
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
                           <div className="flex items-center gap-2 text-gray-700">
@@ -803,7 +795,6 @@ export default function ClickCollectKiosk() {
           ) : (
             <Accordion type="single" collapsible className="w-full">
               {filteredCompletedOrders.map((order) => {
-                const orderDetails = orderDetailsMap[order.bigcommerceOrderId];
                 return (
                   <AccordionItem key={order.id} value={`completed-${order.id}`} className="border rounded-lg mb-3 px-4">
                     <AccordionTrigger className="hover:no-underline py-3">
@@ -835,7 +826,7 @@ export default function ClickCollectKiosk() {
                     </AccordionTrigger>
                     <AccordionContent>
                       <div className="space-y-4 pt-2">
-                        <ClickCollectProductTable orderDetails={orderDetails} />
+                        <ClickCollectProductTable onDemand bigcommerceOrderId={order.bigcommerceOrderId} />
 
                         <div className="flex items-center justify-between pt-2">
                           <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white`}>
@@ -890,35 +881,7 @@ export default function ClickCollectKiosk() {
               </div>
 
               {/* Order Items */}
-              {orderDetailsMap[selectedOrder.bigcommerceOrderId]?.products && (
-                <div className="border rounded overflow-hidden">
-                  <div className="bg-gray-100 px-2 py-1 text-xs font-medium">
-                    Order Items ({orderDetailsMap[selectedOrder.bigcommerceOrderId].products.length})
-                  </div>
-                  <div className="divide-y max-h-40 overflow-y-auto">
-                    {orderDetailsMap[selectedOrder.bigcommerceOrderId].products.map((product) => (
-                      <div key={product.id} className="p-2 grid grid-cols-[1fr,auto,auto] gap-2 text-xs">
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">{product.name}</div>
-                          <div className="text-gray-500">SKU: {product.sku}</div>
-                        </div>
-                        <div className="text-right text-gray-600">
-                          Qty: {product.quantity}
-                        </div>
-                        <div className="text-right font-medium">
-                          ${parseFloat(product.total_inc_tax).toFixed(2)}
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                  <div className="bg-gray-50 px-2 py-1 flex justify-between items-center text-sm font-bold border-t">
-                    <span>Total:</span>
-                    <span className="text-green-600">
-                      ${parseFloat(orderDetailsMap[selectedOrder.bigcommerceOrderId].total_inc_tax).toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-              )}
+              <ClickCollectProductTable onDemand bigcommerceOrderId={selectedOrder.bigcommerceOrderId} />
 
               {/* Compact Form Fields */}
               <div className="space-y-2">

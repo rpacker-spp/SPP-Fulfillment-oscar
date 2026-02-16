@@ -18558,6 +18558,114 @@ ${urls}`
     }
   });
 
+  // Get single order details by BigCommerce order ID (local DB first, BigCommerce API fallback)
+  app.get('/api/click-collect/order-details/:bigcommerceOrderId', isAuthenticated, async (req, res) => {
+    try {
+      const { bigcommerceOrderId } = req.params;
+
+      const localOrder = await storage.getOrderByBigCommerceId(bigcommerceOrderId);
+      if (localOrder && localOrder.items && Array.isArray(localOrder.items) && localOrder.items.length > 0) {
+        return res.json({
+          id: parseInt(bigcommerceOrderId),
+          total_inc_tax: localOrder.totalIncTax || '0',
+          items_total: localOrder.items?.length || 0,
+          products: localOrder.items || [],
+          status_id: (localOrder as any).statusId || 0,
+          status: localOrder.orderStatus || 'Unknown',
+          payment_method: localOrder.paymentMethod || 'N/A',
+          shipping_first_name: localOrder.shippingFirstName || '',
+          shipping_last_name: localOrder.shippingLastName || '',
+          shipping_company: localOrder.shippingCompany || '',
+        });
+      }
+
+      const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+      const apiPath = process.env.BIGCOMMERCE_API_PATH;
+
+      if (!clientId || !accessToken || !apiPath) {
+        return res.status(404).json({ message: 'Order not found locally and BigCommerce credentials not configured' });
+      }
+
+      const v2Path = apiPath.replace('/v3/', '/v2/');
+      const headers = {
+        'X-Auth-Client': clientId,
+        'X-Auth-Token': accessToken,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json',
+      };
+
+      const [orderResponse, productsResponse] = await Promise.all([
+        fetch(`${v2Path}orders/${bigcommerceOrderId}`, { headers }),
+        fetch(`${v2Path}orders/${bigcommerceOrderId}/products`, { headers }),
+      ]);
+
+      if (!orderResponse.ok) {
+        return res.status(404).json({ message: 'Order not found in BigCommerce' });
+      }
+
+      const orderData = await orderResponse.json();
+      let products: any[] = [];
+      if (productsResponse.ok) {
+        products = await productsResponse.json();
+      }
+
+      let shippingFirstName = '';
+      let shippingLastName = '';
+      let shippingCompany = '';
+
+      const shippingAddr = orderData.shipping_addresses?.url
+        ? null
+        : (Array.isArray(orderData.shipping_addresses) ? orderData.shipping_addresses[0] : null);
+
+      if (shippingAddr) {
+        shippingFirstName = shippingAddr.first_name || '';
+        shippingLastName = shippingAddr.last_name || '';
+        shippingCompany = shippingAddr.company || '';
+      } else {
+        try {
+          const shippingResponse = await fetch(
+            `${v2Path}orders/${bigcommerceOrderId}/shipping_addresses`,
+            { headers }
+          );
+          if (shippingResponse.ok) {
+            const shippingData = await shippingResponse.json();
+            if (Array.isArray(shippingData) && shippingData.length > 0) {
+              shippingFirstName = shippingData[0].first_name || '';
+              shippingLastName = shippingData[0].last_name || '';
+              shippingCompany = shippingData[0].company || '';
+            }
+          }
+        } catch (shippingError) {
+          console.error(`Error fetching shipping for order ${bigcommerceOrderId}:`, shippingError);
+        }
+      }
+
+      res.json({
+        id: parseInt(bigcommerceOrderId),
+        total_inc_tax: orderData.total_inc_tax || '0',
+        items_total: products.length,
+        products: products.map((p: any) => ({
+          id: p.id,
+          name: p.name,
+          quantity: p.quantity,
+          base_price: p.base_price || '0',
+          total_inc_tax: p.total_inc_tax || '0',
+          sku: p.sku || '',
+        })),
+        status_id: orderData.status_id || 0,
+        status: orderData.status || 'Unknown',
+        payment_method: orderData.payment_method || 'N/A',
+        shipping_first_name: shippingFirstName,
+        shipping_last_name: shippingLastName,
+        shipping_company: shippingCompany,
+      });
+    } catch (error) {
+      console.error('Error fetching single order details:', error);
+      res.status(500).json({ message: 'Failed to fetch order details' });
+    }
+  });
+
   // Get single Click & Collect order
   app.get('/api/click-collect/orders/:id', isAuthenticated, async (req, res) => {
     try {

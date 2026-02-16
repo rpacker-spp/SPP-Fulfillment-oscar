@@ -1,6 +1,7 @@
-import { memo } from 'react';
+import { memo, useState, useCallback } from 'react';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -30,6 +31,8 @@ import {
   Clock,
   Send,
   AlertCircle,
+  FileText,
+  RefreshCw,
 } from 'lucide-react';
 import { format } from 'date-fns';
 
@@ -114,14 +117,12 @@ export const statusLabels: Record<string, string> = {
 };
 
 interface ClickCollectProductTableProps {
-  orderDetails: OrderDetails | undefined;
+  orderDetails?: OrderDetails | undefined;
+  bigcommerceOrderId?: string;
+  onDemand?: boolean;
 }
 
-export const ClickCollectProductTable = memo(function ClickCollectProductTable({ orderDetails }: ClickCollectProductTableProps) {
-  if (!orderDetails?.products || orderDetails.products.length === 0) {
-    return <p className="text-sm text-gray-500 py-2">No product details available</p>;
-  }
-
+function ProductDetailsTable({ orderDetails }: { orderDetails: OrderDetails }) {
   return (
     <div className="border rounded overflow-hidden">
       <Table>
@@ -152,6 +153,78 @@ export const ClickCollectProductTable = memo(function ClickCollectProductTable({
       </Table>
     </div>
   );
+}
+
+export const ClickCollectProductTable = memo(function ClickCollectProductTable({ orderDetails, bigcommerceOrderId, onDemand }: ClickCollectProductTableProps) {
+  const [loadedDetails, setLoadedDetails] = useState<OrderDetails | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchOrderDetails = useCallback(async () => {
+    if (!bigcommerceOrderId) return;
+    setIsLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(`/api/click-collect/order-details/${bigcommerceOrderId}`);
+      if (!response.ok) {
+        throw new Error('Failed to fetch order details');
+      }
+      const data = await response.json();
+      setLoadedDetails(data);
+    } catch (err: any) {
+      setError(err.message || 'Failed to load order details');
+    } finally {
+      setIsLoading(false);
+    }
+  }, [bigcommerceOrderId]);
+
+  if (onDemand && bigcommerceOrderId) {
+    if (loadedDetails?.products && loadedDetails.products.length > 0) {
+      return <ProductDetailsTable orderDetails={loadedDetails} />;
+    }
+
+    if (isLoading) {
+      return (
+        <div className="flex items-center justify-center py-4 text-gray-500">
+          <RefreshCw className="h-4 w-4 animate-spin mr-2" />
+          Loading order details...
+        </div>
+      );
+    }
+
+    if (error) {
+      return (
+        <div className="flex items-center gap-2 py-2 text-sm text-red-500">
+          <AlertCircle className="h-4 w-4" />
+          {error}
+          <Button variant="outline" size="sm" onClick={fetchOrderDetails} className="ml-2">
+            Retry
+          </Button>
+        </div>
+      );
+    }
+
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={(e) => {
+          e.stopPropagation();
+          fetchOrderDetails();
+        }}
+        className="w-full"
+      >
+        <FileText className="h-4 w-4 mr-2" />
+        Show Order Details
+      </Button>
+    );
+  }
+
+  if (!orderDetails?.products || orderDetails.products.length === 0) {
+    return <p className="text-sm text-gray-500 py-2">No product details available</p>;
+  }
+
+  return <ProductDetailsTable orderDetails={orderDetails} />;
 });
 
 interface OrderLogsDialogProps {
