@@ -92,16 +92,6 @@ export async function fetchBigCommerceOrder(orderId: string): Promise<BigCommerc
   const accessToken = getAccessToken();
   
   if (!storeHash || !accessToken) {
-    console.error('❌ BigCommerce credentials missing:', {
-      hasStoreHash: !!storeHash,
-      hasAccessToken: !!accessToken,
-      envVars: {
-        BIGCOMMERCE_STORE_HASH: !!process.env.BIGCOMMERCE_STORE_HASH,
-        BC_STORE_HASH: !!process.env.BC_STORE_HASH,
-        BIGCOMMERCE_API_PATH: !!process.env.BIGCOMMERCE_API_PATH,
-        BIGCOMMERCE_ACCESS_TOKEN: !!process.env.BIGCOMMERCE_ACCESS_TOKEN
-      }
-    });
     throw new Error('BigCommerce API credentials not configured');
   }
   
