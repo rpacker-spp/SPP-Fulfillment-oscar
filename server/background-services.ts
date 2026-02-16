@@ -206,7 +206,6 @@ export async function bootstrapBackgroundServices(): Promise<void> {
     console.log(`     - BIGCOMMERCE_STORE_HASH: ${process.env.BIGCOMMERCE_STORE_HASH ? '✅' : '❌'}`);
     console.log(`     - BC_STORE_HASH: ${process.env.BC_STORE_HASH ? '✅' : '❌'}`);
     console.log(`     - BIGCOMMERCE_API_PATH: ${process.env.BIGCOMMERCE_API_PATH ? '✅' : '❌'}`);
-    console.log(`     - BIGCOMMERCE_ACCESS_TOKEN: ${process.env.BIGCOMMERCE_ACCESS_TOKEN ? '✅' : '❌'}`);
     
     if (!validation.isValid) {
       console.error('❌ BigCommerce credentials incomplete! Missing:', validation.missingFields.join(', '));
