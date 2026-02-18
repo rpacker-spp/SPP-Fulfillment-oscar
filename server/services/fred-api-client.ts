@@ -125,7 +125,10 @@ export class FredApiClient {
         const response = await fetch(url, requestOptions);
         
         if (!response.ok) {
-          const errorData = await response.json().catch(() => ({})) as FredErrorResponse;
+          const errorText = await response.text().catch(() => '');
+          let errorData: FredErrorResponse = {};
+          try { errorData = JSON.parse(errorText); } catch {}
+          console.error(`Fred API ${response.status} response body:`, errorText);
           throw new Error(
             `Fred API Error ${response.status}: ${errorData.detail || errorData.title || response.statusText}`
           );

@@ -33,8 +33,9 @@ router.post('/admin/fred/test-order/:orderId', async (req, res) => {
       return res.json({ mode: 'blocked', ...payload });
     }
     
-    const syncResult = await fredOrderSyncService.syncOrder(orderId, false);
-    return res.json({ mode: 'sent', ...syncResult });
+    const dryRun = req.body?.dryRun === true;
+    const syncResult = await fredOrderSyncService.syncOrder(orderId, dryRun);
+    return res.json({ mode: dryRun ? 'dry_run' : 'sent', ...syncResult });
   } catch (error) {
     console.error('Error in test order endpoint:', error);
     res.status(500).json({ error: String(error) });

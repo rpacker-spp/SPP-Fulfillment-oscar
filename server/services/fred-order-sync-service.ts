@@ -48,23 +48,19 @@ export class FredOrderSyncService {
         ? await this.transformOrderItemsTestMode(order.items)
         : await this.transformOrderItems(order.items);
 
-      // Add shipping as a line item with SKU "webshipping" - Always 10% GST
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        // Shipping always has 10% GST (1/11 of inclusive price)
-        const shippingGST = shippingCostIncTax / 11;
-        const shippingExTax = shippingCostIncTax - shippingGST;
+        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
         
         transformedLines.push({
           barcode: 'webshipping',
           qty: 1,
-          price: shippingExTax,
+          price: Math.round(shippingCostIncTax * 100) / 100,
           tax: shippingGST
         });
       }
 
-      // If there are unmapped SKUs and not in test mode, return them
       if (unmappedSkus.length > 0 && !testMode) {
         return {
           success: false,
@@ -80,11 +76,8 @@ export class FredOrderSyncService {
       }
 
       // Calculate totals
-      const subtotal = transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0);
-      const totalTax = transformedLines.reduce((sum, line) => sum + line.tax, 0);
-      const total = subtotal + totalTax;
+      const total = Math.round(transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0) * 100) / 100;
 
-      // Prepare the POS sale data
       const saleData = {
         referenceNumber: `BC-${orderId}`,
         comment: `BigCommerce Order #${orderId}`,
@@ -143,23 +136,19 @@ export class FredOrderSyncService {
       // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
-      // Add shipping as a line item with SKU "webshipping" - Always 10% GST
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        // Shipping always has 10% GST (1/11 of inclusive price)
-        const shippingGST = shippingCostIncTax / 11;
-        const shippingExTax = shippingCostIncTax - shippingGST;
+        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
         
         transformedLines.push({
           barcode: 'webshipping',
           qty: 1,
-          price: shippingExTax,
+          price: Math.round(shippingCostIncTax * 100) / 100,
           tax: shippingGST
         });
       }
 
-      // If there are unmapped SKUs, queue for manual review
       if (unmappedSkus.length > 0) {
         await this.queueForManualReview(order, unmappedSkus);
         
@@ -178,18 +167,14 @@ export class FredOrderSyncService {
         };
       }
 
-      // Calculate totals (including shipping)
-      const subtotal = transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0);
-      const totalTax = transformedLines.reduce((sum, line) => sum + line.tax, 0);
-      const total = subtotal + totalTax;
+      const total = Math.round(transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0) * 100) / 100;
 
-      // Prepare the POS sale data
       const saleData = {
         referenceNumber: `BC-${orderId}`,
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'ECOM', // E-commerce tender type
+          tender: 'ECOM',
           value: total
         }]
       };
@@ -307,17 +292,18 @@ export class FredOrderSyncService {
         continue;
       }
 
-      // Calculate tax (assuming GST-inclusive pricing)
-      const priceIncTax = parseFloat(item.price_inc_tax || item.base_price || 0);
-      const priceExTax = parseFloat(item.price_ex_tax || priceIncTax / 1.1); // Assume 10% GST
-      const taxAmount = priceIncTax - priceExTax;
+      const totalIncTax = parseFloat(item.total_inc_tax || 0);
+      const totalExTax = parseFloat(item.total_ex_tax || 0);
+      const itemTax = totalIncTax - totalExTax;
+      const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
+      const taxPerUnit = Math.round((itemTax / item.quantity) * 10000) / 10000;
 
       transformedLines.push({
         hqId: fredItem.hqId || undefined,
         barcode: mapping.fredBarcode || fredItem.barcode || undefined,
         qty: item.quantity,
-        price: priceExTax,
-        tax: taxAmount,
+        price: priceIncTax,
+        tax: taxPerUnit,
         scriptNumber: fredItem.scriptNumber || undefined
       });
     }
@@ -349,31 +335,27 @@ export class FredOrderSyncService {
       const mapping = await storage.getFredSkuMapping(sku);
       const fredItem = mapping?.fredItemId ? await storage.getFredItemById(mapping.fredItemId) : null;
       
-      // Calculate tax from BigCommerce data
       const totalIncTax = parseFloat(item.total_inc_tax || 0);
       const totalExTax = parseFloat(item.total_ex_tax || 0);
       const itemTax = totalIncTax - totalExTax;
-      const priceExTax = totalExTax / item.quantity;
-      const taxPerUnit = itemTax / item.quantity;
+      const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
+      const taxPerUnit = Math.round((itemTax / item.quantity) * 10000) / 10000;
 
       if (!mapping || !fredItem) {
-        // Track unmapped SKU
         unmappedSkus.push(sku);
         
-        // Create mock Fred item for testing
         transformedLines.push({
-          barcode: sku, // Use BigCommerce SKU as barcode in test mode
+          barcode: sku,
           qty: item.quantity,
-          price: priceExTax,
+          price: priceIncTax,
           tax: taxPerUnit
         });
       } else {
-        // Use actual mapped item
         transformedLines.push({
           hqId: fredItem.hqId || undefined,
           barcode: mapping.fredBarcode || fredItem.barcode || sku,
           qty: item.quantity,
-          price: priceExTax,
+          price: priceIncTax,
           tax: taxPerUnit,
           scriptNumber: fredItem.scriptNumber || undefined
         });
