@@ -12,6 +12,46 @@ import { FredApiClient } from '../services/fred-api-client';
 
 const router = Router();
 
+// Internal test endpoint for item sync (localhost only, temporary)
+router.post('/admin/fred/sync/test-items', async (req, res) => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const ip = req.ip || req.socket.remoteAddress;
+  if (forwarded || (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1')) {
+    return res.status(403).json({ error: 'Localhost only' });
+  }
+  try {
+    const limit = req.body?.limit ? parseInt(req.body.limit, 10) : 50;
+    console.log(`🧪 Test item sync triggered with limit: ${limit}`);
+    const result = await fredItemSyncService.syncItems(true, limit);
+    res.json(result);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Unknown error';
+    res.status(500).json({ error: msg });
+  }
+});
+
+// Internal test endpoint to fetch a single item by itemId from Fred API (localhost only, temporary)
+router.get('/admin/fred/test-item/:itemId', async (req, res) => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const ip = req.ip || req.socket.remoteAddress;
+  if (forwarded || (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1')) {
+    return res.status(403).json({ error: 'Localhost only' });
+  }
+  try {
+    const itemId = parseInt(req.params.itemId, 10);
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) return res.status(500).json({ error: 'No Fred settings' });
+    const client = FredApiClient.fromSettings(settings);
+    if (!client) return res.status(500).json({ error: 'Fred API client not initialized' });
+    console.log(`🧪 Fetching single Fred item by itemId: ${itemId}`);
+    const response = await client.getItemsAsync({ itemId });
+    res.json(response);
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : 'Unknown error';
+    res.status(500).json({ error: msg });
+  }
+});
+
 // Get Fred settings
 router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
@@ -111,12 +151,13 @@ router.get('/admin/fred/sync-status', requirePermission('admin:manage_integratio
 // Manual sync trigger
 router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const { dataType } = req.body;
+    const { dataType, limit } = req.body;
+    const itemLimit = limit ? parseInt(limit, 10) : undefined;
     
     let result;
     switch (dataType.toLowerCase()) {
       case 'items':
-        result = await fredItemSyncService.syncItems(true);
+        result = await fredItemSyncService.syncItems(true, itemLimit);
         break;
       case 'stock':
         result = await fredStockSyncService.syncStockLevels(true);

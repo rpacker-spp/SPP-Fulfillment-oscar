@@ -1546,35 +1546,41 @@ export const fredSyncStatus = pgTable("fred_sync_status", {
 // Fred items/products
 export const fredItems = pgTable("fred_items", {
   id: serial("id").primaryKey(),
-  itemId: integer("item_id").notNull(), // Fred internal ID
-  hqId: integer("hq_id"), // Fred HQ ID
+  itemId: integer("item_id").notNull(), // Fred internal ID (= BigCommerce SKU)
+  hqId: integer("hq_id"), // Fred HQ ID (appCatHqId) for cross-store identification
+  code: text("code"), // Fred internal product code
   barcode: text("barcode"),
-  sku: text("sku"),
+  sku: text("sku"), // BigCommerce SKU (= itemId as string)
   itemName: text("item_name"),
   description: text("description"),
   categoryId: integer("category_id"),
   departmentId: integer("department_id"),
   supplierId: integer("supplier_id"),
   
-  // Pricing
   retailPrice: numeric("retail_price"),
   costPrice: numeric("cost_price"),
   taxAmount: numeric("tax_amount"),
+  rrp: numeric("rrp"),
+  salePrice: numeric("sale_price"),
+  taxType: text("tax_type"),
   
-  // Stock
   stockOnHand: numeric("stock_on_hand").default("0"),
   reservedStock: numeric("reserved_stock").default("0"),
   availableStock: numeric("available_stock").default("0"),
   minimumStock: numeric("minimum_stock"),
   maximumStock: numeric("maximum_stock"),
+  quantityCommitted: numeric("quantity_committed"),
+  quantityOnOrder: numeric("quantity_on_order"),
   
-  // Status
   isActive: boolean("is_active").default(true),
-  isScript: boolean("is_script").default(false), // Prescription item
+  doNotOrder: boolean("do_not_order").default(false),
+  managedProduct: boolean("managed_product").default(false),
+  isScript: boolean("is_script").default(false),
   scriptNumber: integer("script_number"),
   
-  // Metadata
+  lastReceived: timestamp("last_received"),
   fredModifiedDate: timestamp("fred_modified_date"),
+  fredCreatedDate: timestamp("fred_created_date"),
   syncedAt: timestamp("synced_at").defaultNow().notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
@@ -1582,7 +1588,8 @@ export const fredItems = pgTable("fred_items", {
   itemIdIdx: uniqueIndex("fred_items_item_id_idx").on(table.itemId),
   barcodeIdx: index("fred_items_barcode_idx").on(table.barcode),
   skuIdx: index("fred_items_sku_idx").on(table.sku),
-  hqIdIdx: index("fred_items_hq_id_idx").on(table.hqId)
+  hqIdIdx: index("fred_items_hq_id_idx").on(table.hqId),
+  codeIdx: index("fred_items_code_idx").on(table.code)
 }));
 
 // Fred suppliers

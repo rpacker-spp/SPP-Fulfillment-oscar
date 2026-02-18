@@ -16,7 +16,7 @@ export class FredItemSyncService {
    */
   async initialize(): Promise<void> {
     const settings = await storage.getFredSyncSettings();
-    if (settings && settings.fredApiKey) {
+    if (settings) {
       this.apiClient = FredApiClient.fromSettings(settings);
     }
   }
@@ -24,7 +24,7 @@ export class FredItemSyncService {
   /**
    * Perform a full or incremental sync of Fred items
    */
-  async syncItems(forceFullSync = false): Promise<{
+  async syncItems(forceFullSync = false, limit?: number): Promise<{
     success: boolean;
     itemsProcessed: number;
     error?: string;
@@ -73,8 +73,18 @@ export class FredItemSyncService {
         throw new Error('Invalid response from Fred API');
       }
 
-      const items = response.data;
+      let items = response.data;
       console.log(`📊 Received ${items.length} items from Fred`);
+
+      if (items.length > 0) {
+        console.log(`🔍 Sample Fred item keys: ${JSON.stringify(Object.keys(items[0]))}`);
+        console.log(`🔍 Sample Fred item data: ${JSON.stringify(items[0])}`);
+      }
+
+      if (limit && limit > 0 && items.length > limit) {
+        console.log(`🔒 Limiting sync to first ${limit} items (out of ${items.length})`);
+        items = items.slice(0, limit);
+      }
 
       // Process items in batches to avoid memory issues
       const batchSize = 100;
@@ -84,33 +94,33 @@ export class FredItemSyncService {
         const batch = items.slice(i, i + batchSize);
         
         // Transform Fred API items to our database format
+        // Fred API fields: itemId, appCatHqId, code, name, price, stock, salePrice,
+        // barcode, taxType, departmentId, categoryId, inActive, cost, rrp,
+        // primarySupplierId, doNotOrder, reorderPoint, restockLevel,
+        // quantityCommitted, quantityOnOrder, createdDate, modifiedDate
         const transformedItems: Partial<FredItem>[] = batch.map(item => ({
           itemId: item.itemId,
-          hqId: item.appCatHqId || item.hqId,
-          barcode: item.barcode || item.barcodes?.[0], // Handle multiple barcodes
-          sku: item.sku || item.reorderNumber,
-          itemName: item.itemName || item.description,
-          description: item.description,
+          hqId: item.appCatHqId,
+          barcode: item.barcode,
+          sku: item.code,
+          itemName: item.name,
+          description: item.name,
           categoryId: item.categoryId,
           departmentId: item.departmentId,
-          supplierId: item.primarySupplierId || item.supplierId,
+          supplierId: item.primarySupplierId,
           
-          // Pricing
-          retailPrice: item.retailPrice?.toString(),
-          costPrice: item.costPrice?.toString(),
-          taxAmount: item.taxAmount?.toString(),
+          retailPrice: item.price?.toString(),
+          costPrice: item.cost?.toString(),
+          taxAmount: item.rrp?.toString(),
           
-          // Stock (will be updated by stock sync service)
           stockOnHand: item.stock?.toString() || "0",
-          minimumStock: item.minimumStock?.toString(),
-          maximumStock: item.maximumStock?.toString(),
+          minimumStock: item.reorderPoint?.toString(),
+          maximumStock: item.restockLevel?.toString(),
           
-          // Status
-          isActive: item.isActive !== false,
-          isScript: item.isScript || false,
-          scriptNumber: item.scriptNumber,
+          isActive: !item.inActive,
+          isScript: false,
+          scriptNumber: null,
           
-          // Metadata
           fredModifiedDate: item.modifiedDate ? new Date(item.modifiedDate) : undefined,
           syncedAt: new Date()
         }));
@@ -198,9 +208,9 @@ export class FredItemSyncService {
         const batch = items.slice(i, i + batchSize);
         const priceUpdates: Partial<FredItem>[] = batch.map((item: any) => ({
           itemId: item.itemId,
-          retailPrice: item.retailPrice?.toString(),
-          costPrice: item.costPrice?.toString(),
-          taxAmount: item.taxAmount?.toString(),
+          retailPrice: item.price?.toString(),
+          costPrice: item.cost?.toString(),
+          taxAmount: item.rrp?.toString(),
           syncedAt: new Date()
         }));
 

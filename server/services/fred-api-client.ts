@@ -168,21 +168,56 @@ export class FredApiClient {
       ? `${endpoint}?${queryParams.toString()}`
       : endpoint;
 
-    // Step 1: Initiate async request
-    const asyncResponse = await this.makeRequest<FredAsyncResponse>(
-      'GET',
-      fullEndpoint,
-      undefined,
-      options
-    );
-
-    if (!asyncResponse.responseId) {
-      throw new Error('No responseId received from Fred API async request');
+    // Step 1: Initiate async request (returns plain text responseId, not JSON)
+    const url = `${this.config.apiUrl}${fullEndpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json; charset=utf-8',
+    };
+    if (this.config.subscriptionKey) {
+      headers['Ocp-Apim-Subscription-Key'] = this.config.subscriptionKey;
     }
+    if (this.config.apiKey) {
+      headers['FredApiKey'] = this.config.apiKey;
+    }
+
+    const maxRetries = options?.maxRetries || this.defaultOptions.maxRetries!;
+    let responseId: string | null = null;
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(url, { method: 'GET', headers });
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => '');
+          throw new Error(`Fred API Error ${response.status}: ${errorText || response.statusText}`);
+        }
+        const text = await response.text();
+        // Try parsing as JSON first, fall back to plain text responseId
+        try {
+          const json = JSON.parse(text);
+          responseId = json.responseId || text.trim();
+        } catch {
+          responseId = text.trim();
+        }
+        break;
+      } catch (error) {
+        lastError = error as Error;
+        console.error(`Fred async initiate attempt ${attempt + 1} failed:`, error);
+        if (attempt < maxRetries) {
+          await this.sleep(Math.min(1000 * Math.pow(2, attempt), 10000));
+        }
+      }
+    }
+
+    if (!responseId) {
+      throw lastError || new Error('No responseId received from Fred API async request');
+    }
+
+    console.log(`🔑 Fred async responseId: ${responseId}`);
 
     // Step 2: Poll for results
     return await this.pollForResponse<T>(
-      asyncResponse.responseId,
+      responseId,
       endpoint.replace('-async', '-response'),
       options
     );

@@ -12,7 +12,7 @@ export class FredSupplierSyncService {
 
   async initialize(): Promise<void> {
     const settings = await storage.getFredSyncSettings();
-    if (settings && settings.fredApiKey) {
+    if (settings) {
       this.apiClient = FredApiClient.fromSettings(settings);
     }
   }
