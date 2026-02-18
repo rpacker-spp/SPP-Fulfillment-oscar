@@ -12,6 +12,35 @@ import { FredApiClient } from '../services/fred-api-client';
 
 const router = Router();
 
+// Internal test endpoint for order preview/sync (localhost only, temporary)
+router.post('/admin/fred/test-order/:orderId', async (req, res) => {
+  const forwarded = req.headers['x-forwarded-for'];
+  const ip = req.ip || req.socket.remoteAddress;
+  if (forwarded || (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1')) {
+    return res.status(403).json({ error: 'Localhost only' });
+  }
+  try {
+    const { orderId } = req.params;
+    const { send = false } = req.body || {};
+    
+    const payload = await fredOrderSyncService.generateFredPayload(orderId, false);
+    
+    if (!send) {
+      return res.json({ mode: 'preview', ...payload });
+    }
+    
+    if (!payload.success) {
+      return res.json({ mode: 'blocked', ...payload });
+    }
+    
+    const syncResult = await fredOrderSyncService.syncOrder(orderId, false);
+    return res.json({ mode: 'sent', ...syncResult });
+  } catch (error) {
+    console.error('Error in test order endpoint:', error);
+    res.status(500).json({ error: String(error) });
+  }
+});
+
 // Internal test endpoint for item sync (localhost only, temporary)
 router.post('/admin/fred/sync/test-items', async (req, res) => {
   const forwarded = req.headers['x-forwarded-for'];
