@@ -373,48 +373,88 @@ router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_int
         resolvedAt: new Date()
       });
       return res.json({ success: true });
-    } else if (action === 'resolve' || action === 'resolve_and_retry') {
-      const reviewItem = await storage.updateFredManualReviewItem(Number(id), {
+    } else if (action === 'resolve') {
+      await storage.updateFredManualReviewItem(Number(id), {
         reviewStatus: 'resolved',
         resolvedBy: userId,
         resolvedAt: new Date()
       });
+      return res.json({ success: true, reviewResolved: true });
+    } else if (action === 'resolve_and_retry') {
+      const reviewItem = await storage.updateFredManualReviewItem(Number(id), {
+        reviewStatus: 'retrying',
+        resolvedBy: userId,
+      });
 
-      if (action === 'resolve_and_retry' && reviewItem?.bigcommerceOrderId) {
-        try {
-          const allLogs = await storage.getFredOrderSyncLogs(500);
-          const manualReviewLogs = allLogs.filter(
-            (l: any) => l.bigcommerceOrderId === reviewItem.bigcommerceOrderId && l.syncStatus === 'manual_review'
-          );
-          for (const log of manualReviewLogs) {
-            await storage.updateFredOrderSyncLog(log.id, {
-              syncStatus: 'pending',
-              errorMessage: 'Retrying after manual review resolution'
-            });
-          }
+      if (!reviewItem?.bigcommerceOrderId) {
+        await storage.updateFredManualReviewItem(Number(id), {
+          reviewStatus: 'pending',
+          resolvedBy: null as any,
+          resolvedAt: null as any,
+        });
+        return res.status(400).json({ error: 'No order ID found on review item' });
+      }
 
-          const syncResult = await fredOrderSyncService.syncOrder(
-            reviewItem.bigcommerceOrderId,
-            false
-          );
+      try {
+        const allLogs = await storage.getFredOrderSyncLogs(500);
+        const staleLogs = allLogs.filter(
+          (l: any) => l.bigcommerceOrderId === reviewItem.bigcommerceOrderId && 
+            (l.syncStatus === 'manual_review' || l.syncStatus === 'failed')
+        );
+        for (const log of staleLogs) {
+          await storage.updateFredOrderSyncLog(log.id, {
+            syncStatus: 'pending',
+            errorMessage: 'Retrying after manual review resolution'
+          });
+        }
 
+        const syncResult = await fredOrderSyncService.syncOrder(
+          reviewItem.bigcommerceOrderId,
+          false
+        );
+
+        if (syncResult.success) {
+          await storage.updateFredManualReviewItem(Number(id), {
+            reviewStatus: 'resolved',
+            resolvedAt: new Date()
+          });
           return res.json({
-            success: syncResult.success,
+            success: true,
             syncResult,
             reviewResolved: true
           });
-        } catch (syncError) {
-          const errorMsg = syncError instanceof Error ? syncError.message : 'Sync retry failed';
-          console.error(`Error retrying sync for order ${reviewItem.bigcommerceOrderId}:`, errorMsg);
+        } else {
+          await storage.updateFredManualReviewItem(Number(id), {
+            reviewStatus: 'pending',
+            resolvedBy: null as any,
+            resolvedAt: null as any,
+          });
+          const errorMsg = syncResult.error 
+            ? syncResult.error 
+            : syncResult.unmappedSkus?.length 
+              ? `Still has unmapped SKUs: ${syncResult.unmappedSkus.join(', ')}`
+              : 'Sync failed';
           return res.json({
             success: false,
-            reviewResolved: true,
+            syncResult,
+            reviewResolved: false,
             syncError: errorMsg
           });
         }
+      } catch (syncError) {
+        const errorMsg = syncError instanceof Error ? syncError.message : 'Sync retry failed';
+        console.error(`Error retrying sync for order ${reviewItem.bigcommerceOrderId}:`, errorMsg);
+        await storage.updateFredManualReviewItem(Number(id), {
+          reviewStatus: 'pending',
+          resolvedBy: null as any,
+          resolvedAt: null as any,
+        });
+        return res.json({
+          success: false,
+          reviewResolved: false,
+          syncError: errorMsg
+        });
       }
-
-      return res.json({ success: true, reviewResolved: true });
     } else {
       return res.status(400).json({ error: 'Invalid action' });
     }

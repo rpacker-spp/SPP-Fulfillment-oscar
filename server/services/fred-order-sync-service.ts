@@ -413,19 +413,31 @@ export class FredOrderSyncService {
         price: parseFloat(item.price_inc_tax || item.base_price || '0')
       }));
 
-    await storage.createFredManualReviewItem({
-      bigcommerceOrderId: order.bigcommerceOrderId,
-      orderDate: order.dateCreated || order.createdAt,
-      orderStatus: order.orderStatus || 'Unknown',
-      customerName: order.customerName,
-      orderTotal: order.totalIncTax || order.orderTotal?.toString(),
-      reviewStatus: 'pending',
-      reviewReason: 'unmapped_sku',
-      unmappedSkus: unmappedItems,
-      priority: unmappedItems.length // More unmapped items = higher priority
-    });
-
-    console.log(`📋 Order ${order.bigcommerceOrderId} queued for manual review (${unmappedSkus.length} unmapped SKUs)`);
+    const existing = await storage.getFredManualReviewByOrderId(order.bigcommerceOrderId);
+    if (existing) {
+      await storage.updateFredManualReviewItem(existing.id, {
+        reviewStatus: 'pending',
+        reviewReason: 'unmapped_sku',
+        unmappedSkus: unmappedItems,
+        priority: unmappedItems.length,
+        orderStatus: order.orderStatus || 'Unknown',
+        orderTotal: order.totalIncTax || order.orderTotal?.toString(),
+      });
+      console.log(`📋 Order ${order.bigcommerceOrderId} updated in manual review queue (${unmappedSkus.length} unmapped SKUs)`);
+    } else {
+      await storage.createFredManualReviewItem({
+        bigcommerceOrderId: order.bigcommerceOrderId,
+        orderDate: order.dateCreated || order.createdAt,
+        orderStatus: order.orderStatus || 'Unknown',
+        customerName: order.customerName,
+        orderTotal: order.totalIncTax || order.orderTotal?.toString(),
+        reviewStatus: 'pending',
+        reviewReason: 'unmapped_sku',
+        unmappedSkus: unmappedItems,
+        priority: unmappedItems.length
+      });
+      console.log(`📋 Order ${order.bigcommerceOrderId} queued for manual review (${unmappedSkus.length} unmapped SKUs)`);
+    }
   }
 
   /**

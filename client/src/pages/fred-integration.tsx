@@ -266,14 +266,14 @@ export default function FredIntegration() {
           });
         } else {
           toast({
-            title: "Review Resolved, Sync Failed",
-            description: data.syncResult.error || data.syncError || "Order sync failed. Check sync logs for details.",
+            title: "Sync Failed — Order Kept in Review",
+            description: data.syncResult.error || data.syncError || "Order sync failed. Fix the issue and try again.",
             variant: "destructive"
           });
         }
       } else if (data.syncError) {
         toast({
-          title: "Review Resolved, Sync Failed",
+          title: "Sync Failed — Order Kept in Review",
           description: data.syncError,
           variant: "destructive"
         });
@@ -1842,6 +1842,7 @@ function FredStockMonitor() {
 // Fred Sync Logs Component
 function FredSyncLogs() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const { toast } = useToast();
   
   const { data: logsData, isLoading } = useQuery({
     queryKey: ["/api/admin/fred/order-sync-logs", statusFilter],
@@ -1853,6 +1854,36 @@ function FredSyncLogs() {
       const response = await fetch(`/api/admin/fred/order-sync-logs?${params}`);
       if (!response.ok) throw new Error("Failed to fetch logs");
       return response.json();
+    }
+  });
+
+  const retrySyncMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const response = await apiRequest("POST", `/api/admin/fred/sync-order/${orderId}`, { dryRun: false });
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      if (data.success) {
+        toast({
+          title: "Order Synced to Fred",
+          description: `Transaction: ${data.fredTransactionNumber || 'N/A'}`
+        });
+      } else {
+        toast({
+          title: "Sync Failed",
+          description: data.error || "Order sync failed. Check logs for details.",
+          variant: "destructive"
+        });
+      }
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/order-sync-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/manual-review"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Retry Failed",
+        description: error.message,
+        variant: "destructive"
+      });
     }
   });
 
@@ -1951,9 +1982,20 @@ function FredSyncLogs() {
                     </div>
                   </div>
                   
-                  <div className="text-right text-sm text-muted-foreground">
+                  <div className="text-right text-sm text-muted-foreground space-y-2">
                     <div>{new Date(log.createdAt).toLocaleDateString('en-GB')}</div>
                     <div>{new Date(log.createdAt).toLocaleTimeString('en-GB')}</div>
+                    {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => retrySyncMutation.mutate(log.bigcommerceOrderId)}
+                        disabled={retrySyncMutation.isPending}
+                      >
+                        <RefreshCw className={`w-3 h-3 mr-1 ${retrySyncMutation.isPending ? 'animate-spin' : ''}`} />
+                        Retry
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
