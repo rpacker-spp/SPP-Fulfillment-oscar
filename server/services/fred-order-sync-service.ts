@@ -83,7 +83,7 @@ export class FredOrderSyncService {
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'ECOM',
+          tender: 'eCommerce',
           value: total
         }]
       };
@@ -174,7 +174,7 @@ export class FredOrderSyncService {
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'ECOM',
+          tender: 'eCommerce',
           value: total
         }]
       };
@@ -208,22 +208,32 @@ export class FredOrderSyncService {
       console.log(`📤 Sending order ${orderId} to Fred POS...`);
       const response = await this.apiClient.createPosSale(saleData);
 
-      // Process response
       if (Array.isArray(response)) {
-        // Check if all lines were successful
-        const errors = response.filter(line => line.status === 'Error');
+        const errors = response.filter(line => 
+          line.Status === 0 || line.status === 0 || 
+          line.status === 'Error' || line.Status === 'Error' ||
+          (!line.TransactionNumber && !line.transactionNumber)
+        );
         if (errors.length > 0) {
-          const errorMessages = errors.map(e => e.message).join(', ');
-          throw new Error(`Fred POS errors: ${errorMessages}`);
+          const errorMessages = errors.map((e: any) => e.Message || e.message || 'Unknown error').join(', ');
+          
+          await storage.updateFredOrderSyncLog(syncLog.id, {
+            syncStatus: 'failed',
+            responsePayload: response as Record<string, any>,
+            errorMessage: errorMessages
+          });
+
+          return {
+            success: false,
+            error: errorMessages
+          };
         }
 
-        // Get transaction number from successful response
-        const transactionNumber = response[0]?.transactionNumber;
+        const transactionNumber = response[0]?.TransactionNumber || response[0]?.transactionNumber;
 
-        // Update sync log with success
         await storage.updateFredOrderSyncLog(syncLog.id, {
           syncStatus: 'success',
-          fredTransactionNumber: transactionNumber,
+          fredTransactionNumber: String(transactionNumber),
           responsePayload: response as Record<string, any>,
           syncedAt: new Date()
         });
@@ -232,7 +242,7 @@ export class FredOrderSyncService {
 
         return {
           success: true,
-          fredTransactionNumber: transactionNumber
+          fredTransactionNumber: String(transactionNumber)
         };
       } else {
         throw new Error('Unexpected response format from Fred API');
