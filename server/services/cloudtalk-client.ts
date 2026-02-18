@@ -25,6 +25,16 @@ interface CloudTalkContact {
   tags?: string[];
 }
 
+interface CloudTalkContactApiPayload {
+  name: string;
+  company?: string;
+  ContactNumber?: Array<{ public_number: string }>;
+  ContactEmail?: Array<{ email: string }>;
+  ContactsTag?: Array<{ name: string }>;
+  ContactAttribute?: Array<{ attribute_id: string; value: string }>;
+  [key: string]: any;
+}
+
 interface CloudTalkCallInitiate {
   agent_id: string;
   callee_number: string;
@@ -252,30 +262,25 @@ export class CloudTalkApiClient {
     const phone = CloudTalkApiClient.sanitizePhoneNumber(contact.phone_number);
     const email = CloudTalkApiClient.sanitizeEmail(contact.email);
     const company = CloudTalkApiClient.sanitizeString(contact.company);
-    const note = CloudTalkApiClient.sanitizeString(contact.note, 1000);
 
-    const payload: any = { firstname, lastname };
+    const fullName = `${firstname} ${lastname}`.trim();
+    const payload: CloudTalkContactApiPayload = { name: fullName };
 
-    if (phone) payload.phone_number = phone;
-    if (email) payload.email = email;
+    if (phone) {
+      payload.ContactNumber = [{ public_number: phone }];
+    }
+    if (email) {
+      payload.ContactEmail = [{ email }];
+    }
     if (company) payload.company = company;
-    if (note) payload.note = note;
 
-    if (contact.custom_fields) {
-      for (const [key, value] of Object.entries(contact.custom_fields)) {
-        payload[key] = typeof value === 'string'
-          ? CloudTalkApiClient.sanitizeString(value)
-          : value;
-      }
+    if (contact.tags && contact.tags.length > 0) {
+      payload.ContactsTag = contact.tags.map(tag => ({ name: tag }));
     }
 
-    console.log('📇 Creating CloudTalk contact:', { name: `${firstname} ${lastname}`, phone });
+    console.log('📇 Creating CloudTalk contact:', { name: fullName, phone });
 
     const result = await this.makeRequest<{ id: string }>('PUT', '/contacts/add.json', payload);
-
-    if (contact.tags && contact.tags.length > 0 && result.id) {
-      await this.addTagsToContact(result.id, contact.tags);
-    }
 
     return result;
   }
@@ -286,27 +291,25 @@ export class CloudTalkApiClient {
   async updateContact(contactId: string, contact: Partial<CloudTalkContact>): Promise<void> {
     const payload: any = {};
 
-    if (contact.firstname) payload.firstname = contact.firstname;
-    if (contact.lastname) payload.lastname = contact.lastname;
-    if (contact.phone_number) payload.phone_number = contact.phone_number;
-    if (contact.email) payload.email = contact.email;
+    if (contact.firstname || contact.lastname) {
+      const first = contact.firstname || '';
+      const last = contact.lastname || '';
+      payload.name = `${first} ${last}`.trim();
+    }
+    if (contact.phone_number) {
+      payload.ContactNumber = [{ public_number: contact.phone_number }];
+    }
+    if (contact.email) {
+      payload.ContactEmail = [{ email: contact.email }];
+    }
     if (contact.company) payload.company = contact.company;
-    if (contact.note) payload.note = contact.note;
 
-    // Add custom fields if provided
-    if (contact.custom_fields) {
-      for (const [key, value] of Object.entries(contact.custom_fields)) {
-        payload[key] = value;
-      }
+    if (contact.tags && contact.tags.length > 0) {
+      payload.ContactsTag = contact.tags.map((tag: string) => ({ name: tag }));
     }
 
     console.log('📝 Updating CloudTalk contact:', contactId);
     await this.makeRequest('POST', `/contacts/edit/${contactId}.json`, payload);
-
-    // Update tags if provided
-    if (contact.tags && contact.tags.length > 0) {
-      await this.addTagsToContact(contactId, contact.tags);
-    }
   }
 
   /**
@@ -366,9 +369,10 @@ export class CloudTalkApiClient {
     console.log('💬 Sending CloudTalk SMS to:', params.recipient);
     
     // CloudTalk SMS API: Basic Auth in headers, simple JSON body
+    // API requires 'text' field (not 'message') per official docs
     const payload: any = {
       recipient: params.recipient,
-      message: params.message,
+      text: params.message,
       sender: params.sender
     };
 
