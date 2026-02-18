@@ -124,7 +124,7 @@ export default function FredIntegration() {
       if (!response.ok) throw new Error("Failed to fetch sync status");
       return response.json();
     },
-    refetchInterval: 10000 // Refresh every 10 seconds
+    refetchInterval: 900000 // Refresh every 15 minutes
   });
 
   // Fetch manual review queue
