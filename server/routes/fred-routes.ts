@@ -290,7 +290,19 @@ router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), 
       total = await storage.countFredItems();
     }
     
-    res.json({ items, total });
+    const skus = items.map((item: any) => item.sku).filter(Boolean);
+    let bcSkuSet = new Set<string>();
+    if (skus.length > 0) {
+      const bcProducts = await storage.getProductsBySku(skus);
+      bcSkuSet = new Set(bcProducts.map(p => p.sku));
+    }
+    
+    const itemsWithBcStatus = items.map((item: any) => ({
+      ...item,
+      inBigCommerce: item.sku ? bcSkuSet.has(item.sku) : false
+    }));
+    
+    res.json({ items: itemsWithBcStatus, total });
   } catch (error) {
     console.error('Error fetching Fred items:', error);
     res.status(500).json({ error: 'Failed to fetch Fred items' });

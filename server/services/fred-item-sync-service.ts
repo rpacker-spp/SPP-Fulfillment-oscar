@@ -101,6 +101,7 @@ export class FredItemSyncService {
         const transformedItems: Partial<FredItem>[] = batch.map(item => ({
           itemId: item.itemId,
           hqId: item.appCatHqId,
+          code: item.code,
           barcode: item.barcode,
           sku: item.code,
           itemName: item.name,
@@ -111,16 +112,24 @@ export class FredItemSyncService {
           
           retailPrice: item.price?.toString(),
           costPrice: item.cost?.toString(),
-          taxAmount: item.rrp?.toString(),
+          rrp: item.rrp?.toString(),
+          salePrice: item.salePrice?.toString(),
+          taxType: item.taxType,
           
           stockOnHand: item.stock?.toString() || "0",
           minimumStock: item.reorderPoint?.toString(),
           maximumStock: item.restockLevel?.toString(),
+          quantityCommitted: item.quantityCommitted?.toString(),
+          quantityOnOrder: item.quantityOnOrder?.toString(),
           
           isActive: !item.inActive,
+          doNotOrder: item.doNotOrder || false,
+          managedProduct: item.managedProduct || false,
           isScript: false,
           scriptNumber: null,
           
+          lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+          fredCreatedDate: item.createdDate ? new Date(item.createdDate) : undefined,
           fredModifiedDate: item.modifiedDate ? new Date(item.modifiedDate) : undefined,
           syncedAt: new Date()
         }));
@@ -210,7 +219,8 @@ export class FredItemSyncService {
           itemId: item.itemId,
           retailPrice: item.price?.toString(),
           costPrice: item.cost?.toString(),
-          taxAmount: item.rrp?.toString(),
+          rrp: item.rrp?.toString(),
+          salePrice: item.salePrice?.toString(),
           syncedAt: new Date()
         }));
 

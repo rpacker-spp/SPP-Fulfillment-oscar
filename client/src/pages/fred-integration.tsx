@@ -968,6 +968,7 @@ export default function FredIntegration() {
                           <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Stock</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Price</th>
+                          <th className="px-4 py-2 text-left text-sm font-medium text-center">In BC</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Actions</th>
                         </tr>
                       </thead>
@@ -988,8 +989,34 @@ export default function FredIntegration() {
                             <td className="px-4 py-2 text-sm">
                               ${item.retailPrice || "0.00"}
                             </td>
+                            <td className="px-4 py-2 text-sm text-center">
+                              {item.inBigCommerce ? (
+                                <CheckCircle2 className="w-5 h-5 text-green-500 inline-block" />
+                              ) : (
+                                <XCircle className="w-5 h-5 text-red-400 inline-block" />
+                              )}
+                            </td>
                             <td className="px-4 py-2 text-sm">
-                              <Button size="sm" variant="ghost">
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                onClick={async () => {
+                                  const bcSku = prompt(`Enter BigCommerce SKU to map to Fred item "${item.itemName}" (current SKU: ${item.sku}):`);
+                                  if (bcSku) {
+                                    try {
+                                      await createSkuMappingMutation.mutateAsync({
+                                        bigcommerceSku: bcSku,
+                                        fredItemId: String(item.itemId),
+                                        fredBarcode: item.barcode || undefined,
+                                        fredHqId: item.hqId || undefined
+                                      });
+                                      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+                                    } catch (err) {
+                                      console.error('Map SKU error:', err);
+                                    }
+                                  }
+                                }}
+                              >
                                 <MapPin className="w-4 h-4 mr-1" />
                                 Map SKU
                               </Button>
