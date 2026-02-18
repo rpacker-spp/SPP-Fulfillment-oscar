@@ -83,7 +83,7 @@ export class FredOrderSyncService {
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'eCommerce',
+          tender: 'CASH',
           value: total
         }]
       };
@@ -174,7 +174,7 @@ export class FredOrderSyncService {
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'eCommerce',
+          tender: 'CASH',
           value: total
         }]
       };
@@ -208,15 +208,21 @@ export class FredOrderSyncService {
       console.log(`📤 Sending order ${orderId} to Fred POS...`);
       const response = await this.apiClient.createPosSale(saleData);
 
-      if (Array.isArray(response)) {
-        const errors = response.filter(line => 
-          line.Status === 0 || line.status === 0 || 
-          line.status === 'Error' || line.Status === 'Error' ||
-          (!line.TransactionNumber && !line.transactionNumber)
-        );
-        if (errors.length > 0) {
-          const errorMessages = errors.map((e: any) => e.Message || e.message || 'Unknown error').join(', ');
-          
+      if (Array.isArray(response) && response.length > 0) {
+        const normalised = response.map((line: any) => ({
+          status: String(line.Status ?? line.status ?? ''),
+          message: line.Message || line.message || '',
+          transactionNumber: line.TransactionNumber ?? line.transactionNumber ?? null,
+          hqId: line.HqId ?? line.hqId ?? null,
+          barcode: line.Barcode ?? line.barcode ?? null,
+        }));
+
+        const firstLine = normalised[0];
+        const isSuccess = firstLine.status === '1' && firstLine.transactionNumber != null;
+
+        if (!isSuccess) {
+          const errorMessages = normalised.map(l => l.message || `Status ${l.status}`).join(', ');
+
           await storage.updateFredOrderSyncLog(syncLog.id, {
             syncStatus: 'failed',
             responsePayload: response as Record<string, any>,
@@ -229,11 +235,11 @@ export class FredOrderSyncService {
           };
         }
 
-        const transactionNumber = response[0]?.TransactionNumber || response[0]?.transactionNumber;
+        const transactionNumber = String(firstLine.transactionNumber);
 
         await storage.updateFredOrderSyncLog(syncLog.id, {
           syncStatus: 'success',
-          fredTransactionNumber: String(transactionNumber),
+          fredTransactionNumber: transactionNumber,
           responsePayload: response as Record<string, any>,
           syncedAt: new Date()
         });
@@ -242,7 +248,7 @@ export class FredOrderSyncService {
 
         return {
           success: true,
-          fredTransactionNumber: String(transactionNumber)
+          fredTransactionNumber: transactionNumber
         };
       } else {
         throw new Error('Unexpected response format from Fred API');
