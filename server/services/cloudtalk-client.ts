@@ -167,9 +167,10 @@ export class CloudTalkApiClient {
           console.error('CloudTalk API Error Response:', {
             status: response.status,
             statusText: response.statusText,
-            body: errorData,
+            body: JSON.stringify(errorData, null, 2),
             url,
             method,
+            requestPayload: body ? JSON.stringify(body, null, 2) : 'none',
           });
 
           const msg = `CloudTalk API Error ${response.status}: ${errorData.responseData?.message || errorData.message || errorText || response.statusText}`;
@@ -278,11 +279,17 @@ export class CloudTalkApiClient {
       payload.ContactsTag = contact.tags.map(tag => ({ name: tag }));
     }
 
-    console.log('📇 Creating CloudTalk contact:', { name: fullName, phone });
+    console.log('📇 Creating CloudTalk contact:', { name: fullName, phone, payload: JSON.stringify(payload) });
 
-    const result = await this.makeRequest<{ id: string }>('PUT', '/contacts/add.json', payload);
+    const result = await this.makeRequest<{ status: number; data: { id: string } }>('PUT', '/contacts/add.json', payload);
 
-    return result;
+    const contactId = result.data?.id || (result as any).id;
+    if (!contactId) {
+      console.error('❌ CloudTalk contact created but no ID returned:', JSON.stringify(result));
+      throw new Error('CloudTalk contact created but response did not contain an ID');
+    }
+    console.log('✅ CloudTalk contact created with ID:', contactId);
+    return { id: contactId };
   }
 
   /**
@@ -292,23 +299,27 @@ export class CloudTalkApiClient {
     const payload: any = {};
 
     if (contact.firstname || contact.lastname) {
-      const first = contact.firstname || '';
-      const last = contact.lastname || '';
+      const first = CloudTalkApiClient.sanitizeString(contact.firstname) || '';
+      const last = CloudTalkApiClient.sanitizeString(contact.lastname) || '';
       payload.name = `${first} ${last}`.trim();
     }
     if (contact.phone_number) {
-      payload.ContactNumber = [{ public_number: contact.phone_number }];
+      const phone = CloudTalkApiClient.sanitizePhoneNumber(contact.phone_number);
+      if (phone) payload.ContactNumber = [{ public_number: phone }];
     }
     if (contact.email) {
-      payload.ContactEmail = [{ email: contact.email }];
+      const email = CloudTalkApiClient.sanitizeEmail(contact.email);
+      if (email) payload.ContactEmail = [{ email }];
     }
-    if (contact.company) payload.company = contact.company;
+    if (contact.company) {
+      payload.company = CloudTalkApiClient.sanitizeString(contact.company);
+    }
 
     if (contact.tags && contact.tags.length > 0) {
       payload.ContactsTag = contact.tags.map((tag: string) => ({ name: tag }));
     }
 
-    console.log('📝 Updating CloudTalk contact:', contactId);
+    console.log('📝 Updating CloudTalk contact:', contactId, JSON.stringify(payload));
     await this.makeRequest('POST', `/contacts/edit/${contactId}.json`, payload);
   }
 
