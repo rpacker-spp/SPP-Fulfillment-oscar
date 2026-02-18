@@ -4371,66 +4371,81 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       console.log(`[Fast Movers] Fetching sales data from ${startDate} to ${endDate}`);
 
-      // Use local orders table (not bigcommerceOrdersCache)
       const start = new Date(startDate as string);
       const end = new Date(endDate as string);
       
-      // Fetch orders from the main orders table which has product data in 'items' field
       const orders = await storage.getOrdersByDateRange(start, end);
       console.log(`[Fast Movers] Found ${orders.length} orders in database`);
 
-      // Debug: Check first order's items
-      if (orders.length > 0 && orders[0]) {
-        console.log(`[Fast Movers] First order items:`, orders[0].items ? 'HAS ITEMS' : 'NO ITEMS');
-        console.log(`[Fast Movers] First order items count:`, Array.isArray(orders[0].items) ? orders[0].items.length : 0);
-      }
+      // Calculate previous period dates for % change comparison
+      const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+      const prevEnd = new Date(start.getTime() - 1); // day before current start
+      const prevStart = new Date(prevEnd.getTime() - (daysDiff * 24 * 60 * 60 * 1000));
 
-      // Aggregate product sales data from orders
-      const productSales: Map<string, {
-        sku: string;
-        name: string;
-        quantitySold: number;
-        valueSold: number;
-      }> = new Map();
+      const prevOrders = await storage.getOrdersByDateRange(prevStart, prevEnd);
+      console.log(`[Fast Movers] Previous period ${prevStart.toISOString().split('T')[0]} to ${prevEnd.toISOString().split('T')[0]}: ${prevOrders.length} orders`);
 
-      for (const order of orders) {
-        // Orders have product data in 'items' field
-        if (order.items && Array.isArray(order.items)) {
-          for (const item of order.items) {
-            const sku = item.sku || 'NO-SKU';
-            const name = item.name || 'Unknown Product';
-            const quantity = item.quantity || 0;
-            const value = parseFloat(item.total_inc_tax || '0');
-
-            if (productSales.has(sku)) {
-              const existing = productSales.get(sku)!;
-              existing.quantitySold += quantity;
-              existing.valueSold += value;
-            } else {
-              productSales.set(sku, {
-                sku,
-                name,
-                quantitySold: quantity,
-                valueSold: value
-              });
+      // Helper to aggregate sales from orders
+      const aggregateSales = (orderList: any[]) => {
+        const sales = new Map<string, { sku: string; name: string; quantitySold: number; valueSold: number }>();
+        for (const order of orderList) {
+          if (order.items && Array.isArray(order.items)) {
+            for (const item of order.items) {
+              const sku = item.sku || 'NO-SKU';
+              const name = item.name || 'Unknown Product';
+              const quantity = item.quantity || 0;
+              const value = parseFloat(item.total_inc_tax || '0');
+              if (sales.has(sku)) {
+                const existing = sales.get(sku)!;
+                existing.quantitySold += quantity;
+                existing.valueSold += value;
+              } else {
+                sales.set(sku, { sku, name, quantitySold: quantity, valueSold: value });
+              }
             }
           }
         }
+        return sales;
+      };
+
+      const productSales = aggregateSales(orders);
+      const prevProductSales = aggregateSales(prevOrders);
+
+      // Look up inventory levels and bin picking numbers from local products table
+      const allSkus = Array.from(productSales.keys());
+      const productRecords = await storage.getProductsBySku(allSkus);
+      const productMap = new Map<string, { inventory_level: number | null; bin_picking_number: string | null }>();
+      for (const p of productRecords) {
+        productMap.set(p.sku, {
+          inventory_level: p.inventoryLevel ?? null,
+          bin_picking_number: p.binPickingNumber ?? null
+        });
       }
 
-      // Calculate date range in days for rate calculation
-      const daysDiff = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
       const monthsInRange = daysDiff / 30;
       const daysIn90Period = 90;
 
-      // Convert to array and calculate rates
-      const fastMovers = Array.from(productSales.values()).map(product => ({
-        ...product,
-        ratePerMonth: monthsInRange > 0 ? product.quantitySold / monthsInRange : 0,
-        ratePer90Days: (product.quantitySold / daysDiff) * daysIn90Period
-      }));
+      const fastMovers = Array.from(productSales.values()).map(product => {
+        const prevData = prevProductSales.get(product.sku);
+        const prevQty = prevData?.quantitySold || 0;
+        let percentChange: number | null = null;
+        if (prevQty > 0) {
+          percentChange = ((product.quantitySold - prevQty) / prevQty) * 100;
+        }
 
-      // Sort by quantity sold (descending)
+        const productInfo = productMap.get(product.sku);
+
+        return {
+          ...product,
+          ratePerMonth: monthsInRange > 0 ? product.quantitySold / monthsInRange : 0,
+          ratePer90Days: daysDiff > 0 ? (product.quantitySold / daysDiff) * daysIn90Period : 0,
+          soh: productInfo?.inventory_level ?? null,
+          binPickingNumber: productInfo?.bin_picking_number ?? null,
+          percentChange,
+          prevQuantitySold: prevQty
+        };
+      });
+
       fastMovers.sort((a, b) => b.quantitySold - a.quantitySold);
 
       console.log(`[Fast Movers] Returning ${fastMovers.length} products`);
@@ -4443,6 +4458,10 @@ export async function registerRoutes(app: Express): Promise<Server> {
           start: startDate,
           end: endDate,
           days: daysDiff
+        },
+        previousPeriod: {
+          start: prevStart.toISOString().split('T')[0],
+          end: prevEnd.toISOString().split('T')[0]
         }
       });
 

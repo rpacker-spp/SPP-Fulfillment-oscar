@@ -4,7 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Printer, TrendingUp, Package, DollarSign, Calendar } from "lucide-react";
+import { Loader2, Printer, TrendingUp, TrendingDown, Package, DollarSign, Calendar, AlertTriangle } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -28,6 +28,10 @@ interface FastMover {
   valueSold: number;
   ratePerMonth: number;
   ratePer90Days: number;
+  soh: number | null;
+  binPickingNumber: string | null;
+  percentChange: number | null;
+  prevQuantitySold: number;
 }
 
 type PresetRange = 'last30days' | 'lastmonth' | 'thismonth' | 'ytd' | 'alltime' | 'custom';
@@ -84,6 +88,7 @@ export default function FastMovers() {
     products: FastMover[];
     totalProducts: number;
     dateRange: { start: string; end: string; days: number };
+    previousPeriod: { start: string; end: string };
   }>({
     queryKey: ['/api/admin/fast-movers', appliedDateRange.start, appliedDateRange.end],
     queryFn: async () => {
@@ -316,6 +321,9 @@ export default function FastMovers() {
                       <TableHead>SKU</TableHead>
                       <TableHead>Product Name</TableHead>
                       <TableHead className="text-right">Qty Sold</TableHead>
+                      <TableHead className="text-right">% Change</TableHead>
+                      <TableHead className="text-right">SOH</TableHead>
+                      <TableHead>Bin #</TableHead>
                       <TableHead className="text-right">Value Sold</TableHead>
                       <TableHead className="text-right">Rate/Month</TableHead>
                       <TableHead className="text-right">Rate/90 Days</TableHead>
@@ -324,8 +332,8 @@ export default function FastMovers() {
                   <TableBody>
                     {displayedProducts.map((product, index) => {
                       const actualRank = startIndex + index + 1;
-                      // Hide rows beyond 50 items when printing
                       const hiddenOnPrint = index >= 50;
+                      const isLowStock = product.soh !== null && product.soh <= 5;
                       return (
                         <TableRow 
                           key={product.sku} 
@@ -337,6 +345,33 @@ export default function FastMovers() {
                           <TableCell>{product.name}</TableCell>
                           <TableCell className="text-right font-semibold">
                             {product.quantitySold.toLocaleString()}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {product.percentChange !== null ? (
+                              <span className={`inline-flex items-center gap-1 font-medium ${product.percentChange > 0 ? 'text-green-600' : product.percentChange < 0 ? 'text-red-600' : 'text-muted-foreground'}`}>
+                                {product.percentChange > 0 ? (
+                                  <TrendingUp className="h-3.5 w-3.5" />
+                                ) : product.percentChange < 0 ? (
+                                  <TrendingDown className="h-3.5 w-3.5" />
+                                ) : null}
+                                {product.percentChange > 0 ? '+' : ''}{product.percentChange.toFixed(0)}%
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">New</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {product.soh !== null ? (
+                              <span className={`inline-flex items-center gap-1 font-medium ${isLowStock ? 'text-red-600' : ''}`}>
+                                {isLowStock && <AlertTriangle className="h-3.5 w-3.5" />}
+                                {product.soh}
+                              </span>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">-</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="font-mono text-sm text-muted-foreground">
+                            {product.binPickingNumber || '-'}
                           </TableCell>
                           <TableCell className="text-right">
                             ${product.valueSold.toFixed(2)}
