@@ -277,32 +277,17 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
 // Get Fred items
 router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const { search, limit = 50, offset = 0 } = req.query;
+    const { search, limit = 100, offset = 0, bcStatus } = req.query;
+    const numLimit = Math.min(Number(limit) || 100, 100);
+    const numOffset = Number(offset) || 0;
+    const searchStr = search ? String(search) : undefined;
+    const bcStatusStr = bcStatus ? String(bcStatus) : undefined;
     
-    let items;
-    let total;
+    const { items, total } = await storage.getFredItemsWithBcStatus(
+      numLimit, numOffset, searchStr, bcStatusStr
+    );
     
-    if (search) {
-      items = await storage.searchFredItems(String(search), Number(limit));
-      total = items.length;
-    } else {
-      items = await storage.getAllFredItems(Number(limit), Number(offset));
-      total = await storage.countFredItems();
-    }
-    
-    const skus = items.map((item: any) => item.sku).filter(Boolean);
-    let bcSkuSet = new Set<string>();
-    if (skus.length > 0) {
-      const bcProducts = await storage.getProductsBySku(skus);
-      bcSkuSet = new Set(bcProducts.map(p => p.sku));
-    }
-    
-    const itemsWithBcStatus = items.map((item: any) => ({
-      ...item,
-      inBigCommerce: item.sku ? bcSkuSet.has(item.sku) : false
-    }));
-    
-    res.json({ items: itemsWithBcStatus, total });
+    res.json({ items, total, limit: numLimit, offset: numOffset });
   } catch (error) {
     console.error('Error fetching Fred items:', error);
     res.status(500).json({ error: 'Failed to fetch Fred items' });

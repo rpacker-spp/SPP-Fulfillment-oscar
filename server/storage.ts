@@ -173,7 +173,7 @@ import {
   type InsertStatusUpdateRuleLog,
 } from "@shared/schema";
 import { db } from "./db";
-import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull } from "drizzle-orm";
+import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull, not } from "drizzle-orm";
 
 export interface IStorage {
   // Backup operations (READ-ONLY for data protection)
@@ -424,9 +424,11 @@ export interface IStorage {
   getFredItemByBarcode(barcode: string): Promise<FredItem | undefined>;
   getFredItemBySku(sku: string): Promise<FredItem | undefined>;
   getFredItemById(itemId: number): Promise<FredItem | undefined>;
-  searchFredItems(query: string, limit?: number): Promise<FredItem[]>;
+  searchFredItems(query: string, limit?: number, offset?: number): Promise<FredItem[]>;
+  countFredItemsSearch(query: string): Promise<number>;
   getAllFredItems(limit?: number, offset?: number): Promise<FredItem[]>;
   countFredItems(): Promise<number>;
+  getFredItemsWithBcStatus(limit: number, offset: number, search?: string, bcStatus?: string): Promise<{ items: any[]; total: number }>;
   
   // Fred suppliers
   upsertFredSuppliers(suppliers: Partial<FredSupplier>[]): Promise<void>;
@@ -2869,19 +2871,36 @@ export class DatabaseStorage implements IStorage {
     return item;
   }
 
-  async searchFredItems(query: string, limit: number = 50): Promise<FredItem[]> {
+  async searchFredItems(query: string, limit: number = 100, offset: number = 0): Promise<FredItem[]> {
+    const searchCondition = or(
+      ilike(fredItems.itemName, `%${query}%`),
+      ilike(fredItems.description, `%${query}%`),
+      ilike(fredItems.barcode, `%${query}%`),
+      ilike(fredItems.sku, `%${query}%`),
+      ilike(fredItems.code, `%${query}%`)
+    );
     return db
       .select()
       .from(fredItems)
-      .where(
-        or(
-          ilike(fredItems.itemName, `%${query}%`),
-          ilike(fredItems.description, `%${query}%`),
-          ilike(fredItems.barcode, `%${query}%`),
-          ilike(fredItems.sku, `%${query}%`)
-        )
-      )
-      .limit(limit);
+      .where(searchCondition)
+      .orderBy(fredItems.itemId)
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async countFredItemsSearch(query: string): Promise<number> {
+    const searchCondition = or(
+      ilike(fredItems.itemName, `%${query}%`),
+      ilike(fredItems.description, `%${query}%`),
+      ilike(fredItems.barcode, `%${query}%`),
+      ilike(fredItems.sku, `%${query}%`),
+      ilike(fredItems.code, `%${query}%`)
+    );
+    const [result] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(fredItems)
+      .where(searchCondition);
+    return result?.count || 0;
   }
 
   async getAllFredItems(limit: number = 1000, offset: number = 0): Promise<FredItem[]> {
@@ -2900,6 +2919,94 @@ export class DatabaseStorage implements IStorage {
     return result?.count || 0;
   }
   
+  async getFredItemsWithBcStatus(limit: number, offset: number, search?: string, bcStatus?: string): Promise<{ items: any[]; total: number }> {
+    const searchConditions = search
+      ? or(
+          ilike(fredItems.code, `%${search}%`),
+          ilike(fredItems.sku, `%${search}%`),
+          ilike(fredItems.barcode, `%${search}%`),
+          ilike(fredItems.itemName, `%${search}%`)
+        )
+      : undefined;
+
+    if (bcStatus === 'in_bc') {
+      const baseQuery = db
+        .select({
+          fredItem: fredItems,
+          bcSku: products.sku,
+        })
+        .from(fredItems)
+        .innerJoin(products, eq(fredItems.sku, products.sku));
+
+      const countQuery = db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(fredItems)
+        .innerJoin(products, eq(fredItems.sku, products.sku));
+
+      if (searchConditions) {
+        const rows = await baseQuery.where(searchConditions).orderBy(fredItems.itemId).limit(limit).offset(offset);
+        const [countResult] = await countQuery.where(searchConditions);
+        return {
+          items: rows.map(r => ({ ...r.fredItem, inBigCommerce: true })),
+          total: countResult?.count || 0,
+        };
+      } else {
+        const rows = await baseQuery.orderBy(fredItems.itemId).limit(limit).offset(offset);
+        const [countResult] = await countQuery;
+        return {
+          items: rows.map(r => ({ ...r.fredItem, inBigCommerce: true })),
+          total: countResult?.count || 0,
+        };
+      }
+    } else if (bcStatus === 'not_in_bc') {
+      const notInBcCondition = or(
+        isNull(fredItems.sku),
+        not(exists(
+          db.select({ one: sql`1` }).from(products).where(eq(products.sku, fredItems.sku))
+        ))
+      );
+      const combinedCondition = searchConditions ? and(searchConditions, notInBcCondition) : notInBcCondition;
+
+      const rows = await db
+        .select()
+        .from(fredItems)
+        .where(combinedCondition!)
+        .orderBy(fredItems.itemId)
+        .limit(limit)
+        .offset(offset);
+
+      const [countResult] = await db
+        .select({ count: sql<number>`count(*)::int` })
+        .from(fredItems)
+        .where(combinedCondition!);
+
+      return {
+        items: rows.map(r => ({ ...r, inBigCommerce: false })),
+        total: countResult?.count || 0,
+      };
+    } else {
+      const rows = searchConditions
+        ? await db.select().from(fredItems).where(searchConditions).orderBy(fredItems.itemId).limit(limit).offset(offset)
+        : await db.select().from(fredItems).orderBy(fredItems.itemId).limit(limit).offset(offset);
+
+      const [countResult] = searchConditions
+        ? await db.select({ count: sql<number>`count(*)::int` }).from(fredItems).where(searchConditions)
+        : await db.select({ count: sql<number>`count(*)::int` }).from(fredItems);
+
+      const skus = rows.map(r => r.sku).filter(Boolean) as string[];
+      let bcSkuSet = new Set<string>();
+      if (skus.length > 0) {
+        const bcProducts = await this.getProductsBySku(skus);
+        bcSkuSet = new Set(bcProducts.map(p => p.sku));
+      }
+
+      return {
+        items: rows.map(r => ({ ...r, inBigCommerce: r.sku ? bcSkuSet.has(r.sku) : false })),
+        total: countResult?.count || 0,
+      };
+    }
+  }
+
   // Fred suppliers methods
   async upsertFredSuppliers(suppliers: Partial<FredSupplier>[]): Promise<void> {
     if (suppliers.length === 0) return;

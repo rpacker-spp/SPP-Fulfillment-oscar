@@ -100,6 +100,9 @@ export default function FredIntegration() {
   const [activeTab, setActiveTab] = useState("overview");
   const [settings, setSettings] = useState<Partial<FredSettings>>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [itemsPage, setItemsPage] = useState(0);
+  const [bcFilter, setBcFilter] = useState<"all" | "in_bc" | "not_in_bc">("all");
   const [partialSyncFields, setPartialSyncFields] = useState<string[]>([]);
 
   // Fetch Fred settings
@@ -139,12 +142,24 @@ export default function FredIntegration() {
     }
   });
 
-  // Fetch Fred items
-  const { data: fredItemsData } = useQuery({
-    queryKey: ["/api/admin/fred/items", searchQuery],
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery);
+      setItemsPage(0);
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const ITEMS_PER_PAGE = 100;
+
+  const { data: fredItemsData, isLoading: itemsLoading } = useQuery({
+    queryKey: ["/api/admin/fred/items", debouncedSearch, itemsPage, bcFilter],
     queryFn: async () => {
       const params = new URLSearchParams();
-      if (searchQuery) params.append("search", searchQuery);
+      if (debouncedSearch) params.append("search", debouncedSearch);
+      params.append("limit", String(ITEMS_PER_PAGE));
+      params.append("offset", String(itemsPage * ITEMS_PER_PAGE));
+      if (bcFilter !== "all") params.append("bcStatus", bcFilter);
       
       const response = await fetch(`/api/admin/fred/items?${params}`, {
         credentials: "include"
@@ -154,6 +169,8 @@ export default function FredIntegration() {
     },
     enabled: activeTab === "items"
   });
+
+  const totalPages = fredItemsData ? Math.ceil(fredItemsData.total / ITEMS_PER_PAGE) : 0;
 
   // Update settings mutation
   const updateSettingsMutation = useMutation({
@@ -932,38 +949,77 @@ export default function FredIntegration() {
                   <CardTitle>Fred Items</CardTitle>
                   <CardDescription>Browse and search Fred POS product catalog</CardDescription>
                 </div>
-                <div className="flex gap-2">
-                  <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    <Input
-                      className="pl-9 w-64"
-                      placeholder="Search by SKU, barcode, or name..."
-                      value={searchQuery}
-                      onChange={(e) => setSearchQuery(e.target.value)}
-                    />
-                  </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => manualSyncMutation.mutate("items")}
-                  >
-                    <RefreshCw className="w-4 h-4 mr-2" />
-                    Sync Items
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  onClick={() => manualSyncMutation.mutate("items")}
+                >
+                  <RefreshCw className="w-4 h-4 mr-2" />
+                  Sync Items
+                </Button>
               </div>
             </CardHeader>
             <CardContent>
-              {fredItemsData?.items && fredItemsData.items.length > 0 ? (
+              <div className="flex flex-wrap gap-3 mb-4">
+                <div className="relative flex-1 min-w-[200px]">
+                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                  <Input
+                    className="pl-9"
+                    placeholder="Search by code, SKU, barcode, or name..."
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                  />
+                </div>
+                <Select value={bcFilter} onValueChange={(val: "all" | "in_bc" | "not_in_bc") => { setBcFilter(val); setItemsPage(0); }}>
+                  <SelectTrigger className="w-[180px]">
+                    <SelectValue placeholder="BC Status" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Items</SelectItem>
+                    <SelectItem value="in_bc">In BigCommerce</SelectItem>
+                    <SelectItem value="not_in_bc">Not in BigCommerce</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {itemsLoading ? (
+                <div className="text-center py-12">
+                  <RefreshCw className="w-8 h-8 mx-auto text-muted-foreground mb-3 animate-spin" />
+                  <p className="text-muted-foreground">Loading items...</p>
+                </div>
+              ) : fredItemsData?.items && fredItemsData.items.length > 0 ? (
                 <div className="space-y-4">
-                  <p className="text-sm text-muted-foreground">
-                    Showing {fredItemsData.items.length} of {fredItemsData.total} items
-                  </p>
-                  <div className="border rounded-lg overflow-hidden">
+                  <div className="flex justify-between items-center">
+                    <p className="text-sm text-muted-foreground">
+                      Showing {itemsPage * ITEMS_PER_PAGE + 1}-{Math.min((itemsPage + 1) * ITEMS_PER_PAGE, fredItemsData.total)} of {fredItemsData.total} items
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage === 0}
+                        onClick={() => setItemsPage(p => Math.max(0, p - 1))}
+                      >
+                        Previous
+                      </Button>
+                      <span className="text-sm text-muted-foreground px-2">
+                        Page {itemsPage + 1} of {totalPages}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage >= totalPages - 1}
+                        onClick={() => setItemsPage(p => p + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="border rounded-lg overflow-hidden overflow-x-auto">
                     <table className="w-full">
                       <thead className="bg-muted">
                         <tr>
                           <th className="px-4 py-2 text-left text-sm font-medium">Item ID</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">SKU</th>
+                          <th className="px-4 py-2 text-left text-sm font-medium">Code</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Barcode</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Stock</th>
@@ -976,15 +1032,15 @@ export default function FredIntegration() {
                         {fredItemsData.items.map((item: any) => (
                           <tr key={item.id} className="hover:bg-muted/50">
                             <td className="px-4 py-2 text-sm">{item.itemId}</td>
-                            <td className="px-4 py-2 text-sm">{item.sku || "-"}</td>
+                            <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "-"}</td>
                             <td className="px-4 py-2 text-sm font-mono">{item.barcode || "-"}</td>
-                            <td className="px-4 py-2 text-sm">{item.itemName}</td>
+                            <td className="px-4 py-2 text-sm max-w-[300px] truncate" title={item.itemName}>{item.itemName}</td>
                             <td className="px-4 py-2 text-sm">
-                              {item.stockOnHand ? (
+                              {item.stockOnHand && item.stockOnHand !== "0" ? (
                                 <Badge variant={parseFloat(item.stockOnHand) > 10 ? "default" : "destructive"}>
                                   {item.stockOnHand}
                                 </Badge>
-                              ) : "-"}
+                              ) : <span className="text-muted-foreground">0</span>}
                             </td>
                             <td className="px-4 py-2 text-sm">
                               ${item.retailPrice || "0.00"}
@@ -1026,6 +1082,45 @@ export default function FredIntegration() {
                       </tbody>
                     </table>
                   </div>
+                  {totalPages > 1 && (
+                    <div className="flex justify-center items-center gap-2 pt-2">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage === 0}
+                        onClick={() => setItemsPage(0)}
+                      >
+                        First
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage === 0}
+                        onClick={() => setItemsPage(p => Math.max(0, p - 1))}
+                      >
+                        Previous
+                      </Button>
+                      <span className="text-sm text-muted-foreground px-3">
+                        Page {itemsPage + 1} of {totalPages}
+                      </span>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage >= totalPages - 1}
+                        onClick={() => setItemsPage(p => p + 1)}
+                      >
+                        Next
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={itemsPage >= totalPages - 1}
+                        onClick={() => setItemsPage(totalPages - 1)}
+                      >
+                        Last
+                      </Button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="text-center py-12">
