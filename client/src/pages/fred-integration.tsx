@@ -253,14 +253,38 @@ export default function FredIntegration() {
 
   // Resolve manual review mutation
   const resolveReviewMutation = useMutation({
-    mutationFn: ({ id, action }: { id: number; action: string }) =>
-      apiRequest("POST", `/api/admin/fred/manual-review/${id}`, { action }),
-    onSuccess: () => {
-      toast({
-        title: "Success",
-        description: "Manual review item resolved"
-      });
+    mutationFn: async ({ id, action }: { id: number; action: string }) => {
+      const response = await apiRequest("POST", `/api/admin/fred/manual-review/${id}`, { action });
+      return response.json();
+    },
+    onSuccess: (data: any) => {
+      if (data.syncResult) {
+        if (data.syncResult.success) {
+          toast({
+            title: "Order Synced to Fred",
+            description: `Order synced successfully. Transaction: ${data.syncResult.fredTransactionNumber || 'N/A'}`
+          });
+        } else {
+          toast({
+            title: "Review Resolved, Sync Failed",
+            description: data.syncResult.error || data.syncError || "Order sync failed. Check sync logs for details.",
+            variant: "destructive"
+          });
+        }
+      } else if (data.syncError) {
+        toast({
+          title: "Review Resolved, Sync Failed",
+          description: data.syncError,
+          variant: "destructive"
+        });
+      } else {
+        toast({
+          title: "Success",
+          description: "Manual review item resolved"
+        });
+      }
       queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/manual-review"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/order-sync-logs"] });
     },
     onError: (error: Error) => {
       toast({
@@ -1226,8 +1250,7 @@ export default function FredIntegration() {
                                                 fredHqId: fredItem?.hqId
                                               });
                                               
-                                              // After successful mapping, retry the order sync
-                                              await retryOrderSyncMutation.mutateAsync(item.bigcommerceOrderId);
+                                              resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" });
                                             }
                                           }
                                         }}
@@ -1245,7 +1268,6 @@ export default function FredIntegration() {
                               <Button
                                 variant="default"
                                 onClick={async () => {
-                                  // Collect all mappings
                                   let allMapped = true;
                                   const mappings: any[] = [];
                                   
@@ -1262,24 +1284,29 @@ export default function FredIntegration() {
                                   }
                                   
                                   if (allMapped) {
-                                    // Create all mappings
                                     for (const mapping of mappings) {
                                       await createSkuMappingMutation.mutateAsync(mapping);
                                     }
-                                    
-                                    // Retry the order sync
-                                    await retryOrderSyncMutation.mutateAsync(item.bigcommerceOrderId);
+                                    resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" });
                                   }
                                 }}
                               >
                                 <Edit3 className="w-4 h-4 mr-1" />
                                 Map All & Retry Sync
                               </Button>
+
+                              <Button
+                                variant="secondary"
+                                onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" })}
+                                disabled={resolveReviewMutation.isPending}
+                              >
+                                <RefreshCw className="w-4 h-4 mr-1" />
+                                Resolve & Retry Sync
+                              </Button>
                               
                               <Button
                                 variant="outline"
                                 onClick={() => {
-                                  // Open a modal to search Fred items
                                   setActiveTab("items");
                                 }}
                               >

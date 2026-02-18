@@ -372,17 +372,52 @@ router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_int
         resolvedBy: userId,
         resolvedAt: new Date()
       });
-    } else if (action === 'resolve') {
-      await storage.resolveFredManualReviewItem(
-        Number(id), 
-        userId,
-        'Manually resolved'
-      );
+      return res.json({ success: true });
+    } else if (action === 'resolve' || action === 'resolve_and_retry') {
+      const reviewItem = await storage.updateFredManualReviewItem(Number(id), {
+        reviewStatus: 'resolved',
+        resolvedBy: userId,
+        resolvedAt: new Date()
+      });
+
+      if (action === 'resolve_and_retry' && reviewItem?.bigcommerceOrderId) {
+        try {
+          const allLogs = await storage.getFredOrderSyncLogs(500);
+          const manualReviewLogs = allLogs.filter(
+            (l: any) => l.bigcommerceOrderId === reviewItem.bigcommerceOrderId && l.syncStatus === 'manual_review'
+          );
+          for (const log of manualReviewLogs) {
+            await storage.updateFredOrderSyncLog(log.id, {
+              syncStatus: 'pending',
+              errorMessage: 'Retrying after manual review resolution'
+            });
+          }
+
+          const syncResult = await fredOrderSyncService.syncOrder(
+            reviewItem.bigcommerceOrderId,
+            false
+          );
+
+          return res.json({
+            success: syncResult.success,
+            syncResult,
+            reviewResolved: true
+          });
+        } catch (syncError) {
+          const errorMsg = syncError instanceof Error ? syncError.message : 'Sync retry failed';
+          console.error(`Error retrying sync for order ${reviewItem.bigcommerceOrderId}:`, errorMsg);
+          return res.json({
+            success: false,
+            reviewResolved: true,
+            syncError: errorMsg
+          });
+        }
+      }
+
+      return res.json({ success: true, reviewResolved: true });
     } else {
       return res.status(400).json({ error: 'Invalid action' });
     }
-    
-    res.json({ success: true });
   } catch (error) {
     console.error('Error resolving manual review item:', error);
     res.status(500).json({ error: 'Failed to resolve manual review item' });
