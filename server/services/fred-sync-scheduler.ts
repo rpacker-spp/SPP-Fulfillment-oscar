@@ -6,19 +6,16 @@ import { fredCategorySyncService } from './fred-category-sync-service';
 import { fredOrderSweepService } from './fred-order-sweep-service';
 import { storage } from '../storage';
 
-interface ScheduledTask {
+interface SyncTask {
   name: string;
-  interval: number; // milliseconds
-  lastRun: Date | null;
-  isRunning: boolean;
-  enabled: boolean;
   syncFunction: () => Promise<any>;
 }
 
 export class FredSyncScheduler {
-  private tasks: Map<string, ScheduledTask> = new Map();
-  private intervalHandles: Map<string, NodeJS.Timeout> = new Map();
+  private tasks: Map<string, SyncTask> = new Map();
+  private schedulerHandle: NodeJS.Timeout | null = null;
   private isRunning = false;
+  private lastScheduledRunDate: string | null = null;
 
   constructor() {
     console.log('⏰ Fred Sync Scheduler initialized');
@@ -26,51 +23,56 @@ export class FredSyncScheduler {
   }
 
   private initializeTasks(): void {
-    // Define sync tasks with default intervals
     this.tasks.set('items', {
       name: 'Fred Items Sync',
-      interval: 60 * 60 * 1000, // 1 hour
-      lastRun: null,
-      isRunning: false,
-      enabled: false,
       syncFunction: () => fredItemSyncService.syncItems()
     });
 
     this.tasks.set('stock', {
       name: 'Fred Stock Sync',
-      interval: 60 * 60 * 1000, // 1 hour
-      lastRun: null,
-      isRunning: false,
-      enabled: false,
       syncFunction: () => fredStockSyncService.syncStockLevels()
     });
 
     this.tasks.set('suppliers', {
       name: 'Fred Suppliers Sync',
-      interval: 24 * 60 * 60 * 1000, // 24 hours
-      lastRun: null,
-      isRunning: false,
-      enabled: false,
       syncFunction: () => fredSupplierSyncService.syncSuppliers()
     });
 
     this.tasks.set('invoices', {
       name: 'Fred Invoices Sync',
-      interval: 60 * 60 * 1000, // 1 hour
-      lastRun: null,
-      isRunning: false,
-      enabled: false,
       syncFunction: () => fredInvoiceSyncService.syncInvoicesReceived()
     });
 
     this.tasks.set('categories', {
       name: 'Fred Categories/Departments Sync',
-      interval: 24 * 60 * 60 * 1000, // 24 hours
-      lastRun: null,
-      isRunning: false,
-      enabled: false,
       syncFunction: () => fredCategorySyncService.syncCategoriesAndDepartments()
     });
+
+    this.tasks.set('price', {
+      name: 'Fred Price Sync',
+      syncFunction: () => fredItemSyncService.syncPricesOnly()
+    });
+  }
+
+  private getAESTDate(): Date {
+    const now = new Date();
+    const aestOffset = 10 * 60;
+    const utcMs = now.getTime() + (now.getTimezoneOffset() * 60000);
+    return new Date(utcMs + (aestOffset * 60000));
+  }
+
+  private getAESTTimeString(): string {
+    const aest = this.getAESTDate();
+    return `${aest.getHours().toString().padStart(2, '0')}:${aest.getMinutes().toString().padStart(2, '0')}`;
+  }
+
+  private getAESTDayOfWeek(): number {
+    return this.getAESTDate().getDay();
+  }
+
+  private getAESTDateString(): string {
+    const aest = this.getAESTDate();
+    return `${aest.getFullYear()}-${(aest.getMonth() + 1).toString().padStart(2, '0')}-${aest.getDate().toString().padStart(2, '0')}`;
   }
 
   async start(): Promise<void> {
@@ -82,107 +84,79 @@ export class FredSyncScheduler {
     console.log('🚀 Starting Fred Sync Scheduler');
     this.isRunning = true;
 
-    // Load settings
     const settings = await storage.getFredSyncSettings();
     if (!settings || !settings.enabled) {
       console.log('⚠️ Fred sync is disabled in settings');
       return;
     }
 
-    // Enable tasks based on settings
-    this.tasks.get('items')!.enabled = settings.itemSyncEnabled || false;
-    this.tasks.get('stock')!.enabled = settings.stockSyncEnabled || false;
-    this.tasks.get('suppliers')!.enabled = settings.supplierSyncEnabled || false;
-    this.tasks.get('invoices')!.enabled = settings.invoiceSyncEnabled || false;
-    this.tasks.get('categories')!.enabled = settings.categorySyncEnabled || false;
-
-    // Start/stop order sweep service based on settings
     if (settings.orderSweepEnabled) {
       await fredOrderSweepService.start();
     } else {
       await fredOrderSweepService.stop();
     }
 
-    // Run initial sync for enabled tasks
-    for (const [taskName, task] of this.tasks) {
-      if (task.enabled) {
-        console.log(`📋 Scheduling ${task.name} every ${this.formatInterval(task.interval)}`);
-        
-        // Run immediately on startup
-        this.runTask(taskName).catch(error => {
-          console.error(`❌ Initial sync failed for ${taskName}:`, error);
-        });
+    this.schedulerHandle = setInterval(async () => {
+      await this.checkAndRunScheduledSync();
+    }, 60000);
 
-        // Schedule recurring runs
-        const handle = setInterval(() => {
-          this.runTask(taskName).catch(error => {
-            console.error(`❌ Scheduled sync failed for ${taskName}:`, error);
-          });
-        }, task.interval);
+    console.log('✅ Fred Sync Scheduler started - checking every minute for scheduled syncs');
+  }
 
-        this.intervalHandles.set(taskName, handle);
-      }
+  private async checkAndRunScheduledSync(): Promise<void> {
+    try {
+      const settings = await storage.getFredSyncSettings();
+      if (!settings || !settings.enabled) return;
+
+      const frequency = (settings as any).scheduledSyncFrequency || 'off';
+      if (frequency === 'off') return;
+
+      const scheduledTime = (settings as any).scheduledSyncTime || '02:00';
+      const scheduledDay = (settings as any).scheduledSyncDay ?? 1;
+      const currentDay = this.getAESTDayOfWeek();
+      const currentDate = this.getAESTDateString();
+
+      if (this.lastScheduledRunDate === currentDate) return;
+
+      const aest = this.getAESTDate();
+      const currentMinutes = aest.getHours() * 60 + aest.getMinutes();
+      const [schedH, schedM] = scheduledTime.split(':').map(Number);
+      const scheduledMinutes = schedH * 60 + schedM;
+      if (Math.abs(currentMinutes - scheduledMinutes) > 1) return;
+
+      if (frequency === 'weekly' && currentDay !== scheduledDay) return;
+
+      console.log(`⏰ Scheduled sync triggered at ${scheduledTime} AEST (${frequency})`);
+      this.lastScheduledRunDate = currentDate;
+
+      const fields: string[] = (settings as any).scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices'];
+
+      await this.runPartialSync(fields);
+
+      await storage.updateFredSyncSettings({
+        ...settings,
+        lastScheduledSyncAt: new Date() as any
+      } as any);
+
+    } catch (error) {
+      console.error('❌ Error in scheduled sync check:', error);
     }
-
-    console.log('✅ Fred Sync Scheduler started successfully');
   }
 
   async stop(): Promise<void> {
-    if (!this.isRunning) {
-      return;
-    }
+    if (!this.isRunning) return;
 
     console.log('🛑 Stopping Fred Sync Scheduler');
 
-    // Stop order sweep service
     await fredOrderSweepService.stop();
 
-    // Clear all intervals
-    for (const [taskName, handle] of this.intervalHandles) {
-      clearInterval(handle);
-      console.log(`⏸️ Stopped scheduling for ${taskName}`);
+    if (this.schedulerHandle) {
+      clearInterval(this.schedulerHandle);
+      this.schedulerHandle = null;
     }
 
-    this.intervalHandles.clear();
     this.isRunning = false;
-
     console.log('✅ Fred Sync Scheduler stopped');
-  }
-
-  async runTask(taskName: string): Promise<void> {
-    const task = this.tasks.get(taskName);
-    if (!task) {
-      console.error(`❌ Unknown task: ${taskName}`);
-      return;
-    }
-
-    if (!task.enabled) {
-      console.log(`⏭️ Skipping disabled task: ${taskName}`);
-      return;
-    }
-
-    if (task.isRunning) {
-      console.log(`⏳ ${task.name} is already running, skipping...`);
-      return;
-    }
-
-    try {
-      task.isRunning = true;
-      console.log(`🔄 Running ${task.name}...`);
-
-      const result = await task.syncFunction();
-      task.lastRun = new Date();
-
-      if (result.success) {
-        console.log(`✅ ${task.name} completed successfully`);
-      } else {
-        console.error(`❌ ${task.name} failed:`, result.error);
-      }
-    } catch (error) {
-      console.error(`❌ Error running ${task.name}:`, error);
-    } finally {
-      task.isRunning = false;
-    }
   }
 
   async runManualSync(dataType: string): Promise<any> {
@@ -197,26 +171,34 @@ export class FredSyncScheduler {
     return task.syncFunction();
   }
 
-  async runFullSync(): Promise<{
-    results: Record<string, any>;
-  }> {
-    console.log('🔄 Running full Fred sync...');
+  async runPartialSync(fields: string[]): Promise<Record<string, any>> {
+    console.log(`🔄 Running partial sync for fields: ${fields.join(', ')}`);
     const results: Record<string, any> = {};
 
-    // Run all enabled tasks
-    for (const [taskName, task] of this.tasks) {
-      if (task.enabled) {
+    for (const field of fields) {
+      const task = this.tasks.get(field);
+      if (task) {
         try {
-          results[taskName] = await task.syncFunction();
+          console.log(`🔄 Syncing ${task.name}...`);
+          results[field] = await task.syncFunction();
+          console.log(`✅ ${task.name} completed`);
         } catch (error) {
-          results[taskName] = {
+          results[field] = {
             success: false,
             error: error instanceof Error ? error.message : 'Unknown error'
           };
+          console.error(`❌ ${task.name} failed:`, error);
         }
       }
     }
 
+    return results;
+  }
+
+  async runFullSync(): Promise<{ results: Record<string, any> }> {
+    console.log('🔄 Running full Fred sync...');
+    const allFields = Array.from(this.tasks.keys());
+    const results = await this.runPartialSync(allFields);
     return { results };
   }
 
@@ -224,18 +206,12 @@ export class FredSyncScheduler {
     isRunning: boolean;
     tasks: Array<{
       name: string;
-      enabled: boolean;
-      interval: string;
-      lastRun: Date | null;
-      isRunning: boolean;
+      taskKey: string;
     }>;
   } {
     const taskStatus = Array.from(this.tasks.entries()).map(([key, task]) => ({
       name: task.name,
-      enabled: task.enabled,
-      interval: this.formatInterval(task.interval),
-      lastRun: task.lastRun,
-      isRunning: task.isRunning
+      taskKey: key
     }));
 
     return {
@@ -244,38 +220,10 @@ export class FredSyncScheduler {
     };
   }
 
-  private formatInterval(milliseconds: number): string {
-    const minutes = Math.floor(milliseconds / (60 * 1000));
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-
-    if (days > 0) {
-      return `${days} day${days > 1 ? 's' : ''}`;
-    } else if (hours > 0) {
-      return `${hours} hour${hours > 1 ? 's' : ''}`;
-    } else {
-      return `${minutes} minute${minutes > 1 ? 's' : ''}`;
-    }
-  }
-
   async updateSettings(): Promise<void> {
     const settings = await storage.getFredSyncSettings();
     if (!settings) return;
 
-    // Update task enabled status
-    const itemsTask = this.tasks.get('items');
-    if (itemsTask) itemsTask.enabled = settings.itemSyncEnabled || false;
-
-    const stockTask = this.tasks.get('stock');
-    if (stockTask) stockTask.enabled = settings.stockSyncEnabled || false;
-
-    const suppliersTask = this.tasks.get('suppliers');
-    if (suppliersTask) suppliersTask.enabled = settings.supplierSyncEnabled || false;
-
-    const invoicesTask = this.tasks.get('invoices');
-    if (invoicesTask) invoicesTask.enabled = settings.invoiceSyncEnabled || false;
-
-    // If running, restart to apply new settings
     if (this.isRunning) {
       await this.stop();
       await this.start();
@@ -283,10 +231,8 @@ export class FredSyncScheduler {
   }
 }
 
-// Create and export singleton instance
 export const fredSyncScheduler = new FredSyncScheduler();
 
-// Start the scheduler on service initialization
 setTimeout(async () => {
   const settings = await storage.getFredSyncSettings();
   if (settings?.enabled && settings?.autoSyncEnabled) {
@@ -294,4 +240,4 @@ setTimeout(async () => {
       console.error('Failed to start Fred sync scheduler:', error);
     });
   }
-}, 5000); // Delay startup by 5 seconds to ensure database is ready
+}, 5000);

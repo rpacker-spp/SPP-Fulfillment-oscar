@@ -64,6 +64,11 @@ interface FredSettings {
   orderSweepEnabled?: boolean;
   lowStockThreshold?: number;
   usingSecrets?: boolean;
+  scheduledSyncFrequency?: string;
+  scheduledSyncTime?: string;
+  scheduledSyncDay?: number;
+  scheduledSyncFields?: string[];
+  lastScheduledSyncAt?: string;
 }
 
 interface SyncStatus {
@@ -95,6 +100,7 @@ export default function FredIntegration() {
   const [activeTab, setActiveTab] = useState("overview");
   const [settings, setSettings] = useState<Partial<FredSettings>>({});
   const [searchQuery, setSearchQuery] = useState("");
+  const [partialSyncFields, setPartialSyncFields] = useState<string[]>([]);
 
   // Fetch Fred settings
   const { data: fredSettings, isLoading: settingsLoading } = useQuery({
@@ -177,6 +183,26 @@ export default function FredIntegration() {
       toast({
         title: "Sync Started",
         description: `Manual sync for ${dataType} has been initiated`
+      });
+      refetchStatus();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Sync Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Partial sync mutation
+  const partialSyncMutation = useMutation({
+    mutationFn: (fields: string[]) =>
+      apiRequest("POST", "/api/admin/fred/sync/partial", { fields }),
+    onSuccess: (_, fields) => {
+      toast({
+        title: "Partial Sync Started",
+        description: `Syncing: ${fields.join(', ')}`
       });
       refetchStatus();
     },
@@ -679,6 +705,156 @@ export default function FredIntegration() {
                       <Label htmlFor="orderSync">Order Push</Label>
                     </div>
                   </div>
+                </div>
+
+                {/* Partial Sync */}
+                <div className="space-y-3 border rounded-lg p-4 bg-muted/30">
+                  <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <RefreshCw className="w-4 h-4" />
+                    Partial Sync (On Demand)
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    Select specific data types to sync without running a full sync
+                  </p>
+                  <div className="grid grid-cols-3 gap-3">
+                    {[
+                      { id: 'items', label: 'Items/Products' },
+                      { id: 'stock', label: 'Stock (SOH)' },
+                      { id: 'price', label: 'Pricing' },
+                      { id: 'suppliers', label: 'Suppliers' },
+                      { id: 'categories', label: 'Categories' },
+                      { id: 'invoices', label: 'Invoices' }
+                    ].map(field => (
+                      <div key={field.id} className="flex items-center space-x-2">
+                        <input
+                          type="checkbox"
+                          id={`partial-${field.id}`}
+                          checked={partialSyncFields.includes(field.id)}
+                          onChange={(e) => {
+                            if (e.target.checked) {
+                              setPartialSyncFields([...partialSyncFields, field.id]);
+                            } else {
+                              setPartialSyncFields(partialSyncFields.filter(f => f !== field.id));
+                            }
+                          }}
+                          className="rounded border-gray-300"
+                        />
+                        <Label htmlFor={`partial-${field.id}`} className="text-sm">{field.label}</Label>
+                      </div>
+                    ))}
+                  </div>
+                  <Button
+                    size="sm"
+                    onClick={() => partialSyncMutation.mutate(partialSyncFields)}
+                    disabled={partialSyncFields.length === 0 || partialSyncMutation.isPending}
+                  >
+                    {partialSyncMutation.isPending ? (
+                      <RefreshCw className="w-4 h-4 mr-1 animate-spin" />
+                    ) : (
+                      <Play className="w-4 h-4 mr-1" />
+                    )}
+                    Run Partial Sync ({partialSyncFields.length} selected)
+                  </Button>
+                </div>
+
+                {/* Scheduled Sync Settings */}
+                <div className="space-y-4 border rounded-lg p-4 bg-muted/30">
+                  <h4 className="text-sm font-semibold flex items-center gap-2">
+                    <Clock className="w-4 h-4" />
+                    Scheduled Sync
+                  </h4>
+                  <p className="text-xs text-muted-foreground">
+                    Configure automatic syncs to run at a specific time (AEST timezone)
+                  </p>
+                  
+                  <div className="grid grid-cols-3 gap-4">
+                    <div>
+                      <Label htmlFor="syncFrequency">Frequency</Label>
+                      <Select
+                        value={settings.scheduledSyncFrequency || "off"}
+                        onValueChange={(value) => setSettings({ ...settings, scheduledSyncFrequency: value })}
+                      >
+                        <SelectTrigger id="syncFrequency">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="off">Off</SelectItem>
+                          <SelectItem value="daily">Daily</SelectItem>
+                          <SelectItem value="weekly">Weekly</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
+                    <div>
+                      <Label htmlFor="syncTime">Sync Time (AEST)</Label>
+                      <Input
+                        id="syncTime"
+                        type="time"
+                        value={settings.scheduledSyncTime || "02:00"}
+                        onChange={(e) => setSettings({ ...settings, scheduledSyncTime: e.target.value })}
+                      />
+                    </div>
+                    {settings.scheduledSyncFrequency === "weekly" && (
+                      <div>
+                        <Label htmlFor="syncDay">Day of Week</Label>
+                        <Select
+                          value={String(settings.scheduledSyncDay ?? 1)}
+                          onValueChange={(value) => setSettings({ ...settings, scheduledSyncDay: parseInt(value) })}
+                        >
+                          <SelectTrigger id="syncDay">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="0">Sunday</SelectItem>
+                            <SelectItem value="1">Monday</SelectItem>
+                            <SelectItem value="2">Tuesday</SelectItem>
+                            <SelectItem value="3">Wednesday</SelectItem>
+                            <SelectItem value="4">Thursday</SelectItem>
+                            <SelectItem value="5">Friday</SelectItem>
+                            <SelectItem value="6">Saturday</SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </div>
+                    )}
+                  </div>
+
+                  {settings.scheduledSyncFrequency !== "off" && (
+                    <div className="space-y-2">
+                      <Label className="text-sm">Fields to include in scheduled sync:</Label>
+                      <div className="grid grid-cols-3 gap-3">
+                        {[
+                          { id: 'items', label: 'Items/Products' },
+                          { id: 'stock', label: 'Stock (SOH)' },
+                          { id: 'suppliers', label: 'Suppliers' },
+                          { id: 'categories', label: 'Categories' },
+                          { id: 'invoices', label: 'Invoices' }
+                        ].map(field => (
+                          <div key={field.id} className="flex items-center space-x-2">
+                            <input
+                              type="checkbox"
+                              id={`sched-${field.id}`}
+                              checked={(settings.scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices']).includes(field.id)}
+                              onChange={(e) => {
+                                const current = settings.scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices'];
+                                if (e.target.checked) {
+                                  setSettings({ ...settings, scheduledSyncFields: [...current, field.id] });
+                                } else {
+                                  setSettings({ ...settings, scheduledSyncFields: current.filter(f => f !== field.id) });
+                                }
+                              }}
+                              className="rounded border-gray-300"
+                            />
+                            <Label htmlFor={`sched-${field.id}`} className="text-sm">{field.label}</Label>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {settings.lastScheduledSyncAt && (
+                    <p className="text-xs text-muted-foreground">
+                      Last scheduled sync: {formatDate(settings.lastScheduledSyncAt)}
+                    </p>
+                  )}
                 </div>
 
                 {/* Timing Settings */}

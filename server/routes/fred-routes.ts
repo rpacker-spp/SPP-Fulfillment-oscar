@@ -144,6 +144,57 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
   }
 });
 
+// Partial sync - sync only specific fields
+router.post('/admin/fred/sync/partial', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { fields } = req.body; // Array of field types: ['stock', 'price', 'items', 'suppliers', 'categories', 'invoices']
+    
+    if (!fields || !Array.isArray(fields) || fields.length === 0) {
+      return res.status(400).json({ error: 'Please specify at least one field type to sync' });
+    }
+
+    const validFields = ['items', 'stock', 'price', 'suppliers', 'categories', 'invoices'];
+    const invalidFields = fields.filter((f: string) => !validFields.includes(f));
+    if (invalidFields.length > 0) {
+      return res.status(400).json({ error: `Invalid field types: ${invalidFields.join(', ')}. Valid types: ${validFields.join(', ')}` });
+    }
+
+    const results: Record<string, any> = {};
+    
+    for (const field of fields) {
+      try {
+        switch (field) {
+          case 'items':
+            results[field] = await fredItemSyncService.syncItems(true);
+            break;
+          case 'stock':
+            results[field] = await fredStockSyncService.syncStockLevels(true);
+            break;
+          case 'price':
+            results[field] = await fredItemSyncService.syncPricesOnly();
+            break;
+          case 'suppliers':
+            results[field] = await fredSupplierSyncService.syncSuppliers(true);
+            break;
+          case 'categories':
+            results[field] = await fredCategorySyncService.syncCategoriesAndDepartments(true);
+            break;
+          case 'invoices':
+            results[field] = await fredInvoiceSyncService.syncInvoicesReceived(true);
+            break;
+        }
+      } catch (error) {
+        results[field] = { success: false, error: error instanceof Error ? error.message : 'Unknown error' };
+      }
+    }
+
+    res.json({ success: true, results });
+  } catch (error) {
+    console.error('Error running partial sync:', error);
+    res.status(500).json({ error: 'Failed to run partial sync' });
+  }
+});
+
 // Test connection
 router.post('/admin/fred/test-connection', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
@@ -545,6 +596,35 @@ router.post('/admin/fred/bulk-sync', requirePermission('admin:manage_integration
   } catch (error) {
     console.error('Error in bulk sync:', error);
     res.status(500).json({ error: 'Failed to perform bulk sync' });
+  }
+});
+
+// Get Fred SOH for specific SKUs (used by Fast Movers page)
+router.post('/admin/fred/stock/by-skus', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { skus } = req.body;
+    
+    if (!skus || !Array.isArray(skus) || skus.length === 0) {
+      return res.status(400).json({ error: 'Please provide an array of SKUs' });
+    }
+
+    // Look up Fred items by SKU/barcode to get stock levels from local database
+    const fredStockMap: Record<string, number | null> = {};
+    
+    for (const sku of skus) {
+      const items = await storage.searchFredItems(sku, 1);
+      if (items.length > 0) {
+        const item = items[0];
+        fredStockMap[sku] = item.stockOnHand ? parseFloat(item.stockOnHand as string) : null;
+      } else {
+        fredStockMap[sku] = null;
+      }
+    }
+
+    res.json({ success: true, stockLevels: fredStockMap });
+  } catch (error) {
+    console.error('Error fetching Fred stock by SKUs:', error);
+    res.status(500).json({ error: 'Failed to fetch Fred stock levels' });
   }
 });
 

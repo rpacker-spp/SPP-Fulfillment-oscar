@@ -162,6 +162,66 @@ export class FredItemSyncService {
     }
   }
 
+  async syncPricesOnly(): Promise<{
+    success: boolean;
+    itemsProcessed: number;
+    error?: string;
+  }> {
+    if (this.isRunning) {
+      return { success: false, itemsProcessed: 0, error: 'Sync already in progress' };
+    }
+
+    this.isRunning = true;
+    const startTime = Date.now();
+
+    try {
+      await this.initialize();
+      if (!this.apiClient) {
+        throw new Error('Fred API client not initialized - missing API key');
+      }
+
+      console.log('💰 Fetching Fred items for price-only sync...');
+
+      const response = await this.apiClient.getItemsAsync({});
+
+      if (!response.data || !Array.isArray(response.data)) {
+        throw new Error('Invalid response from Fred API');
+      }
+
+      const items = response.data;
+      console.log(`💰 Received ${items.length} items for price update`);
+
+      const batchSize = 100;
+      let processedCount = 0;
+
+      for (let i = 0; i < items.length; i += batchSize) {
+        const batch = items.slice(i, i + batchSize);
+        const priceUpdates: Partial<FredItem>[] = batch.map((item: any) => ({
+          itemId: item.itemId,
+          retailPrice: item.retailPrice?.toString(),
+          costPrice: item.costPrice?.toString(),
+          taxAmount: item.taxAmount?.toString(),
+          syncedAt: new Date()
+        }));
+
+        await storage.upsertFredItems(priceUpdates);
+        processedCount += batch.length;
+        console.log(`💰 Updated prices for ${processedCount}/${items.length} items`);
+      }
+
+      const duration = Date.now() - startTime;
+      console.log(`✅ Fred price-only sync completed: ${processedCount} items in ${duration}ms`);
+
+      return { success: true, itemsProcessed: processedCount };
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error('❌ Fred price sync failed:', errorMessage);
+      return { success: false, itemsProcessed: 0, error: errorMessage };
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
   /**
    * Get sync statistics
    */

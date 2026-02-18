@@ -1,10 +1,12 @@
 import { useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Loader2, Printer, TrendingUp, TrendingDown, Package, DollarSign, Calendar, AlertTriangle } from "lucide-react";
+import { useToast } from "@/hooks/use-toast";
+import { Loader2, Printer, TrendingUp, TrendingDown, Package, DollarSign, Calendar, AlertTriangle, RefreshCw } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -37,6 +39,34 @@ interface FastMover {
 type PresetRange = 'last30days' | 'lastmonth' | 'thismonth' | 'ytd' | 'alltime' | 'custom';
 
 export default function FastMovers() {
+  const { toast } = useToast();
+  const [fredSohData, setFredSohData] = useState<Record<string, number | null>>({});
+  const [fredSohLoaded, setFredSohLoaded] = useState(false);
+
+  const loadFredSohMutation = useMutation({
+    mutationFn: async (skus: string[]) => {
+      const response = await apiRequest("POST", "/api/admin/fred/stock/by-skus", { skus });
+      return response.json();
+    },
+    onSuccess: (data) => {
+      if (data.stockLevels) {
+        setFredSohData(data.stockLevels);
+        setFredSohLoaded(true);
+        toast({
+          title: "Fred SOH Loaded",
+          description: `Stock levels loaded for ${Object.keys(data.stockLevels).length} products`
+        });
+      }
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Failed to load Fred SOH",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
+
   // Calculate preset date ranges
   const getPresetRange = (preset: PresetRange) => {
     const end = new Date();
@@ -202,6 +232,23 @@ export default function FastMovers() {
                 >
                   Apply Filter
                 </Button>
+                <Button
+                  onClick={() => {
+                    const skus = products.map(p => p.sku);
+                    if (skus.length > 0) loadFredSohMutation.mutate(skus);
+                  }}
+                  variant="outline"
+                  className="flex items-center gap-2"
+                  disabled={loadFredSohMutation.isPending || products.length === 0}
+                  data-testid="button-load-fred-soh"
+                >
+                  {loadFredSohMutation.isPending ? (
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <RefreshCw className="h-4 w-4" />
+                  )}
+                  Load Fred SOH
+                </Button>
                 <Button 
                   onClick={handlePrint}
                   variant="outline"
@@ -323,6 +370,7 @@ export default function FastMovers() {
                       <TableHead className="text-right">Qty Sold</TableHead>
                       <TableHead className="text-right">% Change</TableHead>
                       <TableHead className="text-right">SOH</TableHead>
+                      <TableHead className="text-right">Fred SOH</TableHead>
                       <TableHead>Bin #</TableHead>
                       <TableHead className="text-right">Value Sold</TableHead>
                       <TableHead className="text-right">Rate/Month</TableHead>
@@ -366,6 +414,20 @@ export default function FastMovers() {
                                 {isLowStock && <AlertTriangle className="h-3.5 w-3.5" />}
                                 {product.soh}
                               </span>
+                            ) : (
+                              <span className="text-muted-foreground text-xs">-</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            {fredSohLoaded ? (
+                              fredSohData[product.sku] !== null && fredSohData[product.sku] !== undefined ? (
+                                <span className={`inline-flex items-center gap-1 font-medium ${fredSohData[product.sku]! <= 5 ? 'text-red-600' : 'text-purple-600'}`}>
+                                  {fredSohData[product.sku]! <= 5 && <AlertTriangle className="h-3.5 w-3.5" />}
+                                  {fredSohData[product.sku]}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground text-xs">N/A</span>
+                              )
                             ) : (
                               <span className="text-muted-foreground text-xs">-</span>
                             )}

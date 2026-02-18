@@ -1514,6 +1514,13 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   // Stock monitoring
   lowStockThreshold: integer("low_stock_threshold").default(10),
   
+  // Scheduled sync settings
+  scheduledSyncFrequency: text("scheduled_sync_frequency").default("off"), // 'off', 'daily', 'weekly'
+  scheduledSyncTime: text("scheduled_sync_time").default("02:00"), // HH:MM in AEST
+  scheduledSyncDay: integer("scheduled_sync_day").default(1), // Day of week for weekly (0=Sun, 1=Mon, etc.)
+  scheduledSyncFields: text("scheduled_sync_fields").array().default(sql`ARRAY['items', 'stock', 'suppliers', 'categories', 'invoices']`), // Which fields to include in scheduled sync
+  lastScheduledSyncAt: timestamp("last_scheduled_sync_at"),
+  
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()
 });
