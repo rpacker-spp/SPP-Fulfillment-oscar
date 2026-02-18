@@ -51,14 +51,24 @@ export class FredOrderSyncService {
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
-        
-        transformedLines.push({
-          barcode: 'webshipping',
-          qty: 1,
-          price: Math.round(shippingCostIncTax * 100) / 100,
-          tax: shippingGST
-        });
+        const shippingMapping = await storage.getFredSkuMapping('SHIPPING');
+        const shippingFredItem = shippingMapping?.fredItemId 
+          ? await storage.getFredItemById(shippingMapping.fredItemId) 
+          : null;
+
+        if (!shippingMapping || !shippingFredItem) {
+          unmappedSkus.push('SHIPPING');
+        } else {
+          const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
+          
+          transformedLines.push({
+            hqId: shippingFredItem.hqId || undefined,
+            barcode: shippingMapping.fredBarcode || shippingFredItem.barcode || 'webshipping2',
+            qty: 1,
+            price: Math.round(shippingCostIncTax * 100) / 100,
+            tax: shippingGST
+          });
+        }
       }
 
       if (unmappedSkus.length > 0 && !testMode) {
@@ -133,20 +143,29 @@ export class FredOrderSyncService {
         };
       }
 
-      // Transform order items and check for SKU mappings
       const { transformedLines, unmappedSkus } = await this.transformOrderItems(order.items);
 
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
-        
-        transformedLines.push({
-          barcode: 'webshipping',
-          qty: 1,
-          price: Math.round(shippingCostIncTax * 100) / 100,
-          tax: shippingGST
-        });
+        const shippingMapping = await storage.getFredSkuMapping('SHIPPING');
+        const shippingFredItem = shippingMapping?.fredItemId 
+          ? await storage.getFredItemById(shippingMapping.fredItemId) 
+          : null;
+
+        if (!shippingMapping || !shippingFredItem) {
+          unmappedSkus.push('SHIPPING');
+        } else {
+          const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
+          
+          transformedLines.push({
+            hqId: shippingFredItem.hqId || undefined,
+            barcode: shippingMapping.fredBarcode || shippingFredItem.barcode || 'webshipping2',
+            qty: 1,
+            price: Math.round(shippingCostIncTax * 100) / 100,
+            tax: shippingGST
+          });
+        }
       }
 
       if (unmappedSkus.length > 0) {
