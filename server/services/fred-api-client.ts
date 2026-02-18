@@ -252,11 +252,12 @@ export class FredApiClient {
     return this.makeAsyncRequest('/fred-office/items-async', params);
   }
 
-  // Stock by HQ ID
+  // Stock by HQ ID - uses items endpoint which includes stock fields
+  // (stock, quantityCommitted, quantityOnOrder, reorderPoint, restockLevel)
   async getStockByHqIdAsync(params?: {
     lastUpdated?: string;
   }): Promise<FredSyncResponse<any>> {
-    return this.makeAsyncRequest('/fred-office/itemsstockbyhqid-async', params);
+    return this.makeAsyncRequest('/fred-office/items-async', params);
   }
 
   // Suppliers
@@ -286,7 +287,59 @@ export class FredApiClient {
 
   // Department/Category Hierarchy
   async getDepartmentCategoryHierarchyAsync(): Promise<FredSyncResponse<any>> {
-    return this.makeAsyncRequest('/fred-office/storedepartmentcategoryhierarchy-async');
+    return this.makeAsyncRequest('/fred-office/departments-async');
+  }
+
+  // Departments - flattens the nested response structure
+  // API returns { data: [{ departments: [...] }] }, we flatten to { data: [...departments] }
+  async getDepartmentsAsync(params?: {
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    const response = await this.makeAsyncRequest<any>('/fred-office/departments-async', params);
+    const departments: any[] = [];
+    if (response.data && Array.isArray(response.data)) {
+      for (const wrapper of response.data) {
+        if (wrapper.departments && Array.isArray(wrapper.departments)) {
+          departments.push(...wrapper.departments);
+        } else if (wrapper.departmentId) {
+          departments.push(wrapper);
+        }
+      }
+    }
+    return {
+      storeNumber: response.storeNumber,
+      lastUpdatedDate: response.lastUpdatedDate,
+      data: departments
+    };
+  }
+
+  // Categories - extracted from departments response
+  // The departments endpoint returns categories nested under each department
+  async getCategoriesAsync(params?: {
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    const response = await this.makeAsyncRequest<any>('/fred-office/departments-async', params);
+    const categories: any[] = [];
+    if (response.data && Array.isArray(response.data)) {
+      for (const wrapper of response.data) {
+        const departments = wrapper.departments || [wrapper];
+        for (const dept of departments) {
+          if (dept.categories && Array.isArray(dept.categories)) {
+            for (const cat of dept.categories) {
+              categories.push({
+                ...cat,
+                departmentId: dept.departmentId
+              });
+            }
+          }
+        }
+      }
+    }
+    return {
+      storeNumber: response.storeNumber,
+      lastUpdatedDate: response.lastUpdatedDate,
+      data: categories
+    };
   }
 
   // Rebates
