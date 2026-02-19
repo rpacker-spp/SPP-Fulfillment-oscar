@@ -8,7 +8,7 @@ export class FredItemSyncService {
   private lastSyncTime: Date | null = null;
 
   constructor() {
-    console.log('🏪 Fred Item Sync Service initialized');
+    console.log('🏪 Fred Item Sync Service initialized (v2)');
   }
 
   /**
@@ -62,12 +62,13 @@ export class FredItemSyncService {
         lastSyncedAt: new Date()
       });
 
+      const isFullSync = !lastUpdated;
       console.log(`📦 Fetching Fred items${lastUpdated ? ` updated since ${lastUpdated}` : ' (full sync)'}`);
 
-      // Fetch items from Fred API
+      // Fetch items from Fred API (use longer timeout for full syncs)
       const response = await this.apiClient.getItemsAsync({
         lastUpdated
-      });
+      }, isFullSync ? { maxPollTime: 600000, pollInterval: 5000 } : undefined);
 
       if (!response.data || !Array.isArray(response.data)) {
         throw new Error('Invalid response from Fred API');
@@ -201,7 +202,7 @@ export class FredItemSyncService {
 
       console.log('💰 Fetching Fred items for price-only sync...');
 
-      const response = await this.apiClient.getItemsAsync({});
+      const response = await this.apiClient.getItemsAsync({}, { maxPollTime: 600000, pollInterval: 5000 });
 
       if (!response.data || !Array.isArray(response.data)) {
         throw new Error('Invalid response from Fred API');

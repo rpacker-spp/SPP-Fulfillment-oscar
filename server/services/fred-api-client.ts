@@ -286,8 +286,8 @@ export class FredApiClient {
   async getItemsAsync(params?: {
     itemId?: number;
     lastUpdated?: string;
-  }): Promise<FredSyncResponse<any>> {
-    return this.makeAsyncRequest('/fred-office/items-async', params);
+  }, options?: FredRequestOptions): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/items-async', params, options);
   }
 
   // Stock by HQ ID - uses items endpoint which includes stock fields
