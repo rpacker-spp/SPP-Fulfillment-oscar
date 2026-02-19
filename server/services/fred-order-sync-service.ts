@@ -56,14 +56,17 @@ export class FredOrderSyncService {
           ? await storage.getFredItemById(shippingMapping.fredItemId) 
           : null;
 
-        if (!shippingMapping || !shippingFredItem) {
+        const shipBarcode = shippingMapping?.fredBarcode || shippingFredItem?.barcode || 'webshipping2';
+        const shipHqId = shippingFredItem?.hqId || shippingMapping?.fredHqId || undefined;
+
+        if (!shippingMapping || (!shipBarcode && !shipHqId)) {
           unmappedSkus.push('SHIPPING');
         } else {
           const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
           
           transformedLines.push({
-            hqId: shippingFredItem.hqId || undefined,
-            barcode: shippingMapping.fredBarcode || shippingFredItem.barcode || 'webshipping2',
+            hqId: shipHqId || undefined,
+            barcode: shipBarcode,
             qty: 1,
             price: Math.round(shippingCostIncTax * 100) / 100,
             tax: shippingGST
@@ -153,14 +156,17 @@ export class FredOrderSyncService {
           ? await storage.getFredItemById(shippingMapping.fredItemId) 
           : null;
 
-        if (!shippingMapping || !shippingFredItem) {
+        const shipBarcode = shippingMapping?.fredBarcode || shippingFredItem?.barcode || 'webshipping2';
+        const shipHqId = shippingFredItem?.hqId || shippingMapping?.fredHqId || undefined;
+
+        if (!shippingMapping || (!shipBarcode && !shipHqId)) {
           unmappedSkus.push('SHIPPING');
         } else {
           const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
           
           transformedLines.push({
-            hqId: shippingFredItem.hqId || undefined,
-            barcode: shippingMapping.fredBarcode || shippingFredItem.barcode || 'webshipping2',
+            hqId: shipHqId || undefined,
+            barcode: shipBarcode,
             qty: 1,
             price: Math.round(shippingCostIncTax * 100) / 100,
             tax: shippingGST
@@ -320,9 +326,12 @@ export class FredOrderSyncService {
         continue;
       }
 
-      // Get Fred item details
       const fredItem = await storage.getFredItemById(mapping.fredItemId);
-      if (!fredItem) {
+
+      const barcode = mapping.fredBarcode || fredItem?.barcode || undefined;
+      const hqId = fredItem?.hqId || mapping.fredHqId || (mapping.fredItemId ? Number(mapping.fredItemId) : undefined);
+
+      if (!barcode && !hqId) {
         unmappedSkus.push(sku);
         continue;
       }
@@ -334,12 +343,12 @@ export class FredOrderSyncService {
       const taxPerUnit = Math.round((itemTax / item.quantity) * 10000) / 10000;
 
       transformedLines.push({
-        hqId: fredItem.hqId || undefined,
-        barcode: mapping.fredBarcode || fredItem.barcode || undefined,
+        hqId: hqId || undefined,
+        barcode: barcode || undefined,
         qty: item.quantity,
         price: priceIncTax,
         tax: taxPerUnit,
-        scriptNumber: fredItem.scriptNumber || undefined
+        scriptNumber: fredItem?.scriptNumber || undefined
       });
     }
 
