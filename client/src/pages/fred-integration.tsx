@@ -38,7 +38,8 @@ import {
   Send,
   Copy,
   Code,
-  ChevronDown
+  ChevronDown,
+  Loader2
 } from "lucide-react";
 
 interface FredSettings {
@@ -232,7 +233,22 @@ export default function FredIntegration() {
     }
   });
 
-  // Test connection mutation
+  const { data: connectionStatus, isLoading: connectionLoading } = useQuery({
+    queryKey: ["/api/admin/fred/connection-status"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/fred/test-connection", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "include",
+        body: JSON.stringify({})
+      });
+      if (!response.ok) return { connected: false };
+      return { connected: true };
+    },
+    refetchInterval: 300000,
+    retry: false
+  });
+
   const testConnectionMutation = useMutation({
     mutationFn: () =>
       apiRequest("POST", "/api/admin/fred/test-connection", {}),
@@ -241,6 +257,7 @@ export default function FredIntegration() {
         title: "Connection Successful",
         description: "Fred API connection test passed"
       });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/connection-status"] });
     },
     onError: (error: Error) => {
       toast({
@@ -248,6 +265,7 @@ export default function FredIntegration() {
         description: error.message,
         variant: "destructive"
       });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/connection-status"] });
     }
   });
 
@@ -392,15 +410,20 @@ export default function FredIntegration() {
             <Activity className="w-4 h-4 mr-2" />
             Test Connection
           </Button>
-          {settings.enabled ? (
+          {connectionLoading ? (
+            <Badge className="bg-yellow-500 text-white px-3 py-1">
+              <Loader2 className="w-4 h-4 mr-1 animate-spin" />
+              Checking...
+            </Badge>
+          ) : connectionStatus?.connected ? (
             <Badge className="bg-green-500 text-white px-3 py-1">
               <CheckCircle2 className="w-4 h-4 mr-1" />
-              Active
+              Connected
             </Badge>
           ) : (
-            <Badge className="bg-gray-500 text-white px-3 py-1">
+            <Badge className="bg-red-500 text-white px-3 py-1">
               <XCircle className="w-4 h-4 mr-1" />
-              Inactive
+              Disconnected
             </Badge>
           )}
         </div>
