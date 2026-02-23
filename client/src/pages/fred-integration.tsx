@@ -1971,7 +1971,7 @@ function FredSyncLogs() {
                           <Badge variant={
                             log.syncStatus === "success" ? "default" :
                             log.syncStatus === "failed" ? "destructive" :
-                            log.syncStatus === "manual_review" ? "secondary" :
+                            log.syncStatus === "manual_review" ? "destructive" :
                             "outline"
                           }>
                             {log.syncStatus}
