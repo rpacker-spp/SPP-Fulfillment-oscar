@@ -1186,8 +1186,10 @@ export default function B2BQuotes() {
         companyName: companyName
       });
       
-      // Set editing mode FIRST
-      setEditingQuoteId(quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString());
+      // Set editing mode FIRST - preserve quote ID so we UPDATE instead of creating a duplicate
+      const resolvedQuoteId = quoteDetails.quoteId?.toString() || quote.quoteId?.toString() || quote.id?.toString();
+      console.log(`📝 [Quote Load] Setting editingQuoteId to: ${resolvedQuoteId} (will use PUT for updates)`);
+      setEditingQuoteId(resolvedQuoteId);
       
       // Set company ID in dropdown  
       if (companyId) {
@@ -1388,8 +1390,11 @@ export default function B2BQuotes() {
         setSelectedBillingAddressId("");
         setSelectedShippingAddressId("");
         
-        // Also reset editing state since this is a new extraction
-        setEditingQuoteId(null);
+        // NOTE: Do NOT reset editingQuoteId here.
+        // If we are processing a quote from the queue, editingQuoteId is already set
+        // and must be preserved so we update that quote instead of creating a duplicate.
+        // editingQuoteId is only null for brand new manual quotes (which is correct).
+        console.log('📝 [Quote Extract] Preserving editingQuoteId:', editingQuoteId || '(none - new quote)');
         
         // Note: Company auto-matching is handled by useEffect below
         // We reset selectedCompanyId here to trigger the auto-match logic
@@ -1687,8 +1692,15 @@ export default function B2BQuotes() {
       }
 
       const { quoteId } = await createQuoteResponse.json();
-      console.log(`Step 1 Complete: Created temporary quote ID: ${quoteId}`);
+      console.log(`Step 1 Complete: Quote ID for shipping calc: ${quoteId} (editingQuoteId was: ${editingQuoteId || 'none'})`);
       setTempQuoteId(quoteId);
+      
+      // CRITICAL: If we didn't have an editingQuoteId, promote the newly created
+      // quote so the final save updates it (PUT) instead of creating a duplicate (POST).
+      if (!editingQuoteId && quoteId) {
+        console.log(`📝 [Quote Flow] Promoting temp quote ${quoteId} to editingQuoteId to prevent duplicate creation`);
+        setEditingQuoteId(quoteId.toString());
+      }
 
       // Step 2: Fetch calculated shipping methods using the quote ID
       console.log("Step 2: Fetching calculated shipping methods for quote");
@@ -1742,24 +1754,11 @@ export default function B2BQuotes() {
       
       setShippingRates(rates);
       
-      // Step 3: Clean up temporary quote (optional, non-blocking)
-      // FIX: Removed extractedData.quoteId check - quoteId doesn't exist on ExtractedData
-      // Original check: if (quoteId && !extractedData.quoteId)
-      if (quoteId) {
-        console.log("Step 3: Cleaning up temporary quote");
-        fetch(`/api/b2b/quotes/${quoteId}/cleanup`, { 
-          method: 'DELETE',
-          headers: { 'Content-Type': 'application/json' }
-        })
-          .then(response => {
-            if (response.ok) {
-              console.log("Step 3 Complete: Cleaned up temporary quote");
-            } else {
-              console.log("Temporary quote cleanup response:", response.status);
-            }
-          })
-          .catch(err => console.log("Could not clean up quote (non-critical):", err));
-      }
+      // Step 3: Do NOT clean up the quote - it will be reused for the final save.
+      // The quote created/updated in Step 1 becomes the actual quote that gets
+      // updated with final details (shipping, notes, etc.) when the user clicks Save.
+      // Deleting it here would force creation of a duplicate quote.
+      console.log(`📝 [Quote Flow] Step 3: Skipping cleanup - quote ${quoteId} will be reused for final save via editingQuoteId`);
       
     } catch (error: any) {
       console.error("🚨 B2B SHIPPING RATES ERROR CAPTURED:", error);
@@ -2486,6 +2485,7 @@ export default function B2BQuotes() {
     };
     
     // Use different mutation based on editing mode
+    console.log(`📝 [Quote Save] editingQuoteId=${editingQuoteId || 'none'}, tempQuoteId=${tempQuoteId || 'none'} → ${editingQuoteId ? 'UPDATE (PUT)' : 'CREATE (POST)'}`);
     if (editingQuoteId) {
       updateQuoteMutation.mutate({ quoteId: editingQuoteId, quoteData });
     } else {
