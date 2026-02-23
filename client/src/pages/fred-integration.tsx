@@ -63,6 +63,7 @@ interface FredSettings {
   dryRunMode: boolean;
   syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
   orderSweepEnabled?: boolean;
+  internationalTaxFree?: boolean;
   lowStockThreshold?: number;
   usingSecrets?: boolean;
   scheduledSyncFrequency?: string;
@@ -706,6 +707,19 @@ export default function FredIntegration() {
                     <Switch
                       checked={settings.orderSweepEnabled || false}
                       onCheckedChange={(checked) => setSettings({ ...settings, orderSweepEnabled: checked })}
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div className="space-y-0.5">
+                      <Label>Remove Tax for International Orders</Label>
+                      <p className="text-sm text-muted-foreground">
+                        Orders shipping outside Australia will be sent to Fred with tax = 0, keeping the inclusive price unchanged
+                      </p>
+                    </div>
+                    <Switch
+                      checked={settings.internationalTaxFree || false}
+                      onCheckedChange={(checked) => setSettings({ ...settings, internationalTaxFree: checked })}
                     />
                   </div>
 

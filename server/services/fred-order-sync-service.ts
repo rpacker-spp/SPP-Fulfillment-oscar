@@ -27,6 +27,24 @@ export class FredOrderSyncService {
     }
   }
 
+  private isInternationalOrder(order: Order): boolean {
+    const country = (order.billingCountry || order.shippingCountry || '').trim();
+    const australiaVariants = ['australia', 'au'];
+    return country.length > 0 && !australiaVariants.includes(country.toLowerCase());
+  }
+
+  private async shouldRemoveTaxForOrder(order: Order): Promise<boolean> {
+    if (!this.isInternationalOrder(order)) return false;
+    const settings = await storage.getFredSyncSettings();
+    return settings?.internationalTaxFree === true;
+  }
+
+  private applyZeroTax(lines: Array<{ hqId?: number; barcode?: string; qty: number; price: number; tax: number; scriptNumber?: number }>): void {
+    for (const line of lines) {
+      line.tax = 0;
+    }
+  }
+
   /**
    * Generate Fred POS payload for an order (for preview/testing)
    */
@@ -86,6 +104,11 @@ export class FredOrderSyncService {
             tenders: []
           }
         };
+      }
+
+      if (await this.shouldRemoveTaxForOrder(order)) {
+        console.log(`🌍 International order ${orderId} (${order.billingCountry || order.shippingCountry}) - removing tax from all lines`);
+        this.applyZeroTax(transformedLines);
       }
 
       // Calculate totals
@@ -190,6 +213,11 @@ export class FredOrderSyncService {
           unmappedSkus,
           error: 'Order requires manual SKU mapping'
         };
+      }
+
+      if (await this.shouldRemoveTaxForOrder(order)) {
+        console.log(`🌍 International order ${orderId} (${order.billingCountry || order.shippingCountry}) - removing tax from all lines`);
+        this.applyZeroTax(transformedLines);
       }
 
       const total = Math.round(transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0) * 100) / 100;

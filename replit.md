@@ -35,7 +35,7 @@ Preferred communication style: Simple, everyday language.
 - **Pick List Management**: Creation, tracking, item scanning, export, print, and Slack integration.
 - **B2B Quotes**: Management system with email parsing, AI extraction, BigCommerce B2B API integration for companies, products, and shipping. Includes search, filtering, email confirmation, and Australian GST calculation.
 - **B2B Quote Automation**: Polling-based quote detection with automated shipping selection, auto-email delivery, manual intervention alerts, and email tracking.
-- **Fred POS Integration**: Middleware with Fred API client, data sync services (items, suppliers, stock, invoices, categories), automated sync scheduler, order push service, automated order sweep service, and an admin dashboard. Low-stock threshold is configurable via admin settings.
+- **Fred POS Integration**: Middleware with Fred API client, data sync services (items, suppliers, stock, invoices, categories), automated sync scheduler, order push service, automated order sweep service, and an admin dashboard. Low-stock threshold is configurable via admin settings. International tax-free toggle removes GST (tax=0) for non-Australian orders while keeping inclusive pricing.
 - **Automated Sync System**: Background synchronization of products and orders with BigCommerce API (V3 Catalog API), including variant sync.
 - **Invoice Automation System**: Webhook-based PDF invoice generation using Puppeteer with multi-tier Chromium detection. Includes a backup sweep service, SendGrid integration for email delivery, PDF storage, Chromium pre-warming, and queue-based processing with exponential backoff.
 - **Fast Movers Analytics**: Sales volume tracking and product ranking system.

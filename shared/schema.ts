@@ -1511,6 +1511,9 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   orderSweepEnabled: boolean("order_sweep_enabled").default(false), // Monitor BigCommerce orders for status changes
   orderSweepIntervalMinutes: integer("order_sweep_interval_minutes").default(15), // Check every 15 minutes
   
+  // International tax settings
+  internationalTaxFree: boolean("international_tax_free").default(false),
+  
   // Stock monitoring
   lowStockThreshold: integer("low_stock_threshold").default(10),
   
