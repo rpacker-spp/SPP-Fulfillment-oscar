@@ -1953,77 +1953,116 @@ function FredSyncLogs() {
         {isLoading ? (
           <div className="text-center py-8">Loading logs...</div>
         ) : logsData && logsData.length > 0 ? (
-          <div className="space-y-3">
+          <Accordion type="multiple" className="space-y-2">
             {logsData.map((log: any) => (
-              <div 
-                key={log.id} 
-                className="border rounded-lg p-4 hover:bg-muted/50"
+              <AccordionItem
+                key={log.id}
+                value={`log-${log.id}`}
+                className="border rounded-lg hover:bg-muted/50 px-4"
                 data-testid={`log-${log.id}`}
               >
-                <div className="flex items-start justify-between">
-                  <div className="flex items-start gap-3 flex-1">
-                    <div className="mt-1">
+                <AccordionTrigger className="hover:no-underline py-3">
+                  <div className="flex items-center justify-between w-full pr-2">
+                    <div className="flex items-center gap-3">
                       {getStatusIcon(log.syncStatus)}
-                    </div>
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <h4 className="font-semibold">Order #{log.bigcommerceOrderId}</h4>
-                        <Badge variant={
-                          log.syncStatus === "success" ? "default" :
-                          log.syncStatus === "failed" ? "destructive" :
-                          log.syncStatus === "manual_review" ? "secondary" :
-                          "outline"
-                        }>
-                          {log.syncStatus}
-                        </Badge>
+                      <div className="text-left">
+                        <div className="flex items-center gap-2">
+                          <h4 className="font-semibold">Order #{log.bigcommerceOrderId}</h4>
+                          <Badge variant={
+                            log.syncStatus === "success" ? "default" :
+                            log.syncStatus === "failed" ? "destructive" :
+                            log.syncStatus === "manual_review" ? "secondary" :
+                            "outline"
+                          }>
+                            {log.syncStatus}
+                          </Badge>
+                        </div>
+                        {log.fredTransactionNumber && (
+                          <p className="text-sm text-muted-foreground">
+                            Fred Transaction: {log.fredTransactionNumber}
+                          </p>
+                        )}
                       </div>
-                      
-                      {log.fredTransactionNumber && (
-                        <p className="text-sm text-muted-foreground mt-1">
-                          Fred Transaction: {log.fredTransactionNumber}
-                        </p>
-                      )}
-                      
-                      {log.errorMessage && (
-                        <div className="mt-2 p-2 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded">
-                          <p className="text-sm text-red-600 dark:text-red-400">{log.errorMessage}</p>
-                        </div>
-                      )}
-                      
-                      {log.unmappedSkus && log.unmappedSkus.length > 0 && (
-                        <div className="mt-2">
-                          <p className="text-sm font-medium">Unmapped SKUs:</p>
-                          <div className="flex flex-wrap gap-1 mt-1">
-                            {log.unmappedSkus.map((sku: string, idx: number) => (
-                              <Badge key={idx} variant="outline" className="font-mono text-xs">
-                                {sku}
-                              </Badge>
-                            ))}
-                          </div>
-                        </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right text-sm text-muted-foreground">
+                        <div>{new Date(log.createdAt).toLocaleDateString('en-GB')}</div>
+                        <div>{new Date(log.createdAt).toLocaleTimeString('en-GB')}</div>
+                      </div>
+                      {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={(e) => { e.stopPropagation(); retrySyncMutation.mutate(log.bigcommerceOrderId); }}
+                          disabled={retrySyncMutation.isPending}
+                        >
+                          <RefreshCw className={`w-3 h-3 mr-1 ${retrySyncMutation.isPending ? 'animate-spin' : ''}`} />
+                          Retry
+                        </Button>
                       )}
                     </div>
                   </div>
-                  
-                  <div className="text-right text-sm text-muted-foreground space-y-2">
-                    <div>{new Date(log.createdAt).toLocaleDateString('en-GB')}</div>
-                    <div>{new Date(log.createdAt).toLocaleTimeString('en-GB')}</div>
-                    {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => retrySyncMutation.mutate(log.bigcommerceOrderId)}
-                        disabled={retrySyncMutation.isPending}
-                      >
-                        <RefreshCw className={`w-3 h-3 mr-1 ${retrySyncMutation.isPending ? 'animate-spin' : ''}`} />
-                        Retry
-                      </Button>
+                </AccordionTrigger>
+                <AccordionContent>
+                  <div className="space-y-3 pt-1">
+                    {log.errorMessage && (
+                      <div className="p-2 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded">
+                        <p className="text-sm text-red-600 dark:text-red-400">{log.errorMessage}</p>
+                      </div>
+                    )}
+
+                    {log.unmappedSkus && log.unmappedSkus.length > 0 && (
+                      <div>
+                        <p className="text-sm font-medium">Unmapped SKUs:</p>
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {log.unmappedSkus.map((sku: string, idx: number) => (
+                            <Badge key={idx} variant="outline" className="font-mono text-xs">
+                              {sku}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {log.orderItems && log.orderItems.length > 0 ? (
+                      <div className="border rounded-md overflow-hidden">
+                        <table className="w-full text-sm">
+                          <thead className="bg-muted/50">
+                            <tr>
+                              <th className="text-left px-3 py-2 font-medium">SKU</th>
+                              <th className="text-left px-3 py-2 font-medium">Description</th>
+                              <th className="text-right px-3 py-2 font-medium">Qty</th>
+                              <th className="text-right px-3 py-2 font-medium">Price (inc. tax)</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {log.orderItems.map((item: any, idx: number) => (
+                              <tr key={idx} className="hover:bg-muted/30">
+                                <td className="px-3 py-2 font-mono text-xs">{item.sku}</td>
+                                <td className="px-3 py-2">{item.name}</td>
+                                <td className="px-3 py-2 text-right">{item.quantity}</td>
+                                <td className="px-3 py-2 text-right">${parseFloat(item.total_inc_tax || item.price_inc_tax || '0').toFixed(2)}</td>
+                              </tr>
+                            ))}
+                            {parseFloat(log.shippingCostIncTax || '0') > 0 && (
+                              <tr className="bg-muted/20 font-medium">
+                                <td className="px-3 py-2 font-mono text-xs">SHIPPING</td>
+                                <td className="px-3 py-2">Shipping</td>
+                                <td className="px-3 py-2 text-right">1</td>
+                                <td className="px-3 py-2 text-right">${parseFloat(log.shippingCostIncTax).toFixed(2)}</td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">No item details available</p>
                     )}
                   </div>
-                </div>
-              </div>
+                </AccordionContent>
+              </AccordionItem>
             ))}
-          </div>
+          </Accordion>
         ) : (
           <div className="text-center py-12">
             <Activity className="w-12 h-12 mx-auto text-muted-foreground mb-3" />

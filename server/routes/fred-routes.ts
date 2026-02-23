@@ -537,7 +537,22 @@ router.get('/admin/fred/order-sync-logs', requirePermission('admin:manage_integr
       logs = await storage.getFredOrderSyncLogs(Number(limit), status ? String(status) : undefined);
     }
     
-    res.json(logs);
+    const enrichedLogs = await Promise.all(
+      logs.map(async (log: any) => {
+        try {
+          const order = await storage.getOrderByBigCommerceId(log.bigcommerceOrderId);
+          return {
+            ...log,
+            orderItems: order?.items || [],
+            shippingCostIncTax: order?.shippingCostIncTax || '0',
+          };
+        } catch {
+          return { ...log, orderItems: [], shippingCostIncTax: '0' };
+        }
+      })
+    );
+    
+    res.json(enrichedLogs);
   } catch (error) {
     console.error('Error fetching order sync logs:', error);
     res.status(500).json({ error: 'Failed to fetch order sync logs' });
