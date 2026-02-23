@@ -1141,45 +1141,34 @@ export default function B2BQuotes() {
         setSelectedCompanyId(companyId.toString());
       }
       
-      // Extract reference numbers and PO numbers from complete quote details
-      let poNumber = quoteDetails.poNumber || '';
-      let referenceNumber = quoteDetails.referenceNumber || '';
+      // referenceNumber = poNumber = quoteTitle (all the same value)
+      const refNumber = quoteDetails.referenceNumber || quoteDetails.poNumber || quoteDetails.quoteTitle || '';
+      console.log('📝 [Quote Load] referenceNumber/poNumber/quoteTitle resolved to:', refNumber);
       
-      // Extract PO number from quoteTitle if not in separate field
-      if (!poNumber && quoteDetails.quoteTitle && quoteDetails.quoteTitle.includes('P/O')) {
-        const poMatch = quoteDetails.quoteTitle.match(/P\/O\s*(\d+)/i);
-        if (poMatch) {
-          poNumber = poMatch[1];
-        }
-      }
-      
-      // Use quoteTitle as reference if no separate reference number
-      if (!referenceNumber && quoteDetails.quoteTitle) {
-        referenceNumber = quoteDetails.quoteTitle;
-      }
+      // Extract notes from quote details
+      const quoteNotes = quoteDetails.notes || '';
+      console.log('📝 [Quote Load] Notes from quote:', quoteNotes);
       
       // SINGLE STATE UPDATE - Consolidate all data extraction into one update  
       // FORCE COMPLETE RESET to ensure clean state for new quote
       setExtractedData({
-        // Contact information
         buyerName: buyerName,
         buyerEmail: buyerEmail,
         companyName: companyName,
         buyerPhone: companyPhone,
-        // Addresses
         billingAddress: billingAddress,
         shippingAddress: shippingAddress,
-        // Products (CRITICAL: UI expects 'products' not 'items')
         products: items,
-        // Reference numbers
-        poNumber: poNumber,
-        referenceNumber: referenceNumber
+        poNumber: refNumber,
+        referenceNumber: refNumber,
+        notes: quoteNotes
       });
       
       console.log('Single state update completed with:', { 
         contactInfo: { buyerName, buyerEmail, companyName, companyPhone },
         productsCount: items.length, // FIXED: Now using products field
-        referenceNumbers: { poNumber, referenceNumber },
+        referenceNumbers: { refNumber },
+        notes: quoteNotes,
         shippingData: quoteDetails.shippingMethod
       });
       
@@ -2479,11 +2468,14 @@ export default function B2BQuotes() {
     const selectedCompany = companies?.find(c => c.id === selectedCompanyId);
     const finalCompanyName = extractedData.companyName || (selectedCompany ? selectedCompany.name : undefined);
     
-    console.log(`Quote ${editingQuoteId ? 'update' : 'creation'} data:`, {
+    console.log(`📝 Quote ${editingQuoteId ? 'update' : 'creation'} data:`, {
       quoteId: editingQuoteId,
       companyId: selectedCompanyId !== "no-company" ? selectedCompanyId : undefined,
       companyName: finalCompanyName,
-      buyerEmail: extractedData.buyerEmail
+      buyerEmail: extractedData.buyerEmail,
+      notes: extractedData.notes || '(none)',
+      referenceNumber: extractedData.referenceNumber || '(none)',
+      poNumber: extractedData.poNumber || '(none)'
     });
     
     const quoteData = {

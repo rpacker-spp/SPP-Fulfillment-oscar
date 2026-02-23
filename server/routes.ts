@@ -7464,8 +7464,8 @@ Date Calculation Details:
         (quoteData as any).customerId = parseInt(customerId);
       }
       
-      // Add title field for better display in BigCommerce (using a default for shipping quotes)
-      (quoteData as any).title = "Shipping Calculation Quote";
+      // Use quoteTitle (correct B2B API field) for shipping calculation quotes
+      (quoteData as any).quoteTitle = "Shipping Calculation Quote";
 
       // Add billing address if provided
       if (billingAddress?.street && billingAddress?.city) {
@@ -10757,17 +10757,21 @@ Should you have any further questions regarding your quote / order, please let u
       }
 
       if (req.body.notes || req.body.specialInstructions) {
-        (quoteData as any).message = req.body.notes || req.body.specialInstructions;
+        const notesValue = req.body.notes || req.body.specialInstructions;
+        (quoteData as any).notes = notesValue;
+        console.log('📝 [B2B Quote] Notes field set to `notes` (buyer-facing):', notesValue);
+      } else {
+        console.log('📝 [B2B Quote] No notes provided in request');
       }
 
-      if (req.body.referenceNumber) {
-        (quoteData as any).referenceNumber = req.body.referenceNumber;
-        // Add title field with reference number for better display in BigCommerce
-        (quoteData as any).title = req.body.referenceNumber;
-      }
-
-      if (req.body.poNumber) {
-        (quoteData as any).poNumber = req.body.poNumber;
+      const refNumber = req.body.referenceNumber || req.body.poNumber || '';
+      if (refNumber) {
+        (quoteData as any).referenceNumber = refNumber;
+        (quoteData as any).poNumber = refNumber;
+        (quoteData as any).quoteTitle = refNumber;
+        console.log('📝 [B2B Quote] quoteTitle / referenceNumber / poNumber all set to:', refNumber);
+      } else {
+        console.log('📝 [B2B Quote] No referenceNumber or poNumber provided');
       }
 
       // Add shipping information if provided (API method or custom manual entry)
@@ -11076,10 +11080,23 @@ Should you have any further questions regarding your quote / order, please let u
         updatedAt: new Date().toISOString()
       };
       
-      // Add title field with reference number for better display in BigCommerce
-      if (req.body.referenceNumber) {
-        updateData.title = req.body.referenceNumber;
+      // Fix notes: send to `notes` field (buyer-facing), NOT `message`
+      if (updateData.notes || updateData.specialInstructions) {
+        const notesValue = updateData.notes || updateData.specialInstructions;
+        updateData.notes = notesValue;
+        delete updateData.message;
+        console.log('📝 [B2B Quote Update] Notes field set to `notes` (buyer-facing):', notesValue);
       }
+
+      // quoteTitle = referenceNumber = poNumber (they are all the same value)
+      const refNumber = req.body.referenceNumber || req.body.poNumber || '';
+      if (refNumber) {
+        updateData.referenceNumber = refNumber;
+        updateData.poNumber = refNumber;
+        updateData.quoteTitle = refNumber;
+        console.log('📝 [B2B Quote Update] quoteTitle / referenceNumber / poNumber all set to:', refNumber);
+      }
+      delete updateData.title;
 
       // Update quote in BigCommerce B2B
       const updateResponse = await fetch(
