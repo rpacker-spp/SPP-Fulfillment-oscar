@@ -10638,6 +10638,12 @@ Date Calculation Details:
 
       const quoteData = await buildB2bQuotePayload(req.body, '[PUT]');
       
+      // Strip creation-only fields that the B2B PUT endpoint rejects
+      // Per BigCommerce B2B API docs: channelId sets the storefront at creation and cannot be changed on update (422 Invalid channelId)
+      // companyId links the quote to a Company at creation — reassignment on update is not supported
+      delete quoteData.channelId;
+      delete quoteData.companyId;
+      
       console.log("📦 [PUT] Quote update payload:", JSON.stringify(quoteData, null, 2));
 
       const updateResponse = await fetch(
