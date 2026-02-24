@@ -10495,50 +10495,13 @@ Date Calculation Details:
       const { productList, subtotal, grandTotal, totalAmount, discount, shippingTotal } = quoteData as any;
       const shippingCost = shippingTotal;
 
-      // Debug: Show calculation using SAME VALUES as productList
-      console.log('\n📊 CALCULATION USING PRODUCTLIST VALUES (ensures matching subtotal):');
-      productList.forEach((item: any) => {
-        const price = parseFloat(item.offeredPrice) || 0;
-        const quantity = parseInt(item.quantity) || 1;
-        const itemTotal = price * quantity;
-        console.log(`  ${item.sku}: $${price.toFixed(2)} x ${quantity} = $${itemTotal.toFixed(2)}`);
-      });
-      console.log(`\nFINAL QUOTE CALCULATION WITH SHIPPING:`);
-      console.log(`  Subtotal: $${subtotal.toFixed(2)} (products only)`);
-      console.log(`  Shipping: $${shippingCost.toFixed(2)}`);
-      console.log(`  Discount: $${discount.toFixed(2)}`);
-      console.log(`  Grand Total: $${grandTotal.toFixed(2)} (products only = ${subtotal} - ${discount})`)
-      console.log(`  Total Amount: $${totalAmount.toFixed(2)} (complete total = ${subtotal} + ${shippingCost} - ${discount})`);
-      
-      console.log("Quote data (EXACT WORKING FORMAT):", JSON.stringify(quoteData, null, 2));
-      console.log("\nSent to BigCommerce (LIKE WORKING SHIPPING QUOTES):");
-      console.log(`  - Subtotal: ${subtotal}`);
-      console.log(`  - Grand Total: ${grandTotal}`);
-      console.log(`  - Discount: ${discount}`);
-
-      // Add detailed validation before sending to BigCommerce
-      console.log("\n🔍 DETAILED VALIDATION BEFORE SENDING TO BIGCOMMERCE:");
-      console.log("🔢 Calculation Check:");
-      const calculatedSubtotal = quoteData.productList.reduce((sum: number, item: any) => {
+      // Validation summary
+      const calculatedSubtotal = productList.reduce((sum: number, item: any) => {
         return sum + (parseFloat(item.offeredPrice) * parseInt(item.quantity));
       }, 0);
-      console.log(`   Product subtotal: ${calculatedSubtotal} (should match subtotal: ${quoteData.subtotal})`);
-      console.log(`   Simple calculation: ${calculatedSubtotal} - ${quoteData.discount} = ${calculatedSubtotal - quoteData.discount}`);
-      console.log(`   Sent grand total: ${quoteData.grandTotal} (should match products only)`);
-      console.log(`   Sent total amount: ${(quoteData as any).totalAmount} (complete total with shipping)`);
-      console.log(`   ✅ Grand Total Match: ${Math.abs((calculatedSubtotal - quoteData.discount) - quoteData.grandTotal) < 0.01}`);
-
-      // 🔧 CRITICAL DEBUG: Log product options specifically for variant display issue
-      console.log("\n🎯 PRODUCT OPTIONS VERIFICATION (for variant display in BigCommerce):");
-      quoteData.productList.forEach((p: any, idx: number) => {
-        console.log(`  Product ${idx + 1}: ${p.sku}`);
-        console.log(`    - productId: ${p.productId}, variantId: ${p.variantId}`);
-        console.log(`    - options array: ${p.options ? JSON.stringify(p.options) : 'NOT SET (will show empty in BigCommerce)'}`);
-        console.log(`    - option_selections: ${p.option_selections ? JSON.stringify(p.option_selections) : 'NOT SET'}`);
-      });
-
-      console.log("\n📦 Request payload to BigCommerce:");
-      console.log(JSON.stringify(quoteData, null, 2));
+      const grandTotalMatch = Math.abs((calculatedSubtotal - discount) - grandTotal) < 0.01;
+      console.log(`[POST] Totals: subtotal=$${subtotal}, shipping=$${shippingCost}, grandTotal=$${grandTotal}, totalAmount=$${totalAmount}, match=${grandTotalMatch}`);
+      console.log(`[POST] Products (${productList.length}):`, productList.map((p: any) => `${p.sku} [pid=${p.productId},vid=${p.variantId}] $${p.offeredPrice}x${p.quantity}${p.options ? ' +opts' : ''}${p.option_selections ? ' +sel' : ''}`).join(', '));
 
       const response = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq`,
@@ -10561,29 +10524,12 @@ Date Calculation Details:
         const errorText = await response.text();
         console.error("BigCommerce B2B API error response:", errorText);
         
-        // Try to get more detailed error information
-        console.log("\n🚨 BIGCOMMERCE VALIDATION ERROR:");
-        console.log("Expected calculation (simple working pattern): subtotal - discount = grandTotal");
-        console.log(`Our calculation: ${quoteData.subtotal} - ${quoteData.discount} = ${quoteData.grandTotal}`);
-        console.log(`ProductList sum: ${calculatedSubtotal} (offeredPrice × quantity)`);
+        console.error(`[POST] Validation: subtotal=${quoteData.subtotal}, calculated=${calculatedSubtotal}, grandTotal=${quoteData.grandTotal}`);
         
         return res.status(response.status).json({ 
           message: "Failed to create quote in BigCommerce B2B",
           error: errorText,
-          status: response.status,
-          details: "Check server logs for full request/response details",
-          debug: {
-            ourSubtotal: quoteData.subtotal,
-            calculatedSubtotal: calculatedSubtotal,
-            grandTotal: quoteData.grandTotal,
-            discount: quoteData.discount,
-            productList: quoteData.productList.map((p: any) => ({
-              sku: p.sku,
-              offeredPrice: p.offeredPrice,
-              quantity: p.quantity,
-              lineTotal: p.offeredPrice * p.quantity
-            }))
-          }
+          status: response.status
         });
       }
 
@@ -10632,63 +10578,6 @@ Date Calculation Details:
         message: "Failed to create B2B quote",
         error: error instanceof Error ? error.message : "Unknown error"
       });
-    }
-  });
-
-  // Update quote in BigCommerce B2B
-  app.patch("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
-    try {
-      const { id } = req.params;
-      const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
-      
-      if (!b2bApiToken) {
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
-      }
-
-      // Transform update data to BigCommerce B2B format
-      const updateData = {
-        customer: req.body.buyerEmail ? {
-          email: req.body.buyerEmail,
-          name: req.body.buyerName,
-          phone: req.body.buyerPhone,
-          company: req.body.companyName
-        } : undefined,
-        billing_address: req.body.billingAddress,
-        shipping_address: req.body.shippingAddress,
-        reference_number: req.body.referenceNumber,
-        po_number: req.body.poNumber,
-        notes: req.body.specialInstructions,
-        custom_fields: req.body.customFields
-      };
-
-      const response = await fetch(
-        `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
-        {
-          method: 'PATCH',
-          headers: {
-            'X-Auth-Token': b2bApiToken,
-            'X-Store-Hash': process.env.BIGCOMMERCE_STORE_HASH || '',
-            'Accept': 'application/json',
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify(updateData)
-        }
-      );
-
-      if (!response.ok) {
-        const errorText = await response.text();
-        console.error("BigCommerce B2B API error:", errorText);
-        return res.status(response.status).json({ 
-          message: "Failed to update quote in BigCommerce B2B",
-          error: errorText 
-        });
-      }
-
-      const data = await response.json();
-      res.json(data.data || {});
-    } catch (error) {
-      console.error("Error updating B2B quote:", error);
-      res.status(500).json({ message: "Failed to update B2B quote" });
     }
   });
 
@@ -10765,17 +10654,21 @@ Date Calculation Details:
         }
       );
 
-      const updateResult = await updateResponse.json();
       console.log("BigCommerce B2B update response status:", updateResponse.status);
-      console.log("BigCommerce B2B update response:", JSON.stringify(updateResult, null, 2));
 
       if (!updateResponse.ok) {
-        console.error("BigCommerce B2B update failed:", updateResult);
+        const errorText = await updateResponse.text();
+        console.error("BigCommerce B2B update failed:", errorText);
+        let errorPayload: any;
+        try { errorPayload = JSON.parse(errorText); } catch { errorPayload = { raw: errorText }; }
         return res.status(updateResponse.status).json({
-          message: updateResult.message || "Failed to update quote in BigCommerce B2B",
-          error: updateResult
+          message: errorPayload.message || "Failed to update quote in BigCommerce B2B",
+          error: errorPayload
         });
       }
+
+      const updateResult = await updateResponse.json();
+      console.log("BigCommerce B2B update response:", JSON.stringify(updateResult, null, 2));
 
       const localQuote = await storage.getB2bQuoteByBigcommerceId(id);
       if (localQuote) {

@@ -1922,6 +1922,7 @@ export default function B2BQuotes() {
       
       // Clear editing mode
       setEditingQuoteId(null);
+      setTempQuoteId(null);
       
       queryClient.invalidateQueries({ queryKey: ["/api/b2b-quotes"] });
       setActiveTab("quotes");
