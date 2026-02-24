@@ -1393,6 +1393,15 @@ export default function B2BQuotes() {
         // Reset editing state for fresh extractions — ensures new email text starts clean.
         // The queue load path (loadQuoteForEditing) sets editingQuoteId AFTER extraction
         // completes, so resetting here is safe for queue flow.
+        // Delete any orphaned temp shipping-calc quote from BigCommerce.
+        // If the user already saved the quote, tempQuoteId will have been cleared in
+        // the onSuccess handler, so this only fires for unsaved/abandoned temp quotes.
+        if (tempQuoteId) {
+          console.log(`🗑️ [Quote Extract] Deleting unsaved temp quote ${tempQuoteId} from BigCommerce`);
+          fetch(`/api/b2b-quotes/${tempQuoteId}`, { method: 'DELETE' }).catch(err =>
+            console.warn('Failed to delete temp quote:', err)
+          );
+        }
         setEditingQuoteId(null);
         setTempQuoteId(null);
         console.log('📝 [Quote Extract] Reset editingQuoteId and tempQuoteId for fresh extraction');
@@ -4053,11 +4062,11 @@ export default function B2BQuotes() {
                     </Button>
                   )}
                   
-                  {(createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId) && (
+                  {(createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId) && (
                     <Button 
                       variant="outline"
                       onClick={() => {
-                        const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId || editingQuoteId;
+                        const quoteId = createQuoteMutation.data?.id || updateQuoteMutation.data?.quoteId;
                         if (quoteId) {
                           // Use comprehensive email extraction for new quotes
                           // FIX: Removed extractedData.companyEmail - property doesn't exist on ExtractedData

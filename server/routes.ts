@@ -7507,6 +7507,11 @@ Date Calculation Details:
         // UPDATE existing quote with shipping calculation
         console.log(`📋 UPDATING existing B2B quote ${existingQuoteId} with products:`, quoteData.productList.map(p => `${p.sku} (ID: ${p.productId})`));
         
+        // Strip creation-only fields that cause 422 errors on PUT
+        const updateData: any = { ...quoteData };
+        delete updateData.channelId;
+        delete updateData.companyId;
+        
         response = await fetch(
           `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${existingQuoteId}`,
           {
@@ -7517,7 +7522,7 @@ Date Calculation Details:
               'Content-Type': 'application/json',
               'Accept': 'application/json'
             },
-            body: JSON.stringify(quoteData)
+            body: JSON.stringify(updateData)
           }
         );
         console.log(`B2B Quote UPDATE response status for quote ${existingQuoteId}:`, response.status);
