@@ -10144,6 +10144,337 @@ Date Calculation Details:
     }
   });
 
+  // Shared helper: builds the complete B2B quote payload for both POST and PUT handlers
+  async function buildB2bQuotePayload(body: any, logPrefix: string = '[Quote]'): Promise<any> {
+    const products = body.products || [];
+
+    console.log(`${logPrefix} Processing ${products.length} products for quote`);
+
+    const productList = await Promise.all(products.map(async (product: any, index: number) => {
+      const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
+      const basePrice = frontendPrice;
+      const offeredPrice = basePrice;
+
+      let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
+      let variantIdFromB2B = product.b2bProductData?.variantId || 0;
+
+      if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
+        console.log(`${logPrefix} No product ID for SKU ${product.sku}, looking up...`);
+        try {
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
+            await fetchVariantOptionsBySku(product.sku);
+          if (fetchedProductId > 0) {
+            bigcommerceId = fetchedProductId;
+            console.log(`${logPrefix} Found product ID ${bigcommerceId} for SKU ${product.sku}`);
+          }
+          if (fetchedVariantId > 0 && (!variantIdFromB2B || variantIdFromB2B === 0 || variantIdFromB2B === '0')) {
+            variantIdFromB2B = fetchedVariantId;
+            console.log(`${logPrefix} Found variant ID ${variantIdFromB2B} for SKU ${product.sku}`);
+          }
+          if (fetchedOptions && fetchedOptions.length > 0) {
+            product._fetchedOptionValues = fetchedOptions;
+          }
+        } catch (error) {
+          console.error(`${logPrefix} Error looking up product ID for SKU ${product.sku}:`, error);
+        }
+      }
+
+      let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
+
+      const existingOptionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+      const hasExistingOptions = existingOptionValues.length > 0;
+
+      if (variantId > 0 || product.sku?.includes('-')) {
+        try {
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
+            await fetchVariantOptionsBySku(product.sku);
+          if (fetchedOptions && fetchedOptions.length > 0) {
+            product._fetchedOptionValues = fetchedOptions;
+          } else if (hasExistingOptions) {
+            product._fetchedOptionValues = existingOptionValues;
+          }
+          if (fetchedVariantId > 0) {
+            variantId = fetchedVariantId;
+          }
+        } catch (error) {
+          console.error(`${logPrefix} Error fetching option values for ${product.sku}:`, error);
+          if (hasExistingOptions) {
+            product._fetchedOptionValues = existingOptionValues;
+          }
+        }
+      }
+
+      const productData: any = {
+        sku: product.sku,
+        productId: parseInt(bigcommerceId) || 0,
+        variantId: parseInt(variantId) || 0,
+        basePrice: basePrice,
+        discount: 0,
+        offeredPrice: offeredPrice,
+        quantity: parseInt(product.quantity || 1),
+        productName: product.name || product.productName || `Product ${product.sku}`,
+        imageUrl: product.imageUrl || product.image_url || '',
+        productUrl: product.productUrl || product.product_url || '',
+        ...(product.b2bProductData && {
+          type: product.b2bProductData.type || 'physical',
+          inventoryLevel: product.b2bProductData.inventoryLevel || 0,
+          inventoryTracking: product.b2bProductData.inventoryTracking || 'none'
+        })
+      };
+
+      const modifierSelections = product.option_selections || product.b2bProductData?._modifier_selections;
+      if (modifierSelections && modifierSelections.length > 0) {
+        productData.option_selections = modifierSelections.map((selection: any) => ({
+          option_id: parseInt(selection.option_id),
+          option_value: selection.option_value
+        }));
+        console.log(`${logPrefix} Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
+      }
+
+      const hasModifiers = productData.option_selections && productData.option_selections.length > 0;
+      const hasVariant = productData.variantId > 0;
+      const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+
+      const productClassification =
+        hasModifiers && hasVariant ? 'VARIANT+MODIFIER' :
+        hasModifiers ? 'MODIFIER-ONLY' :
+        hasVariant ? 'VARIANT-ONLY' :
+        'SIMPLE';
+
+      console.log(`${logPrefix} Product ${product.sku}: ${productClassification}`);
+
+      if (hasModifiers && hasVariant) {
+        if (optionValues.length > 0) {
+          const variantOptionSelections = optionValues
+            .map((opt: any) => {
+              const optionId = opt.option_id;
+              const valueId = opt.id || opt.value_id;
+              if (!optionId || !valueId) return null;
+              return {
+                option_id: parseInt(String(optionId)),
+                option_value: parseInt(String(valueId))
+              };
+            })
+            .filter((opt: any) => opt !== null);
+          const originalModifierCount = productData.option_selections.length;
+          productData.option_selections = [...variantOptionSelections, ...productData.option_selections];
+          console.log(`${logPrefix} Merged ${variantOptionSelections.length} variant + ${originalModifierCount} modifier selections for ${product.sku}`);
+        }
+        delete productData.variantId;
+      } else if (hasVariant && !hasModifiers) {
+        if (optionValues.length > 0) {
+          const validOptions = optionValues
+            .map((opt: any) => {
+              const optionId = opt.option_id;
+              const valueId = opt.id || opt.value_id;
+              const valueLabel = opt.label || opt.value || '';
+              const optionName = opt.option_display_name || opt.name || '';
+              if (!optionId || !valueId) return null;
+              return {
+                optionId: parseInt(String(optionId)),
+                optionValue: parseInt(String(valueId)),
+                optionLabel: valueLabel,
+                optionName: optionName
+              };
+            })
+            .filter((opt: any) => opt !== null);
+          if (validOptions.length > 0) {
+            productData.options = validOptions;
+            console.log(`${logPrefix} Added ${validOptions.length} display options for ${product.sku}`);
+          }
+        }
+      }
+
+      return productData;
+    }));
+
+    const {
+      calculateProductGst,
+      calculateQuoteTaxSummary,
+      formatForBigCommerceB2bApi
+    } = await import("../shared/gst-calculator");
+
+    const productsWithGst = products.map((product: any) => {
+      const unitPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
+      const quantity = parseInt(product.quantity) || 1;
+      const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
+      const isGstExempt = taxClassId === 1;
+      return calculateProductGst(
+        product.sku,
+        product.name || product.productName || `Product ${product.sku}`,
+        quantity,
+        unitPriceIncGst,
+        taxClassId,
+        isGstExempt
+      );
+    });
+
+    const discount = 0;
+    const shippingCost = body.shipping ? parseFloat(body.shipping.cost || 0) : 0;
+    const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
+    const { subtotal, grandTotal, totalAmount, shippingTotal } =
+      formatForBigCommerceB2bApi(taxSummary, discount);
+
+    console.log(`${logPrefix} Totals: subtotal=$${subtotal}, grandTotal=$${grandTotal}, totalAmount=$${totalAmount}, shippingTotal=$${shippingTotal}`);
+
+    const allRules = await storage.getB2bQuoteRules();
+
+    const buyerEmail = body.buyerEmail ||
+      body.billingAddress?.email ||
+      body.shippingAddress?.email ||
+      body.contactEmail ||
+      body.customerEmail ||
+      null;
+
+    let buyerName = body.buyerName;
+    if (!buyerName) {
+      const billingName = body.billingAddress ?
+        `${body.billingAddress.firstName || ''} ${body.billingAddress.lastName || ''}`.trim() : '';
+      const shippingName = body.shippingAddress ?
+        `${body.shippingAddress.firstName || ''} ${body.shippingAddress.lastName || ''}`.trim() : '';
+      buyerName = billingName || shippingName || body.contactName;
+      if (!buyerName && buyerEmail) {
+        const emailPrefix = buyerEmail.split('@')[0];
+        buyerName = emailPrefix
+          .split(/[._-]/)
+          .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+          .join(' ');
+      }
+      if (!buyerName) buyerName = 'Quote Request';
+    }
+
+    const buyerPhone = body.buyerPhone ||
+      body.billingAddress?.phone ||
+      body.shippingAddress?.phone ||
+      body.contactPhone ||
+      null;
+
+    const companyName = body.companyName ||
+      body.billingAddress?.company ||
+      body.shippingAddress?.company ||
+      'Individual Customer';
+
+    console.log(`${logPrefix} Contact: name=${buyerName}, email=${buyerEmail}, company=${companyName}`);
+
+    const initialQuoteData = {
+      buyerEmail, buyerName, buyerPhone,
+      contactInfo: { email: buyerEmail, name: buyerName, phone: buyerPhone },
+      companyName, totalAmount, productList, shippingCost: shippingTotal
+    };
+
+    const processedQuoteData = await QuoteRulesEngine.applyRules(initialQuoteData, allRules);
+
+    const quoteData: any = {
+      grandTotal,
+      totalAmount,
+      discount,
+      subtotal,
+      shippingTotal,
+      userEmail: "quotes@superpharmacyplus.com.au",
+      expiredAt: body.expiredAt || (() => {
+        const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
+        const day = String(expiredDate.getDate()).padStart(2, '0');
+        const year = String(expiredDate.getFullYear());
+        return `${month}/${day}/${year}`;
+      })(),
+      channelId: 1,
+      currency: {
+        token: "$",
+        location: "left",
+        currencyCode: "AUD",
+        decimalToken: ".",
+        decimalPlaces: 2,
+        thousandsToken: ",",
+        currencyExchangeRate: "1.0"
+      },
+      contactInfo: {
+        name: processedQuoteData.contactInfo?.name || processedQuoteData.buyerName ||
+              body.buyerName ||
+              `${body.billingAddress?.firstName || ''} ${body.billingAddress?.lastName || ''}`.trim() ||
+              `${body.shippingAddress?.firstName || ''} ${body.shippingAddress?.lastName || ''}`.trim() ||
+              body.contactName ||
+              'Quote Request',
+        email: body.buyerEmail ||
+               body.billingAddress?.email ||
+               body.shippingAddress?.email ||
+               body.contactEmail ||
+               'customer@example.com',
+        ...(body.companyName && { companyName: body.companyName }),
+        ...(body.buyerPhone && { phoneNumber: body.buyerPhone })
+      },
+      productList,
+      legalTerms: `Quote valid for 15 days.\n\n**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**\n*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.\nShould you have any further questions regarding your quote / order, please let us know.`
+    };
+
+    if (body.buyerPhone) {
+      quoteData.contactInfo.phone = body.buyerPhone;
+    }
+
+    if (body.companyId) {
+      quoteData.companyId = body.companyId;
+    }
+
+    if (body.companyName) {
+      quoteData.companyName = body.companyName;
+      quoteData.contactInfo.company = body.companyName;
+    }
+
+    if (body.billingAddress || body.shippingAddress) {
+      quoteData.billingAddress = {
+        firstName: body.billingAddress?.firstName || '',
+        lastName: body.billingAddress?.lastName || '',
+        company: body.billingAddress?.company || body.companyName || '',
+        address: body.billingAddress?.street || body.billingAddress?.addressLine1 || body.billingAddress?.address || '',
+        apartment: body.billingAddress?.street2 || body.billingAddress?.addressLine2 || body.billingAddress?.apartment || '',
+        city: body.billingAddress?.city || '',
+        state: body.billingAddress?.state || '',
+        zipCode: body.billingAddress?.zipCode || '',
+        country: body.billingAddress?.country || 'Australia',
+        phoneNumber: body.billingAddress?.phone || body.buyerPhone || ''
+      };
+      quoteData.shippingAddress = {
+        firstName: body.shippingAddress?.firstName || '',
+        lastName: body.shippingAddress?.lastName || '',
+        company: body.shippingAddress?.company || body.companyName || '',
+        address: body.shippingAddress?.street || body.shippingAddress?.addressLine1 || body.shippingAddress?.address || '',
+        apartment: body.shippingAddress?.street2 || body.shippingAddress?.addressLine2 || body.shippingAddress?.apartment || '',
+        city: body.shippingAddress?.city || '',
+        state: body.shippingAddress?.state || '',
+        zipCode: body.shippingAddress?.zipCode || '',
+        country: body.shippingAddress?.country || 'Australia',
+        phoneNumber: body.shippingAddress?.phone || body.buyerPhone || ''
+      };
+    }
+
+    if (body.notes || body.specialInstructions) {
+      quoteData.notes = body.notes || body.specialInstructions;
+    }
+
+    const refNumber = body.referenceNumber || body.poNumber || '';
+    if (refNumber) {
+      quoteData.referenceNumber = refNumber;
+      quoteData.poNumber = refNumber;
+      quoteData.quoteTitle = refNumber;
+    }
+
+    if (body.shipping && body.shipping.name) {
+      const parsedShippingCost = parseFloat(body.shipping.cost || 0);
+      quoteData.shippingMethod = {
+        name: body.shipping.name || body.shipping.method || 'Standard Shipping',
+        cost: parsedShippingCost,
+        type: body.shipping.type || 'custom',
+        estimatedDays: body.shipping.estimatedDays || body.shipping.estimated_days || null,
+        ...(body.shipping.id && { id: body.shipping.id }),
+        ...(body.shipping.description && { description: body.shipping.description }),
+        ...(body.shipping.carrier && { carrier: body.shipping.carrier }),
+        ...(body.shipping.service && { service: body.shipping.service })
+      };
+    }
+
+    return quoteData;
+  }
+
   // Create new quote in BigCommerce B2B
   app.post("/api/b2b-quotes", isAuthenticated, async (req, res) => {
     try {
@@ -10158,652 +10489,11 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
-      // Calculate totals and format products with ALL required B2B fields
-      const products = req.body.products || [];
+      const quoteData = await buildB2bQuotePayload(req.body, '[POST]');
       
-      // First pass: calculate tax-exclusive prices for products with proper product ID lookup
-      // NEW APPROACH: Fetch actual BigCommerce catalog prices to ensure total accuracy
-      console.log('📦 Processing products for quote:', products.map((p: any) => ({
-        sku: p.sku,
-        name: p.name,
-        frontendPrice: p.price,
-        priceOverride: p.priceOverride
-      })));
-      
-      const productList = await Promise.all(products.map(async (product: any, index: number) => {
-        console.log(`\n🔄 Processing product ${index + 1}:`, {
-          sku: product.sku,
-          name: product.name,
-          frontendPrice: product.price,
-          b2bProductData: product.b2bProductData
-        });
-        
-        // For BigCommerce B2B API with GST-inclusive pricing
-        // Send prices as-is (GST-inclusive) without taxTotal field
-        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
-        const basePrice = frontendPrice;
-        const offeredPrice = basePrice;
-        
-        console.log(`✅ Product ${index + 1} prices:`, {
-          sku: product.sku,
-          frontendPrice: frontendPrice,
-          basePrice: basePrice,
-          offeredPrice: offeredPrice,
-          priceLogic: 'GST-inclusive (no taxTotal field sent to B2B)'
-        });
-        
-        // CRITICAL: Make sure we're using actual BigCommerce product IDs, not SKUs
-        let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
-        
-        // Track variantId from b2bProductData before any lookups
-        let variantIdFromB2B = product.b2bProductData?.variantId || 0;
-        
-        // If no valid product ID found, use fetchVariantOptionsBySku to get both productId and variantId
-        if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
-          console.log(`⚠️  [Quote Creation] No valid product ID found (${bigcommerceId}). Looking up BigCommerce IDs using SKU: ${product.sku}...`);
-          
-          try {
-            // Use fetchVariantOptionsBySku which handles both product and variant SKUs
-            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
-              await fetchVariantOptionsBySku(product.sku);
-            
-            if (fetchedProductId > 0) {
-              bigcommerceId = fetchedProductId;
-              console.log(`✅ Found BigCommerce product ID: ${bigcommerceId} for SKU: ${product.sku}`);
-            }
-            
-            // Also use fetched variantId if we don't have one
-            if (fetchedVariantId > 0 && (!variantIdFromB2B || variantIdFromB2B === 0 || variantIdFromB2B === '0')) {
-              variantIdFromB2B = fetchedVariantId;
-              console.log(`✅ Found BigCommerce variant ID: ${variantIdFromB2B} for SKU: ${product.sku}`);
-            }
-            
-            // Store fetched option values for later use
-            if (fetchedOptions && fetchedOptions.length > 0) {
-              product._fetchedOptionValues = fetchedOptions;
-              console.log(`✅ Retrieved ${fetchedOptions.length} option values for variant SKU: ${product.sku}`);
-            }
-          } catch (error) {
-            console.error(`❌ Error looking up product ID for SKU ${product.sku}:`, error);
-          }
-        }
-        
-        // Use the tracked variantIdFromB2B which may have been enriched from SKU lookup
-        // Note: Using 'let' so we can update from fetchVariantOptionsBySku() if we get a better value
-        let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
-        
-        // 🔧 ENHANCED FIX: ALWAYS fetch option values for variant products from BigCommerce
-        // This ensures we have accurate, up-to-date option labels regardless of what frontend sent
-        // The B2B Quote API requires the options array with optionLabel/optionName for display
-        const existingOptionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
-        const hasExistingOptions = existingOptionValues.length > 0;
-        
-        console.log(`🔍 [Options Check] Product ${product.sku}: variantId=${variantId}, existingOptions=${hasExistingOptions ? existingOptionValues.length : 'none'}`);
-        
-        // ALWAYS fetch if we have a variant SKU, to ensure we get proper option labels
-        if (variantId > 0 || product.sku?.includes('-')) {
-          console.log(`📡 Fetching option values from BigCommerce for ${product.sku}...`);
-          try {
-            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
-              await fetchVariantOptionsBySku(product.sku);
-            
-            console.log(`📥 BigCommerce returned for ${product.sku}:`, {
-              productId: fetchedProductId,
-              variantId: fetchedVariantId,
-              optionCount: fetchedOptions?.length || 0,
-              options: fetchedOptions
-            });
-            
-            if (fetchedOptions && fetchedOptions.length > 0) {
-              // Always use freshly fetched options for accuracy
-              product._fetchedOptionValues = fetchedOptions;
-              console.log(`✅ Using ${fetchedOptions.length} fetched option values for SKU: ${product.sku}`);
-            } else if (hasExistingOptions) {
-              console.log(`ℹ️ No options fetched for ${product.sku}, keeping existing ${existingOptionValues.length} options`);
-              product._fetchedOptionValues = existingOptionValues;
-            } else {
-              console.log(`⚠️ No options available for ${product.sku} - variant display may be incomplete`);
-            }
-            
-            // CRITICAL: Update variantId if we found a better one from BigCommerce
-            // This ensures hasVariant will be true and options array will be built
-            if (fetchedVariantId > 0) {
-              if (variantId === 0) {
-                console.log(`✅ Updated variantId from ${variantId} to ${fetchedVariantId} for ${product.sku}`);
-              } else if (variantId !== fetchedVariantId) {
-                console.log(`ℹ️ Confirmed variantId ${fetchedVariantId} (was ${variantId}) for ${product.sku}`);
-              }
-              variantId = fetchedVariantId;  // Always use fetched variantId for accuracy
-            }
-          } catch (error) {
-            console.error(`❌ Error fetching option values for ${product.sku}:`, error);
-            // Keep existing options if fetch failed
-            if (hasExistingOptions) {
-              product._fetchedOptionValues = existingOptionValues;
-            }
-          }
-        }
-        
-        console.log(`📦 Product IDs for ${product.sku}:`, {
-          fromB2BData_variantId: product.b2bProductData?.variantId,
-          tracked_variantIdFromB2B: variantIdFromB2B,
-          final_variantId: variantId,
-          fromB2BData: {
-            productId: product.b2bProductData?.productId,
-            variantId: product.b2bProductData?.variantId
-          },
-          using: {
-            productId: bigcommerceId,
-            variantId: variantId
-          }
-        });
-        
-        // 🔧 VARIANT HANDLING FIX: For products with variants, include option values
-        const productData: any = {
-          sku: product.sku,
-          productId: parseInt(bigcommerceId) || 0,
-          variantId: parseInt(variantId) || 0,
-          // BigCommerce B2B API - send GST-inclusive prices
-          basePrice: basePrice,
-          discount: 0,
-          offeredPrice: offeredPrice,
-          quantity: parseInt(product.quantity || 1),
-          // Add missing product details for complete information
-          productName: product.name || product.productName || `Product ${product.sku}`,
-          imageUrl: product.imageUrl || product.image_url || '',
-          productUrl: product.productUrl || product.product_url || '',
-          // Additional BigCommerce fields for complete product data
-          ...(product.b2bProductData && {
-            type: product.b2bProductData.type || 'physical',
-            inventoryLevel: product.b2bProductData.inventoryLevel || 0,
-            inventoryTracking: product.b2bProductData.inventoryTracking || 'none'
-          })
-        };
-
-        // 🆕 MODIFIERS: Include modifier selections (customizations) if this product has them
-        // Note: For VARIANT products, the variantId already implies all options (size, color, etc.)
-        // Modifiers are separate customizations like text fields, checkboxes, dropdowns
-        const modifierSelections = product.option_selections || product.b2bProductData?._modifier_selections;
-        if (modifierSelections && modifierSelections.length > 0) {
-          console.log(`🎨 Product ${product.sku} has ${modifierSelections.length} modifiers - including option selections:`, JSON.stringify(modifierSelections, null, 2));
-          productData.option_selections = modifierSelections.map((selection: any) => ({
-            option_id: parseInt(selection.option_id),
-            option_value: selection.option_value
-          }));
-          console.log(`✅ Added ${productData.option_selections.length} modifier selections for ${product.sku}`);
-        }
-
-        // 📊 VARIANT/MODIFIER HANDLING - Per BigCommerce API Documentation:
-        // 
-        // KEY RULE: The API behaves differently based on product type:
-        // 1. VARIANT-ONLY products: Send ONLY variantId - it already encapsulates all option selections
-        //    (do NOT include options array - that's a response-only field with labels/names)
-        // 2. MODIFIER-ONLY products: Use option_selections array (already handled above)
-        // 3. VARIANT + MODIFIER products: OMIT variantId, use option_selections for ALL selections
-        //
-        // Labels (optionLabel, optionName) are RESPONSE-ONLY fields - do NOT include in POST/PUT requests!
-        
-        const hasModifiers = productData.option_selections && productData.option_selections.length > 0;
-        const hasVariant = productData.variantId > 0;
-        const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
-        
-        // Determine product classification for logging
-        const productClassification = 
-          hasModifiers && hasVariant ? 'VARIANT+MODIFIER' :
-          hasModifiers ? 'MODIFIER-ONLY' :
-          hasVariant ? 'VARIANT-ONLY' :
-          'SIMPLE';
-        
-        console.log(`🔍 Product ${product.sku} classification: ${productClassification} (hasVariant=${hasVariant}, hasModifiers=${hasModifiers}, optionValuesCount=${optionValues.length})`);
-        
-        if (hasModifiers && hasVariant) {
-          // CASE 3: Product has BOTH variant AND modifiers
-          // Per BigCommerce docs: OMIT variantId, use option_selections for ALL selections
-          console.log(`🎯 Product ${product.sku} is VARIANT+MODIFIER - must remove variantId and use option_selections`);
-          
-          if (optionValues.length > 0) {
-            // We have variant option data - convert to option_selections and merge with modifiers
-            const variantOptionSelections = optionValues
-              .map((opt: any) => {
-                const optionId = opt.option_id;
-                const valueId = opt.id || opt.value_id;
-                
-                if (!optionId || !valueId) {
-                  console.warn(`⚠️ Skipping malformed variant option for ${product.sku}: missing option_id or value id`, opt);
-                  return null;
-                }
-                
-                return {
-                  option_id: parseInt(String(optionId)),
-                  option_value: parseInt(String(valueId))
-                };
-              })
-              .filter((opt: any) => opt !== null);
-            
-            // Merge variant selections with modifier selections
-            const originalModifierCount = productData.option_selections.length;
-            productData.option_selections = [...variantOptionSelections, ...productData.option_selections];
-            
-            console.log(`✅ Product ${product.sku}: Merged ${variantOptionSelections.length} variant options + ${originalModifierCount} modifiers into option_selections`);
-            console.log(`📤 Final option_selections:`, JSON.stringify(productData.option_selections));
-          } else {
-            // No variant option data available but we have modifiers - still remove variantId
-            // This is critical: BigCommerce API will reject having both variantId AND option_selections
-            console.warn(`⚠️ Product ${product.sku}: Has modifiers but variant options not pre-fetched. Removing variantId and keeping modifiers only.`);
-            console.log(`📤 Using modifier selections only:`, JSON.stringify(productData.option_selections));
-          }
-          
-          // CRITICAL: Always remove variantId when modifiers are present
-          delete productData.variantId;
-          console.log(`🔧 Removed variantId for ${product.sku} (now using option_selections)`);
-          
-        } else if (hasModifiers && !hasVariant) {
-          // CASE 2: Modifier-only product (no variant)
-          // option_selections already set above from modifierSelections, variantId is 0 or absent - this is correct
-          console.log(`✅ Product ${product.sku} is MODIFIER-ONLY - using option_selections (no variantId needed)`);
-          console.log(`📤 Modifier selections:`, JSON.stringify(productData.option_selections));
-          
-        } else if (hasVariant && !hasModifiers) {
-          // CASE 1: Variant-only product - use variantId AND include options array with labels for display
-          // 
-          // IMPORTANT DISTINCTION - Cart API vs B2B Quote API:
-          // - Cart API: Labels (optionLabel, optionName) are response-only - don't include them
-          // - B2B Quote API: Labels ARE NEEDED for display - include them so quote shows "Size: Size 2, Color: Beige"
-          //
-          // Without the options array, BigCommerce only shows the variant SKU in the quote,
-          // not the human-readable option selections.
-          console.log(`✅ Product ${product.sku} is VARIANT-ONLY - using variantId=${productData.variantId} AND adding options array for display`);
-          
-          if (optionValues.length > 0) {
-            // Build options array with display labels for B2B Quote API
-            const validOptions = optionValues
-              .map((opt: any) => {
-                // Extract fields with clear semantics:
-                // option_id = the option identifier (e.g., "Color" option ID)
-                // id = the selected value identifier (e.g., "Beige" value ID)
-                // label = the value display name (e.g., "Beige")
-                // option_display_name = the option display name (e.g., "Color")
-                const optionId = opt.option_id;
-                const valueId = opt.id || opt.value_id;
-                const valueLabel = opt.label || opt.value || '';
-                const optionName = opt.option_display_name || opt.name || '';
-                
-                // Validate required fields are present
-                if (!optionId || !valueId) {
-                  console.warn(`⚠️ Skipping malformed option for ${product.sku}: missing option_id or value id`, opt);
-                  return null;
-                }
-                
-                return {
-                  optionId: parseInt(String(optionId)),
-                  optionValue: parseInt(String(valueId)),  // Must be NUMBER per BigCommerce B2B API
-                  optionLabel: valueLabel,  // Display label for value (e.g., "Beige")
-                  optionName: optionName    // Display name for option (e.g., "Color")
-                };
-              })
-              .filter((opt: any) => opt !== null);
-            
-            if (validOptions.length > 0) {
-              productData.options = validOptions;
-              console.log(`📊 Product ${product.sku} - adding ${validOptions.length} options to quote for display:`, 
-                JSON.stringify(productData.options.map((o: any) => `${o.optionName}: ${o.optionLabel}`), null, 2)
-              );
-            } else {
-              console.warn(`⚠️ Product ${product.sku} had ${optionValues.length} options but none were valid`);
-            }
-          } else {
-            console.log(`ℹ️ Product ${product.sku} has variantId but no option_values data - options won't show labels in quote`);
-          }
-          
-        } else {
-          // CASE 0: Simple product - neither variant nor modifiers
-          console.log(`✅ Product ${product.sku} is SIMPLE - no variant or modifier handling needed`);
-          if (optionValues.length > 0) {
-            console.warn(`⚠️ WARNING: Product ${product.sku} has ${optionValues.length} option values but variantId is 0 and no modifiers - may be misconfigured`);
-          }
-        }
-
-        // 📋 DEBUGGING: Log what we're sending to B2B API
-        const debugInfo = {
-          productId: productData.productId,
-          variantId: productData.variantId ?? 'OMITTED',
-          sku: productData.sku,
-          classification: productClassification,
-          optionSelectionsCount: productData.option_selections?.length || 0,
-          optionSelections: productData.option_selections || 'none',
-          // B2B Quote API: options array with labels for display
-          optionsArrayForDisplay: productData.options?.map((o: any) => `${o.optionName}: ${o.optionLabel}`) || 'none (simple product)',
-          apiStrategy: productData.variantId && productData.options ? 'Using variantId + options array (for display labels)' :
-                       productData.variantId ? 'Using variantId only' : 
-                       productData.option_selections?.length > 0 ? 'Using option_selections (variantId removed)' : 
-                       'Simple product (no variant/modifier handling)'
-        };
-        console.log(`📤 Final product data for B2B API (${product.sku}):`, JSON.stringify(debugInfo, null, 2));
-
-        return productData;
-      }));
-      
-      // Calculate GST for Australian tax system using new GST calculator
-      const { 
-        calculateProductGst, 
-        calculateQuoteTaxSummary, 
-        formatForBigCommerceB2bApi 
-      } = await import("../shared/gst-calculator");
-      
-      // Calculate GST for each product using ORIGINAL INC-GST prices
-      // Note: productList now has EX-GST prices for BigCommerce, but we need INC-GST for tax calculation
-      const productsWithGst = products.map((product: any) => {
-        const unitPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
-        const quantity = parseInt(product.quantity) || 1;
-        
-        // Default to taxable (tax_class_id = 0) unless specified otherwise
-        const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
-        const isGstExempt = taxClassId === 1; // tax_class_id = 1 is typically GST-free
-        
-        return calculateProductGst(
-          product.sku,
-          product.name || product.productName || `Product ${product.sku}`,
-          quantity,
-          unitPriceIncGst,
-          taxClassId,
-          isGstExempt
-        );
-      });
-      
-      const discount = 0; // No discount for quote creation
-      
-      // Get shipping cost (always includes 10% GST in Australia)
-      const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
-      
-      // Calculate complete tax summary
-      const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
-      
-      // Format for BigCommerce B2B API with correct tax calculations
-      const { subtotal, grandTotal, totalAmount, shippingTotal } = 
-        formatForBigCommerceB2bApi(taxSummary, discount);
-      
-      // Calculate tax for logging only (not sent to B2B API)
-      const taxTotal = taxSummary.totalGstAmount;
-      
-      console.log("🧮 GST Calculation Results:");
-      console.log(`  Product Subtotal (ex-GST): $${taxSummary.productSubtotalExGst}`);
-      console.log(`  Product GST Amount: $${taxSummary.productGstTotal}`);
-      console.log(`  Shipping (ex-GST): $${taxSummary.shippingExGst}`);
-      console.log(`  Shipping GST: $${taxSummary.shippingGstAmount}`);
-      console.log(`  Total GST: $${taxSummary.totalGstAmount}`);
-      console.log("📤 BigCommerce B2B API Format:");
-      console.log(`  Subtotal: $${subtotal} (ex-GST for tax calculation)`);
-      console.log(`  Tax Total: $${taxTotal} (calculated GST)`);
-      console.log(`  Grand Total: $${grandTotal} (products ex-GST after discount)`);
-      console.log(`  Total Amount: $${totalAmount} (complete total inc-GST)`);
-      console.log(`  Shipping Total: $${shippingTotal} (inc-GST)`);
-      
-      console.log("💰 Quote totals calculation:");
-      console.log(`  Subtotal: $${subtotal}`);
-      console.log(`  Shipping: $${shippingCost}`);
-      console.log(`  Discount: $${discount}`);
-      console.log(`  Grand Total: $${grandTotal} (products only - for BigCommerce validation)`)
-      console.log(`  Total Amount: $${totalAmount} (complete total including shipping)`)
-
-      // 🎯 APPLY QUOTE RULES BEFORE BUILDING STRUCTURE
-      console.log("=== Applying Quote Rules ===");
-      
-      // Get all active quote rules
-      const allRules = await storage.getB2bQuoteRules();
-      
-      // Enhanced fallback handling for missing buyer contact information
-      console.log("🔍 Contact Information Fallback Processing:");
-      
-      // Email fallback with logging
-      const buyerEmail = req.body.buyerEmail || 
-                        req.body.billingAddress?.email || 
-                        req.body.shippingAddress?.email || 
-                        req.body.contactEmail || 
-                        req.body.customerEmail ||
-                        null;
-      
-      if (!buyerEmail) {
-        console.log("⚠️ No buyer email found in any field - quote creation may fail");
-        console.log("Attempted sources: buyerEmail, billingAddress.email, shippingAddress.email, contactEmail, customerEmail");
-      } else if (buyerEmail !== req.body.buyerEmail) {
-        console.log(`✅ Used fallback email: ${buyerEmail} (source: ${
-          req.body.billingAddress?.email === buyerEmail ? 'billingAddress' :
-          req.body.shippingAddress?.email === buyerEmail ? 'shippingAddress' :
-          req.body.contactEmail === buyerEmail ? 'contactEmail' :
-          req.body.customerEmail === buyerEmail ? 'customerEmail' : 'unknown'
-        })`);
-      }
-      
-      // Enhanced name fallback with better logic
-      let buyerName = req.body.buyerName;
-      
-      if (!buyerName) {
-        // Try combining first/last names from addresses
-        const billingName = req.body.billingAddress ? 
-          `${req.body.billingAddress.firstName || ''} ${req.body.billingAddress.lastName || ''}`.trim() : '';
-        const shippingName = req.body.shippingAddress ?
-          `${req.body.shippingAddress.firstName || ''} ${req.body.shippingAddress.lastName || ''}`.trim() : '';
-        
-        buyerName = billingName || shippingName || req.body.contactName;
-        
-        // If still no name, try to derive from email
-        if (!buyerName && buyerEmail) {
-          const emailPrefix = buyerEmail.split('@')[0];
-          // Convert email prefixes like 'john.doe' to 'John Doe'
-          buyerName = emailPrefix
-            .split(/[._-]/)
-            .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-            .join(' ');
-          console.log(`📧 Derived name from email: "${buyerName}" (from ${emailPrefix})`);
-        }
-        
-        // Final fallback
-        if (!buyerName) {
-          buyerName = 'Quote Request';
-          console.log("🔄 Using default name: Quote Request");
-        } else if (buyerName !== req.body.buyerName) {
-          console.log(`✅ Used fallback name: "${buyerName}"`);
-        }
-      }
-      
-      // Phone fallback
-      const buyerPhone = req.body.buyerPhone || 
-                        req.body.billingAddress?.phone || 
-                        req.body.shippingAddress?.phone || 
-                        req.body.contactPhone ||
-                        null;
-      
-      if (buyerPhone && buyerPhone !== req.body.buyerPhone) {
-        console.log(`✅ Used fallback phone: ${buyerPhone}`);
-      }
-      
-      // Company name fallback
-      const companyName = req.body.companyName || 
-                         req.body.billingAddress?.company || 
-                         req.body.shippingAddress?.company ||
-                         'Individual Customer';
-      
-      if (companyName !== req.body.companyName && companyName !== 'Individual Customer') {
-        console.log(`✅ Used fallback company: "${companyName}"`);
-      }
-      
-      // Prepare quote data for rule processing with enhanced fallbacks
-      const initialQuoteData = {
-        buyerEmail: buyerEmail,
-        buyerName: buyerName,
-        buyerPhone: buyerPhone,
-        contactInfo: {
-          email: buyerEmail,
-          name: buyerName,
-          phone: buyerPhone
-        },
-        companyName: companyName,
-        totalAmount: totalAmount,
-        productList: productList,
-        shippingCost: shippingTotal
-      };
-      
-      // Apply rules to process the quote data
-      const processedQuoteData = await QuoteRulesEngine.applyRules(initialQuoteData, allRules);
-      
-      console.log("=== Quote Rules Applied ===");
-      console.log("Original buyer name:", initialQuoteData.buyerName);
-      console.log("Processed buyer name:", processedQuoteData.buyerName);
-
-      // Create quote data with proper calculation including shipping (GST-inclusive, no taxTotal)
-      const quoteData = {
-        grandTotal: grandTotal, // Products inc-GST (matches product list)
-        totalAmount: totalAmount, // Complete total inc-GST including shipping (what customer sees)
-        discount: discount,
-        subtotal: subtotal, // Products inc-GST
-        shippingTotal: shippingTotal, // Shipping inc-GST
-        // taxTotal intentionally omitted - prevents BigCommerce from adding tax on top of GST-inclusive prices
-        userEmail: "quotes@superpharmacyplus.com.au", // Sales Rep email required by B2B API
-        expiredAt: req.body.expiredAt || (() => {
-          const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-          const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
-          const day = String(expiredDate.getDate()).padStart(2, '0');
-          const year = String(expiredDate.getFullYear());
-          return `${month}/${day}/${year}`;
-        })(), // 30 days from now in MM/DD/YYYY format
-        channelId: 1,
-        // Add required currency field per B2B documentation
-        currency: {
-          token: "$",
-          location: "left",
-          currencyCode: "AUD",
-          decimalToken: ".",
-          decimalPlaces: 2,
-          thousandsToken: ",",
-          currencyExchangeRate: "1.0"
-        },
-        contactInfo: {
-          name: processedQuoteData.contactInfo?.name || processedQuoteData.buyerName || 
-                req.body.buyerName || 
-                `${req.body.billingAddress?.firstName || ''} ${req.body.billingAddress?.lastName || ''}`.trim() ||
-                `${req.body.shippingAddress?.firstName || ''} ${req.body.shippingAddress?.lastName || ''}`.trim() ||
-                req.body.contactName ||
-                'Quote Request',
-          email: req.body.buyerEmail || 
-                 req.body.billingAddress?.email || 
-                 req.body.shippingAddress?.email || 
-                 req.body.contactEmail ||
-                 'customer@example.com',
-          // Add companyName to contactInfo per BigCommerce B2B API spec
-          ...(req.body.companyName && { companyName: req.body.companyName }),
-          // Add phoneNumber to contactInfo if available
-          ...(req.body.buyerPhone && { phoneNumber: req.body.buyerPhone })
-        },
-        productList: productList,
-        // Legal terms and conditions for the quote
-        legalTerms: `Quote valid for 15 days.
-
-**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**
-*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.
-Should you have any further questions regarding your quote / order, please let us know.`
-      };
-
-      // Add optional fields if provided
-      if (req.body.buyerPhone) {
-        (quoteData.contactInfo as any).phone = req.body.buyerPhone;
-      }
-
-      // Add company association - companyId at root level is required for B2B
-      if (req.body.companyId) {
-        (quoteData as any).companyId = req.body.companyId;
-        console.log("Adding companyId to quote:", req.body.companyId);
-      }
-      
-      // Add company name at root level for BigCommerce B2B
-      if (req.body.companyName) {
-        (quoteData as any).companyName = req.body.companyName;
-        (quoteData.contactInfo as any).company = req.body.companyName; // Also add to contactInfo for display
-        console.log("Adding companyName to quote:", req.body.companyName);
-      }
-
-      if (req.body.billingAddress || req.body.shippingAddress) {
-        // Log received address data for debugging
-        console.log("📍 Billing Address received:", req.body.billingAddress);
-        console.log("📍 Shipping Address received:", req.body.shippingAddress);
-        
-        (quoteData as any).billingAddress = {
-          firstName: req.body.billingAddress?.firstName || '',
-          lastName: req.body.billingAddress?.lastName || '',
-          company: req.body.billingAddress?.company || req.body.companyName || '',
-          address: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || req.body.billingAddress?.address || '',
-          apartment: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || req.body.billingAddress?.apartment || '',
-          city: req.body.billingAddress?.city || '',
-          state: req.body.billingAddress?.state || '',
-          zipCode: req.body.billingAddress?.zipCode || '',
-          country: req.body.billingAddress?.country || 'Australia',
-          phoneNumber: req.body.billingAddress?.phone || req.body.buyerPhone || ''
-        };
-
-        (quoteData as any).shippingAddress = {
-          firstName: req.body.shippingAddress?.firstName || '',
-          lastName: req.body.shippingAddress?.lastName || '',
-          company: req.body.shippingAddress?.company || req.body.companyName || '',
-          address: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || req.body.shippingAddress?.address || '',
-          apartment: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || req.body.shippingAddress?.apartment || '',
-          city: req.body.shippingAddress?.city || '',
-          state: req.body.shippingAddress?.state || '',
-          zipCode: req.body.shippingAddress?.zipCode || '',
-          country: req.body.shippingAddress?.country || 'Australia',
-          phoneNumber: req.body.shippingAddress?.phone || req.body.buyerPhone || ''
-        };
-        
-        console.log("📍 Billing Address to send:", (quoteData as any).billingAddress);
-        console.log("📍 Shipping Address to send:", (quoteData as any).shippingAddress);
-      }
-
-      if (req.body.notes || req.body.specialInstructions) {
-        const notesValue = req.body.notes || req.body.specialInstructions;
-        (quoteData as any).notes = notesValue;
-        console.log('📝 [B2B Quote] Notes field set to `notes` (buyer-facing):', notesValue);
-      } else {
-        console.log('📝 [B2B Quote] No notes provided in request');
-      }
-
-      const refNumber = req.body.referenceNumber || req.body.poNumber || '';
-      if (refNumber) {
-        (quoteData as any).referenceNumber = refNumber;
-        (quoteData as any).poNumber = refNumber;
-        (quoteData as any).quoteTitle = refNumber;
-        console.log('📝 [B2B Quote] quoteTitle / referenceNumber / poNumber all set to:', refNumber);
-      } else {
-        console.log('📝 [B2B Quote] No referenceNumber or poNumber provided');
-      }
-
-      // Add shipping information if provided (API method or custom manual entry)
-      // Enhanced validation to prevent "undefined" shipping issues
-      if (req.body.shipping && req.body.shipping.name) {
-        const originalShippingCost = req.body.shipping.cost;
-        const parsedShippingCost = parseFloat(req.body.shipping.cost || 0);
-        
-        console.log("🚚 SHIPPING COST TRACKING:");
-        console.log(`  Original from frontend: ${originalShippingCost} (${typeof originalShippingCost})`);
-        console.log(`  Parsed for BigCommerce: ${parsedShippingCost} (${typeof parsedShippingCost})`);
-        console.log(`  Should remain unchanged (GST-inclusive): ${parsedShippingCost}`);
-        
-        // Ensure all shipping fields have valid values (prevent "undefined" in API)
-        (quoteData as any).shippingMethod = {
-          name: req.body.shipping.name || req.body.shipping.method || 'Standard Shipping',
-          cost: parsedShippingCost, // Use exact GST-inclusive cost from user input
-          type: req.body.shipping.type || 'custom',
-          estimatedDays: req.body.shipping.estimatedDays || req.body.shipping.estimated_days || null,
-          // Add additional BigCommerce B2B shipping fields if available
-          ...(req.body.shipping.id && { id: req.body.shipping.id }),
-          ...(req.body.shipping.description && { description: req.body.shipping.description }),
-          ...(req.body.shipping.carrier && { carrier: req.body.shipping.carrier }),
-          ...(req.body.shipping.service && { service: req.body.shipping.service })
-        };
-        
-        console.log("🚚 Final shipping method sent to BigCommerce:", (quoteData as any).shippingMethod);
-        console.log("🚚 BigCommerce will receive GST-inclusive cost:", parsedShippingCost);
-      } else if (req.body.shipping) {
-        console.warn("⚠️ Shipping data provided but missing required 'name' field:", req.body.shipping);
-        // Don't add shipping method if name is missing to prevent API errors
-      }
+      // Destructure for debug logging below
+      const { productList, subtotal, grandTotal, totalAmount, discount, shippingTotal } = quoteData as any;
+      const shippingCost = shippingTotal;
 
       // Debug: Show calculation using SAME VALUES as productList
       console.log('\n📊 CALCULATION USING PRODUCTLIST VALUES (ensures matching subtotal):');
@@ -11042,10 +10732,7 @@ Should you have any further questions regarding your quote / order, please let u
   });
 
   // Update existing quote in BigCommerce B2B
-  // This handler updates METADATA only (addresses, shipping, notes, contact info).
-  // Products are NOT rebuilt here — they were already saved by the POST handler
-  // when the quote was first created (during shipping calculation step).
-  // This avoids expensive BigCommerce Catalog API lookups that caused timeouts.
+  // Uses the same buildB2bQuotePayload helper as POST for consistent data formatting
   app.put("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
@@ -11054,200 +10741,16 @@ Should you have any further questions regarding your quote / order, please let u
       console.log("=== B2B Quote Update (PUT) ===");
       console.log("Quote ID:", id);
       console.log("User:", req.user?.email || 'Unknown');
-      console.log("Request body keys:", Object.keys(req.body));
       
       if (!b2bApiToken) {
         console.error("Missing BIGCOMMERCE_V3_B2B_ACCESS_TOKEN");
-        return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
+        return res.status(500).json({ message: "BigCommerce B2B configuration missing." });
       }
 
-      // ═══════════════════════════════════════════════════════════════
-      // CONTACT INFO with fallbacks
-      // ═══════════════════════════════════════════════════════════════
-      const buyerEmail = req.body.buyerEmail || 
-                        req.body.billingAddress?.email || 
-                        req.body.shippingAddress?.email || 
-                        req.body.contactEmail || 
-                        req.body.customerEmail || null;
-
-      let buyerName = req.body.buyerName;
-      if (!buyerName) {
-        const billingName = req.body.billingAddress ? 
-          `${req.body.billingAddress.firstName || ''} ${req.body.billingAddress.lastName || ''}`.trim() : '';
-        const shippingName = req.body.shippingAddress ?
-          `${req.body.shippingAddress.firstName || ''} ${req.body.shippingAddress.lastName || ''}`.trim() : '';
-        buyerName = billingName || shippingName || req.body.contactName;
-        if (!buyerName && buyerEmail) {
-          const emailPrefix = buyerEmail.split('@')[0];
-          buyerName = emailPrefix.split(/[._-]/)
-            .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
-            .join(' ');
-        }
-        if (!buyerName) buyerName = 'Quote Request';
-      }
+      const quoteData = await buildB2bQuotePayload(req.body, '[PUT]');
       
-      const buyerPhone = req.body.buyerPhone || 
-                        req.body.billingAddress?.phone || 
-                        req.body.shippingAddress?.phone || 
-                        req.body.contactPhone || null;
+      console.log("📦 [PUT] Quote update payload:", JSON.stringify(quoteData, null, 2));
 
-      const companyName = req.body.companyName || 
-                         req.body.billingAddress?.company || 
-                         req.body.shippingAddress?.company ||
-                         'Individual Customer';
-
-      console.log(`📋 [PUT] Contact: name=${buyerName}, email=${buyerEmail}, phone=${buyerPhone}, company=${companyName}`);
-
-      // ═══════════════════════════════════════════════════════════════
-      // BUILD UPDATE DATA — metadata fields only (no product rebuild)
-      // Products were already set by the POST handler during quote creation.
-      // ═══════════════════════════════════════════════════════════════
-      const updateData: any = {
-        contactInfo: {
-          name: buyerName,
-          email: buyerEmail || 'customer@example.com',
-          ...(companyName && { companyName }),
-          ...(buyerPhone && { phoneNumber: buyerPhone })
-        }
-      };
-
-      if (buyerPhone) {
-        updateData.contactInfo.phone = buyerPhone;
-      }
-
-      if (req.body.companyId) {
-        updateData.companyId = req.body.companyId;
-      }
-      if (companyName) {
-        updateData.companyName = companyName;
-        updateData.contactInfo.company = companyName;
-      }
-
-      // ═══════════════════════════════════════════════════════════════
-      // ADDRESSES — map street→address, street2→apartment
-      // ═══════════════════════════════════════════════════════════════
-      if (req.body.billingAddress || req.body.shippingAddress) {
-        updateData.billingAddress = {
-          firstName: req.body.billingAddress?.firstName || '',
-          lastName: req.body.billingAddress?.lastName || '',
-          company: req.body.billingAddress?.company || companyName || '',
-          address: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || req.body.billingAddress?.address || '',
-          apartment: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || req.body.billingAddress?.apartment || '',
-          city: req.body.billingAddress?.city || '',
-          state: req.body.billingAddress?.state || '',
-          zipCode: req.body.billingAddress?.zipCode || '',
-          country: req.body.billingAddress?.country || 'Australia',
-          phoneNumber: req.body.billingAddress?.phone || buyerPhone || ''
-        };
-
-        updateData.shippingAddress = {
-          firstName: req.body.shippingAddress?.firstName || '',
-          lastName: req.body.shippingAddress?.lastName || '',
-          company: req.body.shippingAddress?.company || companyName || '',
-          address: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || req.body.shippingAddress?.address || '',
-          apartment: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || req.body.shippingAddress?.apartment || '',
-          city: req.body.shippingAddress?.city || '',
-          state: req.body.shippingAddress?.state || '',
-          zipCode: req.body.shippingAddress?.zipCode || '',
-          country: req.body.shippingAddress?.country || 'Australia',
-          phoneNumber: req.body.shippingAddress?.phone || buyerPhone || ''
-        };
-        
-        console.log("📍 [PUT] Billing Address:", updateData.billingAddress);
-        console.log("📍 [PUT] Shipping Address:", updateData.shippingAddress);
-      }
-
-      // ═══════════════════════════════════════════════════════════════
-      // NOTES / REFERENCE NUMBERS
-      // ═══════════════════════════════════════════════════════════════
-      if (req.body.notes || req.body.specialInstructions) {
-        const notesValue = req.body.notes || req.body.specialInstructions;
-        updateData.notes = notesValue;
-        console.log('📝 [PUT] Notes:', notesValue);
-      }
-
-      const refNumber = req.body.referenceNumber || req.body.poNumber || '';
-      if (refNumber) {
-        updateData.referenceNumber = refNumber;
-        updateData.poNumber = refNumber;
-        updateData.quoteTitle = refNumber;
-        console.log('📝 [PUT] quoteTitle / referenceNumber / poNumber:', refNumber);
-      }
-
-      // ═══════════════════════════════════════════════════════════════
-      // SHIPPING METHOD — build shippingMethod object
-      // ═══════════════════════════════════════════════════════════════
-      if (req.body.shipping && req.body.shipping.name) {
-        const parsedShippingCost = parseFloat(req.body.shipping.cost || 0);
-        updateData.shippingMethod = {
-          name: req.body.shipping.name || req.body.shipping.method || 'Standard Shipping',
-          cost: parsedShippingCost,
-          type: req.body.shipping.type || 'custom',
-          estimatedDays: req.body.shipping.estimatedDays || req.body.shipping.estimated_days || null,
-          ...(req.body.shipping.id && { id: req.body.shipping.id }),
-          ...(req.body.shipping.description && { description: req.body.shipping.description }),
-          ...(req.body.shipping.carrier && { carrier: req.body.shipping.carrier }),
-          ...(req.body.shipping.service && { service: req.body.shipping.service })
-        };
-
-        // Also update shippingTotal to match the selected shipping cost
-        updateData.shippingTotal = parsedShippingCost;
-
-        console.log("🚚 [PUT] Shipping method:", updateData.shippingMethod);
-      }
-
-      // ═══════════════════════════════════════════════════════════════
-      // RECALCULATE TOTALS if shipping changed
-      // (Products stay the same, but grandTotal/totalAmount need updating
-      // to reflect the selected shipping method)
-      // ═══════════════════════════════════════════════════════════════
-      if (req.body.shipping) {
-        const shippingCost = parseFloat(req.body.shipping.cost || 0);
-        const products = req.body.products || [];
-        
-        if (products.length > 0) {
-          const { 
-            calculateProductGst, 
-            calculateQuoteTaxSummary, 
-            formatForBigCommerceB2bApi 
-          } = await import("../shared/gst-calculator");
-          
-          const productsWithGst = products.map((product: any) => {
-            const unitPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
-            const quantity = parseInt(product.quantity) || 1;
-            const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
-            const isGstExempt = taxClassId === 1;
-            return calculateProductGst(
-              product.sku,
-              product.name || product.productName || `Product ${product.sku}`,
-              quantity,
-              unitPriceIncGst,
-              taxClassId,
-              isGstExempt
-            );
-          });
-          
-          const discount = 0;
-          const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
-          const { subtotal, grandTotal, totalAmount, shippingTotal } = 
-            formatForBigCommerceB2bApi(taxSummary, discount);
-
-          updateData.subtotal = subtotal;
-          updateData.grandTotal = grandTotal;
-          updateData.totalAmount = totalAmount;
-          updateData.shippingTotal = shippingTotal;
-          updateData.discount = discount;
-          
-          console.log(`🧮 [PUT] Recalculated totals with shipping: subtotal=$${subtotal}, grandTotal=$${grandTotal}, totalAmount=$${totalAmount}, shippingTotal=$${shippingTotal}`);
-        }
-      }
-
-      console.log("📦 [PUT] Update payload keys:", Object.keys(updateData));
-      console.log("📦 [PUT] Update payload:", JSON.stringify(updateData, null, 2));
-
-      // ═══════════════════════════════════════════════════════════════
-      // SEND TO BIGCOMMERCE B2B API
-      // ═══════════════════════════════════════════════════════════════
       const updateResponse = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
@@ -11258,7 +10761,7 @@ Should you have any further questions regarding your quote / order, please let u
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(updateData)
+          body: JSON.stringify(quoteData)
         }
       );
 
@@ -11274,7 +10777,6 @@ Should you have any further questions regarding your quote / order, please let u
         });
       }
 
-      // Also update in local database if it exists
       const localQuote = await storage.getB2bQuoteByBigcommerceId(id);
       if (localQuote) {
         await storage.updateB2bQuote(localQuote.id, {
