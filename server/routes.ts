@@ -11042,12 +11042,14 @@ Should you have any further questions regarding your quote / order, please let u
   });
 
   // Update existing quote in BigCommerce B2B
+  // IMPORTANT: This handler mirrors the POST handler's data formatting exactly.
+  // Products, addresses, shipping, GST — all formatted identically to POST.
   app.put("/api/b2b-quotes/:id", isAuthenticated, async (req, res) => {
     try {
       const { id } = req.params;
       const b2bApiToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN;
       
-      console.log("=== B2B Quote Update ===");
+      console.log("=== B2B Quote Update (PUT) ===");
       console.log("Quote ID:", id);
       console.log("User:", req.user?.email || 'Unknown');
       console.log("Request body:", JSON.stringify(req.body, null, 2));
@@ -11057,48 +11059,359 @@ Should you have any further questions regarding your quote / order, please let u
         return res.status(500).json({ message: "BigCommerce B2B configuration missing. Please set BIGCOMMERCE_V3_B2B_ACCESS_TOKEN." });
       }
 
-      // Format the update data similar to create
-      // Ensure contactInfo is properly populated
-      const contactInfo = req.body.contactInfo || {};
-      if (!contactInfo.name && req.body.buyerName) {
-        contactInfo.name = req.body.buyerName;
-      }
-      if (!contactInfo.email && req.body.buyerEmail) {
-        contactInfo.email = req.body.buyerEmail;
-      }
-      if (!contactInfo.company && req.body.companyName) {
-        contactInfo.company = req.body.companyName;
-      }
-      if (!contactInfo.phone && req.body.buyerPhone) {
-        contactInfo.phone = req.body.buyerPhone;
+      // ═══════════════════════════════════════════════════════════════
+      // PRODUCT LIST — same as POST handler (SKU→productId lookup, variants, modifiers)
+      // ═══════════════════════════════════════════════════════════════
+      const products = req.body.products || [];
+      
+      console.log('📦 [PUT] Processing products for quote update:', products.map((p: any) => ({
+        sku: p.sku,
+        name: p.name,
+        frontendPrice: p.price,
+        priceOverride: p.priceOverride
+      })));
+      
+      const productList = await Promise.all(products.map(async (product: any, index: number) => {
+        console.log(`\n🔄 [PUT] Processing product ${index + 1}:`, {
+          sku: product.sku,
+          name: product.name,
+          frontendPrice: product.price,
+          b2bProductData: product.b2bProductData
+        });
+        
+        const frontendPrice = parseFloat(product.priceOverride || product.price || 0);
+        const basePrice = frontendPrice;
+        const offeredPrice = basePrice;
+        
+        let bigcommerceId = product.b2bProductData?.productId || product.productId || product.bigcommerce_id || 0;
+        let variantIdFromB2B = product.b2bProductData?.variantId || 0;
+        
+        if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
+          console.log(`⚠️  [PUT] No valid product ID (${bigcommerceId}). Looking up by SKU: ${product.sku}...`);
+          try {
+            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
+              await fetchVariantOptionsBySku(product.sku);
+            if (fetchedProductId > 0) {
+              bigcommerceId = fetchedProductId;
+              console.log(`✅ [PUT] Found product ID: ${bigcommerceId} for SKU: ${product.sku}`);
+            }
+            if (fetchedVariantId > 0 && (!variantIdFromB2B || variantIdFromB2B === 0 || variantIdFromB2B === '0')) {
+              variantIdFromB2B = fetchedVariantId;
+              console.log(`✅ [PUT] Found variant ID: ${variantIdFromB2B} for SKU: ${product.sku}`);
+            }
+            if (fetchedOptions && fetchedOptions.length > 0) {
+              product._fetchedOptionValues = fetchedOptions;
+            }
+          } catch (error) {
+            console.error(`❌ [PUT] Error looking up product ID for SKU ${product.sku}:`, error);
+          }
+        }
+        
+        let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
+        
+        const existingOptionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+        const hasExistingOptions = existingOptionValues.length > 0;
+        
+        if (variantId > 0 || product.sku?.includes('-')) {
+          try {
+            const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } = 
+              await fetchVariantOptionsBySku(product.sku);
+            if (fetchedOptions && fetchedOptions.length > 0) {
+              product._fetchedOptionValues = fetchedOptions;
+            } else if (hasExistingOptions) {
+              product._fetchedOptionValues = existingOptionValues;
+            }
+            if (fetchedVariantId > 0) {
+              variantId = fetchedVariantId;
+            }
+          } catch (error) {
+            console.error(`❌ [PUT] Error fetching option values for ${product.sku}:`, error);
+            if (hasExistingOptions) {
+              product._fetchedOptionValues = existingOptionValues;
+            }
+          }
+        }
+        
+        const productData: any = {
+          sku: product.sku,
+          productId: parseInt(bigcommerceId) || 0,
+          variantId: parseInt(variantId) || 0,
+          basePrice: basePrice,
+          discount: 0,
+          offeredPrice: offeredPrice,
+          quantity: parseInt(product.quantity || 1),
+          productName: product.name || product.productName || `Product ${product.sku}`,
+          imageUrl: product.imageUrl || product.image_url || '',
+          productUrl: product.productUrl || product.product_url || '',
+          ...(product.b2bProductData && {
+            type: product.b2bProductData.type || 'physical',
+            inventoryLevel: product.b2bProductData.inventoryLevel || 0,
+            inventoryTracking: product.b2bProductData.inventoryTracking || 'none'
+          })
+        };
+
+        const modifierSelections = product.option_selections || product.b2bProductData?._modifier_selections;
+        if (modifierSelections && modifierSelections.length > 0) {
+          productData.option_selections = modifierSelections.map((selection: any) => ({
+            option_id: parseInt(selection.option_id),
+            option_value: selection.option_value
+          }));
+        }
+
+        const hasModifiers = productData.option_selections && productData.option_selections.length > 0;
+        const hasVariant = productData.variantId > 0;
+        const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+        
+        if (hasModifiers && hasVariant) {
+          if (optionValues.length > 0) {
+            const variantOptionSelections = optionValues
+              .map((opt: any) => {
+                const optionId = opt.option_id;
+                const valueId = opt.id || opt.value_id;
+                if (!optionId || !valueId) return null;
+                return { option_id: parseInt(String(optionId)), option_value: parseInt(String(valueId)) };
+              })
+              .filter((opt: any) => opt !== null);
+            productData.option_selections = [...variantOptionSelections, ...productData.option_selections];
+          }
+          delete productData.variantId;
+        } else if (hasVariant && !hasModifiers) {
+          if (optionValues.length > 0) {
+            const validOptions = optionValues
+              .map((opt: any) => {
+                const optionId = opt.option_id;
+                const valueId = opt.id || opt.value_id;
+                const valueLabel = opt.label || opt.value || '';
+                const optionName = opt.option_display_name || opt.name || '';
+                if (!optionId || !valueId) return null;
+                return {
+                  optionId: parseInt(String(optionId)),
+                  optionValue: parseInt(String(valueId)),
+                  optionLabel: valueLabel,
+                  optionName: optionName
+                };
+              })
+              .filter((opt: any) => opt !== null);
+            if (validOptions.length > 0) {
+              productData.options = validOptions;
+            }
+          }
+        }
+
+        console.log(`📤 [PUT] Final product for ${product.sku}: productId=${productData.productId}, variantId=${productData.variantId ?? 'OMITTED'}, name=${productData.productName}`);
+        return productData;
+      }));
+
+      // ═══════════════════════════════════════════════════════════════
+      // GST / TOTALS — same as POST handler
+      // ═══════════════════════════════════════════════════════════════
+      const { 
+        calculateProductGst, 
+        calculateQuoteTaxSummary, 
+        formatForBigCommerceB2bApi 
+      } = await import("../shared/gst-calculator");
+      
+      const productsWithGst = products.map((product: any) => {
+        const unitPriceIncGst = parseFloat(product.priceOverride || product.price || 0);
+        const quantity = parseInt(product.quantity) || 1;
+        const taxClassId = product.b2bProductData?.tax_class_id || product.taxClassId || 0;
+        const isGstExempt = taxClassId === 1;
+        return calculateProductGst(
+          product.sku,
+          product.name || product.productName || `Product ${product.sku}`,
+          quantity,
+          unitPriceIncGst,
+          taxClassId,
+          isGstExempt
+        );
+      });
+      
+      const discount = 0;
+      const shippingCost = req.body.shipping ? parseFloat(req.body.shipping.cost || 0) : 0;
+      const taxSummary = calculateQuoteTaxSummary(productsWithGst, shippingCost);
+      const { subtotal, grandTotal, totalAmount, shippingTotal } = 
+        formatForBigCommerceB2bApi(taxSummary, discount);
+
+      console.log(`🧮 [PUT] GST: subtotal=$${subtotal}, grandTotal=$${grandTotal}, totalAmount=$${totalAmount}, shippingTotal=$${shippingTotal}`);
+
+      // ═══════════════════════════════════════════════════════════════
+      // CONTACT INFO FALLBACKS — same as POST handler
+      // ═══════════════════════════════════════════════════════════════
+      const buyerEmail = req.body.buyerEmail || 
+                        req.body.billingAddress?.email || 
+                        req.body.shippingAddress?.email || 
+                        req.body.contactEmail || 
+                        req.body.customerEmail ||
+                        null;
+
+      let buyerName = req.body.buyerName;
+      if (!buyerName) {
+        const billingName = req.body.billingAddress ? 
+          `${req.body.billingAddress.firstName || ''} ${req.body.billingAddress.lastName || ''}`.trim() : '';
+        const shippingName = req.body.shippingAddress ?
+          `${req.body.shippingAddress.firstName || ''} ${req.body.shippingAddress.lastName || ''}`.trim() : '';
+        buyerName = billingName || shippingName || req.body.contactName;
+        if (!buyerName && buyerEmail) {
+          const emailPrefix = buyerEmail.split('@')[0];
+          buyerName = emailPrefix
+            .split(/[._-]/)
+            .map((part: string) => part.charAt(0).toUpperCase() + part.slice(1).toLowerCase())
+            .join(' ');
+        }
+        if (!buyerName) buyerName = 'Quote Request';
       }
       
-      const updateData = {
-        // Include all the same fields as create but for update
-        ...req.body,
-        contactInfo: contactInfo,
-        updatedAt: new Date().toISOString()
+      const buyerPhone = req.body.buyerPhone || 
+                        req.body.billingAddress?.phone || 
+                        req.body.shippingAddress?.phone || 
+                        req.body.contactPhone || null;
+
+      const companyName = req.body.companyName || 
+                         req.body.billingAddress?.company || 
+                         req.body.shippingAddress?.company ||
+                         'Individual Customer';
+
+      // ═══════════════════════════════════════════════════════════════
+      // QUOTE RULES — same as POST handler
+      // ═══════════════════════════════════════════════════════════════
+      const allRules = await storage.getB2bQuoteRules();
+      const initialQuoteData = {
+        buyerEmail, buyerName, buyerPhone,
+        contactInfo: { email: buyerEmail, name: buyerName, phone: buyerPhone },
+        companyName, totalAmount, productList, shippingCost: shippingTotal
       };
-      
-      // Fix notes: send to `notes` field (buyer-facing), NOT `message`
-      if (updateData.notes || updateData.specialInstructions) {
-        const notesValue = updateData.notes || updateData.specialInstructions;
-        updateData.notes = notesValue;
-        delete updateData.message;
-        console.log('📝 [B2B Quote Update] Notes field set to `notes` (buyer-facing):', notesValue);
+      const processedQuoteData = await QuoteRulesEngine.applyRules(initialQuoteData, allRules);
+
+      // ═══════════════════════════════════════════════════════════════
+      // BUILD QUOTE DATA — same structure as POST handler
+      // ═══════════════════════════════════════════════════════════════
+      const quoteData: any = {
+        grandTotal,
+        totalAmount,
+        discount,
+        subtotal,
+        shippingTotal,
+        userEmail: "quotes@superpharmacyplus.com.au",
+        expiredAt: req.body.expiredAt || (() => {
+          const expiredDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+          const month = String(expiredDate.getMonth() + 1).padStart(2, '0');
+          const day = String(expiredDate.getDate()).padStart(2, '0');
+          const year = String(expiredDate.getFullYear());
+          return `${month}/${day}/${year}`;
+        })(),
+        channelId: 1,
+        currency: {
+          token: "$",
+          location: "left",
+          currencyCode: "AUD",
+          decimalToken: ".",
+          decimalPlaces: 2,
+          thousandsToken: ",",
+          currencyExchangeRate: "1.0"
+        },
+        contactInfo: {
+          name: processedQuoteData.contactInfo?.name || processedQuoteData.buyerName || buyerName,
+          email: buyerEmail || 'customer@example.com',
+          ...(companyName && { companyName }),
+          ...(buyerPhone && { phoneNumber: buyerPhone })
+        },
+        productList,
+        legalTerms: `Quote valid for 15 days.
+
+**Please reply to quotes@superpharmacyplus.com.au for any queries on your quote. Quotes can be approved by the user (checkout now) or may be approved by email for us to generate a tax invoice**
+*Please note that products are shipped in their carton packaging. Some Assembly may be required. Please let our staff know if this is an issue and alternative delivery methods (e.g. Same Day Courier) may need to be organised instead,  with applicable fees.
+Should you have any further questions regarding your quote / order, please let us know.`
+      };
+
+      if (buyerPhone) {
+        quoteData.contactInfo.phone = buyerPhone;
       }
 
-      // quoteTitle = referenceNumber = poNumber (they are all the same value)
+      if (req.body.companyId) {
+        quoteData.companyId = req.body.companyId;
+      }
+      if (companyName) {
+        quoteData.companyName = companyName;
+        quoteData.contactInfo.company = companyName;
+      }
+
+      // ═══════════════════════════════════════════════════════════════
+      // ADDRESSES — map street→address, street2→apartment (same as POST)
+      // ═══════════════════════════════════════════════════════════════
+      if (req.body.billingAddress || req.body.shippingAddress) {
+        console.log("📍 [PUT] Billing Address received:", req.body.billingAddress);
+        console.log("📍 [PUT] Shipping Address received:", req.body.shippingAddress);
+        
+        quoteData.billingAddress = {
+          firstName: req.body.billingAddress?.firstName || '',
+          lastName: req.body.billingAddress?.lastName || '',
+          company: req.body.billingAddress?.company || companyName || '',
+          address: req.body.billingAddress?.street || req.body.billingAddress?.addressLine1 || req.body.billingAddress?.address || '',
+          apartment: req.body.billingAddress?.street2 || req.body.billingAddress?.addressLine2 || req.body.billingAddress?.apartment || '',
+          city: req.body.billingAddress?.city || '',
+          state: req.body.billingAddress?.state || '',
+          zipCode: req.body.billingAddress?.zipCode || '',
+          country: req.body.billingAddress?.country || 'Australia',
+          phoneNumber: req.body.billingAddress?.phone || buyerPhone || ''
+        };
+
+        quoteData.shippingAddress = {
+          firstName: req.body.shippingAddress?.firstName || '',
+          lastName: req.body.shippingAddress?.lastName || '',
+          company: req.body.shippingAddress?.company || companyName || '',
+          address: req.body.shippingAddress?.street || req.body.shippingAddress?.addressLine1 || req.body.shippingAddress?.address || '',
+          apartment: req.body.shippingAddress?.street2 || req.body.shippingAddress?.addressLine2 || req.body.shippingAddress?.apartment || '',
+          city: req.body.shippingAddress?.city || '',
+          state: req.body.shippingAddress?.state || '',
+          zipCode: req.body.shippingAddress?.zipCode || '',
+          country: req.body.shippingAddress?.country || 'Australia',
+          phoneNumber: req.body.shippingAddress?.phone || buyerPhone || ''
+        };
+        
+        console.log("📍 [PUT] Billing Address to send:", quoteData.billingAddress);
+        console.log("📍 [PUT] Shipping Address to send:", quoteData.shippingAddress);
+      }
+
+      // ═══════════════════════════════════════════════════════════════
+      // NOTES / REFERENCE NUMBERS — already working from yesterday
+      // ═══════════════════════════════════════════════════════════════
+      if (req.body.notes || req.body.specialInstructions) {
+        const notesValue = req.body.notes || req.body.specialInstructions;
+        quoteData.notes = notesValue;
+        console.log('📝 [PUT] Notes:', notesValue);
+      }
+
       const refNumber = req.body.referenceNumber || req.body.poNumber || '';
       if (refNumber) {
-        updateData.referenceNumber = refNumber;
-        updateData.poNumber = refNumber;
-        updateData.quoteTitle = refNumber;
-        console.log('📝 [B2B Quote Update] quoteTitle / referenceNumber / poNumber all set to:', refNumber);
+        quoteData.referenceNumber = refNumber;
+        quoteData.poNumber = refNumber;
+        quoteData.quoteTitle = refNumber;
+        console.log('📝 [PUT] quoteTitle / referenceNumber / poNumber:', refNumber);
       }
-      delete updateData.title;
 
-      // Update quote in BigCommerce B2B
+      // ═══════════════════════════════════════════════════════════════
+      // SHIPPING METHOD — build shippingMethod object (same as POST)
+      // ═══════════════════════════════════════════════════════════════
+      if (req.body.shipping && req.body.shipping.name) {
+        const parsedShippingCost = parseFloat(req.body.shipping.cost || 0);
+        quoteData.shippingMethod = {
+          name: req.body.shipping.name || req.body.shipping.method || 'Standard Shipping',
+          cost: parsedShippingCost,
+          type: req.body.shipping.type || 'custom',
+          estimatedDays: req.body.shipping.estimatedDays || req.body.shipping.estimated_days || null,
+          ...(req.body.shipping.id && { id: req.body.shipping.id }),
+          ...(req.body.shipping.description && { description: req.body.shipping.description }),
+          ...(req.body.shipping.carrier && { carrier: req.body.shipping.carrier }),
+          ...(req.body.shipping.service && { service: req.body.shipping.service })
+        };
+        console.log("🚚 [PUT] Shipping method:", quoteData.shippingMethod);
+      }
+
+      console.log("📦 [PUT] Quote update payload:", JSON.stringify(quoteData, null, 2));
+
+      // ═══════════════════════════════════════════════════════════════
+      // SEND TO BIGCOMMERCE B2B API
+      // ═══════════════════════════════════════════════════════════════
       const updateResponse = await fetch(
         `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${id}`,
         {
@@ -11109,7 +11422,7 @@ Should you have any further questions regarding your quote / order, please let u
             'Accept': 'application/json',
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify(updateData)
+          body: JSON.stringify(quoteData)
         }
       );
 

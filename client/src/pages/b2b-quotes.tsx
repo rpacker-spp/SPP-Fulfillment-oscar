@@ -1390,11 +1390,12 @@ export default function B2BQuotes() {
         setSelectedBillingAddressId("");
         setSelectedShippingAddressId("");
         
-        // NOTE: Do NOT reset editingQuoteId here.
-        // If we are processing a quote from the queue, editingQuoteId is already set
-        // and must be preserved so we update that quote instead of creating a duplicate.
-        // editingQuoteId is only null for brand new manual quotes (which is correct).
-        console.log('📝 [Quote Extract] Preserving editingQuoteId:', editingQuoteId || '(none - new quote)');
+        // Reset editing state for fresh extractions — ensures new email text starts clean.
+        // The queue load path (loadQuoteForEditing) sets editingQuoteId AFTER extraction
+        // completes, so resetting here is safe for queue flow.
+        setEditingQuoteId(null);
+        setTempQuoteId(null);
+        console.log('📝 [Quote Extract] Reset editingQuoteId and tempQuoteId for fresh extraction');
         
         // Note: Company auto-matching is handled by useEffect below
         // We reset selectedCompanyId here to trigger the auto-match logic
