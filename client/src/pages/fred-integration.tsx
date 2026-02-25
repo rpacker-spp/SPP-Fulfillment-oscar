@@ -1846,9 +1846,7 @@ function FredStockMonitor() {
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Barcode</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">SOH</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (inc GST)</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (ex GST)</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Cost</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">RRP</th>
                     <th className="px-4 py-2 text-left text-sm font-medium">Brand</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Name</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Code</th>
@@ -1867,9 +1865,7 @@ function FredStockMonitor() {
                         </Badge>
                       </td>
                       <td className="px-4 py-2 text-sm">{fmt(item.retailPrice)}</td>
-                      <td className="px-4 py-2 text-sm">{fmt(item.retailPriceExGst)}</td>
                       <td className="px-4 py-2 text-sm">{fmt(item.costPrice)}</td>
-                      <td className="px-4 py-2 text-sm">{fmt(item.recommendedRetailPrice || item.rrp)}</td>
                       <td className="px-4 py-2 text-sm">{item.brand || "—"}</td>
                       <td className="px-4 py-2 text-sm">{item.primaryVendorName || "—"}</td>
                       <td className="px-4 py-2 text-sm font-mono">{item.primaryVendorCode || "—"}</td>
