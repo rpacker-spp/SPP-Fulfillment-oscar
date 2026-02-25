@@ -120,7 +120,7 @@ export default function FredIntegration() {
     }
   });
 
-  // Fetch sync status
+  // Fetch sync status — poll every 5s while any sync is running, every 15min otherwise
   const { data: syncStatuses, refetch: refetchStatus } = useQuery({
     queryKey: ["/api/admin/fred/sync-status"],
     queryFn: async () => {
@@ -130,7 +130,11 @@ export default function FredIntegration() {
       if (!response.ok) throw new Error("Failed to fetch sync status");
       return response.json();
     },
-    refetchInterval: 900000 // Refresh every 15 minutes
+    refetchInterval: (query) => {
+      const data = query.state.data as any[] | undefined;
+      const isSyncing = data?.some((s: any) => s.syncStatus === "syncing");
+      return isSyncing ? 5000 : 900000;
+    }
   });
 
   // Fetch manual review queue

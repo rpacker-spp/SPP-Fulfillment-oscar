@@ -3103,11 +3103,11 @@ export class DatabaseStorage implements IStorage {
       .from(fredItems)
       .where(
         and(
-          lte(fredItems.availableStock, threshold.toString()),
+          lte(fredItems.stockOnHand, threshold.toString()),
           eq(fredItems.isActive, true)
         )
       )
-      .orderBy(fredItems.availableStock);
+      .orderBy(fredItems.stockOnHand);
   }
   
   // Fred invoices received methods

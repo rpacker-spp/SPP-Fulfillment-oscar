@@ -180,39 +180,43 @@ router.get('/admin/fred/sync-status', requirePermission('admin:manage_integratio
 
 // Manual sync trigger
 router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrations'), async (req, res) => {
-  try {
-    const { dataType, limit } = req.body;
-    const itemLimit = limit ? parseInt(limit, 10) : undefined;
-    
-    let result;
-    switch (dataType.toLowerCase()) {
-      case 'items':
-        result = await fredItemSyncService.syncItems(true, itemLimit);
-        break;
-      case 'stock':
-        result = await fredStockSyncService.syncStockLevels(true);
-        break;
-      case 'suppliers':
-        result = await fredSupplierSyncService.syncSuppliers(true);
-        break;
-      case 'invoices':
-        result = await fredInvoiceSyncService.syncInvoicesReceived(true);
-        break;
-      case 'categories':
-        result = await fredCategorySyncService.syncCategoriesAndDepartments(true);
-        break;
-      case 'all':
-        result = await fredSyncScheduler.runFullSync();
-        break;
-      default:
-        return res.status(400).json({ error: `Unknown sync type: ${dataType}` });
-    }
-    
-    res.json({ success: true, result });
-  } catch (error) {
-    console.error('Error running manual sync:', error);
-    res.status(500).json({ error: 'Failed to run manual sync' });
+  const { dataType, limit } = req.body;
+  const itemLimit = limit ? parseInt(limit, 10) : undefined;
+
+  const validTypes = ['items', 'stock', 'suppliers', 'invoices', 'categories', 'all'];
+  if (!dataType || !validTypes.includes(dataType.toLowerCase())) {
+    return res.status(400).json({ error: `Unknown sync type: ${dataType}` });
   }
+
+  // Respond immediately — sync runs in background to avoid HTTP timeouts
+  res.json({ success: true, message: `${dataType} sync started in background` });
+
+  setImmediate(async () => {
+    try {
+      switch (dataType.toLowerCase()) {
+        case 'items':
+          await fredItemSyncService.syncItems(true, itemLimit);
+          break;
+        case 'stock':
+          await fredStockSyncService.syncStockLevels(true);
+          break;
+        case 'suppliers':
+          await fredSupplierSyncService.syncSuppliers(true);
+          break;
+        case 'invoices':
+          await fredInvoiceSyncService.syncInvoicesReceived(true);
+          break;
+        case 'categories':
+          await fredCategorySyncService.syncCategoriesAndDepartments(true);
+          break;
+        case 'all':
+          await fredSyncScheduler.runFullSync();
+          break;
+      }
+    } catch (error) {
+      console.error(`Background ${dataType} sync error:`, error);
+    }
+  });
 });
 
 // Partial sync - sync only specific fields
