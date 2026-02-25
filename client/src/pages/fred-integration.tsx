@@ -1812,6 +1812,12 @@ function OrdersForFredSync() {
 
 // Fred Stock Monitor Component
 function FredStockMonitor() {
+  const [search, setSearch] = useState("");
+  const [sohFilter, setSohFilter] = useState("all");
+  const [supplierFilter, setSupplierFilter] = useState("all");
+  const [sortCol, setSortCol] = useState<string | null>(null);
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
   const { data: stockData, isLoading } = useQuery({
     queryKey: ["/api/admin/fred/stock/low"],
     queryFn: async () => {
@@ -1824,35 +1830,143 @@ function FredStockMonitor() {
   const fmt = (val: string | null | undefined) =>
     val && parseFloat(val) ? `$${parseFloat(val).toFixed(2)}` : "—";
 
+  const handleSort = (col: string) => {
+    if (sortCol === col) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortCol(col);
+      setSortDir("asc");
+    }
+  };
+
+  const SortIcon = ({ col }: { col: string }) => {
+    if (sortCol !== col) return <span className="ml-1 text-muted-foreground/40">↕</span>;
+    return <span className="ml-1">{sortDir === "asc" ? "↑" : "↓"}</span>;
+  };
+
+  const uniqueSuppliers: string[] = stockData
+    ? Array.from(new Set(stockData.map((i: any) => i.primaryVendorName).filter(Boolean))).sort() as string[]
+    : [];
+
+  const processed = (stockData ?? [])
+    .filter((item: any) => {
+      const q = search.toLowerCase();
+      if (q && ![item.code, item.sku, item.itemName, item.primaryVendorName, item.primaryVendorCode]
+        .filter(Boolean).some((f: string) => f.toLowerCase().includes(q))) return false;
+
+      const soh = parseFloat(item.stockOnHand || "0");
+      if (sohFilter === "inStock" && soh <= 5) return false;
+      if (sohFilter === "lowStock" && (soh <= 0 || soh > 5)) return false;
+      if (sohFilter === "outOfStock" && soh > 0) return false;
+
+      if (supplierFilter !== "all" && item.primaryVendorName !== supplierFilter) return false;
+      return true;
+    })
+    .sort((a: any, b: any) => {
+      if (!sortCol) return 0;
+      let av: any, bv: any;
+      if (sortCol === "soh") {
+        av = parseFloat(a.stockOnHand || "0");
+        bv = parseFloat(b.stockOnHand || "0");
+      } else if (sortCol === "cost") {
+        av = parseFloat(a.costPrice || "0");
+        bv = parseFloat(b.costPrice || "0");
+      } else if (sortCol === "retail") {
+        av = parseFloat(a.retailPrice || "0");
+        bv = parseFloat(b.retailPrice || "0");
+      } else if (sortCol === "updated") {
+        av = a.syncedAt ? new Date(a.syncedAt).getTime() : 0;
+        bv = b.syncedAt ? new Date(b.syncedAt).getTime() : 0;
+      } else if (sortCol === "code") {
+        av = (a.code || a.sku || "").toLowerCase();
+        bv = (b.code || b.sku || "").toLowerCase();
+      } else if (sortCol === "name") {
+        av = (a.itemName || "").toLowerCase();
+        bv = (b.itemName || "").toLowerCase();
+      } else if (sortCol === "supplier") {
+        av = (a.primaryVendorName || "").toLowerCase();
+        bv = (b.primaryVendorName || "").toLowerCase();
+      } else if (sortCol === "pde") {
+        av = (a.primaryVendorCode || "").toLowerCase();
+        bv = (b.primaryVendorCode || "").toLowerCase();
+      }
+      if (av < bv) return sortDir === "asc" ? -1 : 1;
+      if (av > bv) return sortDir === "asc" ? 1 : -1;
+      return 0;
+    });
+
+  const thClass = "px-4 py-2 text-left text-sm font-medium whitespace-nowrap cursor-pointer select-none hover:text-foreground";
+
   return (
     <Card>
       <CardHeader>
         <CardTitle>Stock Monitoring</CardTitle>
-        <CardDescription>
-          Monitor low stock items from Fred POS
-        </CardDescription>
+        <CardDescription>Monitor stock items from Fred POS</CardDescription>
       </CardHeader>
       <CardContent>
+        <div className="flex flex-wrap gap-2 mb-4">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search code, name, supplier, PDE…"
+              value={search}
+              onChange={e => setSearch(e.target.value)}
+              className="pl-8"
+            />
+          </div>
+          <Select value={sohFilter} onValueChange={setSohFilter}>
+            <SelectTrigger className="w-[170px]">
+              <SelectValue placeholder="SOH filter" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Items</SelectItem>
+              <SelectItem value="inStock">In Stock (&gt; 5)</SelectItem>
+              <SelectItem value="lowStock">Low Stock (1–5)</SelectItem>
+              <SelectItem value="outOfStock">Out of Stock (0)</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={supplierFilter} onValueChange={setSupplierFilter}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="All Suppliers" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Suppliers</SelectItem>
+              {uniqueSuppliers.map((s: string) => (
+                <SelectItem key={s} value={s}>{s}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
         {isLoading ? (
           <div className="text-center py-8">Loading stock data...</div>
         ) : stockData && stockData.length > 0 ? (
           <div className="space-y-2">
+            <p className="text-xs text-muted-foreground">
+              Showing {processed.length} of {stockData.length} items
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-max">
                 <thead className="border-b">
                   <tr>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Code</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">SOH</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Cost</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (inc GST)</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Supplier</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">PDE</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Last Updated</th>
+                    <th className={thClass} onClick={() => handleSort("code")}>Code<SortIcon col="code" /></th>
+                    <th className={thClass} onClick={() => handleSort("name")}>Name<SortIcon col="name" /></th>
+                    <th className={thClass} onClick={() => handleSort("soh")}>SOH<SortIcon col="soh" /></th>
+                    <th className={thClass} onClick={() => handleSort("cost")}>Cost<SortIcon col="cost" /></th>
+                    <th className={thClass} onClick={() => handleSort("retail")}>Retail (inc GST)<SortIcon col="retail" /></th>
+                    <th className={thClass} onClick={() => handleSort("supplier")}>Supplier<SortIcon col="supplier" /></th>
+                    <th className={thClass} onClick={() => handleSort("pde")}>PDE<SortIcon col="pde" /></th>
+                    <th className={thClass} onClick={() => handleSort("updated")}>Last Updated<SortIcon col="updated" /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
-                  {stockData.map((item: any) => (
+                  {processed.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                        No items match your filters
+                      </td>
+                    </tr>
+                  ) : processed.map((item: any) => (
                     <tr key={item.id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "—"}</td>
                       <td className="px-4 py-2 text-sm">{item.itemName || "—"}</td>
@@ -1877,7 +1991,7 @@ function FredStockMonitor() {
         ) : (
           <div className="text-center py-12">
             <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">No low stock items</p>
+            <p className="text-muted-foreground">No stock items found</p>
           </div>
         )}
       </CardContent>
