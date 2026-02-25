@@ -68,7 +68,7 @@ export class FredItemSyncService {
       // Fetch items from Fred API (use longer timeout for full syncs)
       const response = await this.apiClient.getItemsAsync({
         lastUpdated
-      }, isFullSync ? { maxPollTime: 600000, pollInterval: 5000 } : undefined);
+      }, isFullSync ? { maxPollTime: 600000, pollInterval: 5000 } : { maxPollTime: 300000, pollInterval: 5000 });
 
       if (!response.data || !Array.isArray(response.data)) {
         throw new Error('Invalid response from Fred API');

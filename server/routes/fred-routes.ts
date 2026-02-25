@@ -50,7 +50,7 @@ router.post('/admin/fred/sync/test-items', async (req, res) => {
     return res.status(403).json({ error: 'Localhost only' });
   }
   try {
-    const limit = req.body?.limit ? parseInt(req.body.limit, 10) : 50;
+    const limit = req.body?.limit ? parseInt(req.body.limit, 10) : undefined;
     console.log(`🧪 Test item sync triggered with limit: ${limit}`);
     const result = await fredItemSyncService.syncItems(true, limit);
     res.json(result);
