@@ -39,7 +39,8 @@ import {
   Copy,
   Code,
   ChevronDown,
-  Loader2
+  Loader2,
+  ScanBarcode
 } from "lucide-react";
 
 interface FredSettings {
@@ -1817,6 +1818,8 @@ function FredStockMonitor() {
   const [supplierFilter, setSupplierFilter] = useState("all");
   const [sortCol, setSortCol] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [barcodeModal, setBarcodeModal] = useState<{ open: boolean; barcode: string; name: string }>({ open: false, barcode: "", name: "" });
+  const { toast } = useToast();
 
   const { data: stockData, isLoading } = useQuery({
     queryKey: ["/api/admin/fred/stock/low"],
@@ -1956,13 +1959,14 @@ function FredStockMonitor() {
                     <th className={thClass} onClick={() => handleSort("retail")}>Retail (inc GST)<SortIcon col="retail" /></th>
                     <th className={thClass} onClick={() => handleSort("supplier")}>Supplier<SortIcon col="supplier" /></th>
                     <th className={thClass} onClick={() => handleSort("pde")}>PDE<SortIcon col="pde" /></th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Barcode</th>
                     <th className={thClass} onClick={() => handleSort("updated")}>Last Updated<SortIcon col="updated" /></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {processed.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="px-4 py-8 text-center text-sm text-muted-foreground">
+                      <td colSpan={9} className="px-4 py-8 text-center text-sm text-muted-foreground">
                         No items match your filters
                       </td>
                     </tr>
@@ -1979,6 +1983,17 @@ function FredStockMonitor() {
                       <td className="px-4 py-2 text-sm">{fmt(item.retailPrice)}</td>
                       <td className="px-4 py-2 text-sm">{item.primaryVendorName || "—"}</td>
                       <td className="px-4 py-2 text-sm font-mono">{item.primaryVendorCode || "—"}</td>
+                      <td className="px-4 py-2 text-sm text-center">
+                        {item.barcode ? (
+                          <button
+                            onClick={() => setBarcodeModal({ open: true, barcode: item.barcode, name: item.itemName || item.code || "Item" })}
+                            className="text-muted-foreground hover:text-foreground transition-colors"
+                            title={item.barcode}
+                          >
+                            <ScanBarcode className="w-4 h-4" />
+                          </button>
+                        ) : "—"}
+                      </td>
                       <td className="px-4 py-2 text-sm text-muted-foreground whitespace-nowrap">
                         {item.syncedAt ? new Date(item.syncedAt).toLocaleDateString('en-GB') : "—"}
                       </td>
@@ -1995,6 +2010,29 @@ function FredStockMonitor() {
           </div>
         )}
       </CardContent>
+
+      <Dialog open={barcodeModal.open} onOpenChange={open => setBarcodeModal(m => ({ ...m, open }))}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-base">{barcodeModal.name}</DialogTitle>
+            <DialogDescription>Barcode</DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col items-center gap-4 py-2">
+            <ScanBarcode className="w-10 h-10 text-muted-foreground" />
+            <span className="text-2xl font-mono tracking-widest select-all">{barcodeModal.barcode}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                navigator.clipboard.writeText(barcodeModal.barcode);
+                toast({ title: "Copied", description: "Barcode copied to clipboard" });
+              }}
+            >
+              <Copy className="w-4 h-4 mr-2" /> Copy
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
