@@ -85,7 +85,7 @@ export class FredStockSyncService {
           if (item) {
             // Get the previous stock level
             const previousLevel = item.stockOnHand ? parseFloat(item.stockOnHand) : 0;
-            const newLevel = stockData.stock || 0;
+            const newLevel = stockData.Inventory?.SOHQuantity ?? stockData.SOHQuantity ?? stockData.stock ?? 0;
             
             transformedStockLevels.push({
               itemId: item.itemId,

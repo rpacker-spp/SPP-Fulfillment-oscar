@@ -1821,6 +1821,9 @@ function FredStockMonitor() {
     }
   });
 
+  const fmt = (val: string | null | undefined) =>
+    val && parseFloat(val) ? `$${parseFloat(val).toFixed(2)}` : "—";
+
   return (
     <Card>
       <CardHeader>
@@ -1835,29 +1838,43 @@ function FredStockMonitor() {
         ) : stockData && stockData.length > 0 ? (
           <div className="space-y-2">
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <table className="w-full min-w-max">
                 <thead className="border-b">
                   <tr>
-                    <th className="px-4 py-2 text-left text-sm font-medium">Item ID</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium">SKU</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Code</th>
                     <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium">Stock Level</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium">Last Updated</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Barcode</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">SOH</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (inc GST)</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (ex GST)</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Cost</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">RRP</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium">Brand</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Name</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Code</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Last Updated</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y">
                   {stockData.map((item: any) => (
                     <tr key={item.id} className="hover:bg-muted/50">
-                      <td className="px-4 py-2 text-sm">{item.itemId}</td>
-                      <td className="px-4 py-2 text-sm font-mono">{item.sku || "-"}</td>
-                      <td className="px-4 py-2 text-sm">{item.itemName}</td>
+                      <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "—"}</td>
+                      <td className="px-4 py-2 text-sm">{item.itemName || "—"}</td>
+                      <td className="px-4 py-2 text-sm font-mono">{item.barcode || "—"}</td>
                       <td className="px-4 py-2 text-sm">
                         <Badge variant={parseFloat(item.stockOnHand || "0") > 5 ? "default" : "destructive"}>
-                          {item.stockOnHand || "0"}
+                          {parseFloat(item.stockOnHand || "0")}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 text-sm text-muted-foreground">
-                        {item.lastUpdated ? new Date(item.lastUpdated).toLocaleDateString('en-GB') : "-"}
+                      <td className="px-4 py-2 text-sm">{fmt(item.retailPrice)}</td>
+                      <td className="px-4 py-2 text-sm">{fmt(item.retailPriceExGst)}</td>
+                      <td className="px-4 py-2 text-sm">{fmt(item.costPrice)}</td>
+                      <td className="px-4 py-2 text-sm">{fmt(item.recommendedRetailPrice || item.rrp)}</td>
+                      <td className="px-4 py-2 text-sm">{item.brand || "—"}</td>
+                      <td className="px-4 py-2 text-sm">{item.primaryVendorName || "—"}</td>
+                      <td className="px-4 py-2 text-sm font-mono">{item.primaryVendorCode || "—"}</td>
+                      <td className="px-4 py-2 text-sm text-muted-foreground whitespace-nowrap">
+                        {item.syncedAt ? new Date(item.syncedAt).toLocaleDateString('en-GB') : "—"}
                       </td>
                     </tr>
                   ))}

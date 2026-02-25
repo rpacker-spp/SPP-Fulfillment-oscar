@@ -95,45 +95,57 @@ export class FredItemSyncService {
         const batch = items.slice(i, i + batchSize);
         
         // Transform Fred API items to our database format
-        // Fred API fields: itemId, appCatHqId, code, name, price, stock, salePrice,
-        // barcode, taxType, departmentId, categoryId, inActive, cost, rrp,
-        // primarySupplierId, doNotOrder, reorderPoint, restockLevel,
-        // quantityCommitted, quantityOnOrder, createdDate, modifiedDate
-        const transformedItems: Partial<FredItem>[] = batch.map(item => ({
-          itemId: item.itemId,
-          hqId: item.appCatHqId,
-          code: item.code,
-          barcode: item.barcode,
-          sku: item.code,
-          itemName: item.name,
-          description: item.name,
-          categoryId: item.categoryId,
-          departmentId: item.departmentId,
-          supplierId: item.primarySupplierId,
-          
-          retailPrice: item.price?.toString(),
-          costPrice: item.cost?.toString(),
-          rrp: item.rrp?.toString(),
-          salePrice: item.salePrice?.toString(),
-          taxType: item.taxType,
-          
-          stockOnHand: item.stock?.toString() || "0",
-          minimumStock: item.reorderPoint?.toString(),
-          maximumStock: item.restockLevel?.toString(),
-          quantityCommitted: item.quantityCommitted?.toString(),
-          quantityOnOrder: item.quantityOnOrder?.toString(),
-          
-          isActive: !item.inActive,
-          doNotOrder: item.doNotOrder || false,
-          managedProduct: item.managedProduct || false,
-          isScript: false,
-          scriptNumber: null,
-          
-          lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
-          fredCreatedDate: item.createdDate ? new Date(item.createdDate) : undefined,
-          fredModifiedDate: item.modifiedDate ? new Date(item.modifiedDate) : undefined,
-          syncedAt: new Date()
-        }));
+        // Fred API uses nested PascalCase (e.g. item.Inventory.SOHQuantity, item.Prices.RetailPrice)
+        // with flat camelCase as fallback for older API format
+        const transformedItems: Partial<FredItem>[] = batch.map((item: any) => {
+          const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+          return {
+            itemId: item.itemId || item.ItemId,
+            hqId: item.appCatHqId,
+            code: item.code || item.ItemId,
+            barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+            sku: item.code || item.ItemId,
+            itemName: item.name || item.Description,
+            description: item.name || item.Description,
+            categoryId: item.categoryId,
+            departmentId: item.departmentId,
+            supplierId: item.primarySupplierId,
+
+            retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+            retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+            recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+            costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+            averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+            rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+            salePrice: item.salePrice?.toString(),
+            taxType: item.taxType,
+
+            uom: item.UOM,
+            packSize: item.PackSize?.toString(),
+            brand: item.Extension?.Brand,
+            primaryVendorId: primaryVendor?.Id,
+            primaryVendorName: primaryVendor?.Name,
+            primaryVendorCode: primaryVendor?.Code,
+            primaryVendorExternalId: primaryVendor?.ExternalItemId,
+
+            stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+            minimumStock: item.reorderPoint?.toString(),
+            maximumStock: item.restockLevel?.toString(),
+            quantityCommitted: item.quantityCommitted?.toString(),
+            quantityOnOrder: item.quantityOnOrder?.toString(),
+
+            isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+            doNotOrder: item.doNotOrder || false,
+            managedProduct: item.managedProduct || false,
+            isScript: false,
+            scriptNumber: null,
+
+            lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+            fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+            fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+            syncedAt: new Date()
+          };
+        });
 
         // Upsert items to database
         await storage.upsertFredItems(transformedItems);
@@ -217,11 +229,15 @@ export class FredItemSyncService {
       for (let i = 0; i < items.length; i += batchSize) {
         const batch = items.slice(i, i + batchSize);
         const priceUpdates: Partial<FredItem>[] = batch.map((item: any) => ({
-          itemId: item.itemId,
-          retailPrice: item.price?.toString(),
-          costPrice: item.cost?.toString(),
-          rrp: item.rrp?.toString(),
+          itemId: item.itemId || item.ItemId,
+          retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+          retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+          recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+          costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+          averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+          rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
           salePrice: item.salePrice?.toString(),
+          stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString(),
           syncedAt: new Date()
         }));
 

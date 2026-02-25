@@ -477,25 +477,77 @@ export class FredApiClient {
 }
 
 // Export helper types for Fred API responses
+// Fred API returns nested PascalCase (new format) or flat camelCase (legacy format)
 export interface FredItem {
-  itemId: number;
-  appCatHqId: number;
-  itemName: string;
+  // Legacy flat format
+  itemId?: number;
+  appCatHqId?: number;
+  code?: string;
+  name?: string;
   barcode?: string;
+  price?: number;
+  cost?: number;
+  rrp?: number;
+  salePrice?: number;
+  stock?: number;
+  taxType?: string;
+  inActive?: boolean;
+  doNotOrder?: boolean;
+  reorderPoint?: number;
+  restockLevel?: number;
+  quantityCommitted?: number;
+  quantityOnOrder?: number;
+  primarySupplierId?: number;
+  createdDate?: string;
+  modifiedDate?: string;
+
+  // New nested PascalCase format (from /v1.2/Products and items-async)
+  ItemId?: string;
+  Description?: string;
+  Status?: string;
+  UOM?: string;
+  PackSize?: number;
+  CreatedDateTime?: string;
+  ModifiedDateTime?: string;
+  Inventory?: {
+    SOHQuantity?: number;
+    ModifiedDateTime?: string;
+  };
+  Prices?: {
+    RecommendedRetailPrice?: number;
+    RetailPriceExGST?: number;
+    RetailPrice?: number;
+    RetailPriceUoM?: string;
+    Cost?: number;
+    AverageCost?: number;
+  };
+  Extension?: {
+    Brand?: string;
+    Type?: string;
+    ProductSubType?: string;
+  };
+  Vendors?: Array<{
+    IsPrimaryVendor?: boolean;
+    Id?: number;
+    Code?: string;
+    Name?: string;
+    ExternalItemId?: string;
+    ModifiedDateTime?: string;
+  }>;
+  Barcodes?: Array<{
+    Barcode?: string;
+    BarcodeSetupId?: string;
+    Active?: string;
+    ModifiedDateTime?: string;
+  }>;
   supplierItems?: Array<{
     supplierId: number;
     reorderNumber: string;
     packQuantity: number;
     minimumOrder: number;
   }>;
-  retailPrice?: number;
-  costPrice?: number;
-  taxAmount?: number;
-  stock?: number;
   isScript?: boolean;
   scriptNumber?: number;
-  createdDate?: string;
-  modifiedDate?: string;
 }
 
 export interface FredSupplier {
@@ -523,8 +575,13 @@ export interface FredSupplier {
 }
 
 export interface FredStockLevel {
-  appCatHqId: number;
-  stock: number;
+  appCatHqId?: number;
+  stock?: number;
+  SOHQuantity?: number;
+  Inventory?: {
+    SOHQuantity?: number;
+    ModifiedDateTime?: string;
+  };
   createdDate?: string;
   modifiedDate?: string;
 }
