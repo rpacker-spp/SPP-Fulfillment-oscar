@@ -88,7 +88,9 @@ async function fetchOrderShippingAddresses(orderId: string, storeHash: string, a
 
 async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) {
     throw new Error('BigCommerce credentials not configured');
@@ -113,7 +115,9 @@ async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
 
 async function updateBigCommerceOrderStatus(orderId: string, statusId: number): Promise<boolean> {
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) {
     throw new Error('BigCommerce credentials not configured');
@@ -235,7 +239,9 @@ export async function evaluateScheduledRules(): Promise<void> {
 async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
   const conditions = rule.conditions as any;
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
+  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) return;
 
