@@ -1843,13 +1843,11 @@ function FredStockMonitor() {
                   <tr>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Code</th>
                     <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Barcode</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">SOH</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (inc GST)</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Cost</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium">Brand</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Name</th>
-                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Vendor Code</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Retail (inc GST)</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Supplier</th>
+                    <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">PDE</th>
                     <th className="px-4 py-2 text-left text-sm font-medium whitespace-nowrap">Last Updated</th>
                   </tr>
                 </thead>
@@ -1858,15 +1856,13 @@ function FredStockMonitor() {
                     <tr key={item.id} className="hover:bg-muted/50">
                       <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "—"}</td>
                       <td className="px-4 py-2 text-sm">{item.itemName || "—"}</td>
-                      <td className="px-4 py-2 text-sm font-mono">{item.barcode || "—"}</td>
                       <td className="px-4 py-2 text-sm">
                         <Badge variant={parseFloat(item.stockOnHand || "0") > 5 ? "default" : "destructive"}>
                           {parseFloat(item.stockOnHand || "0")}
                         </Badge>
                       </td>
-                      <td className="px-4 py-2 text-sm">{fmt(item.retailPrice)}</td>
                       <td className="px-4 py-2 text-sm">{fmt(item.costPrice)}</td>
-                      <td className="px-4 py-2 text-sm">{item.brand || "—"}</td>
+                      <td className="px-4 py-2 text-sm">{fmt(item.retailPrice)}</td>
                       <td className="px-4 py-2 text-sm">{item.primaryVendorName || "—"}</td>
                       <td className="px-4 py-2 text-sm font-mono">{item.primaryVendorCode || "—"}</td>
                       <td className="px-4 py-2 text-sm text-muted-foreground whitespace-nowrap">
