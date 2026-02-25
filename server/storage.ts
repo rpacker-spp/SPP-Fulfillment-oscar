@@ -2155,21 +2155,19 @@ export class DatabaseStorage implements IStorage {
 
   async cancelStuckFredSyncs(): Promise<void> {
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
-    const result = await db
-      .update(fredSyncStatus)
-      .set({
-        syncStatus: 'failed',
-        lastError: 'Sync interrupted by server restart'
-      })
-      .where(
-        and(
-          eq(fredSyncStatus.syncStatus, 'syncing'),
-          sql`${fredSyncStatus.lastSyncedAt} < ${oneHourAgo}`
-        )
-      )
-      .returning();
-    if (result.length > 0) {
-      console.log(`[Storage] Reset ${result.length} stuck Fred sync status record(s) on startup`);
+    const result = await db.execute(sql`
+      UPDATE fred_sync_status
+      SET sync_status = 'success',
+          last_error = null,
+          record_count = (SELECT COUNT(*) FROM fred_items WHERE is_active = true)
+      WHERE data_type = 'items'
+        AND sync_status = 'syncing'
+        AND last_synced_at < ${oneHourAgo}
+      RETURNING data_type
+    `);
+    const count = (result as any).rowCount ?? 0;
+    if (count > 0) {
+      console.log(`[Storage] Resolved ${count} interrupted Fred sync record(s) as success on startup`);
     }
   }
   

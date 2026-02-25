@@ -18,6 +18,7 @@ import {
   Settings,
   Package,
   Users,
+  Building2,
   TrendingUp,
   ShoppingCart,
   AlertTriangle,
@@ -412,13 +413,6 @@ export default function FredIntegration() {
         <div className="flex gap-2">
           <Button
             variant="outline"
-            onClick={() => setSuppliersModalOpen(true)}
-          >
-            <Users className="w-4 h-4 mr-2" />
-            Suppliers
-          </Button>
-          <Button
-            variant="outline"
             onClick={() => testConnectionMutation.mutate()}
             disabled={testConnectionMutation.isPending}
           >
@@ -555,15 +549,25 @@ export default function FredIntegration() {
                   ) : (
                     <p className="text-sm text-muted-foreground">Not synced yet</p>
                   )}
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={() => manualSyncMutation.mutate("suppliers")}
-                    disabled={manualSyncMutation.isPending}
-                  >
-                    <RefreshCw className="w-4 h-4 mr-1" />
-                    Manual Sync
-                  </Button>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => manualSyncMutation.mutate("suppliers")}
+                      disabled={manualSyncMutation.isPending}
+                    >
+                      <RefreshCw className="w-4 h-4 mr-1" />
+                      Manual Sync
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setSuppliersModalOpen(true)}
+                    >
+                      <Building2 className="w-4 h-4 mr-1" />
+                      View Suppliers
+                    </Button>
+                  </div>
                 </div>
               </CardContent>
             </Card>
