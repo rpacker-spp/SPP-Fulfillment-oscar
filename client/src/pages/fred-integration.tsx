@@ -18,7 +18,7 @@ import {
   Settings,
   Package,
   Users,
-  Building2,
+  Warehouse,
   TrendingUp,
   ShoppingCart,
   AlertTriangle,
@@ -564,7 +564,7 @@ export default function FredIntegration() {
                       variant="outline"
                       onClick={() => setSuppliersModalOpen(true)}
                     >
-                      <Building2 className="w-4 h-4 mr-1" />
+                      <Warehouse className="w-4 h-4 mr-1" />
                       View Suppliers
                     </Button>
                   </div>
