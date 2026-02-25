@@ -109,6 +109,7 @@ async function initializeBackgroundSync(): Promise<void> {
   try {
     console.log('[Sync] Cleaning up stuck sync records from previous sessions...');
     await storage.cancelStuckSyncs();
+    await storage.cancelStuckFredSyncs();
     console.log('[Sync] Stuck sync cleanup completed');
   } catch (error) {
     console.error('[Sync] Failed to clean up stuck syncs:', error);

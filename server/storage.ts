@@ -382,6 +382,7 @@ export interface IStorage {
   updateSyncStatus(id: number, updates: Partial<InsertSyncStatus>): Promise<SyncStatus>;
   getActiveSyncs(): Promise<SyncStatus[]>;
   cancelStuckSyncs(): Promise<number>;
+  cancelStuckFredSyncs(): Promise<void>;
   
   // Invoice operations
   getInvoice(id: number): Promise<Invoice | undefined>;
@@ -2150,6 +2151,26 @@ export class DatabaseStorage implements IStorage {
     
     console.log(`[Storage] Cancelled ${result.length} stuck sync records older than 1 hour`);
     return result.length;
+  }
+
+  async cancelStuckFredSyncs(): Promise<void> {
+    const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+    const result = await db
+      .update(fredSyncStatus)
+      .set({
+        syncStatus: 'failed',
+        lastError: 'Sync interrupted by server restart'
+      })
+      .where(
+        and(
+          eq(fredSyncStatus.syncStatus, 'syncing'),
+          sql`${fredSyncStatus.lastSyncedAt} < ${oneHourAgo}`
+        )
+      )
+      .returning();
+    if (result.length > 0) {
+      console.log(`[Storage] Reset ${result.length} stuck Fred sync status record(s) on startup`);
+    }
   }
   
   // Invoice operations

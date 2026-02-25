@@ -107,6 +107,8 @@ export default function FredIntegration() {
   const [itemsPage, setItemsPage] = useState(0);
   const [bcFilter, setBcFilter] = useState<"all" | "in_bc" | "not_in_bc">("all");
   const [partialSyncFields, setPartialSyncFields] = useState<string[]>([]);
+  const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
+  const [supplierSearch, setSupplierSearch] = useState("");
 
   // Fetch Fred settings
   const { data: fredSettings, isLoading: settingsLoading } = useQuery({
@@ -408,6 +410,13 @@ export default function FredIntegration() {
           </p>
         </div>
         <div className="flex gap-2">
+          <Button
+            variant="outline"
+            onClick={() => setSuppliersModalOpen(true)}
+          >
+            <Users className="w-4 h-4 mr-2" />
+            Suppliers
+          </Button>
           <Button
             variant="outline"
             onClick={() => testConnectionMutation.mutate()}
@@ -1385,6 +1394,92 @@ export default function FredIntegration() {
         </TabsContent>
 
       </Tabs>
+
+      {/* Suppliers Modal */}
+      <Dialog open={suppliersModalOpen} onOpenChange={open => { setSuppliersModalOpen(open); if (!open) setSupplierSearch(""); }}>
+        <DialogContent className="sm:max-w-4xl max-h-[85vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle>Suppliers</DialogTitle>
+            <DialogDescription>All suppliers synced from Fred POS</DialogDescription>
+          </DialogHeader>
+          <SuppliersModalContent supplierSearch={supplierSearch} setSupplierSearch={setSupplierSearch} />
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function SuppliersModalContent({ supplierSearch, setSupplierSearch }: { supplierSearch: string; setSupplierSearch: (v: string) => void }) {
+  const { data: suppliers, isLoading } = useQuery({
+    queryKey: ["/api/admin/fred/suppliers"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/fred/suppliers", { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to fetch suppliers");
+      return response.json();
+    }
+  });
+
+  const filtered = (suppliers ?? []).filter((s: any) => {
+    const q = supplierSearch.toLowerCase();
+    if (!q) return true;
+    return [s.name, s.code, s.email, s.city].filter(Boolean).some((f: string) => f.toLowerCase().includes(q));
+  });
+
+  const formatAddress = (s: any) => {
+    const parts = [s.city, s.state].filter(Boolean);
+    return parts.length ? parts.join(", ") : "—";
+  };
+
+  return (
+    <div className="flex flex-col gap-3 overflow-hidden">
+      <div className="relative">
+        <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+        <Input
+          placeholder="Search by name, code, email, city…"
+          value={supplierSearch}
+          onChange={e => setSupplierSearch(e.target.value)}
+          className="pl-8"
+        />
+      </div>
+      <p className="text-xs text-muted-foreground">Showing {filtered.length} of {suppliers?.length ?? 0} suppliers</p>
+      <div className="overflow-auto flex-1">
+        {isLoading ? (
+          <div className="text-center py-8">Loading suppliers...</div>
+        ) : filtered.length === 0 ? (
+          <div className="text-center py-8 text-muted-foreground">No suppliers found</div>
+        ) : (
+          <table className="w-full min-w-max text-sm">
+            <thead className="border-b sticky top-0 bg-background">
+              <tr>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Name</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Code</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">ABN</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Address</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Phone</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Email</th>
+                <th className="px-4 py-2 text-left font-medium whitespace-nowrap">Active</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {filtered.map((s: any) => (
+                <tr key={s.id} className="hover:bg-muted/50">
+                  <td className="px-4 py-2 font-medium">{s.name || "—"}</td>
+                  <td className="px-4 py-2 font-mono">{s.code || "—"}</td>
+                  <td className="px-4 py-2">{s.abn || "—"}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{formatAddress(s)}</td>
+                  <td className="px-4 py-2 whitespace-nowrap">{s.phoneNumber || "—"}</td>
+                  <td className="px-4 py-2">{s.email || "—"}</td>
+                  <td className="px-4 py-2">
+                    <Badge variant={s.isActive ? "default" : "secondary"}>
+                      {s.isActive ? "Active" : "Inactive"}
+                    </Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
     </div>
   );
 }
