@@ -38,17 +38,33 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
     const filter = req.query.filter as string;
     const now = Math.floor(Date.now() / 1000);
 
+    // Safe Unix timestamp → ISO string conversion
+    const toISO = (ts: any): string | null => {
+      if (!ts || typeof ts !== "number" || ts <= 0) return null;
+      const d = new Date(ts * 1000);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    };
+
     // Fetch open (0) and partial (1) invoices
     const [openRes, partialRes] = await Promise.all([
       listInvoices({ status: 0, limit: 250 }),
       listInvoices({ status: 1, limit: 250 })
     ]);
 
+    // Log a sample invoice for field inspection on first call
+    const firstInvoice = (openRes.data || [])[0] || (partialRes.data || [])[0];
+    if (firstInvoice) {
+      console.log("[B2B Admin] Sample invoice fields:", JSON.stringify(firstInvoice, null, 2).slice(0, 500));
+    } else {
+      console.log("[B2B Admin] No invoices returned from B2B API (openRes data length:", (openRes.data || []).length, "partialRes:", (partialRes.data || []).length, ")");
+      console.log("[B2B Admin] Raw openRes:", JSON.stringify(openRes).slice(0, 300));
+    }
+
     let allInvoices = [...(openRes.data || []), ...(partialRes.data || [])];
 
     // Apply overdue filter if requested
     if (filter === "overdue") {
-      allInvoices = allInvoices.filter(inv => inv.dueDate < now);
+      allInvoices = allInvoices.filter(inv => inv.dueDate && inv.dueDate < now);
     }
 
     // Group by customerId
@@ -65,11 +81,11 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
         invoice_id: inv.id,
         invoiceNumber: inv.invoiceNumber,
         orderNumber: inv.orderNumber,
-        dueDate: new Date(inv.dueDate * 1000).toISOString(),
-        invoiceDate: new Date(inv.invoiceDate * 1000).toISOString(),
+        dueDate: toISO(inv.dueDate),
+        invoiceDate: toISO(inv.invoiceDate),
         originalBalance: inv.originalBalance,
         openBalance: inv.openBalance,
-        currency: inv.originalBalance.code,
+        currency: inv.originalBalance?.code || "AUD",
         customerId: inv.customerId,
         customerName: inv.customerName,
         status: inv.status
