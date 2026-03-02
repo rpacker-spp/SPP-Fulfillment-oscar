@@ -51,6 +51,24 @@ export function getAccessToken(): string {
 }
 
 /**
+ * Gets the B2B Edition access token (BIGCOMMERCE_V3_B2B_ACCESS_TOKEN).
+ * This is the dedicated token for the B2B Edition Management API at api-b2b.bigcommerce.com.
+ * @returns The B2B access token or empty string if not configured
+ */
+export function getB2BAccessToken(): string {
+  return process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || '';
+}
+
+/**
+ * Gets the shipping/fulfillment access token (BIGCOMMERCE_SHIPPING_ACCESS_TOKEN).
+ * Required for order status update (PUT /v2/orders) calls.
+ * @returns The shipping access token or empty string if not configured
+ */
+export function getShippingAccessToken(): string {
+  return process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || '';
+}
+
+/**
  * Validates that BigCommerce API credentials are configured
  * @returns Object with validation result and missing fields
  */

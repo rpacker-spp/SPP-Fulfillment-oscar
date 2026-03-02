@@ -30,6 +30,7 @@ import {
   LineChart,
   Line
 } from "recharts";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { 
   Building2, 
   FileText, 
@@ -41,7 +42,8 @@ import {
   ArrowRight,
   TrendingUp,
   Package,
-  ChevronRight
+  ChevronRight,
+  RefreshCw
 } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { useTitle } from "@/hooks/useTitle";
@@ -83,7 +85,7 @@ export default function B2BAdmin() {
   const [preloadedInvoices, setPreloadedInvoices] = useState<Invoice[]>([]);
 
   // Fetch outstanding invoices
-  const { data: companyGroups = [], isLoading } = useQuery<CompanyGroup[]>({
+  const { data: companyGroups = [], isLoading, isError, refetch } = useQuery<CompanyGroup[]>({
     queryKey: ["/api/b2b-admin/invoices/outstanding"],
   });
 
@@ -153,6 +155,10 @@ export default function B2BAdmin() {
       <div className="min-h-screen bg-background">
         <MobileHeader title="B2B Admin" showBackButton />
         <div className="container mx-auto p-4 space-y-6">
+          <div className="flex items-center gap-3 py-4">
+            <RefreshCw className="h-5 w-5 animate-spin text-primary" />
+            <span className="text-secondary/70">Loading B2B invoices...</span>
+          </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 w-full" />)}
           </div>
@@ -160,6 +166,32 @@ export default function B2BAdmin() {
             <Skeleton className="lg:col-span-1 h-[600px]" />
             <Skeleton className="lg:col-span-3 h-[600px]" />
           </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background">
+        <MobileHeader title="B2B Admin" showBackButton />
+        <div className="container mx-auto p-4 pt-8 max-w-2xl">
+          <Alert variant="destructive">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>Could not load B2B invoices</AlertTitle>
+            <AlertDescription className="mt-2 space-y-3">
+              <p>There was a problem connecting to the B2B Edition API. This is usually caused by an invalid or missing API token.</p>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => refetch()}
+                className="mt-2 border-red-300 text-red-700 hover:bg-red-50"
+              >
+                <RefreshCw className="h-4 w-4 mr-2" />
+                Retry
+              </Button>
+            </AlertDescription>
+          </Alert>
         </div>
       </div>
     );

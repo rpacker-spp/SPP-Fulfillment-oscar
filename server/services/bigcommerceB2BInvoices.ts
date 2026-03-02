@@ -1,4 +1,4 @@
-import { getStoreHash, getAccessToken } from "./bigcommerce-config";
+import { getStoreHash, getB2BAccessToken } from "./bigcommerce-config";
 
 /**
  * Shared B2B Edition API base URL
@@ -10,10 +10,10 @@ const B2B_API_BASE_URL = "https://api-b2b.bigcommerce.com/api/v3/io/ip";
  */
 async function b2bFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const storeHash = getStoreHash();
-  const accessToken = getAccessToken();
+  const accessToken = getB2BAccessToken();
 
   if (!storeHash || !accessToken) {
-    throw new Error("BigCommerce API credentials not configured");
+    throw new Error("BigCommerce B2B API credentials not configured (BIGCOMMERCE_V3_B2B_ACCESS_TOKEN or BIGCOMMERCE_STORE_HASH missing)");
   }
 
   const url = `${B2B_API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;

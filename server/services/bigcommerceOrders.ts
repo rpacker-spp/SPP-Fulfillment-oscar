@@ -1,4 +1,4 @@
-import { getStoreHash, getAccessToken } from "./bigcommerce-config";
+import { getStoreHash, getAccessToken, getShippingAccessToken } from "./bigcommerce-config";
 
 /**
  * Interface for BigCommerce Order from V2 API
@@ -80,6 +80,7 @@ export async function getOrder(orderId: string | number): Promise<BigCommerceOrd
 
 /**
  * Updates an order's status and other fields using the V2 API.
+ * Uses the shipping access token (BIGCOMMERCE_SHIPPING_ACCESS_TOKEN) as required for write operations.
  */
 export async function updateOrderStatus(
   orderId: string | number,
@@ -87,7 +88,7 @@ export async function updateOrderStatus(
   extra: Record<string, any> = {}
 ): Promise<BigCommerceOrder> {
   const storeHash = getStoreHash();
-  const accessToken = getAccessToken();
+  const accessToken = getShippingAccessToken() || getAccessToken();
 
   if (!storeHash || !accessToken) {
     throw new Error("BigCommerce API credentials not configured");
