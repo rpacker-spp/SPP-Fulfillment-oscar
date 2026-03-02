@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQuery } from "@tanstack/react-query";
-import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet, Receipt, Store } from "lucide-react";
+import { Search, Package, History, LogOut, Smartphone, ClipboardList, BarChart3, User, Shield, Calendar, Clock, FileText, TrendingUp, Plus, FileSpreadsheet, Receipt, Store, ScanLine } from "lucide-react";
 import MobileHeader from "@/components/mobile-header";
 import { HoverLift, SlideIn, AnimatedCounter, FloatingActionButton } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
@@ -117,6 +117,26 @@ export default function Home() {
                       </h3>
                       <p className="text-secondary/70 text-base">
                         Find and start fulfilling orders by scanning or entering order numbers
+                      </p>
+                    </CardContent>
+                  </Card>
+                </HoverLift>
+              </Link>
+            </SlideIn>
+
+            <SlideIn direction="up" delay={150}>
+              <Link href="/quick-order-status">
+                <HoverLift intensity="medium">
+                  <Card className="cursor-pointer hover:shadow-lg transition-all duration-300 touch-target hover:border-violet-500/50">
+                    <CardContent className="p-8 text-center">
+                      <div className="transition-transform duration-300 hover:scale-110">
+                        <ScanLine className="h-12 w-12 text-violet-600 mb-4 mx-auto" />
+                      </div>
+                      <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                        Quick Order Status
+                      </h3>
+                      <p className="text-secondary/70 text-base">
+                        Scan orders to instantly check their fulfilment status
                       </p>
                     </CardContent>
                   </Card>
@@ -414,6 +434,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   Find and start fulfilling orders by scanning or entering order numbers
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/quick-order-status">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-violet-100">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <ScanLine className="h-12 w-12 text-violet-600 mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Quick Order Status
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  Scan orders to instantly check their fulfilment status
                 </p>
               </CardContent>
             </Card>
