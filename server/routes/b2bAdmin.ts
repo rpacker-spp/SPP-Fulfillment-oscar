@@ -4,6 +4,9 @@ import { requirePermission } from "../middleware/permissions";
 import { listInvoices, getInvoice, createOfflinePayment, sendInvoiceMail, getPayments } from "../services/bigcommerceB2BInvoices";
 import { getOrder, updateOrderStatus } from "../services/bigcommerceOrders";
 import { z } from "zod";
+import { db } from "../db";
+import { orders } from "../../shared/schema";
+import { inArray } from "drizzle-orm";
 
 const router = Router();
 
@@ -29,21 +32,45 @@ const resendInvoiceSchema = z.object({
   customBody: z.string().optional()
 });
 
+// Shared helpers
+const toISO = (ts: any): string | null => {
+  if (!ts || typeof ts !== "number" || ts <= 0) return null;
+  const d = new Date(ts * 1000);
+  return isNaN(d.getTime()) ? null : d.toISOString();
+};
+
+const toNum = (v: any): number => parseFloat(String(v ?? 0)) || 0;
+
+/**
+ * Fetch BC order statuses from local DB for a list of order numbers.
+ * Returns a map of orderNumber (string) → orderStatus (string|null)
+ */
+async function fetchBcOrderStatuses(orderNumbers: string[]): Promise<Record<string, string | null>> {
+  if (orderNumbers.length === 0) return {};
+  try {
+    const rows = await db
+      .select({ bigcommerceOrderId: orders.bigcommerceOrderId, orderStatus: orders.orderStatus })
+      .from(orders)
+      .where(inArray(orders.bigcommerceOrderId, orderNumbers));
+    const map: Record<string, string | null> = {};
+    for (const row of rows) {
+      map[row.bigcommerceOrderId] = row.orderStatus ?? null;
+    }
+    return map;
+  } catch (err) {
+    console.error("[B2B Admin] Failed to fetch BC order statuses:", err);
+    return {};
+  }
+}
+
 /**
  * GET /api/b2b-admin/invoices/outstanding
- * Returns outstanding invoices grouped by company
+ * Returns outstanding invoices grouped by company (status 0 + 1)
  */
 router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
     const filter = req.query.filter as string;
     const now = Math.floor(Date.now() / 1000);
-
-    // Safe Unix timestamp → ISO string conversion
-    const toISO = (ts: any): string | null => {
-      if (!ts || typeof ts !== "number" || ts <= 0) return null;
-      const d = new Date(ts * 1000);
-      return isNaN(d.getTime()) ? null : d.toISOString();
-    };
 
     // Fetch open (0) and partial (1) invoices
     const [openRes, partialRes] = await Promise.all([
@@ -51,21 +78,16 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
       listInvoices({ status: 1, limit: 250 })
     ]);
 
-    // Log a sample invoice for field inspection on first call
-    const firstInvoice = (openRes.data || [])[0] || (partialRes.data || [])[0];
-    if (firstInvoice) {
-      console.log("[B2B Admin] Sample invoice fields:", JSON.stringify(firstInvoice, null, 2).slice(0, 500));
-    } else {
-      console.log("[B2B Admin] No invoices returned from B2B API (openRes data length:", (openRes.data || []).length, "partialRes:", (partialRes.data || []).length, ")");
-      console.log("[B2B Admin] Raw openRes:", JSON.stringify(openRes).slice(0, 300));
-    }
-
     let allInvoices = [...(openRes.data || []), ...(partialRes.data || [])];
 
     // Apply overdue filter if requested
     if (filter === "overdue") {
       allInvoices = allInvoices.filter(inv => inv.dueDate && inv.dueDate < now);
     }
+
+    // Enrich with BC order status from local DB
+    const orderNumbers = Array.from(new Set(allInvoices.map(inv => String(inv.orderNumber))));
+    const bcStatusMap = await fetchBcOrderStatuses(orderNumbers);
 
     // Group by customerId
     const grouped = allInvoices.reduce((acc: any, inv) => {
@@ -80,21 +102,22 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
       acc[companyId].invoices.push({
         invoice_id: inv.id,
         invoiceNumber: inv.invoiceNumber,
-        orderNumber: inv.orderNumber,
+        orderNumber: String(inv.orderNumber),
         dueDate: toISO(inv.dueDate),
         invoiceDate: toISO(inv.details?.header?.orderDate),
         originalBalance: {
-          value: parseFloat(String(inv.originalBalance?.value ?? 0)) || 0,
+          value: toNum(inv.originalBalance?.value),
           code: inv.originalBalance?.code || "AUD"
         },
         openBalance: {
-          value: parseFloat(String(inv.openBalance?.value ?? 0)) || 0,
+          value: toNum(inv.openBalance?.value),
           code: inv.openBalance?.code || "AUD"
         },
         currency: inv.originalBalance?.code || "AUD",
         customerId: inv.customerId,
         customerName: inv.customerName,
-        status: inv.status
+        status: inv.status,
+        bcOrderStatus: bcStatusMap[String(inv.orderNumber)] ?? null
       });
       return acc;
     }, {});
@@ -102,6 +125,59 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
     res.json(Object.values(grouped));
   } catch (error: any) {
     console.error("Error fetching outstanding invoices:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * GET /api/b2b-admin/invoices/all
+ * Returns ALL invoices (open + partial + paid) as a flat array.
+ * MUST be registered before the /:invoiceId wildcard route.
+ */
+router.get("/invoices/all", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
+  try {
+    const [openRes, partialRes, paidRes] = await Promise.all([
+      listInvoices({ status: 0, limit: 250 }),
+      listInvoices({ status: 1, limit: 250 }),
+      listInvoices({ status: 2, limit: 250 })
+    ]);
+
+    const allInvoices = [
+      ...(openRes.data || []),
+      ...(partialRes.data || []),
+      ...(paidRes.data || [])
+    ];
+
+    // Enrich with BC order status from local DB
+    const orderNumbers = Array.from(new Set(allInvoices.map(inv => String(inv.orderNumber))));
+    const bcStatusMap = await fetchBcOrderStatuses(orderNumbers);
+
+    const normalized = allInvoices.map(inv => ({
+      invoice_id: inv.id,
+      invoiceNumber: inv.invoiceNumber,
+      orderNumber: String(inv.orderNumber),
+      companyId: inv.customerId,
+      companyName: inv.customerName,
+      status: inv.status,
+      dueDate: toISO(inv.dueDate),
+      invoiceDate: toISO(inv.details?.header?.orderDate),
+      originalBalance: {
+        value: toNum(inv.originalBalance?.value),
+        code: inv.originalBalance?.code || "AUD"
+      },
+      openBalance: {
+        value: toNum(inv.openBalance?.value),
+        code: inv.openBalance?.code || "AUD"
+      },
+      currency: inv.originalBalance?.code || "AUD",
+      customerId: inv.customerId,
+      customerName: inv.customerName,
+      bcOrderStatus: bcStatusMap[String(inv.orderNumber)] ?? null
+    }));
+
+    res.json(normalized);
+  } catch (error: any) {
+    console.error("Error fetching all invoices:", error);
     res.status(500).json({ message: error.message || "Internal server error" });
   }
 });
@@ -146,7 +222,6 @@ router.post("/payments", isAuthenticated, requirePermission('b2b.admin.payments'
 
     const results = [];
 
-    // Process each company group
     for (const companyId of Object.keys(companyGroups)) {
       const companyItems = companyGroups[companyId];
       
@@ -165,18 +240,13 @@ router.post("/payments", isAuthenticated, requirePermission('b2b.admin.payments'
 
         await createOfflinePayment(payload);
 
-        // Check each invoice for full payment to update order status
         for (const item of companyItems) {
           try {
             const updatedInvoice = await getInvoice(item.invoiceId);
             let orderStatusChanged = false;
             let newOrderStatus = null;
 
-            if (updatedInvoice.status === 2) { // Fully paid
-              // BigCommerce status ID 11 = "Shipped" or something appropriate for paid? 
-              // Typically "Awaiting Fulfillment" (11) or "Completed" (10). 
-              // Requirement T003 says "conditionally update BC order status".
-              // Let's use 11 (Awaiting Fulfillment) as a common post-payment status.
+            if (updatedInvoice.status === 2) {
               const bcOrder = await updateOrderStatus(item.orderNumber, 11, {
                 payment_method: payment_method,
                 external_source: "B2B Admin"
@@ -194,14 +264,13 @@ router.post("/payments", isAuthenticated, requirePermission('b2b.admin.payments'
           } catch (err: any) {
             results.push({
               invoiceId: item.invoiceId,
-              success: true, // Payment succeeded even if order update failed
+              success: true,
               orderStatusChanged: false,
               error: `Order update failed: ${err.message}`
             });
           }
         }
       } catch (err: any) {
-        // Entire company group failed
         for (const item of companyItems) {
           results.push({
             invoiceId: item.invoiceId,
@@ -254,18 +323,11 @@ router.post("/invoices/resend", isAuthenticated, requirePermission('b2b.admin.vi
 
 /**
  * GET /api/b2b-admin/volume
- * Returns 30-day and previous 30-day invoice volume (ALL statuses) for the volume stat card and chart.
+ * Returns 30-day and previous 30-day invoice volume (ALL statuses).
  * NOTE: Must NOT use /invoices/volume — that path is caught by /invoices/:invoiceId first.
  */
 router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
-    const toISO = (ts: any): string | null => {
-      if (!ts || typeof ts !== "number" || ts <= 0) return null;
-      const d = new Date(ts * 1000);
-      return isNaN(d.getTime()) ? null : d.toISOString();
-    };
-
-    // Fetch up to 250 most recent invoices across all statuses (max supported by B2B API)
     const result = await listInvoices({ limit: 250 });
     const invoices = result.data || [];
 
@@ -281,7 +343,7 @@ router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), asyn
       const orderDate = inv.details?.header?.orderDate;
       if (!orderDate || typeof orderDate !== "number" || orderDate <= 0) continue;
 
-      const amount = parseFloat(String(inv.originalBalance?.value ?? 0)) || 0;
+      const amount = toNum(inv.originalBalance?.value);
       const age = nowSec - orderDate;
 
       if (age >= 0 && age <= day30) {
@@ -293,7 +355,6 @@ router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), asyn
       }
     }
 
-    // Build ordered 30-day chart data
     const chartData: { date: string; value: number }[] = [];
     for (let i = 29; i >= 0; i--) {
       const d = new Date();
@@ -321,7 +382,7 @@ router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), asyn
 const orderIdCache = {
   data: [] as number[],
   timestamp: 0,
-  TTL: 5 * 60 * 1000 // 5 minutes
+  TTL: 5 * 60 * 1000
 };
 
 router.get("/b2b-order-ids", isAuthenticated, async (req, res) => {
@@ -331,18 +392,17 @@ router.get("/b2b-order-ids", isAuthenticated, async (req, res) => {
       return res.json({ orderIds: orderIdCache.data });
     }
 
-    // Fetch all invoices to build the set (paginated)
     let allOrderIds: number[] = [];
     let offset = 0;
     const limit = 250;
     let hasMore = true;
 
     while (hasMore) {
-      const res = await listInvoices({ limit, offset });
-      const invoices = res.data || [];
+      const result = await listInvoices({ limit, offset });
+      const invoices = result.data || [];
       if (invoices.length === 0) break;
 
-      const ids = invoices.map(inv => parseInt(inv.orderNumber)).filter(id => !isNaN(id));
+      const ids = invoices.map(inv => parseInt(String(inv.orderNumber))).filter(id => !isNaN(id));
       allOrderIds = [...allOrderIds, ...ids];
       
       if (invoices.length < limit) {

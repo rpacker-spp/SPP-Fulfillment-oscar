@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   Select,
   SelectContent,
@@ -45,9 +46,11 @@ import {
   TrendingUp,
   TrendingDown,
   RefreshCw,
-  CreditCard
+  CreditCard,
+  CheckCircle2,
+  X,
+  Search
 } from "lucide-react";
-import MobileHeader from "@/components/mobile-header";
 import { useTitle } from "@/hooks/useTitle";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
@@ -66,6 +69,24 @@ interface Invoice {
   customerId: string;
   customerName: string;
   status: number;
+  bcOrderStatus?: string | null;
+}
+
+interface AllInvoice {
+  invoice_id: number;
+  invoiceNumber: string;
+  orderNumber: string;
+  companyId: string;
+  companyName: string;
+  status: number;
+  dueDate: string | null;
+  invoiceDate: string | null;
+  originalBalance: { value: number; code: string };
+  openBalance: { value: number; code: string };
+  currency: string;
+  customerId: string;
+  customerName: string;
+  bcOrderStatus?: string | null;
 }
 
 interface CompanyGroup {
@@ -90,6 +111,13 @@ const PERIOD_OPTIONS = [
   { label: "All time", days: 0 },
 ];
 
+const STATUS_FILTER_OPTIONS = [
+  { label: "All", value: "all" },
+  { label: "Outstanding", value: "outstanding" },
+  { label: "Overdue", value: "overdue" },
+  { label: "Paid", value: "paid" },
+];
+
 export default function B2BAdmin() {
   useTitle("B2B Admin Dashboard");
   const { toast } = useToast();
@@ -101,8 +129,15 @@ export default function B2BAdmin() {
   const [resendModalOpen, setResendModalOpen] = useState(false);
   const [preloadedInvoices, setPreloadedInvoices] = useState<Invoice[]>([]);
 
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchStatusFilter, setSearchStatusFilter] = useState("all");
+
   const { data: companyGroups = [], isLoading, isError, refetch } = useQuery<CompanyGroup[]>({
     queryKey: ["/api/b2b-admin/invoices/outstanding"],
+  });
+
+  const { data: allStatusInvoices = [] } = useQuery<AllInvoice[]>({
+    queryKey: ["/api/b2b-admin/invoices/all"],
   });
 
   const { data: volumeData } = useQuery<VolumeData>({
@@ -135,8 +170,22 @@ export default function B2BAdmin() {
     const openValue = allInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
     const overdueInvoices = allInvoices.filter(inv => isOverdue(inv.dueDate));
     const overdueValue = overdueInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
-    return { openValue, overdueValue, overdueCount: overdueInvoices.length, totalCount: allInvoices.length };
-  }, [allInvoices]);
+
+    const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const paidLast30 = allStatusInvoices.filter(inv =>
+      inv.status === 2 && inv.invoiceDate && new Date(inv.invoiceDate) >= thirtyDaysAgo
+    );
+    const paidValue = paidLast30.reduce((sum, inv) => sum + num(inv.originalBalance.value), 0);
+
+    return {
+      openValue,
+      overdueValue,
+      overdueCount: overdueInvoices.length,
+      totalCount: allInvoices.length,
+      paidValue,
+      paidCount: paidLast30.length
+    };
+  }, [allInvoices, allStatusInvoices]);
 
   const selectedCompany = useMemo(() => {
     return companyGroups.find(g => g.company_id === selectedCompanyId) || null;
@@ -147,21 +196,20 @@ export default function B2BAdmin() {
       ? null
       : new Date(Date.now() - companyPeriodDays * 24 * 60 * 60 * 1000);
 
-    return companyGroups
-      .map(group => {
-        const filtered = cutoffDate
-          ? group.invoices.filter(inv => inv.invoiceDate && new Date(inv.invoiceDate) >= cutoffDate)
-          : group.invoices;
-        return {
-          name: group.company_name,
-          count: filtered.length,
-          total: filtered.reduce((sum, inv) => sum + num(inv.originalBalance.value), 0),
-        };
-      })
-      .filter(c => c.count > 0)
+    const groupMap: Record<string, { name: string; count: number; total: number }> = {};
+    for (const inv of allStatusInvoices) {
+      if (cutoffDate && inv.invoiceDate && new Date(inv.invoiceDate) < cutoffDate) continue;
+      if (!groupMap[inv.companyName]) {
+        groupMap[inv.companyName] = { name: inv.companyName, count: 0, total: 0 };
+      }
+      groupMap[inv.companyName].count++;
+      groupMap[inv.companyName].total += num(inv.originalBalance.value);
+    }
+
+    return Object.values(groupMap)
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
-  }, [companyGroups, companyPeriodDays]);
+  }, [allStatusInvoices, companyPeriodDays]);
 
   const chartData = volumeData?.chartData || [];
 
@@ -172,17 +220,43 @@ export default function B2BAdmin() {
     setSelectedInvoices(newSet);
   };
 
+  const getInvoiceStatusLabel = (inv: AllInvoice | Invoice) => {
+    if (inv.status === 2) return "paid";
+    if (isOverdue((inv as any).dueDate)) return "overdue";
+    return "outstanding";
+  };
+
+  const searchResults = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    const hasFilter = query.length > 0 || searchStatusFilter !== "all";
+    if (!hasFilter) return null;
+
+    return allStatusInvoices.filter(inv => {
+      const matchesQuery = query === "" || (
+        inv.orderNumber.toLowerCase().includes(query) ||
+        inv.companyName.toLowerCase().includes(query) ||
+        inv.invoiceNumber.toLowerCase().includes(query)
+      );
+      const statusLabel = getInvoiceStatusLabel(inv);
+      const matchesStatus = searchStatusFilter === "all" || statusLabel === searchStatusFilter;
+      return matchesQuery && matchesStatus;
+    });
+  }, [allStatusInvoices, searchQuery, searchStatusFilter]);
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-background">
-        <MobileHeader title="B2B Admin" showBackButton />
+        <div className="border-b bg-background px-6 py-4">
+          <h1 className="text-2xl font-bold">B2B Admin</h1>
+          <p className="text-sm text-muted-foreground">Manage B2B invoices and company accounts</p>
+        </div>
         <div className="container mx-auto p-4 space-y-6">
           <div className="flex items-center gap-3 py-4">
             <RefreshCw className="h-5 w-5 animate-spin text-primary" />
             <span className="text-muted-foreground">Loading B2B invoices...</span>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 w-full" />)}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            {[1, 2, 3, 4].map(i => <Skeleton key={i} className="h-32 w-full" />)}
           </div>
           <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
             <Skeleton className="lg:col-span-1 h-[600px]" />
@@ -196,7 +270,10 @@ export default function B2BAdmin() {
   if (isError) {
     return (
       <div className="min-h-screen bg-background">
-        <MobileHeader title="B2B Admin" showBackButton />
+        <div className="border-b bg-background px-6 py-4">
+          <h1 className="text-2xl font-bold">B2B Admin</h1>
+          <p className="text-sm text-muted-foreground">Manage B2B invoices and company accounts</p>
+        </div>
         <div className="container mx-auto p-4 pt-8 max-w-2xl">
           <Alert variant="destructive">
             <AlertCircle className="h-4 w-4" />
@@ -224,37 +301,35 @@ export default function B2BAdmin() {
 
   return (
     <div className="min-h-screen bg-background pb-20">
-      <MobileHeader title="B2B Admin" showBackButton />
+      {/* Plain page header — no hamburger, no home button */}
+      <div className="border-b bg-background px-6 py-4">
+        <h1 className="text-2xl font-bold">B2B Admin</h1>
+        <p className="text-sm text-muted-foreground">Manage B2B invoices, payments and company accounts</p>
+      </div>
 
       <div className="container mx-auto p-4 space-y-6">
-        <div className="flex justify-between items-center">
-          <div>
-            <h1 className="text-3xl font-bold">B2B Admin Dashboard</h1>
-            <p className="text-muted-foreground">Manage B2B invoices and company accounts</p>
-          </div>
-        </div>
 
-        {/* Stats Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* 4-column Stats Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Open Orders Value</CardTitle>
+              <CardTitle className="text-sm font-medium">Outstanding Value</CardTitle>
               <DollarSign className="h-4 w-4 text-muted-foreground" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold">${stats.openValue.toLocaleString()}</div>
-              <p className="text-xs text-muted-foreground">{stats.totalCount} outstanding invoices</p>
+              <div className="text-2xl font-bold">${stats.openValue.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
+              <p className="text-xs text-muted-foreground">{stats.totalCount} open invoice{stats.totalCount !== 1 ? "s" : ""}</p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Overdue Orders Value</CardTitle>
+              <CardTitle className="text-sm font-medium">Overdue Value</CardTitle>
               <AlertCircle className="h-4 w-4 text-destructive" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-destructive">${stats.overdueValue.toLocaleString()}</div>
-              <p className="text-xs text-muted-foreground">{stats.overdueCount} overdue invoices</p>
+              <div className="text-2xl font-bold text-destructive">${stats.overdueValue.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
+              <p className="text-xs text-muted-foreground">{stats.overdueCount} overdue invoice{stats.overdueCount !== 1 ? "s" : ""}</p>
             </CardContent>
           </Card>
 
@@ -287,7 +362,172 @@ export default function B2BAdmin() {
               </p>
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader className="flex flex-row items-center justify-between pb-2">
+              <CardTitle className="text-sm font-medium">Orders Paid (30d)</CardTitle>
+              <CheckCircle2 className="h-4 w-4 text-green-500" />
+            </CardHeader>
+            <CardContent>
+              <div className="text-2xl font-bold text-green-600">
+                ${stats.paidValue.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
+              </div>
+              <p className="text-xs text-muted-foreground">{stats.paidCount} invoice{stats.paidCount !== 1 ? "s" : ""} paid</p>
+            </CardContent>
+          </Card>
         </div>
+
+        {/* Invoice Search Section */}
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">Search Invoices</CardTitle>
+            <CardDescription>Search across all invoices by order number, company, or invoice number</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  placeholder="Search by Order # or company name…"
+                  value={searchQuery}
+                  onChange={e => setSearchQuery(e.target.value)}
+                />
+              </div>
+              <Select value={searchStatusFilter} onValueChange={setSearchStatusFilter}>
+                <SelectTrigger className="w-[160px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {STATUS_FILTER_OPTIONS.map(opt => (
+                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              {(searchQuery || searchStatusFilter !== "all") && (
+                <Button variant="ghost" size="icon" onClick={() => { setSearchQuery(""); setSearchStatusFilter("all"); }}>
+                  <X className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+
+            {searchResults === null ? (
+              <p className="text-sm text-muted-foreground py-2">Type a search term or choose a status filter to see results.</p>
+            ) : searchResults.length === 0 ? (
+              <p className="text-sm text-muted-foreground py-2">No invoices match your search.</p>
+            ) : (
+              <div className="overflow-x-auto border rounded-md">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="font-semibold">Order #</TableHead>
+                      <TableHead>Company</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead>Shipping Status</TableHead>
+                      <TableHead className="text-muted-foreground">Invoice #</TableHead>
+                      <TableHead>Date</TableHead>
+                      <TableHead className="text-right">Outstanding</TableHead>
+                      <TableHead className="w-[80px]"></TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {searchResults.map(inv => {
+                      const statusLabel = getInvoiceStatusLabel(inv);
+                      return (
+                        <TableRow key={inv.invoice_id}>
+                          <TableCell className="font-semibold">{inv.orderNumber}</TableCell>
+                          <TableCell className="text-sm">{inv.companyName}</TableCell>
+                          <TableCell>
+                            {statusLabel === "paid" && (
+                              <Badge className="bg-green-100 text-green-700 hover:bg-green-100 border-green-200">Paid</Badge>
+                            )}
+                            {statusLabel === "overdue" && (
+                              <Badge variant="destructive">Overdue</Badge>
+                            )}
+                            {statusLabel === "outstanding" && (
+                              <Badge className="bg-amber-100 text-amber-700 hover:bg-amber-100 border-amber-200">Outstanding</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            {inv.bcOrderStatus
+                              ? <span className="text-xs text-muted-foreground">{inv.bcOrderStatus}</span>
+                              : <span className="text-xs text-muted-foreground">—</span>
+                            }
+                          </TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{inv.invoiceNumber}</TableCell>
+                          <TableCell className="text-sm">
+                            {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd/MM/yyyy") : "—"}
+                          </TableCell>
+                          <TableCell className="text-right font-semibold">
+                            {inv.status === 2 ? "—" : `$${num(inv.openBalance.value).toFixed(2)}`}
+                          </TableCell>
+                          <TableCell>
+                            <div className="flex gap-1">
+                              {inv.status !== 2 && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 w-8 p-0"
+                                  title="Record payment"
+                                  onClick={() => {
+                                    const asInvoice: Invoice = {
+                                      invoice_id: inv.invoice_id,
+                                      invoiceNumber: inv.invoiceNumber,
+                                      orderNumber: inv.orderNumber,
+                                      dueDate: inv.dueDate,
+                                      invoiceDate: inv.invoiceDate,
+                                      originalBalance: inv.originalBalance,
+                                      openBalance: inv.openBalance,
+                                      currency: inv.currency,
+                                      customerId: inv.customerId,
+                                      customerName: inv.customerName,
+                                      status: inv.status,
+                                      bcOrderStatus: inv.bcOrderStatus
+                                    };
+                                    setPreloadedInvoices([asInvoice]);
+                                    setPaymentModalOpen(true);
+                                  }}
+                                >
+                                  <Plus className="h-4 w-4" />
+                                </Button>
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Resend invoice email"
+                                onClick={() => {
+                                  const asInvoice: Invoice = {
+                                    invoice_id: inv.invoice_id,
+                                    invoiceNumber: inv.invoiceNumber,
+                                    orderNumber: inv.orderNumber,
+                                    dueDate: inv.dueDate,
+                                    invoiceDate: inv.invoiceDate,
+                                    originalBalance: inv.originalBalance,
+                                    openBalance: inv.openBalance,
+                                    currency: inv.currency,
+                                    customerId: inv.customerId,
+                                    customerName: inv.customerName,
+                                    status: inv.status,
+                                    bcOrderStatus: inv.bcOrderStatus
+                                  };
+                                  setPreloadedInvoices([asInvoice]);
+                                  setResendModalOpen(true);
+                                }}
+                              >
+                                <Send className="h-4 w-4" />
+                              </Button>
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
         {/* Main Content: Company Sidebar + Invoice Table */}
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
@@ -301,10 +541,13 @@ export default function B2BAdmin() {
               <div className="divide-y max-h-[600px] overflow-y-auto">
                 {sortedCompanyGroups.map(group => {
                   const groupTotal = group.invoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
+                  const overdueInvs = group.invoices.filter(inv => isOverdue(inv.dueDate));
+                  const overdueAmt = overdueInvs.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
+                  const hasOverdue = overdueInvs.length > 0;
                   return (
                     <div
                       key={group.company_id}
-                      className={`p-4 cursor-pointer hover:bg-accent transition-colors ${
+                      className={`p-3 cursor-pointer hover:bg-accent transition-colors ${
                         selectedCompanyId === group.company_id ? "bg-accent border-r-4 border-primary" : ""
                       }`}
                       onClick={() => {
@@ -312,13 +555,22 @@ export default function B2BAdmin() {
                         setSelectedInvoices(new Set());
                       }}
                     >
-                      <div className="font-medium truncate text-sm">{group.company_name}</div>
-                      <div className="flex justify-between text-xs text-muted-foreground mt-1">
+                      <div className={`font-medium truncate text-sm ${hasOverdue ? "text-destructive" : ""}`}>
+                        {group.company_name}
+                      </div>
+                      <div className="flex justify-between text-xs text-muted-foreground mt-0.5">
                         <span>{group.invoices.length} inv.</span>
                         <span className="font-semibold text-foreground">
                           ${groupTotal.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
                         </span>
                       </div>
+                      {hasOverdue && (
+                        <div className="flex justify-end mt-0.5">
+                          <span className="text-xs text-destructive font-medium">
+                            ${overdueAmt.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} overdue
+                          </span>
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -335,20 +587,8 @@ export default function B2BAdmin() {
                   {selectedCompany
                     ? `${selectedCompany.invoices.length} outstanding invoice${selectedCompany.invoices.length !== 1 ? "s" : ""} · $${selectedCompany.invoices.reduce((s, i) => s + num(i.openBalance.value), 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })} outstanding`
                     : "Choose a company from the panel on the left"}
-                  </CardDescription>
+                </CardDescription>
               </div>
-              {selectedCompany && (
-                <Button
-                  size="sm"
-                  onClick={() => {
-                    setPreloadedInvoices(selectedCompany.invoices);
-                    setPaymentModalOpen(true);
-                  }}
-                >
-                  <CreditCard className="h-4 w-4 mr-2" />
-                  Record Payment
-                </Button>
-              )}
             </CardHeader>
             <CardContent className="p-0">
               {!selectedCompany ? (
@@ -367,13 +607,14 @@ export default function B2BAdmin() {
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-[40px]"></TableHead>
-                        <TableHead>Invoice #</TableHead>
-                        <TableHead>Order #</TableHead>
+                        <TableHead className="font-semibold">Order #</TableHead>
+                        <TableHead className="text-muted-foreground text-xs">Invoice #</TableHead>
                         <TableHead>Invoice Date</TableHead>
                         <TableHead>Due Date</TableHead>
+                        <TableHead>Shipping Status</TableHead>
                         <TableHead className="text-right">Total</TableHead>
                         <TableHead className="text-right">Outstanding</TableHead>
-                        <TableHead className="w-[40px]"></TableHead>
+                        <TableHead className="w-[70px]"></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -388,42 +629,62 @@ export default function B2BAdmin() {
                               onCheckedChange={() => toggleInvoice(inv.invoice_id)}
                             />
                           </TableCell>
-                          <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
-                          <TableCell>{inv.orderNumber}</TableCell>
-                          <TableCell>
+                          <TableCell className="font-semibold">{inv.orderNumber}</TableCell>
+                          <TableCell className="text-xs text-muted-foreground">{inv.invoiceNumber}</TableCell>
+                          <TableCell className="text-sm">
                             {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd/MM/yyyy") : "—"}
                           </TableCell>
                           <TableCell>
                             <div className="flex flex-col">
-                              <span>{inv.dueDate ? format(new Date(inv.dueDate), "dd/MM/yyyy") : "—"}</span>
+                              <span className="text-sm">{inv.dueDate ? format(new Date(inv.dueDate), "dd/MM/yyyy") : "—"}</span>
                               {isOverdue(inv.dueDate) && (
                                 <Badge variant="destructive" className="w-fit mt-1 text-[10px] h-4">OVERDUE</Badge>
                               )}
                             </div>
                           </TableCell>
-                          <TableCell className="text-right">${num(inv.originalBalance.value).toFixed(2)}</TableCell>
+                          <TableCell>
+                            {inv.bcOrderStatus
+                              ? <span className="text-xs text-muted-foreground">{inv.bcOrderStatus}</span>
+                              : <span className="text-xs text-muted-foreground">—</span>
+                            }
+                          </TableCell>
+                          <TableCell className="text-right text-sm">${num(inv.originalBalance.value).toFixed(2)}</TableCell>
                           <TableCell className="text-right font-semibold">
                             ${num(inv.openBalance.value).toFixed(2)}
                           </TableCell>
                           <TableCell>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0"
-                              title="Record payment for this invoice"
-                              onClick={() => {
-                                setPreloadedInvoices([inv]);
-                                setPaymentModalOpen(true);
-                              }}
-                            >
-                              <Plus className="h-4 w-4" />
-                            </Button>
+                            <div className="flex gap-1">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Record payment for this invoice"
+                                onClick={() => {
+                                  setPreloadedInvoices([inv]);
+                                  setPaymentModalOpen(true);
+                                }}
+                              >
+                                <Plus className="h-4 w-4" />
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-8 w-8 p-0"
+                                title="Resend invoice email"
+                                onClick={() => {
+                                  setPreloadedInvoices([inv]);
+                                  setResendModalOpen(true);
+                                }}
+                              >
+                                <Send className="h-4 w-4" />
+                              </Button>
+                            </div>
                           </TableCell>
                         </TableRow>
                       ))}
                       {selectedCompany.invoices.length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
+                          <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
                             No outstanding invoices for this company.
                           </TableCell>
                         </TableRow>
@@ -481,7 +742,7 @@ export default function B2BAdmin() {
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Top B2B Companies</CardTitle>
-                <CardDescription>By invoice volume in selected period</CardDescription>
+                <CardDescription>By invoice volume in selected period (all statuses)</CardDescription>
               </div>
               <Select
                 value={String(companyPeriodDays)}
@@ -531,8 +792,8 @@ export default function B2BAdmin() {
         </div>
       </div>
 
-      {/* Sticky Bulk Action Bar */}
-      {selectedInvoices.size > 0 && (
+      {/* Sticky Bulk Action Bar — requires 2+ selected invoices */}
+      {selectedInvoices.size >= 2 && (
         <div className="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] max-w-2xl bg-primary text-primary-foreground shadow-2xl rounded-full px-6 py-3 flex items-center justify-between animate-in slide-in-from-bottom-4 z-50">
           <div className="flex items-center gap-4">
             <Badge variant="secondary" className="rounded-full">
@@ -572,6 +833,14 @@ export default function B2BAdmin() {
             >
               <CreditCard className="w-4 h-4 mr-2" />
               Record Payment
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="rounded-full text-primary-foreground hover:bg-primary/80"
+              onClick={() => setSelectedInvoices(new Set())}
+            >
+              <X className="w-4 h-4" />
             </Button>
           </div>
         </div>
