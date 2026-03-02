@@ -82,7 +82,7 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
         invoiceNumber: inv.invoiceNumber,
         orderNumber: inv.orderNumber,
         dueDate: toISO(inv.dueDate),
-        invoiceDate: toISO(inv.invoiceDate),
+        invoiceDate: toISO(inv.details?.header?.orderDate),
         originalBalance: {
           value: parseFloat(String(inv.originalBalance?.value ?? 0)) || 0,
           code: inv.originalBalance?.code || "AUD"
@@ -248,6 +248,68 @@ router.post("/invoices/resend", isAuthenticated, requirePermission('b2b.admin.vi
       return res.status(400).json({ message: "Validation error", errors: error.errors });
     }
     console.error("Error resending invoices:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * GET /api/b2b-admin/volume
+ * Returns 30-day and previous 30-day invoice volume (ALL statuses) for the volume stat card and chart.
+ * NOTE: Must NOT use /invoices/volume — that path is caught by /invoices/:invoiceId first.
+ */
+router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
+  try {
+    const toISO = (ts: any): string | null => {
+      if (!ts || typeof ts !== "number" || ts <= 0) return null;
+      const d = new Date(ts * 1000);
+      return isNaN(d.getTime()) ? null : d.toISOString();
+    };
+
+    // Fetch up to 250 most recent invoices across all statuses (max supported by B2B API)
+    const result = await listInvoices({ limit: 250 });
+    const invoices = result.data || [];
+
+    const nowSec = Math.floor(Date.now() / 1000);
+    const day30 = 30 * 24 * 60 * 60;
+    const day60 = 60 * 24 * 60 * 60;
+
+    let current30d = 0;
+    let previous30d = 0;
+    const dailyMap: Record<string, number> = {};
+
+    for (const inv of invoices) {
+      const orderDate = inv.details?.header?.orderDate;
+      if (!orderDate || typeof orderDate !== "number" || orderDate <= 0) continue;
+
+      const amount = parseFloat(String(inv.originalBalance?.value ?? 0)) || 0;
+      const age = nowSec - orderDate;
+
+      if (age >= 0 && age <= day30) {
+        current30d += amount;
+        const dateKey = new Date(orderDate * 1000).toISOString().slice(0, 10);
+        dailyMap[dateKey] = (dailyMap[dateKey] || 0) + amount;
+      } else if (age > day30 && age <= day60) {
+        previous30d += amount;
+      }
+    }
+
+    // Build ordered 30-day chart data
+    const chartData: { date: string; value: number }[] = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date();
+      d.setDate(d.getDate() - i);
+      const dateKey = d.toISOString().slice(0, 10);
+      const label = d.toLocaleDateString("en-AU", { month: "short", day: "numeric" });
+      chartData.push({ date: label, value: dailyMap[dateKey] || 0 });
+    }
+
+    const percentChange = previous30d === 0
+      ? (current30d > 0 ? 100 : 0)
+      : Math.round(((current30d - previous30d) / previous30d) * 100);
+
+    res.json({ current30d, previous30d, percentChange, chartData });
+  } catch (error: any) {
+    console.error("Error fetching B2B volume:", error);
     res.status(500).json({ message: error.message || "Internal server error" });
   }
 });

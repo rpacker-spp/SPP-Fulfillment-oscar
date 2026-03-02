@@ -35,8 +35,8 @@ interface Invoice {
   invoice_id: number;
   invoiceNumber: string;
   orderNumber: string;
-  dueDate: string;
-  invoiceDate: string;
+  dueDate: string | null;
+  invoiceDate: string | null;
   originalBalance: { value: number; code: string };
   openBalance: { value: number; code: string };
   currency: string;

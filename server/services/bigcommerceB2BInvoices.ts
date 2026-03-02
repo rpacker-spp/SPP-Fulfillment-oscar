@@ -47,23 +47,33 @@ async function b2bFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
 export interface B2BInvoice {
   id: number;
   invoiceNumber: string;
-  orderNumber: string;
+  orderNumber: string | number;
   externalOrderId?: string;
   customerId: string;
   customerName: string;
-  invoiceDate: number; // Unix timestamp
-  dueDate: number; // Unix timestamp
+  // NOTE: invoiceDate does NOT exist at the top level in the B2B API response.
+  // The invoice date is at details.header.orderDate (Unix timestamp).
+  dueDate: number; // Unix timestamp — IS a top-level field
   originalBalance: {
-    value: number;
+    value: string | number; // API returns strings (e.g. "118.1400")
     code: string;
   };
   openBalance: {
-    value: number;
+    value: string | number; // API returns strings
     code: string;
   };
   status: number; // 0 = open, 1 = partial, 2 = paid
-  createdAt: string;
-  updatedAt: string;
+  details?: {
+    header?: {
+      orderDate?: number; // Unix timestamp — this is the actual invoice/order date
+      costLines?: Array<{
+        amount: { code: string; value: string };
+        description: string;
+      }>;
+    };
+  };
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface ListInvoicesParams {
