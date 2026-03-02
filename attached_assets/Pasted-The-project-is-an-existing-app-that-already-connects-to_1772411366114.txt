@@ -1,0 +1,277 @@
+The project is an existing app that already connects to BigCommerce B2B Edition and has all required store hash and API tokens set up.
+
+I want you to add a new section in the app called “B2B Admin” with the following functionality. It should have navigation from the main dashboard /home page
+
+
+1. Purpose of B2B Admin
+Build an admin UI to:
+
+List outstanding B2B invoices per company (or customer) from BigCommerce. 
+
+In a "Payments section" Let an admin select an invoice (or multiple) and record an external/offline payment against it (e.g. bank transfer).
+
+After recording the payment, check the related order status; if it is “Awaiting Payment”, update it to a “paid” status (e.g. “Awaiting Fulfillment”).
+
+Use the BigCommerce REST Management APIs (orders, invoices, payments) and keep all API credentials and base URL handling consistent with the existing app.
+
+Key documentation to follow:
+
+Orders overview and status updates:
+
+https://developer.bigcommerce.com/docs/store-operations/orders
+​
+
+https://developer.bigcommerce.com/docs/rest-management/orders/order-status
+​
+
+Invoices and payments (REST Orders/Invoices/Payments overview):
+
+https://developer.bigcommerce.com/learn/courses/b2b-core/04-purchasing/03-rest-orders-payments
+​
+
+Payments / offline payments (where relevant):
+
+https://developer.bigcommerce.com/docs/store-operations/payments
+​
+
+2. Data flow and APIs
+Implement the following backend behavior (use our existing HTTP client + auth layer):
+
+2.1 Fetch invoices and compute outstanding balances
+Create a backend route, e.g. GET /b2b-admin/invoices/outstanding.
+
+In this handler:
+
+Call the BigCommerce Invoices REST endpoint (from the Orders/Invoices/Payments docs) to get all invoices.
+
+Use the endpoint described in the “REST API – Orders, Invoices, and Payments” course: 
+https://developer.bigcommerce.com/learn/courses/b2b-core/04-purchasing/03-rest-orders-payments
+ (look for “Get invoices” and “Create Offline Payment”).
+​
+
+For each invoice, determine:
+
+invoice_id, invoice_number (or equivalent)
+
+order_id
+
+total amount, paid amount, and outstanding balance (balance_due or compute total - sum(payments) depending on the API shape)
+
+company / customer information (from invoice if available, or via the linked order).
+
+Filter to only invoices that have an outstanding balance (balance > 0). Also show a filter for "Overdue" invoices.
+
+For any invoice where we need company details, fetch the associated order using the Orders API:
+
+GET /v2/orders/{order_id} (see Orders docs above).
+​
+
+From this, derive company (e.g. billing_address.company) and other useful fields like customer_id and order number.
+
+Group invoices by company (or by customer) into a structure like:
+
+json
+[
+  {
+    "company_name": "Example Pty Ltd",
+    "company_id": "...optional...",
+    "invoices": [
+      {
+        "invoice_id": 123,
+        "invoice_number": "INV-123",
+        "order_id": 111,
+        "order_number": "100111",
+        "invoice_date": "2026-02-01",
+	"dueDate": 1617675497,
+        "total": 1000.0,
+        "paid_to_date": 400.0,
+        "balance_due": 600.0,
+        "currency": "AUD"
+      }
+    ]
+  }
+]
+Return this JSON from GET /b2b-admin/invoices/outstanding.
+
+2.2 Get invoice detail for a selected invoice
+Create a route GET /b2b-admin/invoices/:invoiceId.
+
+This should:
+
+Call the invoice detail endpoint from the same “REST Orders, Invoices, and Payments” documentation (something like GET /invoices/{invoice_id}).
+​
+
+Return detailed data including: invoice totals, list of previous payments, outstanding balance, order_id, and any references.
+
+2.3 Record an external/offline payment against an invoice
+Create a route POST /b2b-admin/invoices/:invoiceId/payments.
+
+Request body from the frontend should include:
+
+json
+{
+  "amount": 600.0,
+  "payment_method": "Bank Transfer",
+  "reference": "EFT 123456",
+  "payment_date": "2026-03-02"
+}
+In the handler:
+
+Call the offline/invoice payment endpoint specified under “REST Orders, Invoices, and Payments” → “Create Offline Payment”.
+
+Use the URL pattern and fields given there (amount, date, method, reference, etc.).
+​
+
+On success, re-fetch the invoice detail to confirm the updated balance.
+
+Return the updated invoice object (including payments and new balance) to the frontend.
+
+Note: payments are external/offline – we do not charge the card via Payments API; we only record the fact that payment was received.
+
+2.4 Check and update related order status after payment
+Once the offline payment is recorded and the invoice is paid (balance becomes 0), we need to conditionally update the related order’s status.
+
+Still inside POST /b2b-admin/invoices/:invoiceId/payments:
+
+Get the latest invoice data (from step 2.3.2) and identify order_id.
+
+Fetch the order:
+
+GET /v2/orders/{order_id}.
+​
+
+Read status_id. Valid values and meanings are in the Order Status docs and common table such as:
+
+Awaiting Payment → status_id = 7
+
+Awaiting Fulfillment → status_id = 11
+
+Completed → status_id = 10
+
+Full reference: 
+https://developer.bigcommerce.com/docs/rest-management/orders/order-status
+ and also summarized here: https://www.connectpos.com/bigcommerce-order-status/.
+
+If the invoice is fully paid (balance 0) AND the order is currently status_id = 7 (“Awaiting Payment”), then update it to a “paid” status, e.g. status_id = 11 (“Awaiting Fulfillment”).
+
+To update:
+
+Use PUT /v2/orders/{order_id} as described here: https://developer.bigcommerce.com/docs/store-operations/orders.
+​
+
+Send JSON body with at least:
+
+json
+{
+  "status_id": 11,
+  "payment_method": "External Invoice Payment",
+  "payment_provider_id": "offline-" ,
+  "external_source": "B2B Admin"
+}
+payment_provider_id can be a reference/ID for the external payment (e.g. bank transaction reference); external_source should indicate that this update came from our app.
+​
+
+After the PUT, optionally fetch the order again (or trust the 200 response) and return the new status along with the updated invoice back to the frontend.
+
+3. Frontend UI/UX for “B2B Admin”
+Integrate the following screens into the existing app UI.
+
+3.1 B2B Admin main page
+Add a new navigation item: “B2B Admin”.
+
+
+Inside this section, create a layout such as:
+TOP: "Open Orders Value" and "Overdue Orders Value" and "Number of Quotes (30 days)"
+
+Left: list of companies.
+
+Right: for the selected company, show a table of outstanding invoices.
+
+Bottom: Dashboard showing analytics of orders placed over time with filter (Default Last 30 Days, but show other common options). Also show a list of the Top companies via spend value (paginate to 10 rows)
+
+
+To populate:
+
+Call GET /b2b-admin/invoices/outstanding.
+
+Render a table with columns:
+
+Invoice Number
+
+Order Number
+
+Invoice Date
+
+Due Date
+
+Total
+
+Paid to Date
+
+Outstanding Balance
+
+Action (“Add payment” button).
+
+3.2 Invoice detail and Add Payment modal
+When the user clicks “Add payment” for a row:
+
+Fetch invoice detail with GET /b2b-admin/invoices/:invoiceId.
+
+Open a modal or side panel showing:
+
+Invoice info (number, order number, total, outstanding balance).
+
+Payment history (if available from invoice detail).
+
+A form:
+
+Amount (pre-fill with outstanding balance but allow adjustment).
+
+Payment method (dropdown: “Bank Transfer”, “Cash”, “Cheque”, “Other”).
+
+Reference (free text) with default to OrderID.
+
+Payment date (default today).
+
+On submit:
+
+POST to /b2b-admin/invoices/:invoiceId/payments with the form data.
+
+
+On success:
+
+Show updated invoice totals and outstanding balance.
+
+Show the new order status if it changed.
+
+Refresh the list of outstanding invoices so paid invoices disappear or show with zero balance.
+
+
+4. Implementation notes
+Reuse the existing BigCommerce API client and auth configuration in the project.
+
+Handle errors gracefully:
+
+If BigCommerce returns an error for invoice payment, show an error toast and do not try to update order status.
+
+If the order status update fails but the invoice payment succeeded, show a warning but keep the payment recorded.
+
+Make sure all new routes are protected (admin-only), consistent with the app’s existing auth model.
+
+
+Write the code with clear separation:
+
+services/bigcommerceInvoices.ts (or similar) for all invoice-related API calls.
+
+services/bigcommerceOrders.ts for order fetch/update calls.
+
+routes/b2bAdmin.ts or equivalent controller for the endpoints.
+
+UI components under something like components/B2BAdmin/....
+
+The end result should be that from within the existing app, I can open B2B Admin, see a list of outstanding B2B invoices per company, click an invoice or multiple invoices (bulk), record an external payment, and have the app automatically update the BigCommerce order status from “Awaiting Payment” to a “Awaiting Fulfillment” status when appropriate.
+
+Please also make any other recommendations around possible suggestions to enhance the app functionality.
+
+I also want to plan for allowing the user to select either an individual invoice OR company (bulk select overdue invoices) and resend the invoices (see Invoices Feature endpoints from the app already - not B2B, where we have the PDF invoice) to either the existing company email address (default) or alternative email address with a templated email letting them know that the invoice is overdue. Also allow for a custom email body to be sent if needed.
+
