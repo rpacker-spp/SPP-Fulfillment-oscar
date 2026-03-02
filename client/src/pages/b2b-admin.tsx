@@ -89,15 +89,21 @@ export default function B2BAdmin() {
     queryKey: ["/api/b2b-admin/invoices/outstanding"],
   });
 
+  // Safely parse balance values — the B2B API may return strings instead of numbers
+  const num = (v: any): number => {
+    const n = typeof v === "number" ? v : parseFloat(String(v ?? 0));
+    return isNaN(n) ? 0 : n;
+  };
+
   const allInvoices = useMemo(() => {
     return companyGroups.flatMap(group => group.invoices);
   }, [companyGroups]);
 
   const stats = useMemo(() => {
     const now = new Date();
-    const openValue = allInvoices.reduce((sum, inv) => sum + inv.openBalance.value, 0);
-    const overdueInvoices = allInvoices.filter(inv => new Date(inv.dueDate) < now);
-    const overdueValue = overdueInvoices.reduce((sum, inv) => sum + inv.openBalance.value, 0);
+    const openValue = allInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
+    const overdueInvoices = allInvoices.filter(inv => inv.dueDate && new Date(inv.dueDate) < now);
+    const overdueValue = overdueInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
     
     return {
       openValue,
@@ -119,8 +125,9 @@ export default function B2BAdmin() {
     });
 
     const dataMap = allInvoices.reduce((acc: any, inv) => {
+      if (!inv.invoiceDate) return acc;
       const date = format(new Date(inv.invoiceDate), "MMM dd");
-      acc[date] = (acc[date] || 0) + inv.originalBalance.value;
+      acc[date] = (acc[date] || 0) + num(inv.originalBalance.value);
       return acc;
     }, {});
 
@@ -135,7 +142,7 @@ export default function B2BAdmin() {
       .map(group => ({
         name: group.company_name,
         count: group.invoices.length,
-        total: group.invoices.reduce((sum, inv) => sum + inv.originalBalance.value, 0)
+        total: group.invoices.reduce((sum, inv) => sum + num(inv.originalBalance.value), 0)
       }))
       .sort((a, b) => b.total - a.total)
       .slice(0, 10);
@@ -240,7 +247,7 @@ export default function B2BAdmin() {
               <div className="text-2xl font-bold">
                 ${allInvoices
                   .filter(inv => new Date(inv.invoiceDate) > new Date(Date.now() - 30 * 24 * 60 * 60 * 1000))
-                  .reduce((sum, inv) => sum + inv.originalBalance.value, 0)
+                  .reduce((sum, inv) => sum + num(inv.originalBalance.value), 0)
                   .toLocaleString()}
               </div>
               <p className="text-xs text-muted-foreground">Sales volume from B2B invoices</p>
@@ -273,7 +280,7 @@ export default function B2BAdmin() {
                     <div className="flex justify-between text-sm text-muted-foreground mt-1">
                       <span>{group.invoices.length} invoices</span>
                       <span className="font-semibold text-foreground">
-                        ${group.invoices.reduce((sum, inv) => sum + inv.openBalance.value, 0).toLocaleString()}
+                        ${group.invoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0).toLocaleString()}
                       </span>
                     </div>
                   </div>
@@ -322,18 +329,18 @@ export default function B2BAdmin() {
                       </TableCell>
                       <TableCell className="font-medium">{inv.invoiceNumber}</TableCell>
                       <TableCell>{inv.orderNumber}</TableCell>
-                      <TableCell>{format(new Date(inv.invoiceDate), "dd/MM/yyyy")}</TableCell>
+                      <TableCell>{inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd/MM/yyyy") : "—"}</TableCell>
                       <TableCell>
                         <div className="flex flex-col">
-                          <span>{format(new Date(inv.dueDate), "dd/MM/yyyy")}</span>
+                          <span>{inv.dueDate ? format(new Date(inv.dueDate), "dd/MM/yyyy") : "—"}</span>
                           {isOverdue(inv.dueDate) && (
                             <Badge variant="destructive" className="w-fit mt-1 text-[10px] h-4">OVERDUE</Badge>
                           )}
                         </div>
                       </TableCell>
-                      <TableCell className="text-right">${inv.originalBalance.value.toFixed(2)}</TableCell>
+                      <TableCell className="text-right">${num(inv.originalBalance.value).toFixed(2)}</TableCell>
                       <TableCell className="text-right font-semibold">
-                        ${inv.openBalance.value.toFixed(2)}
+                        ${num(inv.openBalance.value).toFixed(2)}
                       </TableCell>
                       <TableCell>
                         <Button 
@@ -429,7 +436,7 @@ export default function B2BAdmin() {
               Total: $
               {allInvoices
                 .filter(inv => selectedInvoices.has(inv.invoice_id))
-                .reduce((sum, inv) => sum + inv.openBalance.value, 0)
+                .reduce((sum, inv) => sum + num(inv.openBalance.value), 0)
                 .toFixed(2)}
             </div>
           </div>

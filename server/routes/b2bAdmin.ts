@@ -83,8 +83,14 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
         orderNumber: inv.orderNumber,
         dueDate: toISO(inv.dueDate),
         invoiceDate: toISO(inv.invoiceDate),
-        originalBalance: inv.originalBalance,
-        openBalance: inv.openBalance,
+        originalBalance: {
+          value: parseFloat(String(inv.originalBalance?.value ?? 0)) || 0,
+          code: inv.originalBalance?.code || "AUD"
+        },
+        openBalance: {
+          value: parseFloat(String(inv.openBalance?.value ?? 0)) || 0,
+          code: inv.openBalance?.code || "AUD"
+        },
         currency: inv.originalBalance?.code || "AUD",
         customerId: inv.customerId,
         customerName: inv.customerName,

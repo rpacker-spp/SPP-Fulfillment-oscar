@@ -59,6 +59,13 @@ export default function PaymentModal({
   allOutstandingInvoices,
 }: PaymentModalProps) {
   const { toast } = useToast();
+
+  // Safely parse balance values — B2B API may return strings instead of numbers
+  const num = (v: any): number => {
+    const n = typeof v === "number" ? v : parseFloat(String(v ?? 0));
+    return isNaN(n) ? 0 : n;
+  };
+
   const [searchTerm, setSearchTerm] = useState("");
   const [searchMode, setSearchMode] = useState<"company" | "order" | "text">("text");
   const [selectedInvoices, setSelectedInvoices] = useState<Set<number>>(new Set());
@@ -78,7 +85,7 @@ export default function PaymentModal({
       
       const amounts: Record<number, string> = {};
       preloadedInvoices.forEach((inv) => {
-        amounts[inv.invoice_id] = inv.openBalance.value.toString();
+        amounts[inv.invoice_id] = num(inv.openBalance.value).toString();
       });
       setPaymentAmounts(amounts);
     }
@@ -105,7 +112,7 @@ export default function PaymentModal({
       if (!paymentAmounts[inv.invoice_id]) {
         setPaymentAmounts((prev) => ({
           ...prev,
-          [inv.invoice_id]: inv.openBalance.value.toString(),
+          [inv.invoice_id]: num(inv.openBalance.value).toString(),
         }));
       }
     }
@@ -120,7 +127,7 @@ export default function PaymentModal({
     const amounts: Record<number, string> = {};
     allOutstandingInvoices.forEach((inv) => {
       if (selectedInvoices.has(inv.invoice_id)) {
-        amounts[inv.invoice_id] = inv.openBalance.value.toString();
+        amounts[inv.invoice_id] = num(inv.openBalance.value).toString();
       }
     });
     setPaymentAmounts(amounts);
@@ -246,10 +253,10 @@ export default function PaymentModal({
                         <div className="text-xs text-muted-foreground">{inv.customerName}</div>
                       </TableCell>
                       <TableCell className="text-sm">
-                        {format(new Date(inv.dueDate), "dd/MM/yyyy")}
+                        {inv.dueDate ? format(new Date(inv.dueDate), "dd/MM/yyyy") : "—"}
                       </TableCell>
                       <TableCell className="text-right font-medium">
-                        ${inv.openBalance.value.toFixed(2)}
+                        ${num(inv.openBalance.value).toFixed(2)}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -322,7 +329,7 @@ export default function PaymentModal({
                         <div className="text-xs text-muted-foreground">Order: {inv.orderNumber}</div>
                       </TableCell>
                       <TableCell className="text-right">
-                        ${inv.openBalance.value.toFixed(2)}
+                        ${num(inv.openBalance.value).toFixed(2)}
                       </TableCell>
                       <TableCell>
                         <Input
@@ -330,7 +337,7 @@ export default function PaymentModal({
                           className="text-right"
                           value={paymentAmounts[inv.invoice_id] || ""}
                           onChange={(e) => handleAmountChange(inv.invoice_id, e.target.value)}
-                          max={inv.openBalance.value}
+                          max={num(inv.openBalance.value)}
                         />
                       </TableCell>
                     </TableRow>
@@ -339,7 +346,7 @@ export default function PaymentModal({
                     <TableRow className="bg-muted/50 font-bold">
                       <TableCell>Total Allocation</TableCell>
                       <TableCell className="text-right">
-                        ${selectedList.reduce((s, i) => s + i.openBalance.value, 0).toFixed(2)}
+                        ${selectedList.reduce((s, i) => s + num(i.openBalance.value), 0).toFixed(2)}
                       </TableCell>
                       <TableCell className="text-right text-primary text-lg">
                         ${totalAmount.toFixed(2)}
