@@ -104,9 +104,22 @@ export default function PackingSlip() {
       <style>{`
         @page {
           size: A4;
-          margin: 10mm;
+          margin: 0;
         }
         @media print {
+          /* Suppress browser date/title/URL chrome */
+          html, body {
+            margin: 0 !important;
+            padding: 0 !important;
+          }
+          /* Hide the Replit dev banner (injected as a sibling of #root in <body>) */
+          body > *:not(#root) {
+            display: none !important;
+          }
+          /* Hide the PWA install prompt */
+          .pwa-install-prompt {
+            display: none !important;
+          }
           .packing-slip-page {
             min-height: 0 !important;
             background: white !important;
@@ -121,6 +134,8 @@ export default function PackingSlip() {
             box-shadow: none !important;
             max-width: 100% !important;
             margin: 0 !important;
+            padding: 10mm !important;
+            box-sizing: border-box !important;
           }
           img {
             -webkit-print-color-adjust: exact;

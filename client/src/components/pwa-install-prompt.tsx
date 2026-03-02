@@ -194,7 +194,7 @@ export default function PWAInstallPrompt() {
   // Auto-install prompt (Chrome/Edge)
   if (showInstallPrompt && deferredPrompt && !isInstalled) {
     return (
-      <div className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:max-w-sm">
+      <div className="pwa-install-prompt fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:max-w-sm">
         <Card className="border-blue-200 bg-blue-50 dark:bg-blue-950 dark:border-blue-800 shadow-lg">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
@@ -247,7 +247,7 @@ export default function PWAInstallPrompt() {
   // Manual install instructions (iOS Safari, Desktop browsers)
   if (showManualInstructions && !isInstalled && deviceInfo) {
     return (
-      <div className="fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:max-w-sm">
+      <div className="pwa-install-prompt fixed bottom-4 left-4 right-4 z-50 md:left-auto md:right-4 md:max-w-sm">
         <Card className="border-green-200 bg-green-50 dark:bg-green-950 dark:border-green-800 shadow-lg">
           <CardContent className="p-4">
             <div className="flex items-start gap-3">
