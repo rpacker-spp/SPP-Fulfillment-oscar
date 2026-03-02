@@ -2345,3 +2345,10 @@ export const insertStatusUpdateRuleLogSchema = createInsertSchema(statusUpdateRu
 });
 export type InsertStatusUpdateRuleLog = z.infer<typeof insertStatusUpdateRuleLogSchema>;
 export type StatusUpdateRuleLog = typeof statusUpdateRuleLogs.$inferSelect;
+
+// Generic app-level key-value config store
+export const appConfig = pgTable("app_config", {
+  key: text("key").primaryKey(),
+  value: text("value").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});

@@ -24,6 +24,7 @@ import { launchBrowser, markChromiumPrewarmed } from './services/chromium-manage
 import { validateBigCommerceCredentials } from './services/bigcommerce-config';
 import { initializeDefaultQuoteRules } from './init-quote-rules';
 import { statusUpdateRulesProcessor, initializeDefaultRules as initializeStatusUpdateRules } from './services/status-update-rules-engine';
+import { initDeployCounter } from './services/version';
 
 // Store background sync intervals for cleanup
 const backgroundIntervals: NodeJS.Timeout[] = [];
@@ -189,6 +190,11 @@ async function initializeBackgroundSync(): Promise<void> {
  * Uses static imports to ensure esbuild doesn't tree-shake in production
  */
 export async function bootstrapBackgroundServices(): Promise<void> {
+  // Initialise deploy counter early so getVersion() has the correct minor
+  await initDeployCounter().catch(err =>
+    console.warn('⚠️ [Version] Deploy counter init failed:', err.message)
+  );
+
   console.log('');
   console.log('═══════════════════════════════════════════════════════════════');
   console.log('  🚀 STARTING BACKGROUND SERVICES');

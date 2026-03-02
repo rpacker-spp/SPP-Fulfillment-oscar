@@ -171,6 +171,7 @@ import {
   statusUpdateRuleLogs,
   type StatusUpdateRuleLog,
   type InsertStatusUpdateRuleLog,
+  appConfig,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull, not } from "drizzle-orm";
@@ -561,6 +562,8 @@ export interface IStorage {
   updateStatusUpdateRule(id: number, updates: Partial<InsertStatusUpdateRule>): Promise<StatusUpdateRule>;
   createStatusUpdateRuleLog(log: InsertStatusUpdateRuleLog): Promise<StatusUpdateRuleLog>;
   getStatusUpdateRuleLogs(filters?: { ruleId?: number; orderId?: string; limit?: number }): Promise<StatusUpdateRuleLog[]>;
+  getAppConfig(key: string): Promise<string | null>;
+  setAppConfig(key: string, value: string): Promise<void>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4062,6 +4065,25 @@ export class DatabaseStorage implements IStorage {
     }
 
     return query;
+  }
+
+  async getAppConfig(key: string): Promise<string | null> {
+    const rows = await db
+      .select()
+      .from(appConfig)
+      .where(eq(appConfig.key, key))
+      .limit(1);
+    return rows[0]?.value ?? null;
+  }
+
+  async setAppConfig(key: string, value: string): Promise<void> {
+    await db
+      .insert(appConfig)
+      .values({ key, value, updatedAt: new Date() })
+      .onConflictDoUpdate({
+        target: appConfig.key,
+        set: { value, updatedAt: new Date() },
+      });
   }
 }
 

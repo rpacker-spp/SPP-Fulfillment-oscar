@@ -4,37 +4,72 @@ import { execSync } from 'child_process';
 
 let cachedVersion: string | null = null;
 let cachedBuildId: string | null = null;
+let cachedMinor: number | null = null;
 
-export function getVersion(): string {
-  if (cachedVersion) return cachedVersion;
-
-  // Read base version prefix from VERSION file (e.g. "1.1")
-  let baseVersion = '1.1';
+function getMajor(): number {
   try {
     const versionPath = path.join(process.cwd(), 'VERSION');
     if (fs.existsSync(versionPath)) {
       const raw = fs.readFileSync(versionPath, 'utf-8').trim();
-      // Use only major.minor (first two segments) as the stable prefix
-      const parts = raw.split('.');
-      baseVersion = parts.slice(0, 2).join('.');
+      const major = parseInt(raw.split('.')[0], 10);
+      if (!isNaN(major)) return major;
     }
-  } catch (error) {
-    console.warn('Failed to read VERSION file:', error);
+  } catch {
+    // ignore
   }
+  return 1;
+}
 
-  // Use git commit count as the auto-incrementing patch number
-  let patch = '0';
+function getGitPatch(): string {
   try {
-    patch = execSync('git rev-list --count HEAD', {
+    return execSync('git rev-list --count HEAD', {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
   } catch {
-    // Fallback: use deployment timestamp segment
-    patch = String(Math.floor(Date.now() / 1000) % 100000);
+    return String(Math.floor(Date.now() / 1000) % 100000);
   }
+}
 
-  cachedVersion = `${baseVersion}.${patch}`;
+/**
+ * Called once at startup by bootstrapBackgroundServices().
+ * In production: reads deploy_count from DB, increments it, saves it back.
+ * In development: reads deploy_count from DB but does NOT increment.
+ */
+export async function initDeployCounter(): Promise<void> {
+  try {
+    const { storage } = await import('../storage');
+    const isProduction = process.env.NODE_ENV === 'production';
+
+    const raw = await storage.getAppConfig('deploy_count');
+    let count = raw ? parseInt(raw, 10) : 0;
+    if (isNaN(count)) count = 0;
+
+    if (isProduction) {
+      count += 1;
+      await storage.setAppConfig('deploy_count', String(count));
+      console.log(`🔢 [Version] Production deploy #${count} — version will be ${getMajor()}.${count}.${getGitPatch()}`);
+    } else {
+      console.log(`🔢 [Version] Development mode — deploy counter is ${count} (not incrementing)`);
+    }
+
+    cachedMinor = count;
+    // Reset cachedVersion so getVersion() recomputes with the new minor
+    cachedVersion = null;
+  } catch (error: any) {
+    console.warn(`⚠️ [Version] Could not initialise deploy counter: ${error.message}`);
+    // fallback: minor stays null, getVersion() will show "dev"
+  }
+}
+
+export function getVersion(): string {
+  if (cachedVersion) return cachedVersion;
+
+  const major = getMajor();
+  const minor = cachedMinor !== null ? String(cachedMinor) : 'dev';
+  const patch = getGitPatch();
+
+  cachedVersion = `${major}.${minor}.${patch}`;
   return cachedVersion;
 }
 
@@ -42,15 +77,13 @@ export function getBuildId(): string {
   if (cachedBuildId) return cachedBuildId;
 
   try {
-    // Try to get git commit hash
     const gitHash = execSync('git rev-parse --short HEAD', {
       encoding: 'utf-8',
       stdio: ['pipe', 'pipe', 'pipe'],
     }).trim();
     cachedBuildId = gitHash;
     return cachedBuildId;
-  } catch (error) {
-    // Fallback to environment variable or deployment timestamp
+  } catch {
     cachedBuildId = process.env.BUILD_ID || `deploy-${Math.floor(Date.now() / 1000)}`;
     return cachedBuildId;
   }
