@@ -49,7 +49,10 @@ import {
   CreditCard,
   CheckCircle2,
   X,
-  Search
+  Search,
+  ChevronUp,
+  ChevronDown,
+  ChevronsUpDown
 } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { useToast } from "@/hooks/use-toast";
@@ -132,6 +135,25 @@ export default function B2BAdmin() {
   const [searchQuery, setSearchQuery] = useState("");
   const [searchStatusFilter, setSearchStatusFilter] = useState("all");
 
+  const [sortColumn, setSortColumn] = useState<string>("dueDate");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+
+  const handleSort = (col: string) => {
+    if (col === sortColumn) {
+      setSortDir(d => d === "asc" ? "desc" : "asc");
+    } else {
+      setSortColumn(col);
+      setSortDir("asc");
+    }
+  };
+
+  const SortIcon = ({ col }: { col: string }) => {
+    if (col !== sortColumn) return <ChevronsUpDown className="inline ml-1 h-3 w-3 text-muted-foreground/50" />;
+    return sortDir === "asc"
+      ? <ChevronUp className="inline ml-1 h-3 w-3" />
+      : <ChevronDown className="inline ml-1 h-3 w-3" />;
+  };
+
   const { data: companyGroups = [], isLoading, isError, refetch } = useQuery<CompanyGroup[]>({
     queryKey: ["/api/b2b-admin/invoices/outstanding"],
   });
@@ -190,6 +212,58 @@ export default function B2BAdmin() {
   const selectedCompany = useMemo(() => {
     return companyGroups.find(g => g.company_id === selectedCompanyId) || null;
   }, [companyGroups, selectedCompanyId]);
+
+  const sortedInvoices = useMemo(() => {
+    if (!selectedCompany) return [];
+    const invoices = [...selectedCompany.invoices];
+
+    const dateVal = (s: string | null) => s ? new Date(s).getTime() : null;
+
+    invoices.sort((a, b) => {
+      let aVal: any;
+      let bVal: any;
+
+      switch (sortColumn) {
+        case "orderNumber":
+          aVal = a.orderNumber;
+          bVal = b.orderNumber;
+          break;
+        case "invoiceNumber":
+          aVal = a.invoiceNumber;
+          bVal = b.invoiceNumber;
+          break;
+        case "invoiceDate":
+          aVal = dateVal(a.invoiceDate);
+          bVal = dateVal(b.invoiceDate);
+          break;
+        case "dueDate":
+          aVal = dateVal(a.dueDate);
+          bVal = dateVal(b.dueDate);
+          break;
+        case "total":
+          aVal = num(a.originalBalance.value);
+          bVal = num(b.originalBalance.value);
+          break;
+        case "outstanding":
+          aVal = num(a.openBalance.value);
+          bVal = num(b.openBalance.value);
+          break;
+        default:
+          return 0;
+      }
+
+      if (aVal === null && bVal === null) return 0;
+      if (aVal === null) return 1;
+      if (bVal === null) return -1;
+
+      if (typeof aVal === "string") {
+        return sortDir === "asc" ? aVal.localeCompare(bVal) : bVal.localeCompare(aVal);
+      }
+      return sortDir === "asc" ? aVal - bVal : bVal - aVal;
+    });
+
+    return invoices;
+  }, [selectedCompany, sortColumn, sortDir]);
 
   const topCompanies = useMemo(() => {
     const cutoffDate = companyPeriodDays === 0
@@ -553,6 +627,8 @@ export default function B2BAdmin() {
                       onClick={() => {
                         setSelectedCompanyId(group.company_id);
                         setSelectedInvoices(new Set());
+                        setSortColumn("dueDate");
+                        setSortDir("asc");
                       }}
                     >
                       <div className={`font-medium truncate text-sm ${hasOverdue ? "text-destructive" : ""}`}>
@@ -607,18 +683,36 @@ export default function B2BAdmin() {
                     <TableHeader>
                       <TableRow>
                         <TableHead className="w-[40px]"></TableHead>
-                        <TableHead className="font-semibold">Order #</TableHead>
-                        <TableHead className="text-muted-foreground text-xs">Invoice #</TableHead>
-                        <TableHead>Invoice Date</TableHead>
-                        <TableHead>Due Date</TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none font-semibold hover:text-foreground"
+                          onClick={() => handleSort("orderNumber")}
+                        >Order # <SortIcon col="orderNumber" /></TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none text-muted-foreground text-xs hover:text-foreground"
+                          onClick={() => handleSort("invoiceNumber")}
+                        >Invoice # <SortIcon col="invoiceNumber" /></TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none hover:text-foreground"
+                          onClick={() => handleSort("invoiceDate")}
+                        >Invoice Date <SortIcon col="invoiceDate" /></TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none hover:text-foreground"
+                          onClick={() => handleSort("dueDate")}
+                        >Due Date <SortIcon col="dueDate" /></TableHead>
                         <TableHead>Shipping Status</TableHead>
-                        <TableHead className="text-right">Total</TableHead>
-                        <TableHead className="text-right">Outstanding</TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none text-right hover:text-foreground"
+                          onClick={() => handleSort("total")}
+                        >Total <SortIcon col="total" /></TableHead>
+                        <TableHead
+                          className="cursor-pointer select-none text-right hover:text-foreground"
+                          onClick={() => handleSort("outstanding")}
+                        >Outstanding <SortIcon col="outstanding" /></TableHead>
                         <TableHead className="w-[70px]"></TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
-                      {selectedCompany.invoices.map(inv => (
+                      {sortedInvoices.map(inv => (
                         <TableRow
                           key={inv.invoice_id}
                           className={isOverdue(inv.dueDate) ? "bg-destructive/5" : ""}
