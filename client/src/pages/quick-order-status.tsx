@@ -62,7 +62,6 @@ const STATUS_CONFIG: Record<ScanStatus, StatusConfig> = {
 };
 
 const MAX_HISTORY = 10;
-const MODAL_DURATION_MS = 3000;
 
 function resolveStatus(logs: FulfillmentLog[]): ScanStatus {
   if (!logs || logs.length === 0) return "not_found";
@@ -79,6 +78,7 @@ export default function QuickOrderStatus() {
   const [overlay, setOverlay] = useState<{ orderId: string; status: ScanStatus } | null>(null);
   const [history, setHistory] = useState<ScanHistoryEntry[]>([]);
   const [isChecking, setIsChecking] = useState(false);
+  const [duration, setDuration] = useState(3);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -110,8 +110,8 @@ export default function QuickOrderStatus() {
       setOverlay(null);
       dismissTimerRef.current = null;
       focusInput();
-    }, MODAL_DURATION_MS);
-  }, [focusInput]);
+    }, duration * 1000);
+  }, [focusInput, duration]);
 
   const handleScan = useCallback(async (raw: string) => {
     const orderId = raw.trim();
@@ -194,6 +194,23 @@ export default function QuickOrderStatus() {
           </div>
         </CardContent>
       </Card>
+
+      <div className="flex items-center gap-3 mb-6">
+        <span className="text-sm text-muted-foreground whitespace-nowrap">Result display time:</span>
+        <div className="flex gap-1">
+          {[1, 2, 3, 4, 5].map(s => (
+            <Button
+              key={s}
+              size="sm"
+              variant={duration === s ? "default" : "outline"}
+              className="w-10 px-0"
+              onClick={() => setDuration(s)}
+            >
+              {s}s
+            </Button>
+          ))}
+        </div>
+      </div>
 
       {history.length > 0 && (
         <Card>
