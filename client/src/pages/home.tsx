@@ -36,6 +36,8 @@ export default function Home() {
     userProfile?.permissions?.includes('admin.users.manage');
   const isKioskOnly = userProfile?.permissions?.includes('click_collect.kiosk_only') && 
     !userProfile?.permissions?.includes('orders.view');
+  const canAccessB2BAdmin = userProfile?.role === 'admin' || 
+    userProfile?.permissions?.includes('b2b.admin.view');
   
   // Fetch Click & Collect stats
   const { data: clickCollectStats } = useQuery<{
@@ -258,6 +260,22 @@ export default function Home() {
               </Card>
             </Link>
 
+            {canAccessB2BAdmin && (
+              <Link href="/b2b-admin">
+                <Card className="cursor-pointer hover:shadow-lg transition-shadow touch-target">
+                  <CardContent className="p-8 text-center">
+                    <Shield className="h-12 w-12 text-indigo-600 mb-4 mx-auto" />
+                    <h3 className="font-semibold text-secondary mb-2 text-2xl">
+                      B2B Admin
+                    </h3>
+                    <p className="text-secondary/70 text-base">
+                      Manage B2B invoices, record offline payments, and track outstanding balances
+                    </p>
+                  </CardContent>
+                </Card>
+              </Link>
+            )}
+
             <SlideIn direction="up" delay={600}>
               <Link href="/click-collect">
                 <HoverLift intensity="medium">
@@ -471,19 +489,21 @@ export default function Home() {
             </Card>
           </Link>
 
-          <Link href="/dashboard">
-            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
-              <CardContent className="p-6 text-center flex flex-col h-full">
-                <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
-                <h3 className="text-xl font-semibold text-secondary mb-2">
-                  Team Performance
-                </h3>
-                <p className="text-secondary/70 text-sm flex-1">
-                  View team performance metrics, streaks, and warehouse collaboration analytics
-                </p>
-              </CardContent>
-            </Card>
-          </Link>
+          {canAccessB2BAdmin && (
+            <Link href="/b2b-admin">
+              <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full border-indigo-100">
+                <CardContent className="p-6 text-center flex flex-col h-full">
+                  <Shield className="h-12 w-12 text-indigo-600 mb-4 mx-auto" />
+                  <h3 className="text-xl font-semibold text-secondary mb-2">
+                    B2B Admin
+                  </h3>
+                  <p className="text-secondary/70 text-sm flex-1">
+                    Manage B2B invoices, record offline payments, and track outstanding balances
+                  </p>
+                </CardContent>
+              </Card>
+            </Link>
+          )}
 
           <Link href="/b2b-quotes">
             <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
@@ -508,6 +528,20 @@ export default function Home() {
                 </h3>
                 <p className="text-secondary/70 text-sm flex-1">
                   Generate and manage PDF invoices for BigCommerce orders
+                </p>
+              </CardContent>
+            </Card>
+          </Link>
+
+          <Link href="/dashboard">
+            <Card className="cursor-pointer hover:shadow-lg transition-shadow h-full">
+              <CardContent className="p-6 text-center flex flex-col h-full">
+                <BarChart3 className="h-12 w-12 text-primary mb-4 mx-auto" />
+                <h3 className="text-xl font-semibold text-secondary mb-2">
+                  Team Performance
+                </h3>
+                <p className="text-secondary/70 text-sm flex-1">
+                  View team performance metrics, streaks, and warehouse collaboration analytics
                 </p>
               </CardContent>
             </Card>
