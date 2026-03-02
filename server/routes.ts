@@ -3030,7 +3030,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
               name: product.name,
               sku: product.sku,
               binPickingNumber: product.binPickingNumber || '',
-              price: product.price?.toString() || '0'
+              price: product.price?.toString() || '0',
+              images: product.images || []
             };
           }
         }
@@ -3049,7 +3050,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 name: product.name,
                 sku: product.sku,
                 binPickingNumber: product.binPickingNumber || '',
-                price: product.price?.toString() || '0'
+                price: product.price?.toString() || '0',
+                images: product.images || []
               };
             }
           } catch (err) {
