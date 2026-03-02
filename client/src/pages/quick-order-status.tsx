@@ -2,8 +2,9 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useTitle } from "@/hooks/useTitle";
-import ScannerInput from "@/components/scanner-input";
 import { CheckCircle2, AlertCircle, XCircle, X, ScanLine } from "lucide-react";
 import { format } from "date-fns";
 import type { FulfillmentLog } from "@shared/schema";
@@ -20,7 +21,6 @@ interface StatusConfig {
   label: string;
   bgClass: string;
   textClass: string;
-  borderClass: string;
   Icon: React.ComponentType<{ className?: string }>;
   badgeVariant: "default" | "secondary" | "destructive" | "outline";
   badgeClass: string;
@@ -31,7 +31,6 @@ const STATUS_CONFIG: Record<ScanStatus, StatusConfig> = {
     label: "Complete",
     bgClass: "bg-green-500",
     textClass: "text-white",
-    borderClass: "border-green-600",
     Icon: CheckCircle2,
     badgeVariant: "default",
     badgeClass: "bg-green-600 hover:bg-green-700 text-white",
@@ -40,7 +39,6 @@ const STATUS_CONFIG: Record<ScanStatus, StatusConfig> = {
     label: "Partial",
     bgClass: "bg-amber-500",
     textClass: "text-white",
-    borderClass: "border-amber-600",
     Icon: AlertCircle,
     badgeVariant: "default",
     badgeClass: "bg-amber-500 hover:bg-amber-600 text-white",
@@ -49,7 +47,6 @@ const STATUS_CONFIG: Record<ScanStatus, StatusConfig> = {
     label: "Not Scanned",
     bgClass: "bg-red-500",
     textClass: "text-white",
-    borderClass: "border-red-600",
     Icon: XCircle,
     badgeVariant: "destructive",
     badgeClass: "",
@@ -58,7 +55,6 @@ const STATUS_CONFIG: Record<ScanStatus, StatusConfig> = {
     label: "Error",
     bgClass: "bg-red-500",
     textClass: "text-white",
-    borderClass: "border-red-600",
     Icon: XCircle,
     badgeVariant: "destructive",
     badgeClass: "",
@@ -79,11 +75,24 @@ function resolveStatus(logs: FulfillmentLog[]): ScanStatus {
 export default function QuickOrderStatus() {
   useTitle("Quick Order Status");
 
+  const [inputValue, setInputValue] = useState("");
   const [overlay, setOverlay] = useState<{ orderId: string; status: ScanStatus } | null>(null);
   const [history, setHistory] = useState<ScanHistoryEntry[]>([]);
   const [isChecking, setIsChecking] = useState(false);
+
+  const inputRef = useRef<HTMLInputElement>(null);
   const dismissTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scannerResetRef = useRef<(() => void) | null>(null);
+
+  const focusInput = useCallback(() => {
+    setTimeout(() => inputRef.current?.focus(), 50);
+  }, []);
+
+  useEffect(() => {
+    focusInput();
+    return () => {
+      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
+    };
+  }, []);
 
   const clearOverlay = useCallback(() => {
     if (dismissTimerRef.current) {
@@ -91,7 +100,8 @@ export default function QuickOrderStatus() {
       dismissTimerRef.current = null;
     }
     setOverlay(null);
-  }, []);
+    focusInput();
+  }, [focusInput]);
 
   const showOverlay = useCallback((orderId: string, status: ScanStatus) => {
     if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
@@ -99,19 +109,15 @@ export default function QuickOrderStatus() {
     dismissTimerRef.current = setTimeout(() => {
       setOverlay(null);
       dismissTimerRef.current = null;
+      focusInput();
     }, MODAL_DURATION_MS);
-  }, []);
-
-  useEffect(() => {
-    return () => {
-      if (dismissTimerRef.current) clearTimeout(dismissTimerRef.current);
-    };
-  }, []);
+  }, [focusInput]);
 
   const handleScan = useCallback(async (raw: string) => {
     const orderId = raw.trim();
     if (!orderId || isChecking) return;
 
+    setInputValue("");
     setIsChecking(true);
     try {
       const res = await fetch(`/api/fulfillment-logs/order/${encodeURIComponent(orderId)}`);
@@ -140,32 +146,52 @@ export default function QuickOrderStatus() {
     }
   }, [isChecking, showOverlay]);
 
+  const handleKeyDown = useCallback((e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter" && inputValue.trim()) {
+      handleScan(inputValue);
+    }
+  }, [inputValue, handleScan]);
+
   const cfg = overlay ? STATUS_CONFIG[overlay.status] : null;
 
   return (
-    <div className="max-w-2xl mx-auto py-6 px-4 relative">
+    <div className="max-w-2xl mx-auto py-6 px-4">
       <div className="mb-6">
         <div className="flex items-center gap-3 mb-1">
           <ScanLine className="h-6 w-6 text-violet-600" />
           <h1 className="text-2xl font-bold text-foreground">Quick Order Status</h1>
         </div>
         <p className="text-muted-foreground text-sm ml-9">
-          Scan an order barcode to instantly check its fulfilment status
+          Scan or type an order number to instantly check its fulfilment status
         </p>
       </div>
 
       <Card className="mb-6">
         <CardContent className="p-6">
-          <ScannerInput
-            onScanSuccess={handleScan}
-            placeholder={isChecking ? "Checking…" : "Ready to scan order"}
-            autoSearch={true}
-          />
-          {isChecking && (
-            <p className="text-center text-sm text-muted-foreground mt-3 animate-pulse">
-              Looking up order…
+          <div className="space-y-2">
+            <Label htmlFor="order-input" className="text-sm font-medium">
+              Order Number
+            </Label>
+            <Input
+              id="order-input"
+              ref={inputRef}
+              value={inputValue}
+              onChange={e => setInputValue(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Scan barcode or type order number, then press Enter"
+              className="text-base h-12"
+              disabled={isChecking}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+            />
+            <p className="text-xs text-muted-foreground">
+              {isChecking
+                ? "Looking up order…"
+                : "Barcode scanners submit automatically. Press Enter to search manually."}
             </p>
-          )}
+          </div>
         </CardContent>
       </Card>
 
