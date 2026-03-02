@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Card,
@@ -52,7 +52,8 @@ import {
   Search,
   ChevronUp,
   ChevronDown,
-  ChevronsUpDown
+  ChevronsUpDown,
+  Loader2
 } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { useToast } from "@/hooks/use-toast";
@@ -138,6 +139,9 @@ export default function B2BAdmin() {
   const [sortColumn, setSortColumn] = useState<string>("dueDate");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
 
+  const [liveStatusMap, setLiveStatusMap] = useState<Record<string, string | null>>({});
+  const [liveStatusLoading, setLiveStatusLoading] = useState(false);
+
   const handleSort = (col: string) => {
     if (col === sortColumn) {
       setSortDir(d => d === "asc" ? "desc" : "asc");
@@ -212,6 +216,23 @@ export default function B2BAdmin() {
   const selectedCompany = useMemo(() => {
     return companyGroups.find(g => g.company_id === selectedCompanyId) || null;
   }, [companyGroups, selectedCompanyId]);
+
+  useEffect(() => {
+    if (!selectedCompanyId || !selectedCompany) {
+      setLiveStatusMap({});
+      return;
+    }
+    const orderNumbers = selectedCompany.invoices.map(inv => inv.orderNumber).filter(Boolean);
+    if (orderNumbers.length === 0) return;
+
+    setLiveStatusMap({});
+    setLiveStatusLoading(true);
+    fetch(`/api/b2b-admin/live-order-statuses?orderNumbers=${orderNumbers.join(",")}`)
+      .then(r => r.ok ? r.json() : Promise.reject(r.status))
+      .then(data => setLiveStatusMap(data))
+      .catch(() => {})
+      .finally(() => setLiveStatusLoading(false));
+  }, [selectedCompanyId]);
 
   const sortedInvoices = useMemo(() => {
     if (!selectedCompany) return [];
@@ -523,10 +544,9 @@ export default function B2BAdmin() {
                             )}
                           </TableCell>
                           <TableCell>
-                            {inv.bcOrderStatus
-                              ? <span className="text-xs text-muted-foreground">{inv.bcOrderStatus}</span>
-                              : <span className="text-xs text-muted-foreground">—</span>
-                            }
+                            <span className="text-xs text-muted-foreground">
+                              {inv.bcOrderStatus ?? "—"}
+                            </span>
                           </TableCell>
                           <TableCell className="text-xs text-muted-foreground">{inv.invoiceNumber}</TableCell>
                           <TableCell className="text-sm">
@@ -737,10 +757,13 @@ export default function B2BAdmin() {
                             </div>
                           </TableCell>
                           <TableCell>
-                            {inv.bcOrderStatus
-                              ? <span className="text-xs text-muted-foreground">{inv.bcOrderStatus}</span>
-                              : <span className="text-xs text-muted-foreground">—</span>
-                            }
+                            {liveStatusLoading ? (
+                              <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
+                            ) : (
+                              <span className="text-xs text-muted-foreground">
+                                {(liveStatusMap[inv.orderNumber] ?? inv.bcOrderStatus) || "—"}
+                              </span>
+                            )}
                           </TableCell>
                           <TableCell className="text-right text-sm">${num(inv.originalBalance.value).toFixed(2)}</TableCell>
                           <TableCell className="text-right font-semibold">

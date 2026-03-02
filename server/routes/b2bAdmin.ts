@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isAuthenticated } from "../replitAuth";
 import { requirePermission } from "../middleware/permissions";
 import { listInvoices, getInvoice, createOfflinePayment, sendInvoiceMail, getPayments } from "../services/bigcommerceB2BInvoices";
-import { getOrder, updateOrderStatus } from "../services/bigcommerceOrders";
+import { getOrder, getOrderByNumber, updateOrderStatus } from "../services/bigcommerceOrders";
 import { z } from "zod";
 import { db } from "../db";
 import { orders } from "../../shared/schema";
@@ -371,6 +371,39 @@ router.get("/volume", isAuthenticated, requirePermission('b2b.admin.view'), asyn
     res.json({ current30d, previous30d, percentChange, chartData });
   } catch (error: any) {
     console.error("Error fetching B2B volume:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * GET /api/b2b-admin/live-order-statuses?orderNumbers=123,456,...
+ * Fetches live order status labels directly from BigCommerce API (not local DB).
+ * Returns { [orderNumber]: statusLabel | null }
+ */
+router.get("/live-order-statuses", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
+  try {
+    const raw = req.query.orderNumbers as string;
+    if (!raw) return res.json({});
+
+    const orderNumbers = raw.split(",").map(s => s.trim()).filter(Boolean);
+    if (orderNumbers.length === 0) return res.json({});
+
+    const results = await Promise.all(
+      orderNumbers.map(async (num) => {
+        try {
+          const order = await getOrderByNumber(num);
+          return { num, status: order?.status ?? null };
+        } catch {
+          return { num, status: null };
+        }
+      })
+    );
+
+    const map: Record<string, string | null> = {};
+    for (const r of results) map[r.num] = r.status;
+    res.json(map);
+  } catch (error: any) {
+    console.error("Error fetching live order statuses:", error);
     res.status(500).json({ message: error.message || "Internal server error" });
   }
 });
