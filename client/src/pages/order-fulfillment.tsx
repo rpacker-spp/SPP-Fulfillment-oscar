@@ -1218,12 +1218,16 @@ export default function OrderFulfillment() {
                   <div className="my-1 h-px bg-gray-200" />
 
                   {/* Packing Slip */}
-                  <DropdownMenuItem
-                    onClick={() => window.open(`/packing-slip/${orderId}`, '_blank')}
-                    className="text-blue-600"
-                  >
-                    <Printer size={16} className="mr-2" />
-                    Print Packing Slip
+                  <DropdownMenuItem asChild className="text-blue-600 cursor-pointer">
+                    <a
+                      href={`/packing-slip/${orderId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center w-full"
+                    >
+                      <Printer size={16} className="mr-2" />
+                      Print Packing Slip
+                    </a>
                   </DropdownMenuItem>
                   
                   {/* Separator */}
