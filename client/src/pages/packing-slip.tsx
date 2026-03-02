@@ -120,6 +120,10 @@ export default function PackingSlip() {
           .pwa-install-prompt {
             display: none !important;
           }
+          /* Hide the version indicator */
+          [data-testid="version-indicator"] {
+            display: none !important;
+          }
           .packing-slip-page {
             min-height: 0 !important;
             background: white !important;
