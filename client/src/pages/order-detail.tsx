@@ -603,6 +603,9 @@ export default function OrderDetail() {
                   <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Product (SKU)
                   </th>
+                  <th className="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Description
+                  </th>
                   <th className="px-4 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Bin Location
                   </th>
@@ -641,6 +644,14 @@ export default function OrderDetail() {
                     <tr key={item.sku} className="hover:bg-gray-50">
                       <td className="px-4 py-4 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">{item.sku}</div>
+                      </td>
+                      <td className="px-4 py-4">
+                        <div
+                          className="text-sm text-gray-700 max-w-xs truncate"
+                          title={orderItem?.name || ''}
+                        >
+                          {orderItem?.name || <span className="text-gray-400">—</span>}
+                        </div>
                       </td>
                       <td className="px-4 py-4 whitespace-nowrap text-center">
                         <span className="text-sm font-semibold text-purple-600">
