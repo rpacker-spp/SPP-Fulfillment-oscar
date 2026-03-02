@@ -55,6 +55,7 @@ import ClickCollectKiosk from "@/pages/click-collect-kiosk";
 import ClickCollectSettings from "@/pages/click-collect-settings";
 import StatusUpdateRules from "@/pages/status-update-rules";
 import QuickOrderStatus from "@/pages/quick-order-status";
+import PackingSlip from "@/pages/packing-slip";
 import PWAInstallPrompt from "@/components/pwa-install-prompt";
 import OfflineIndicator from "@/components/offline-indicator";
 import AppUpdatePrompt from "@/components/app-update-prompt";
@@ -93,6 +94,9 @@ function Router() {
       </Route>
       <Route path="/order/:orderId">
         <ProtectedRoute><OrderFulfillment /></ProtectedRoute>
+      </Route>
+      <Route path="/packing-slip/:orderId">
+        <ProtectedRoute><PackingSlip /></ProtectedRoute>
       </Route>
       <Route path="/history">
         <ProtectedRoute><OrderHistory /></ProtectedRoute>

@@ -31,7 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
-import { Package, CheckCircle, MoreVertical, AlertTriangle, X, RefreshCw, Trash2, ChevronRight } from "lucide-react";
+import { Package, CheckCircle, MoreVertical, AlertTriangle, X, RefreshCw, Trash2, ChevronRight, Printer } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -1212,6 +1212,18 @@ export default function OrderFulfillment() {
                   >
                     <Trash2 size={16} className="mr-2" />
                     Delete Order
+                  </DropdownMenuItem>
+
+                  {/* Separator */}
+                  <div className="my-1 h-px bg-gray-200" />
+
+                  {/* Packing Slip */}
+                  <DropdownMenuItem
+                    onClick={() => window.open(`/packing-slip/${orderId}`, '_blank')}
+                    className="text-blue-600"
+                  >
+                    <Printer size={16} className="mr-2" />
+                    Print Packing Slip
                   </DropdownMenuItem>
                   
                   {/* Separator */}
