@@ -1,6 +1,10 @@
 import { storage } from '../storage';
 import type { StatusUpdateRule } from '@shared/schema';
 
+// Tracks webhook order+rule combinations currently being processed to prevent
+// duplicate updates when BigCommerce fires multiple webhook events for the same order
+const processingWebhookOrders = new Set<string>();
+
 const BC_STATUS_MAP: Record<string, number> = {
   'Incomplete': 0,
   'Pending': 1,
@@ -451,6 +455,7 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
     const orderCreatedDate = new Date(order.date_created);
 
     for (const rule of webhookRules) {
+      const inFlightKey = `${rule.id}:${orderId}`;
       try {
         if (orderCreatedDate < new Date(todayAEST.getTime() - 11 * 3600000)) {
           continue;
@@ -469,8 +474,18 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
         const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 1 });
         if (existingLogs.length > 0 && existingLogs[0].success) continue;
 
+        // Guard against concurrent webhook events for the same order+rule
+        if (processingWebhookOrders.has(inFlightKey)) {
+          console.warn(`⚠️ [Status Rules] Webhook rule "${rule.name}" for order ${orderId}: skipping duplicate concurrent webhook`);
+          continue;
+        }
+        processingWebhookOrders.add(inFlightKey);
+
         const targetStatusId = BC_STATUS_MAP[rule.targetStatus];
-        if (targetStatusId === undefined) continue;
+        if (targetStatusId === undefined) {
+          processingWebhookOrders.delete(inFlightKey);
+          continue;
+        }
 
         console.log(`📝 [Status Rules] Webhook rule "${rule.name}" applying to order ${orderId}: ${rule.sourceStatus} → ${rule.targetStatus}`);
 
@@ -502,7 +517,9 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
         });
 
         console.log(`✅ [Status Rules] Webhook rule "${rule.name}" applied to order ${orderId}`);
+        processingWebhookOrders.delete(inFlightKey);
       } catch (ruleError: any) {
+        processingWebhookOrders.delete(inFlightKey);
         console.error(`❌ [Status Rules] Webhook rule "${rule.name}" failed for order ${orderId}:`, ruleError.message);
 
         await storage.createStatusUpdateRuleLog({
@@ -596,6 +613,22 @@ export async function initializeDefaultRules(): Promise<void> {
 class StatusUpdateRulesProcessor {
   private interval: NodeJS.Timeout | null = null;
   private isRunning = false;
+  private isEvaluating = false;
+
+  private async runEvaluation(context: string) {
+    if (this.isEvaluating) {
+      console.warn(`⚠️ [Status Rules] ${context}: skipping — previous evaluation still in progress`);
+      return;
+    }
+    this.isEvaluating = true;
+    try {
+      await evaluateScheduledRules();
+    } catch (error) {
+      console.error(`❌ [Status Rules] ${context} evaluation failed:`, error);
+    } finally {
+      this.isEvaluating = false;
+    }
+  }
 
   start() {
     if (this.isRunning) return;
@@ -604,15 +637,11 @@ class StatusUpdateRulesProcessor {
     console.log('🚀 [Status Rules] Starting Status Update Rules Processor (15-minute interval)');
 
     this.interval = setInterval(() => {
-      evaluateScheduledRules().catch(error => {
-        console.error('❌ [Status Rules] Scheduled evaluation failed:', error);
-      });
+      this.runEvaluation('Scheduled interval');
     }, 15 * 60 * 1000);
 
     setTimeout(() => {
-      evaluateScheduledRules().catch(error => {
-        console.error('❌ [Status Rules] Initial evaluation failed:', error);
-      });
+      this.runEvaluation('Initial startup');
     }, 60000);
   }
 
