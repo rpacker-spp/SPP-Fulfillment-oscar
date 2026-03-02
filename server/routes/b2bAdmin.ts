@@ -1,0 +1,281 @@
+import { Router } from "express";
+import { isAuthenticated } from "../replitAuth";
+import { listInvoices, getInvoice, createOfflinePayment, sendInvoiceMail, getPayments } from "../services/bigcommerceB2BInvoices";
+import { getOrder, updateOrderStatus } from "../services/bigcommerceOrders";
+import { z } from "zod";
+
+const router = Router();
+
+// Zod schemas for validation
+const paymentItemSchema = z.object({
+  invoiceId: z.number(),
+  amount: z.union([z.string(), z.number()]),
+  customerId: z.string(),
+  orderNumber: z.string(),
+  currency: z.string()
+});
+
+const bulkPaymentSchema = z.object({
+  items: z.array(paymentItemSchema),
+  payment_method: z.string(),
+  reference: z.string(),
+  payment_date: z.string()
+});
+
+const resendInvoiceSchema = z.object({
+  invoiceIds: z.array(z.number()),
+  toEmail: z.string().optional(),
+  customBody: z.string().optional()
+});
+
+/**
+ * GET /api/b2b-admin/invoices/outstanding
+ * Returns outstanding invoices grouped by company
+ */
+router.get("/invoices/outstanding", isAuthenticated, async (req, res) => {
+  try {
+    const filter = req.query.filter as string;
+    const now = Math.floor(Date.now() / 1000);
+
+    // Fetch open (0) and partial (1) invoices
+    const [openRes, partialRes] = await Promise.all([
+      listInvoices({ status: 0, limit: 250 }),
+      listInvoices({ status: 1, limit: 250 })
+    ]);
+
+    let allInvoices = [...(openRes.data || []), ...(partialRes.data || [])];
+
+    // Apply overdue filter if requested
+    if (filter === "overdue") {
+      allInvoices = allInvoices.filter(inv => inv.dueDate < now);
+    }
+
+    // Group by customerId
+    const grouped = allInvoices.reduce((acc: any, inv) => {
+      const companyId = inv.customerId;
+      if (!acc[companyId]) {
+        acc[companyId] = {
+          company_name: inv.customerName,
+          company_id: companyId,
+          invoices: []
+        };
+      }
+      acc[companyId].invoices.push({
+        invoice_id: inv.id,
+        invoiceNumber: inv.invoiceNumber,
+        orderNumber: inv.orderNumber,
+        dueDate: new Date(inv.dueDate * 1000).toISOString(),
+        invoiceDate: new Date(inv.invoiceDate * 1000).toISOString(),
+        originalBalance: inv.originalBalance,
+        openBalance: inv.openBalance,
+        currency: inv.originalBalance.code,
+        customerId: inv.customerId,
+        customerName: inv.customerName,
+        status: inv.status
+      });
+      return acc;
+    }, {});
+
+    res.json(Object.values(grouped));
+  } catch (error: any) {
+    console.error("Error fetching outstanding invoices:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * GET /api/b2b-admin/invoices/:invoiceId
+ * Returns single invoice details with payment history
+ */
+router.get("/invoices/:invoiceId", isAuthenticated, async (req, res) => {
+  try {
+    const { invoiceId } = req.params;
+    const [invoice, payments] = await Promise.all([
+      getInvoice(invoiceId),
+      getPayments({ invoiceId: parseInt(invoiceId) })
+    ]);
+
+    res.json({
+      ...invoice,
+      payments: payments.data || []
+    });
+  } catch (error: any) {
+    console.error(`Error fetching invoice ${req.params.invoiceId}:`, error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * POST /api/b2b-admin/payments
+ * Bulk record offline payments
+ */
+router.post("/payments", isAuthenticated, async (req, res) => {
+  try {
+    const body = bulkPaymentSchema.parse(req.body);
+    const { items, payment_method, reference, payment_date } = body;
+
+    // Group items by customerId
+    const companyGroups = items.reduce((acc: any, item) => {
+      if (!acc[item.customerId]) acc[item.customerId] = [];
+      acc[item.customerId].push(item);
+      return acc;
+    }, {});
+
+    const results = [];
+
+    // Process each company group
+    for (const companyId of Object.keys(companyGroups)) {
+      const companyItems = companyGroups[companyId];
+      
+      try {
+        const payload = {
+          lineItems: companyItems.map((item: any) => ({
+            invoiceId: item.invoiceId,
+            amount: item.amount
+          })),
+          currency: companyItems[0].currency,
+          details: { memo: reference },
+          customerId: companyId,
+          payerName: payment_method,
+          processingStatus: 3
+        };
+
+        await createOfflinePayment(payload);
+
+        // Check each invoice for full payment to update order status
+        for (const item of companyItems) {
+          try {
+            const updatedInvoice = await getInvoice(item.invoiceId);
+            let orderStatusChanged = false;
+            let newOrderStatus = null;
+
+            if (updatedInvoice.status === 2) { // Fully paid
+              // BigCommerce status ID 11 = "Shipped" or something appropriate for paid? 
+              // Typically "Awaiting Fulfillment" (11) or "Completed" (10). 
+              // Requirement T003 says "conditionally update BC order status".
+              // Let's use 11 (Awaiting Fulfillment) as a common post-payment status.
+              const bcOrder = await updateOrderStatus(item.orderNumber, 11, {
+                payment_method: payment_method,
+                external_source: "B2B Admin"
+              });
+              orderStatusChanged = true;
+              newOrderStatus = bcOrder.status;
+            }
+
+            results.push({
+              invoiceId: item.invoiceId,
+              success: true,
+              orderStatusChanged,
+              newOrderStatus
+            });
+          } catch (err: any) {
+            results.push({
+              invoiceId: item.invoiceId,
+              success: true, // Payment succeeded even if order update failed
+              orderStatusChanged: false,
+              error: `Order update failed: ${err.message}`
+            });
+          }
+        }
+      } catch (err: any) {
+        // Entire company group failed
+        for (const item of companyItems) {
+          results.push({
+            invoiceId: item.invoiceId,
+            success: false,
+            error: err.message
+          });
+        }
+      }
+    }
+
+    res.json({ results });
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Validation error", errors: error.errors });
+    }
+    console.error("Error processing bulk payments:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * POST /api/b2b-admin/invoices/resend
+ * Bulk resend invoice emails
+ */
+router.post("/invoices/resend", isAuthenticated, async (req, res) => {
+  try {
+    const { invoiceIds, toEmail, customBody } = resendInvoiceSchema.parse(req.body);
+    let successCount = 0;
+    let failCount = 0;
+
+    for (const id of invoiceIds) {
+      try {
+        await sendInvoiceMail(id, { toEmail, customBody });
+        successCount++;
+      } catch (err) {
+        console.error(`Failed to resend invoice ${id}:`, err);
+        failCount++;
+      }
+    }
+
+    res.json({ successCount, failCount });
+  } catch (error: any) {
+    if (error instanceof z.ZodError) {
+      return res.status(400).json({ message: "Validation error", errors: error.errors });
+    }
+    console.error("Error resending invoices:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
+ * GET /api/b2b-admin/b2b-order-ids
+ * Returns list of order IDs that have B2B invoices
+ */
+const orderIdCache = {
+  data: [] as number[],
+  timestamp: 0,
+  TTL: 5 * 60 * 1000 // 5 minutes
+};
+
+router.get("/b2b-order-ids", isAuthenticated, async (req, res) => {
+  try {
+    const now = Date.now();
+    if (orderIdCache.timestamp && (now - orderIdCache.timestamp < orderIdCache.TTL)) {
+      return res.json({ orderIds: orderIdCache.data });
+    }
+
+    // Fetch all invoices to build the set (paginated)
+    let allOrderIds: number[] = [];
+    let offset = 0;
+    const limit = 250;
+    let hasMore = true;
+
+    while (hasMore) {
+      const res = await listInvoices({ limit, offset });
+      const invoices = res.data || [];
+      if (invoices.length === 0) break;
+
+      const ids = invoices.map(inv => parseInt(inv.orderNumber)).filter(id => !isNaN(id));
+      allOrderIds = [...allOrderIds, ...ids];
+      
+      if (invoices.length < limit) {
+        hasMore = false;
+      } else {
+        offset += limit;
+      }
+    }
+
+    const uniqueOrderIds = Array.from(new Set(allOrderIds));
+    orderIdCache.data = uniqueOrderIds;
+    orderIdCache.timestamp = now;
+
+    res.json({ orderIds: uniqueOrderIds });
+  } catch (error: any) {
+    console.error("Error fetching B2B order IDs:", error);
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+export default router;

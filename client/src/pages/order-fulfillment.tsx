@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { useLocation, useRoute } from "wouter";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -31,7 +31,7 @@ import { apiRequest } from "@/lib/queryClient";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { format } from "date-fns";
 import { SlideIn, AnimatedProgressBar, FloatingActionButton, PulseEffect, LoadingDots } from "@/components/micro-interactions";
-import { Package, CheckCircle, MoreVertical, AlertTriangle, X, RefreshCw, Trash2 } from "lucide-react";
+import { Package, CheckCircle, MoreVertical, AlertTriangle, X, RefreshCw, Trash2, ChevronRight } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
@@ -123,6 +123,20 @@ export default function OrderFulfillment() {
     },
     enabled: !!order?.items && order.items.length > 0,
   });
+
+  // Fetch B2B order IDs
+  const { data: b2bOrderData } = useQuery<{ orderIds: number[] }>({
+    queryKey: ["/api/b2b-admin/b2b-order-ids"],
+    enabled: !!user,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const b2bOrderIds = useMemo(() => new Set(b2bOrderData?.orderIds || []), [b2bOrderData]);
+
+  const isB2BOrder = useMemo(() => {
+    if (!orderId) return false;
+    return b2bOrderIds.has(parseInt(orderId));
+  }, [orderId, b2bOrderIds]);
 
   // Mark order as complete mutation
   const markCompleteMutation = useMutation({
@@ -1002,6 +1016,31 @@ export default function OrderFulfillment() {
 
   return (
     <div>
+      {/* B2B Order Banner */}
+      {isB2BOrder && (
+        <Card className="border-indigo-500 bg-indigo-50 rounded-xl shadow-lg p-4 mb-6">
+          <CardContent className="pt-4 pb-0">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center text-indigo-800">
+                <Package className="text-2xl mr-3" />
+                <div>
+                  <h3 className="text-lg font-bold">B2B Order</h3>
+                  <p className="text-sm text-indigo-700">This order has an associated B2B invoice.</p>
+                </div>
+              </div>
+              <Button 
+                variant="outline" 
+                size="sm" 
+                className="border-indigo-200 text-indigo-700 hover:bg-indigo-100"
+                onClick={() => setLocation(`/b2b-admin?orderNumber=${orderId}`)}
+              >
+                View Invoice <ChevronRight size={16} className="ml-1" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* Completion Banner for Shipped/Completed Orders */}
       {isCompleted && (
         <Card className="border-green-500 bg-green-50 rounded-xl shadow-lg p-4 mb-6">

@@ -46,6 +46,7 @@ import B2BAutoSettings from "@/pages/b2b-auto-settings";
 import FastMovers from "@/pages/fast-movers";
 import { BackupAdminPage } from "@/pages/backup-admin";
 import FredIntegration from "@/pages/fred-integration";
+import B2BAdmin from "@/pages/b2b-admin";
 import FredReconciliation from "@/pages/fred-reconciliation";
 import CloudTalkSettings from "@/pages/cloudtalk-settings";
 import CloudTalkDialpad from "@/pages/cloudtalk-dialpad";
@@ -137,6 +138,9 @@ function Router() {
       </Route>
       <Route path="/b2b-quotes">
         <ProtectedRoute><B2BQuotes /></ProtectedRoute>
+      </Route>
+      <Route path="/b2b-admin">
+        <ProtectedRoute><B2BAdmin /></ProtectedRoute>
       </Route>
       <Route path="/b2b-quote-rules">
         <ProtectedRoute><B2BQuoteRules /></ProtectedRoute>

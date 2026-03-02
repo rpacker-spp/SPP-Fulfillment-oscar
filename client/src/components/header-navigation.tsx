@@ -58,6 +58,7 @@ export function HeaderNavigation() {
     { href: '/pick-lists', icon: ClipboardList, label: 'Pick List' },
     { href: '/partial-orders', icon: Clock, label: 'Partials' },
     { href: '/b2b-quotes', icon: FileText, label: 'B2B Quotes' },
+    { href: '/b2b-admin', icon: Shield, label: 'B2B Admin' },
     { href: '/click-collect', icon: Store, label: 'Click & Collect' },
   ];
 

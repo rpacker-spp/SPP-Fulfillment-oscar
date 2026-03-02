@@ -21,7 +21,7 @@ import { formatAustralianDate, parseAustralianDate, getTodayAustralian, isoToAus
 import { SlideIn, HoverLift, PulseEffect, LoadingDots } from "@/components/micro-interactions";
 import { useTitle } from "@/hooks/useTitle";
 import { apiRequest } from "@/lib/queryClient";
-import { Plus, X, ShoppingBag } from "lucide-react";
+import { Plus, X, ShoppingBag, Building2 } from "lucide-react";
 
 interface ManualOrderItem {
   sku: string;
@@ -190,6 +190,14 @@ export default function OrderSearch() {
     enabled: isAuthenticated
   });
 
+  const { data: b2bOrderData } = useQuery<{ orderIds: number[] }>({
+    queryKey: ["/api/b2b-admin/b2b-order-ids"],
+    staleTime: 5 * 60 * 1000,
+    enabled: isAuthenticated
+  });
+
+  const b2bOrderIds = new Set(b2bOrderData?.orderIds || []);
+
   const handleSubmitManualOrder = useCallback(() => {
     // Validation
     if (!manualOrderId.trim()) {
@@ -343,6 +351,7 @@ export default function OrderSearch() {
 
   const [showOrderChoiceModal, setShowOrderChoiceModal] = useState(false);
   const [orderChoices, setOrderChoices] = useState<Array<{type: 'bigcommerce' | 'shopify', orderId: string, displayName: string}>>([]);
+  const [lastSearchedOrder, setLastSearchedOrder] = useState<string | null>(null);
 
   const handleSearchOrder = async () => {
     if (!orderNumber.trim()) {
@@ -355,8 +364,10 @@ export default function OrderSearch() {
     }
 
     setIsLoading(true);
+    setLastSearchedOrder(null);
     try {
       const searchNumber = orderNumber.trim();
+      setLastSearchedOrder(searchNumber);
       const choices = [];
 
       // Search for BigCommerce orders (limited to last 6 months)
@@ -542,6 +553,25 @@ export default function OrderSearch() {
                 </HoverLift>
               </div>
             </SlideIn>
+
+            {lastSearchedOrder && b2bOrderIds.has(parseInt(lastSearchedOrder)) && (
+              <SlideIn direction="up" delay={250}>
+                <div className="bg-indigo-50 border border-indigo-200 rounded-lg p-3 flex items-center gap-3">
+                  <div className="bg-indigo-100 p-2 rounded-full">
+                    <Building2 className="h-5 w-5 text-indigo-600" />
+                  </div>
+                  <div className="flex-1">
+                    <p className="text-sm font-medium text-indigo-900">B2B Order</p>
+                    <p className="text-xs text-indigo-700">This is a B2B order with an associated invoice.</p>
+                  </div>
+                  <Link href="/b2b-admin">
+                    <Button variant="ghost" size="sm" className="text-indigo-600 hover:text-indigo-700 hover:bg-indigo-100 p-0 h-auto font-semibold">
+                      View in B2B Admin →
+                    </Button>
+                  </Link>
+                </div>
+              </SlideIn>
+            )}
             
             <SlideIn direction="up" delay={300}>
               <Button 
@@ -610,6 +640,11 @@ export default function OrderSearch() {
                         </span>
                       </Link>
                       <div className="flex items-center gap-2">
+                        {b2bOrderIds.has(parseInt(log.orderId.replace('SHOPIFY-', ''))) && (
+                          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 flex items-center gap-1">
+                            <Building2 className="h-3 w-3" /> B2B
+                          </Badge>
+                        )}
                         {getStatusBadge(log.status)}
                         {log.orderId.startsWith('SHOPIFY-') && (
                           <Button
@@ -768,6 +803,11 @@ export default function OrderSearch() {
                               </span>
                             </Link>
                             <div className="flex items-center gap-1">
+                              {b2bOrderIds.has(parseInt(log.orderId.replace('SHOPIFY-', ''))) && (
+                                <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 flex items-center gap-1 h-5 px-1 text-[10px]">
+                                  <Building2 className="h-2 w-2" /> B2B
+                                </Badge>
+                              )}
                               {getStatusBadge(log.status)}
                               {log.orderId.startsWith('SHOPIFY-') && (
                                 <Button

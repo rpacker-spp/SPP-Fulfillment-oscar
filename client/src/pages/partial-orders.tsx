@@ -71,6 +71,9 @@ export default function PartialOrders() {
   const [selectedOrderIds, setSelectedOrderIds] = useState<Set<string>>(new Set());
   const [bulkActionInProgress, setBulkActionInProgress] = useState(false);
 
+  // B2B filter state
+  const [showB2BOnly, setShowB2BOnly] = useState(false);
+
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -94,6 +97,15 @@ export default function PartialOrders() {
     queryKey: ["/api/products"],
     enabled: isAuthenticated,
   });
+
+  // Fetch B2B order IDs
+  const { data: b2bOrderData } = useQuery<{ orderIds: number[] }>({
+    queryKey: ["/api/b2b-admin/b2b-order-ids"],
+    enabled: isAuthenticated,
+    staleTime: 5 * 60 * 1000,
+  });
+
+  const b2bOrderIds = useMemo(() => new Set(b2bOrderData?.orderIds || []), [b2bOrderData]);
 
   // Track BC status updates
   const [bcStatuses, setBcStatuses] = useState<Record<string, string>>({});
@@ -553,8 +565,8 @@ export default function PartialOrders() {
     // Filter for orders where the most recent status is partial/incomplete (exclude refunded orders)
     const partialLogs = Object.values(mostRecentLogs)
       .filter(log => {
-        // Only show orders that are CURRENTLY partial or incomplete, but not refunded
-        return (log.status === 'partial' || log.status === 'incomplete' || log.status === 'new') && log.status !== 'refunded';
+        // Only show orders that are CURRENTLY partial or incomplete
+        return (log.status === 'partial' || log.status === 'incomplete' || log.status === 'new');
       });
     
     console.log(`Orders currently partial/incomplete: ${partialLogs.length}`);
@@ -592,6 +604,11 @@ export default function PartialOrders() {
           if (orderStatus !== bcStatusFilter) {
             return false;
           }
+        }
+
+        // Apply B2B filter
+        if (showB2BOnly && !b2bOrderIds.has(parseInt(item.orderId))) {
+          return false;
         }
         
         // Apply search filter
@@ -663,7 +680,7 @@ export default function PartialOrders() {
       });
 
     return uniqueOrders;
-  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds, shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, bcStatuses]);
+  }, [fulfillmentLogs, orders, dateRange, searchQuery, sortField, sortDirection, skuSearchOrderIds, shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, bcStatuses, showB2BOnly, b2bOrderIds]);
 
   // Fetch shipping methods from API
   const { data: uniqueShippingMethods = [] } = useQuery<string[]>({
@@ -1039,7 +1056,7 @@ export default function PartialOrders() {
                 </span>
               </div>
               {paginatedOrders.map((item: any) => (
-                <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2`}>
+                <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2 ${b2bOrderIds.has(parseInt(item.orderId)) ? "border-l-indigo-500" : ""}`}>
                   <CardContent className="p-4">
                     <div className="flex items-center justify-between mb-2">
                       <div className="flex items-center gap-3">
@@ -1050,9 +1067,14 @@ export default function PartialOrders() {
                         />
                         <button 
                           onClick={() => handleOrderClick(item.orderId)}
-                          className="font-semibold text-lg text-blue-600 hover:text-blue-800 hover:underline"
+                          className="font-semibold text-lg text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-2"
                         >
                           Order #{item.orderId}
+                          {b2bOrderIds.has(parseInt(item.orderId)) && (
+                            <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">
+                              B2B
+                            </Badge>
+                          )}
                         </button>
                       </div>
                       <div className="flex items-center gap-2">
@@ -1487,9 +1509,27 @@ export default function PartialOrders() {
                 </SelectContent>
               </Select>
             </div>
+
+            <div className="flex flex-col mb-[1px]">
+              <label className="block text-sm font-medium text-gray-700 mb-2">B2B Only</label>
+              <Button
+                variant={showB2BOnly ? "default" : "outline"}
+                onClick={() => {
+                  setShowB2BOnly(!showB2BOnly);
+                  setCurrentPage(1);
+                }}
+                className="whitespace-nowrap"
+              >
+                {showB2BOnly ? <CheckSquare size={16} className="mr-2" /> : <Square size={16} className="mr-2" />}
+                B2B Only
+              </Button>
+            </div>
             
             <Button
-              onClick={() => handleSearchChange("")}
+              onClick={() => {
+                handleSearchChange("");
+                setShowB2BOnly(false);
+              }}
               variant="outline"
               className="whitespace-nowrap"
             >
@@ -1563,6 +1603,9 @@ export default function PartialOrders() {
                     Order ID
                     {getSortIcon('orderId')}
                   </button>
+                </div>
+                <div className="col-span-1">
+                  B2B
                 </div>
                 <div className="col-span-1">
                   <button
@@ -1646,7 +1689,7 @@ export default function PartialOrders() {
                           />
                         </div>
                         <AccordionTrigger className="flex-1 py-3 pr-12">
-                          <div className="grid grid-cols-9 gap-3 w-full text-left items-center">
+                          <div className="grid grid-cols-10 gap-3 w-full text-left items-center">
                             <div className="col-span-1">
                               <span
                                 onClick={(e) => {
@@ -1657,6 +1700,13 @@ export default function PartialOrders() {
                               >
                                 #{item.orderId}
                               </span>
+                            </div>
+                            <div className="col-span-1">
+                              {b2bOrderIds.has(parseInt(item.orderId)) && (
+                                <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">
+                                  B2B
+                                </Badge>
+                              )}
                             </div>
                           <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
                             {order?.customerName || "—"}

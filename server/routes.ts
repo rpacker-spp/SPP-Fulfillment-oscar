@@ -40,6 +40,7 @@ import OpenAI from "openai";
 import { calculateGstFromInclusive } from "../shared/gst-calculator";
 import { QuoteRulesEngine } from "./quote-rules-engine";
 import fredRoutes from './routes/fred-routes';
+import b2bAdminRouter from './routes/b2bAdmin';
 
 // Initialize OpenAI client
 const openai = new OpenAI({
@@ -17906,6 +17907,9 @@ ${urls}`
 
   // Register Fred POS integration routes
   app.use('/api', fredRoutes);
+
+  // B2B Admin Routes
+  app.use('/api/b2b-admin', b2bAdminRouter);
 
   // ================================
   // CLICK & COLLECT ENDPOINTS
