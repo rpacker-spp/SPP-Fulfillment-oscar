@@ -387,6 +387,10 @@ export const PERMISSIONS = [
   'click_collect.manage',
   'click_collect.settings',
   'click_collect.kiosk_only', // Users with ONLY this permission are restricted to kiosk view only
+
+  // B2B Admin — Invoice & Payment Management
+  'b2b.admin.view',     // View B2B invoices and the admin dashboard
+  'b2b.admin.payments', // Record offline payments against invoices
 ] as const;
 
 export type Permission = typeof PERMISSIONS[number];

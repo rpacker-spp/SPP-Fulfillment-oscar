@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { isAuthenticated } from "../replitAuth";
+import { requirePermission } from "../middleware/permissions";
 import { listInvoices, getInvoice, createOfflinePayment, sendInvoiceMail, getPayments } from "../services/bigcommerceB2BInvoices";
 import { getOrder, updateOrderStatus } from "../services/bigcommerceOrders";
 import { z } from "zod";
@@ -32,7 +33,7 @@ const resendInvoiceSchema = z.object({
  * GET /api/b2b-admin/invoices/outstanding
  * Returns outstanding invoices grouped by company
  */
-router.get("/invoices/outstanding", isAuthenticated, async (req, res) => {
+router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
     const filter = req.query.filter as string;
     const now = Math.floor(Date.now() / 1000);
@@ -87,7 +88,7 @@ router.get("/invoices/outstanding", isAuthenticated, async (req, res) => {
  * GET /api/b2b-admin/invoices/:invoiceId
  * Returns single invoice details with payment history
  */
-router.get("/invoices/:invoiceId", isAuthenticated, async (req, res) => {
+router.get("/invoices/:invoiceId", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
     const { invoiceId } = req.params;
     const [invoice, payments] = await Promise.all([
@@ -109,7 +110,7 @@ router.get("/invoices/:invoiceId", isAuthenticated, async (req, res) => {
  * POST /api/b2b-admin/payments
  * Bulk record offline payments
  */
-router.post("/payments", isAuthenticated, async (req, res) => {
+router.post("/payments", isAuthenticated, requirePermission('b2b.admin.payments'), async (req, res) => {
   try {
     const body = bulkPaymentSchema.parse(req.body);
     const { items, payment_method, reference, payment_date } = body;
@@ -203,7 +204,7 @@ router.post("/payments", isAuthenticated, async (req, res) => {
  * POST /api/b2b-admin/invoices/resend
  * Bulk resend invoice emails
  */
-router.post("/invoices/resend", isAuthenticated, async (req, res) => {
+router.post("/invoices/resend", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
     const { invoiceIds, toEmail, customBody } = resendInvoiceSchema.parse(req.body);
     let successCount = 0;

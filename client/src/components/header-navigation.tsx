@@ -8,7 +8,7 @@ import { Home as HomeIcon, Search, ClipboardList, Clock, FileText, Menu, Package
 
 export function HeaderNavigation() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const { user, isKioskOnly } = useAuth();
+  const { user, isKioskOnly, hasPermission } = useAuth();
 
   // Check if user is admin
   const { data: isAdmin } = useQuery({
@@ -53,12 +53,14 @@ export function HeaderNavigation() {
     );
   }
 
+  const canAccessB2BAdmin = hasPermission('b2b.admin.view');
+
   const mainNavItems = [
     { href: '/search', icon: Search, label: 'Orders' },
     { href: '/pick-lists', icon: ClipboardList, label: 'Pick List' },
     { href: '/partial-orders', icon: Clock, label: 'Partials' },
     { href: '/b2b-quotes', icon: FileText, label: 'B2B Quotes' },
-    { href: '/b2b-admin', icon: Shield, label: 'B2B Admin' },
+    ...(canAccessB2BAdmin ? [{ href: '/b2b-admin', icon: Shield, label: 'B2B Admin' }] : []),
     { href: '/click-collect', icon: Store, label: 'Click & Collect' },
   ];
 

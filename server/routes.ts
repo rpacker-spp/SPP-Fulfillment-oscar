@@ -17911,6 +17911,43 @@ ${urls}`
   // B2B Admin Routes
   app.use('/api/b2b-admin', b2bAdminRouter);
 
+  // Seed B2B Admin role and assign to designated accounts
+  (async () => {
+    try {
+      const B2B_ADMIN_ROLE_NAME = 'B2B Admin';
+      const B2B_ADMIN_PERMISSIONS = ['b2b.admin.view', 'b2b.admin.payments'];
+      const B2B_ADMIN_EMAILS = [
+        'online@superpharmacyplus.com.au',
+        'quotes@superpharmacyplus.com.au',
+      ];
+
+      let role = await storage.getRoleByName(B2B_ADMIN_ROLE_NAME);
+      if (!role) {
+        role = await storage.createRole({ name: B2B_ADMIN_ROLE_NAME, description: 'Access to B2B invoice and payment management' });
+        console.log(`✅ Created "${B2B_ADMIN_ROLE_NAME}" role`);
+      }
+
+      const existingPerms = await storage.getRolePermissions(role.id);
+      const existingPermSet = new Set(existingPerms.map(p => p.permission));
+      const needsUpdate = B2B_ADMIN_PERMISSIONS.some(p => !existingPermSet.has(p));
+      if (needsUpdate) {
+        const allPerms = Array.from(new Set([...existingPerms.map(p => p.permission), ...B2B_ADMIN_PERMISSIONS]));
+        await storage.setRolePermissions(role.id, allPerms);
+        console.log(`✅ Updated "${B2B_ADMIN_ROLE_NAME}" role permissions`);
+      }
+
+      for (const email of B2B_ADMIN_EMAILS) {
+        const user = await storage.getAuthorizedUserByEmail(email);
+        if (user && user.role !== 'admin' && user.roleId !== role.id) {
+          await storage.updateAuthorizedUser(user.id, { roleId: role.id });
+          console.log(`✅ Assigned B2B Admin role to ${email}`);
+        }
+      }
+    } catch (err) {
+      console.warn('B2B Admin role seeding skipped:', err instanceof Error ? err.message : err);
+    }
+  })();
+
   // ================================
   // CLICK & COLLECT ENDPOINTS
   // ================================
