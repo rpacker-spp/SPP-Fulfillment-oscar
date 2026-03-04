@@ -28,6 +28,19 @@ interface ClickCollectOrder {
   collectedAt?: Date | null;
 }
 
+function isPermanentSMSFailure(errorMessage: string | undefined | null): boolean {
+  if (!errorMessage) return false;
+  const lower = errorMessage.toLowerCase();
+  return (
+    lower.includes('landline') ||
+    lower.includes('invalid phone') ||
+    lower.includes('invalid number') ||
+    lower.includes('not a mobile') ||
+    lower.includes('area code') ||
+    lower.includes('rejected')
+  );
+}
+
 export class ClickCollectSMSService {
   private smsClient: SMSGlobalClient | null = null;
   private senderId: string = 'SuperPharm';
@@ -84,20 +97,21 @@ export class ClickCollectSMSService {
     message: string,
     orderId?: number,
     templateId?: number
-  ): Promise<{ success: boolean; message?: string }> {
+  ): Promise<{ success: boolean; message?: string; permanent?: boolean }> {
     if (!this.smsClient) {
       console.warn('⚠️ SMSGlobal not available - cannot send SMS');
       return { success: false, message: 'SMS service not configured' };
     }
 
     if (!phoneNumber) {
-      return { success: false, message: 'Phone number is required' };
+      return { success: false, message: 'Phone number is required', permanent: true };
     }
 
     try {
       const validation = this.smsClient.normalizeAndValidatePhone(phoneNumber);
       if (!validation.number) {
-        console.warn(`📱 SMS skipped for order ${orderId || 'unknown'}: ${validation.error}`);
+        const errMsg = validation.error || 'Invalid phone number';
+        console.warn(`📱 SMS skipped for order ${orderId || 'unknown'}: ${errMsg} (permanent failure — will not retry)`);
         if (orderId) {
           await storage.createClickCollectSmsLog({
             orderId,
@@ -106,10 +120,10 @@ export class ClickCollectSMSService {
             message,
             status: 'failed',
             provider: 'smsglobal',
-            errorMessage: validation.error || 'Invalid phone number',
+            errorMessage: errMsg,
           });
         }
-        return { success: false, message: validation.error || 'Invalid phone number' };
+        return { success: false, message: errMsg, permanent: true };
       }
 
       const normalizedPhone = validation.number;
@@ -120,6 +134,9 @@ export class ClickCollectSMSService {
         message,
       });
 
+      const errorMsg = result.success ? undefined : (result.error || 'Failed to send SMS');
+      const isPermanent = !result.success && isPermanentSMSFailure(errorMsg);
+
       if (orderId) {
         await storage.createClickCollectSmsLog({
           orderId,
@@ -129,12 +146,18 @@ export class ClickCollectSMSService {
           status: result.success ? 'sent' : 'failed',
           provider: 'smsglobal',
           providerResponse: result.messageId ? { ...result.data, messageId: result.messageId } : result.data || null,
+          errorMessage: isPermanent ? errorMsg : undefined,
         });
+      }
+
+      if (!result.success && isPermanent) {
+        console.warn(`⚠️ Permanent SMS failure for order ${orderId || 'unknown'}: ${errorMsg}`);
       }
 
       return {
         success: result.success,
-        message: result.success ? 'SMS sent successfully' : (result.error || 'Failed to send SMS'),
+        message: result.success ? 'SMS sent successfully' : errorMsg,
+        permanent: isPermanent,
       };
     } catch (error: any) {
       console.error('❌ Error sending SMS:', error);
@@ -185,6 +208,7 @@ export class ClickCollectSMSService {
     template: SMSTemplate
   ): Promise<{ success: boolean; message?: string }> {
     if (!order.customerPhone) {
+      console.warn(`⚠️ SMS skipped for order ${order.orderNumber} (${order.status}) — no phone number on file`);
       return { success: false, message: 'No phone number on file' };
     }
 
@@ -233,6 +257,28 @@ export class ClickCollectSMSService {
           smsContent: message,
         },
       });
+    } else if (result.permanent) {
+      // Permanent failure — mark this template as "done" so we don't retry endlessly
+      const updatedTemplateIds = [...sentTemplateIds, template.id];
+      await storage.updateClickCollectOrder(order.id, {
+        sentTemplateIds: updatedTemplateIds,
+      });
+
+      console.warn(
+        `⚠️ SMS permanently failed for order ${order.orderNumber} (template: ${template.name}) — ${result.message}. ` +
+        `Marking as sent to prevent future retries.`
+      );
+
+      await storage.createClickCollectActivity({
+        orderId: order.id,
+        action: 'sms_permanently_failed',
+        performedByEmail: 'system',
+        details: {
+          smsTemplate: template.name,
+          smsContent: message,
+          failureReason: result.message,
+        },
+      });
     }
 
     return result;
@@ -270,11 +316,20 @@ export class ClickCollectSMSService {
       const orders = await storage.getClickCollectOrders();
       
       const relevantStatuses = Object.keys(templatesByStatus);
+
+      // Log orders with no phone number so they're visible in the log
+      const noPhoneOrders = orders.filter(
+        (o: ClickCollectOrder) => relevantStatuses.includes(o.status) && !o.customerPhone
+      );
+      for (const o of noPhoneOrders) {
+        console.warn(`⚠️ SMS skipped for order ${o.orderNumber} (${o.status}) — no phone number on file`);
+      }
+
       const relevantOrders = orders.filter(
         (o: ClickCollectOrder) => relevantStatuses.includes(o.status) && o.customerPhone
       );
 
-      console.log(`📋 Found ${relevantOrders.length} orders with phone numbers in relevant statuses`);
+      console.log(`📋 Found ${relevantOrders.length} orders with phone numbers in relevant statuses (${noPhoneOrders.length} skipped — no phone)`);
 
       for (const order of relevantOrders) {
         const orderData = await storage.getClickCollectOrder(order.id);

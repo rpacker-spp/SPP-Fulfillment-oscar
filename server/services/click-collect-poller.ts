@@ -72,6 +72,7 @@ class ClickCollectPoller {
         }
 
         let shippingMethod = '';
+        let fetchedShippingPhone = '';
         try {
           const shippingUrl = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.id}/shipping_addresses`;
           const shippingResponse = await fetch(shippingUrl, {
@@ -84,6 +85,7 @@ class ClickCollectPoller {
           if (shippingResponse.ok) {
             const shippingAddresses = await shippingResponse.json();
             shippingMethod = shippingAddresses[0]?.shipping_method || '';
+            fetchedShippingPhone = shippingAddresses[0]?.phone || '';
           }
         } catch (error) {
           console.error(`⚠️ Failed to fetch shipping addresses for order ${order.id}:`, error);
@@ -97,7 +99,7 @@ class ClickCollectPoller {
           if (!exists) {
             const customerName = `${order.billing_address?.first_name || ''} ${order.billing_address?.last_name || ''}`.trim();
             const customerEmail = order.billing_address?.email || '';
-            const customerPhone = order.shipping_addresses?.[0]?.phone || order.billing_address?.phone || '';
+            const customerPhone = fetchedShippingPhone || order.billing_address?.phone || '';
 
             const ccOrder = await storage.createClickCollectOrder({
               bigcommerceOrderId: order.id.toString(),

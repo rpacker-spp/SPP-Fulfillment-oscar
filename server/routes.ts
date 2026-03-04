@@ -18955,6 +18955,87 @@ ${urls}`
     }
   });
 
+  // Backfill missing phone numbers for Click & Collect orders from BigCommerce
+  app.post('/api/click-collect/backfill-phones', isAuthenticated, async (req, res) => {
+    try {
+      const STORE_HASH = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH || '';
+      const ACCESS_TOKEN = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN || '';
+      if (!STORE_HASH || !ACCESS_TOKEN) {
+        return res.status(500).json({ message: 'BigCommerce credentials not configured' });
+      }
+
+      const allOrders = await storage.getClickCollectOrders();
+      const ordersWithNoPhone = allOrders.filter((o: any) => !o.customerPhone);
+
+      const results: { orderId: string; updated: boolean; phone?: string }[] = [];
+
+      for (const order of ordersWithNoPhone) {
+        try {
+          const [orderRes, shippingRes] = await Promise.all([
+            fetch(`https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.bigcommerceOrderId}`, {
+              headers: { 'X-Auth-Token': ACCESS_TOKEN, Accept: 'application/json' },
+            }),
+            fetch(`https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${order.bigcommerceOrderId}/shipping_addresses`, {
+              headers: { 'X-Auth-Token': ACCESS_TOKEN, Accept: 'application/json' },
+            }),
+          ]);
+
+          let phone = '';
+          if (shippingRes.ok) {
+            const addrs = await shippingRes.json();
+            phone = addrs[0]?.phone || '';
+          }
+          if (!phone && orderRes.ok) {
+            const bcOrder = await orderRes.json();
+            phone = bcOrder.billing_address?.phone || '';
+          }
+
+          if (phone) {
+            await storage.updateClickCollectOrder(order.id, { customerPhone: phone });
+            console.log(`📞 Backfilled phone for order ${order.bigcommerceOrderId}: ${phone}`);
+            results.push({ orderId: order.bigcommerceOrderId, updated: true, phone });
+          } else {
+            results.push({ orderId: order.bigcommerceOrderId, updated: false });
+          }
+        } catch (err) {
+          console.error(`⚠️ Error fetching phone for order ${order.bigcommerceOrderId}:`, err);
+          results.push({ orderId: order.bigcommerceOrderId, updated: false });
+        }
+      }
+
+      const updated = results.filter(r => r.updated).length;
+      const stillBlank = results.filter(r => !r.updated).length;
+
+      console.log(`📱 Phone backfill complete: ${updated} updated, ${stillBlank} still blank`);
+      res.json({ updated, stillBlank, details: results });
+    } catch (error) {
+      console.error('Error backfilling phones:', error);
+      res.status(500).json({ message: 'Failed to backfill phones' });
+    }
+  });
+
+  // Force-sync BC status to OSCAR for a specific Click & Collect order
+  app.post('/api/click-collect/:id/sync-bc-status', isAuthenticated, async (req, res) => {
+    try {
+      const ccOrderId = parseInt(req.params.id);
+      if (isNaN(ccOrderId)) {
+        return res.status(400).json({ message: 'Invalid order ID' });
+      }
+
+      const ccOrder = await storage.getClickCollectOrder(ccOrderId);
+      if (!ccOrder) {
+        return res.status(404).json({ message: 'Click & Collect order not found' });
+      }
+
+      const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
+      const result = await clickCollectBCSync.forceSyncBCStatusToOscar(ccOrder.bigcommerceOrderId, ccOrderId);
+      res.json(result);
+    } catch (error) {
+      console.error('Error force-syncing BC status:', error);
+      res.status(500).json({ message: 'Failed to sync BC status' });
+    }
+  });
+
   // Send manual SMS for Click & Collect order
   app.post('/api/click-collect/send-sms', isAuthenticated, async (req, res) => {
     try {

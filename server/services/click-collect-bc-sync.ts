@@ -187,6 +187,36 @@ class ClickCollectBCSync {
     }
   }
 
+  private async fetchBCOrderPhone(storeHash: string, accessToken: string, orderId: string): Promise<string> {
+    try {
+      const [orderRes, shippingRes] = await Promise.all([
+        fetch(`https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`, {
+          headers: this.getHeaders(accessToken),
+        }),
+        fetch(`https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}/shipping_addresses`, {
+          headers: this.getHeaders(accessToken),
+        }),
+      ]);
+
+      let shippingPhone = '';
+      if (shippingRes.ok) {
+        const shippingAddresses = await shippingRes.json();
+        shippingPhone = shippingAddresses[0]?.phone || '';
+      }
+
+      let billingPhone = '';
+      if (orderRes.ok) {
+        const orderData = await orderRes.json();
+        billingPhone = orderData.billing_address?.phone || '';
+      }
+
+      return shippingPhone || billingPhone;
+    } catch (error) {
+      console.error(`❌ Error fetching BC phone for order ${orderId}:`, error);
+      return '';
+    }
+  }
+
   async checkAndSyncBCStatusToOscar(bigcommerceOrderId: string, bcStatus: string, ccOrderId: number, currentOscarStatus: string): Promise<{ synced: boolean; message: string }> {
     const rule = await storage.getClickCollectAutomationRule('bc_to_oscar_status');
     if (!rule?.enabled) {
@@ -217,17 +247,34 @@ class ClickCollectBCSync {
 
       try {
         const { clickCollectSMSService } = await import('./click-collect-sms');
-        const updatedOrder = await storage.getClickCollectOrder(ccOrderId);
+        let updatedOrder = await storage.getClickCollectOrder(ccOrderId);
         if (updatedOrder) {
+          // If phone is missing, try to re-fetch from BC before sending SMS
+          if (!updatedOrder.customerPhone) {
+            const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
+            if (STORE_HASH && ACCESS_TOKEN) {
+              const phone = await this.fetchBCOrderPhone(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
+              if (phone) {
+                console.log(`📞 Re-fetched phone from BC for order ${bigcommerceOrderId}: ${phone}`);
+                await storage.updateClickCollectOrder(ccOrderId, { customerPhone: phone });
+                updatedOrder = await storage.getClickCollectOrder(ccOrderId);
+              } else {
+                console.warn(`⚠️ Order ${bigcommerceOrderId} has no phone in BC billing/shipping address — SMS will be skipped`);
+              }
+            }
+          }
+
           const templates = await storage.getClickCollectSmsTemplates();
-          const immediateTemplate = templates.find(t =>
+          const immediateTemplate = templates.find((t: any) =>
             t.triggerStatus === 'ready_for_collection' &&
             t.delayAmount === 0 &&
             t.isActive
           );
-          if (immediateTemplate && updatedOrder.customerPhone) {
+          if (immediateTemplate && updatedOrder?.customerPhone) {
             console.log(`📤 Sending immediate "Ready for Collection" SMS for auto-synced order ${bigcommerceOrderId}`);
             await clickCollectSMSService.sendOrderReminder(updatedOrder as any, immediateTemplate);
+          } else if (!updatedOrder?.customerPhone) {
+            console.warn(`⚠️ Skipping immediate SMS for order ${bigcommerceOrderId} — no phone number available`);
           }
         }
       } catch (error) {
@@ -238,6 +285,91 @@ class ClickCollectBCSync {
     }
 
     return { synced: false, message: 'No sync needed - conditions not met' };
+  }
+
+  async forceSyncBCStatusToOscar(bigcommerceOrderId: string, ccOrderId: number): Promise<{ synced: boolean; bcStatus: string; oscarStatusBefore: string; oscarStatusAfter: string; message: string }> {
+    const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
+    if (!STORE_HASH || !ACCESS_TOKEN) {
+      return { synced: false, bcStatus: '', oscarStatusBefore: '', oscarStatusAfter: '', message: 'BigCommerce credentials not configured' };
+    }
+
+    const ccOrder = await storage.getClickCollectOrder(ccOrderId);
+    if (!ccOrder) {
+      return { synced: false, bcStatus: '', oscarStatusBefore: '', oscarStatusAfter: '', message: 'Click & Collect order not found' };
+    }
+
+    const oscarStatusBefore = ccOrder.status;
+
+    try {
+      const bcRes = await fetch(`https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders/${bigcommerceOrderId}`, {
+        headers: this.getHeaders(ACCESS_TOKEN),
+      });
+
+      if (!bcRes.ok) {
+        return { synced: false, bcStatus: '', oscarStatusBefore, oscarStatusAfter: oscarStatusBefore, message: `BC API error: ${bcRes.status}` };
+      }
+
+      const bcOrder = await bcRes.json();
+      const bcStatus: string = bcOrder.status;
+
+      const shippedStatuses = ['Shipped', 'Partially Shipped'];
+      if (!shippedStatuses.includes(bcStatus)) {
+        return {
+          synced: false,
+          bcStatus,
+          oscarStatusBefore,
+          oscarStatusAfter: oscarStatusBefore,
+          message: `BC order is "${bcStatus}" — only Shipped/Partially Shipped can sync to ready_for_collection`,
+        };
+      }
+
+      const alreadyReady = ['ready_for_collection', 'overdue', 'collected', 'refunded', 'cancelled', 'shipped'].includes(oscarStatusBefore);
+      if (alreadyReady) {
+        return {
+          synced: false,
+          bcStatus,
+          oscarStatusBefore,
+          oscarStatusAfter: oscarStatusBefore,
+          message: `Order already in "${oscarStatusBefore}" — no sync needed`,
+        };
+      }
+
+      await storage.updateClickCollectOrder(ccOrderId, {
+        status: 'ready_for_collection',
+        readyForCollectionAt: new Date(),
+      });
+
+      await storage.createClickCollectActivity({
+        orderId: ccOrderId,
+        action: 'status_updated',
+        performedByEmail: 'system (forced BC sync)',
+        details: {
+          previousStatus: oscarStatusBefore,
+          newStatus: 'ready_for_collection',
+          noteContent: `Force-synced from BigCommerce status: ${bcStatus}`,
+        },
+      });
+
+      // Re-fetch phone if missing
+      if (!ccOrder.customerPhone) {
+        const phone = await this.fetchBCOrderPhone(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
+        if (phone) {
+          await storage.updateClickCollectOrder(ccOrderId, { customerPhone: phone });
+          console.log(`📞 Re-fetched phone from BC for order ${bigcommerceOrderId}: ${phone}`);
+        }
+      }
+
+      return {
+        synced: true,
+        bcStatus,
+        oscarStatusBefore,
+        oscarStatusAfter: 'ready_for_collection',
+        message: `Order ${bigcommerceOrderId} force-synced from "${oscarStatusBefore}" → "ready_for_collection"`,
+      };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : 'Unknown error';
+      return { synced: false, bcStatus: '', oscarStatusBefore, oscarStatusAfter: oscarStatusBefore, message: `Error: ${msg}` };
+    }
   }
 }
 
