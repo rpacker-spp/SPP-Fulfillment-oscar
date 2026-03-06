@@ -1609,6 +1609,24 @@ export const fredItems = pgTable("fred_items", {
   codeIdx: index("fred_items_code_idx").on(table.code)
 }));
 
+// Fred item barcodes — stores all barcodes per item (Fred items can have multiple)
+export const fredItemBarcodes = pgTable("fred_item_barcodes", {
+  id: serial("id").primaryKey(),
+  itemId: integer("item_id").notNull(), // FK to fred_items.item_id
+  barcode: text("barcode").notNull(),
+  barcodeSetupId: text("barcode_setup_id"),
+  isActive: boolean("is_active").default(true).notNull(),
+  isPrimary: boolean("is_primary").default(false).notNull(),
+  syncedAt: timestamp("synced_at").defaultNow().notNull()
+}, (table) => ({
+  barcodeIdx: index("fred_item_barcodes_barcode_idx").on(table.barcode),
+  itemIdIdx: index("fred_item_barcodes_item_id_idx").on(table.itemId),
+  uniqueBarcodeItemIdx: uniqueIndex("fred_item_barcodes_unique_idx").on(table.itemId, table.barcode)
+}));
+
+export type FredItemBarcode = typeof fredItemBarcodes.$inferSelect;
+export type InsertFredItemBarcode = typeof fredItemBarcodes.$inferInsert;
+
 // Fred suppliers
 export const fredSuppliers = pgTable("fred_suppliers", {
   id: serial("id").primaryKey(),

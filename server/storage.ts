@@ -118,6 +118,8 @@ import {
   type FredCategory,
   fredRebates,
   type FredRebate,
+  fredItemBarcodes,
+  type FredItemBarcode,
   fredSkuMappings,
   type FredSkuMapping,
   type InsertFredSkuMapping,
@@ -424,13 +426,21 @@ export interface IStorage {
   // Fred items
   upsertFredItems(items: Partial<FredItem>[]): Promise<void>;
   getFredItemByBarcode(barcode: string): Promise<FredItem | undefined>;
+  getFredItemByAnyBarcode(barcode: string): Promise<FredItem | undefined>;
   getFredItemBySku(sku: string): Promise<FredItem | undefined>;
   getFredItemById(itemId: number): Promise<FredItem | undefined>;
+  getFredItemByHqId(hqId: number): Promise<FredItem | undefined>;
   searchFredItems(query: string, limit?: number, offset?: number): Promise<FredItem[]>;
   countFredItemsSearch(query: string): Promise<number>;
   getAllFredItems(limit?: number, offset?: number): Promise<FredItem[]>;
   countFredItems(): Promise<number>;
   getFredItemsWithBcStatus(limit: number, offset: number, search?: string, bcStatus?: string): Promise<{ items: any[]; total: number }>;
+
+  // Fred item barcodes
+  upsertFredItemBarcodes(itemId: number, barcodes: Array<{ barcode: string; barcodeSetupId?: string; isActive?: boolean; isPrimary?: boolean }>): Promise<void>;
+  getBarcodesForFredItem(itemId: number): Promise<FredItemBarcode[]>;
+  addFredItemBarcode(itemId: number, barcode: string, barcodeSetupId?: string): Promise<FredItemBarcode>;
+  deactivateFredItemBarcode(itemId: number, barcode: string): Promise<void>;
   
   // Fred suppliers
   upsertFredSuppliers(suppliers: Partial<FredSupplier>[]): Promise<void>;
@@ -2891,6 +2901,83 @@ export class DatabaseStorage implements IStorage {
       .where(eq(fredItems.itemId, itemId))
       .limit(1);
     return item;
+  }
+
+  async getFredItemByHqId(hqId: number): Promise<FredItem | undefined> {
+    const [item] = await db
+      .select()
+      .from(fredItems)
+      .where(eq(fredItems.hqId, hqId))
+      .limit(1);
+    return item;
+  }
+
+  async getFredItemByAnyBarcode(barcode: string): Promise<FredItem | undefined> {
+    // First check the multi-barcode table (covers secondary barcodes)
+    const [barcodeRow] = await db
+      .select({ itemId: fredItemBarcodes.itemId })
+      .from(fredItemBarcodes)
+      .where(and(eq(fredItemBarcodes.barcode, barcode), eq(fredItemBarcodes.isActive, true)))
+      .limit(1);
+
+    if (barcodeRow) {
+      return this.getFredItemById(barcodeRow.itemId);
+    }
+
+    // Fallback: check primary barcode on fred_items directly
+    return this.getFredItemByBarcode(barcode);
+  }
+
+  async upsertFredItemBarcodes(itemId: number, barcodes: Array<{ barcode: string; barcodeSetupId?: string; isActive?: boolean; isPrimary?: boolean }>): Promise<void> {
+    if (barcodes.length === 0) return;
+    for (const bc of barcodes) {
+      await db
+        .insert(fredItemBarcodes)
+        .values({
+          itemId,
+          barcode: bc.barcode,
+          barcodeSetupId: bc.barcodeSetupId,
+          isActive: bc.isActive ?? true,
+          isPrimary: bc.isPrimary ?? false,
+          syncedAt: new Date()
+        })
+        .onConflictDoUpdate({
+          target: [fredItemBarcodes.itemId, fredItemBarcodes.barcode],
+          set: {
+            barcodeSetupId: bc.barcodeSetupId,
+            isActive: bc.isActive ?? true,
+            isPrimary: bc.isPrimary ?? false,
+            syncedAt: new Date()
+          }
+        });
+    }
+  }
+
+  async getBarcodesForFredItem(itemId: number): Promise<FredItemBarcode[]> {
+    return db
+      .select()
+      .from(fredItemBarcodes)
+      .where(eq(fredItemBarcodes.itemId, itemId))
+      .orderBy(desc(fredItemBarcodes.isPrimary), fredItemBarcodes.barcode);
+  }
+
+  async addFredItemBarcode(itemId: number, barcode: string, barcodeSetupId?: string): Promise<FredItemBarcode> {
+    const [row] = await db
+      .insert(fredItemBarcodes)
+      .values({ itemId, barcode, barcodeSetupId, isActive: true, isPrimary: false, syncedAt: new Date() })
+      .onConflictDoUpdate({
+        target: [fredItemBarcodes.itemId, fredItemBarcodes.barcode],
+        set: { isActive: true, syncedAt: new Date() }
+      })
+      .returning();
+    return row;
+  }
+
+  async deactivateFredItemBarcode(itemId: number, barcode: string): Promise<void> {
+    await db
+      .update(fredItemBarcodes)
+      .set({ isActive: false })
+      .where(and(eq(fredItemBarcodes.itemId, itemId), eq(fredItemBarcodes.barcode, barcode)));
   }
 
   async searchFredItems(query: string, limit: number = 100, offset: number = 0): Promise<FredItem[]> {

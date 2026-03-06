@@ -110,6 +110,9 @@ export default function FredIntegration() {
   const [partialSyncFields, setPartialSyncFields] = useState<string[]>([]);
   const [suppliersModalOpen, setSuppliersModalOpen] = useState(false);
   const [supplierSearch, setSupplierSearch] = useState("");
+  const [editingItem, setEditingItem] = useState<any | null>(null);
+  const [editItemForm, setEditItemForm] = useState({ hqId: "", barcode: "" });
+  const [newBarcodeInput, setNewBarcodeInput] = useState("");
 
   // Fetch Fred settings
   const { data: fredSettings, isLoading: settingsLoading } = useQuery({
@@ -346,6 +349,42 @@ export default function FredIntegration() {
         variant: "destructive"
       });
     }
+  });
+
+  // Update a Fred item's identifiers (HQID / primary barcode)
+  const updateFredItemMutation = useMutation({
+    mutationFn: ({ itemId, hqId, barcode }: { itemId: number; hqId?: string; barcode?: string }) =>
+      apiRequest("PUT", `/api/admin/fred/items/${itemId}`, { hqId, barcode }),
+    onSuccess: () => {
+      toast({ title: "Item updated" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+      setEditingItem(null);
+    },
+    onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" })
+  });
+
+  // Add a barcode to a Fred item
+  const addBarcodeMutation = useMutation({
+    mutationFn: ({ itemId, barcode }: { itemId: number; barcode: string }) =>
+      apiRequest("POST", `/api/admin/fred/items/${itemId}/barcodes`, { barcode }),
+    onSuccess: (_, vars) => {
+      toast({ title: "Barcode added" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items/barcodes", vars.itemId] });
+      setNewBarcodeInput("");
+    },
+    onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" })
+  });
+
+  // Deactivate a barcode from a Fred item
+  const deactivateBarcodeMutation = useMutation({
+    mutationFn: ({ itemId, barcode }: { itemId: number; barcode: string }) =>
+      apiRequest("DELETE", `/api/admin/fred/items/${itemId}/barcodes/${encodeURIComponent(barcode)}`, {}),
+    onSuccess: (_, vars) => {
+      toast({ title: "Barcode removed" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items/barcodes", vars.itemId] });
+    },
+    onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" })
   });
 
   // Retry order sync mutation
@@ -1099,7 +1138,8 @@ export default function FredIntegration() {
                         <tr>
                           <th className="px-4 py-2 text-left text-sm font-medium">Item ID</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Code</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Barcode</th>
+                          <th className="px-4 py-2 text-left text-sm font-medium">HQID</th>
+                          <th className="px-4 py-2 text-left text-sm font-medium">Barcode(s)</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Stock</th>
                           <th className="px-4 py-2 text-left text-sm font-medium">Price</th>
@@ -1112,8 +1152,15 @@ export default function FredIntegration() {
                           <tr key={item.id} className="hover:bg-muted/50">
                             <td className="px-4 py-2 text-sm">{item.itemId}</td>
                             <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "-"}</td>
+                            <td className="px-4 py-2 text-sm font-mono">
+                              {item.hqId ? (
+                                <span className="text-blue-600 font-medium">{item.hqId}</span>
+                              ) : (
+                                <span className="text-muted-foreground text-xs italic">none</span>
+                              )}
+                            </td>
                             <td className="px-4 py-2 text-sm font-mono">{item.barcode || "-"}</td>
-                            <td className="px-4 py-2 text-sm max-w-[300px] truncate" title={item.itemName}>{item.itemName}</td>
+                            <td className="px-4 py-2 text-sm max-w-[260px] truncate" title={item.itemName}>{item.itemName}</td>
                             <td className="px-4 py-2 text-sm">
                               {item.stockOnHand && item.stockOnHand !== "0" ? (
                                 <Badge variant={parseFloat(item.stockOnHand) > 10 ? "default" : "destructive"}>
@@ -1132,29 +1179,42 @@ export default function FredIntegration() {
                               )}
                             </td>
                             <td className="px-4 py-2 text-sm">
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                onClick={async () => {
-                                  const bcSku = prompt(`Enter BigCommerce SKU to map to Fred item "${item.itemName}" (current SKU: ${item.sku}):`);
-                                  if (bcSku) {
-                                    try {
-                                      await createSkuMappingMutation.mutateAsync({
-                                        bigcommerceSku: bcSku,
-                                        fredItemId: String(item.itemId),
-                                        fredBarcode: item.barcode || undefined,
-                                        fredHqId: item.hqId || undefined
-                                      });
-                                      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
-                                    } catch (err) {
-                                      console.error('Map SKU error:', err);
+                              <div className="flex gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  title="Edit identifiers (HQID, barcode)"
+                                  onClick={() => {
+                                    setEditingItem(item);
+                                    setEditItemForm({ hqId: item.hqId?.toString() ?? "", barcode: item.barcode ?? "" });
+                                    setNewBarcodeInput("");
+                                  }}
+                                >
+                                  <Edit3 className="w-4 h-4" />
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  onClick={async () => {
+                                    const bcSku = prompt(`Enter BigCommerce SKU to map to Fred item "${item.itemName}" (current SKU: ${item.sku}):`);
+                                    if (bcSku) {
+                                      try {
+                                        await createSkuMappingMutation.mutateAsync({
+                                          bigcommerceSku: bcSku,
+                                          fredItemId: String(item.itemId),
+                                          fredBarcode: item.barcode || undefined,
+                                          fredHqId: item.hqId || undefined
+                                        });
+                                        queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+                                      } catch (err) {
+                                        console.error('Map SKU error:', err);
+                                      }
                                     }
-                                  }
-                                }}
-                              >
-                                <MapPin className="w-4 h-4 mr-1" />
-                                Map SKU
-                              </Button>
+                                  }}
+                                >
+                                  <MapPin className="w-4 h-4" />
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1268,7 +1328,7 @@ export default function FredIntegration() {
                             <p className="text-sm font-semibold mb-3">SKU Mapping Required:</p>
                             <div className="space-y-3">
                               {item.unmappedSkus.map((sku: any, skuIndex: number) => (
-                                <div key={skuIndex} className="bg-muted p-3 rounded">
+                                <div key={skuIndex} className="bg-muted p-3 rounded space-y-2">
                                   <div className="flex justify-between items-start">
                                     <div>
                                       <div className="font-medium">
@@ -1280,23 +1340,23 @@ export default function FredIntegration() {
                                       <div className="text-sm text-muted-foreground">
                                         Quantity: {sku.quantity} | Price: ${sku.price}
                                       </div>
+                                      {(sku.bcUpc || sku.bcGtin) && (
+                                        <div className="text-xs text-muted-foreground mt-1 font-mono">
+                                          {sku.bcUpc && <span className="mr-3">BC UPC: {sku.bcUpc}</span>}
+                                          {sku.bcGtin && <span>BC GTIN: {sku.bcGtin}</span>}
+                                        </div>
+                                      )}
                                     </div>
-                                    
                                     <div className="flex gap-2">
                                       <Button
                                         size="sm"
                                         variant="outline"
                                         onClick={async () => {
-                                          // Prompt for Fred Item ID
                                           const fredItemId = prompt(`Enter Fred Item ID for SKU ${sku.sku}:`);
                                           if (fredItemId) {
-                                            // Check if it's a valid Fred item
-                                            const fredItem = fredItemsData?.items?.find((item: any) => 
-                                              item.itemId === fredItemId || 
-                                              item.barcode === fredItemId ||
-                                              item.sku === fredItemId
+                                            const fredItem = fredItemsData?.items?.find((fi: any) =>
+                                              fi.itemId === Number(fredItemId) || fi.barcode === fredItemId || fi.sku === fredItemId
                                             );
-                                            
                                             if (fredItem || confirm("Item not found in synced data. Create mapping anyway?")) {
                                               await createSkuMappingMutation.mutateAsync({
                                                 bigcommerceSku: sku.sku,
@@ -1304,17 +1364,56 @@ export default function FredIntegration() {
                                                 fredBarcode: fredItem?.barcode,
                                                 fredHqId: fredItem?.hqId
                                               });
-                                              
                                               resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" });
                                             }
                                           }
                                         }}
                                       >
                                         <MapPin className="w-4 h-4 mr-1" />
-                                        Quick Map
+                                        Manual Map
                                       </Button>
                                     </div>
                                   </div>
+                                  {/* Auto-match suggestions */}
+                                  {sku.suggestions && sku.suggestions.length > 0 && (
+                                    <div className="border-t border-muted-foreground/20 pt-2">
+                                      <p className="text-xs font-medium text-muted-foreground mb-1">Suggested matches:</p>
+                                      <div className="space-y-1">
+                                        {sku.suggestions.map((s: any, si: number) => (
+                                          <div key={si} className="flex items-center justify-between bg-background rounded px-2 py-1 text-xs border">
+                                            <div>
+                                              <span className="font-medium">{s.fredItemName || `Fred #${s.fredItemId}`}</span>
+                                              <span className="mx-2 text-muted-foreground">·</span>
+                                              <Badge variant="outline" className="text-xs py-0 h-4">
+                                                {s.matchMethod === 'upc' ? 'UPC barcode' :
+                                                 s.matchMethod === 'gtin' ? 'GTIN barcode' :
+                                                 s.matchMethod === 'direct_sku' ? 'SKU match' :
+                                                 s.matchMethod === 'barcode' ? 'Name search' : s.matchMethod}
+                                              </Badge>
+                                              <span className="ml-2 text-muted-foreground">{Math.round(s.confidence * 100)}% confidence</span>
+                                              {s.fredBarcode && <span className="ml-2 font-mono text-muted-foreground">{s.fredBarcode}</span>}
+                                            </div>
+                                            <Button
+                                              size="sm"
+                                              variant="default"
+                                              className="h-6 px-2 text-xs"
+                                              onClick={async () => {
+                                                await createSkuMappingMutation.mutateAsync({
+                                                  bigcommerceSku: sku.sku,
+                                                  fredItemId: String(s.fredItemId),
+                                                  fredBarcode: s.fredBarcode,
+                                                  fredHqId: s.fredHqId
+                                                });
+                                              }}
+                                              disabled={createSkuMappingMutation.isPending}
+                                            >
+                                              Accept
+                                            </Button>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                               ))}
                             </div>
@@ -1409,6 +1508,119 @@ export default function FredIntegration() {
           <SuppliersModalContent supplierSearch={supplierSearch} setSupplierSearch={setSupplierSearch} />
         </DialogContent>
       </Dialog>
+
+      {/* Edit Fred Item Identifiers Dialog */}
+      <Dialog open={!!editingItem} onOpenChange={open => { if (!open) setEditingItem(null); }}>
+        <DialogContent className="sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Edit Identifiers — {editingItem?.itemName}</DialogTitle>
+            <DialogDescription>
+              Update the AppCat HQID and primary barcode for this Fred item. These are used to match BC orders.
+            </DialogDescription>
+          </DialogHeader>
+          {editingItem && (
+            <div className="space-y-4 pt-2">
+              <div className="space-y-1">
+                <label className="text-sm font-medium">Fred Item ID (read-only)</label>
+                <Input value={editingItem.itemId} disabled />
+              </div>
+              <div className="space-y-1">
+                <label className="text-sm font-medium">AppCat HQID</label>
+                <Input
+                  value={editItemForm.hqId}
+                  onChange={e => setEditItemForm(f => ({ ...f, hqId: e.target.value }))}
+                  placeholder="e.g. 123456"
+                />
+                <p className="text-xs text-muted-foreground">Fred's primary key for cross-store identification</p>
+              </div>
+              <div className="space-y-1">
+                <label className="text-sm font-medium">Primary Barcode</label>
+                <Input
+                  value={editItemForm.barcode}
+                  onChange={e => setEditItemForm(f => ({ ...f, barcode: e.target.value }))}
+                  placeholder="e.g. 9300607123456"
+                />
+              </div>
+              <div className="flex justify-end gap-2 pt-2">
+                <Button variant="outline" onClick={() => setEditingItem(null)}>Cancel</Button>
+                <Button
+                  onClick={() => updateFredItemMutation.mutate({
+                    itemId: editingItem.itemId,
+                    hqId: editItemForm.hqId,
+                    barcode: editItemForm.barcode
+                  })}
+                  disabled={updateFredItemMutation.isPending}
+                >
+                  {updateFredItemMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                  Save Changes
+                </Button>
+              </div>
+              <div className="border-t pt-4 space-y-2">
+                <p className="text-sm font-medium">Additional Barcodes</p>
+                <p className="text-xs text-muted-foreground">Add secondary barcodes so this item can be matched by any of its barcodes.</p>
+                <BarcodesForItem
+                  itemId={editingItem.itemId}
+                  onDeactivate={(barcode) => deactivateBarcodeMutation.mutate({ itemId: editingItem.itemId, barcode })}
+                  isPending={deactivateBarcodeMutation.isPending}
+                />
+                <div className="flex gap-2 pt-1">
+                  <Input
+                    value={newBarcodeInput}
+                    onChange={e => setNewBarcodeInput(e.target.value)}
+                    placeholder="Add barcode..."
+                    className="flex-1"
+                    onKeyDown={e => {
+                      if (e.key === 'Enter' && newBarcodeInput.trim()) {
+                        addBarcodeMutation.mutate({ itemId: editingItem.itemId, barcode: newBarcodeInput.trim() });
+                      }
+                    }}
+                  />
+                  <Button
+                    size="sm"
+                    onClick={() => { if (newBarcodeInput.trim()) addBarcodeMutation.mutate({ itemId: editingItem.itemId, barcode: newBarcodeInput.trim() }); }}
+                    disabled={!newBarcodeInput.trim() || addBarcodeMutation.isPending}
+                  >
+                    Add
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function BarcodesForItem({ itemId, onDeactivate, isPending }: { itemId: number; onDeactivate: (barcode: string) => void; isPending: boolean }) {
+  const { data: barcodes = [], isLoading } = useQuery<any[]>({
+    queryKey: ["/api/admin/fred/items/barcodes", itemId],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/fred/items/${itemId}/barcodes`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch barcodes");
+      return res.json();
+    }
+  });
+
+  if (isLoading) return <p className="text-xs text-muted-foreground">Loading barcodes...</p>;
+  if (!barcodes.length) return <p className="text-xs text-muted-foreground italic">No additional barcodes stored yet.</p>;
+
+  return (
+    <div className="space-y-1">
+      {barcodes.map((b: any) => (
+        <div key={b.id} className="flex items-center justify-between bg-muted/50 rounded px-2 py-1 text-sm">
+          <span className="font-mono">{b.barcode}</span>
+          <div className="flex items-center gap-2">
+            {b.isPrimary && <Badge variant="secondary" className="text-xs">Primary</Badge>}
+            {!b.isActive && <Badge variant="outline" className="text-xs text-muted-foreground">Inactive</Badge>}
+            {b.isActive && !b.isPrimary && (
+              <Button size="sm" variant="ghost" className="h-6 px-2 text-xs text-red-500 hover:text-red-600" onClick={() => onDeactivate(b.barcode)} disabled={isPending}>
+                Remove
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

@@ -149,6 +149,25 @@ export class FredItemSyncService {
 
         // Upsert items to database
         await storage.upsertFredItems(transformedItems);
+
+        // Persist all barcodes for each item into fred_item_barcodes
+        for (let j = 0; j < batch.length; j++) {
+          const rawItem = batch[j];
+          const transformed = transformedItems[j];
+          if (!transformed.itemId || !rawItem.Barcodes || !Array.isArray(rawItem.Barcodes)) continue;
+          const barcodes = rawItem.Barcodes
+            .filter((b: any) => b.Barcode)
+            .map((b: any, idx: number) => ({
+              barcode: b.Barcode as string,
+              barcodeSetupId: b.BarcodeSetupId,
+              isActive: b.Active !== 'N',
+              isPrimary: idx === 0
+            }));
+          if (barcodes.length > 0) {
+            await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
+          }
+        }
+
         processedCount += batch.length;
         
         console.log(`✅ Processed ${processedCount}/${items.length} items`);

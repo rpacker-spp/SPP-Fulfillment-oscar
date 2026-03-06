@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { FredApiClient } from './fred-api-client';
+import { fredMatchingService } from './fred-matching-service';
 import { Order, FredOrderSyncLog, FredManualReviewQueue } from '@shared/schema';
 
 interface OrderLineItem {
@@ -345,38 +346,42 @@ export class FredOrderSyncService {
 
     for (const item of items) {
       const sku = item.sku;
-      
-      // Look up SKU mapping
-      const mapping = await storage.getFredSkuMapping(sku);
-      
-      if (!mapping || !mapping.fredItemId) {
+
+      // Fetch BC product to get variant-level barcodes for matching
+      const bcProduct = await storage.getProductBySku(sku);
+      const bcUpc  = bcProduct?.upc  ?? null;
+      const bcGtin = bcProduct?.gtin ?? null;
+
+      // Resolve via priority-chain matching service
+      const match = await fredMatchingService.resolveOrderItem(sku, bcUpc, bcGtin);
+
+      if (!match) {
         unmappedSkus.push(sku);
         continue;
       }
 
-      const fredItem = await storage.getFredItemById(mapping.fredItemId);
-
-      const barcode = mapping.fredBarcode || fredItem?.barcode || undefined;
-      const hqId = fredItem?.hqId || mapping.fredHqId || (mapping.fredItemId ? Number(mapping.fredItemId) : undefined);
+      const { fredItem, hqId, barcode, matchMethod } = match;
 
       if (!barcode && !hqId) {
         unmappedSkus.push(sku);
         continue;
       }
 
+      console.log(`🔗 [OrderSync] Resolved ${sku} → Fred ${fredItem.itemId} via ${matchMethod}`);
+
       const totalIncTax = parseFloat(item.total_inc_tax || 0);
-      const totalExTax = parseFloat(item.total_ex_tax || 0);
-      const itemTax = totalIncTax - totalExTax;
+      const totalExTax  = parseFloat(item.total_ex_tax  || 0);
+      const itemTax     = totalIncTax - totalExTax;
       const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
-      const taxPerUnit = Math.round((itemTax / item.quantity) * 10000) / 10000;
+      const taxPerUnit  = Math.round((itemTax     / item.quantity) * 10000) / 10000;
 
       transformedLines.push({
-        hqId: hqId || undefined,
-        barcode: barcode || undefined,
-        qty: item.quantity,
-        price: priceIncTax,
-        tax: taxPerUnit,
-        scriptNumber: fredItem?.scriptNumber || undefined
+        hqId:         hqId    || undefined,
+        barcode:      barcode || undefined,
+        qty:          item.quantity,
+        price:        priceIncTax,
+        tax:          taxPerUnit,
+        scriptNumber: fredItem.scriptNumber || undefined
       });
     }
 
@@ -402,33 +407,33 @@ export class FredOrderSyncService {
 
     for (const item of items) {
       const sku = item.sku;
-      
-      // Try to get actual mapping first
-      const mapping = await storage.getFredSkuMapping(sku);
-      const fredItem = mapping?.fredItemId ? await storage.getFredItemById(mapping.fredItemId) : null;
-      
-      const totalIncTax = parseFloat(item.total_inc_tax || 0);
-      const totalExTax = parseFloat(item.total_ex_tax || 0);
-      const itemTax = totalIncTax - totalExTax;
-      const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
-      const taxPerUnit = Math.round((itemTax / item.quantity) * 10000) / 10000;
 
-      if (!mapping || !fredItem) {
+      const totalIncTax = parseFloat(item.total_inc_tax || 0);
+      const totalExTax  = parseFloat(item.total_ex_tax  || 0);
+      const itemTax     = totalIncTax - totalExTax;
+      const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
+      const taxPerUnit  = Math.round((itemTax     / item.quantity) * 10000) / 10000;
+
+      // Try matching via the full chain (same as production)
+      const bcProduct = await storage.getProductBySku(sku);
+      const match = await fredMatchingService.resolveOrderItem(
+        sku,
+        bcProduct?.upc ?? null,
+        bcProduct?.gtin ?? null
+      );
+
+      if (!match) {
         unmappedSkus.push(sku);
-        
-        transformedLines.push({
-          barcode: sku,
-          qty: item.quantity,
-          price: priceIncTax,
-          tax: taxPerUnit
-        });
+        transformedLines.push({ barcode: sku, qty: item.quantity, price: priceIncTax, tax: taxPerUnit });
       } else {
+        const { fredItem, hqId, barcode, matchMethod } = match;
+        console.log(`🔗 [OrderSync/Test] Resolved ${sku} → Fred ${fredItem.itemId} via ${matchMethod}`);
         transformedLines.push({
-          hqId: fredItem.hqId || undefined,
-          barcode: mapping.fredBarcode || fredItem.barcode || sku,
-          qty: item.quantity,
-          price: priceIncTax,
-          tax: taxPerUnit,
+          hqId:         hqId    || undefined,
+          barcode:      barcode || sku,
+          qty:          item.quantity,
+          price:        priceIncTax,
+          tax:          taxPerUnit,
           scriptNumber: fredItem.scriptNumber || undefined
         });
       }

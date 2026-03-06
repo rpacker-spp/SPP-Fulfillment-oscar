@@ -8,6 +8,7 @@ import { fredStockSyncService } from '../services/fred-stock-sync-service';
 import { fredInvoiceSyncService } from '../services/fred-invoice-sync-service';
 import { fredOrderSyncService } from '../services/fred-order-sync-service';
 import { fredCategorySyncService } from '../services/fred-category-sync-service';
+import { fredMatchingService } from '../services/fred-matching-service';
 import { FredApiClient } from '../services/fred-api-client';
 
 const router = Router();
@@ -328,6 +329,56 @@ router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), 
   }
 });
 
+// Update a Fred item's identifiers (hqId, barcode)
+router.put('/admin/fred/items/:itemId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { itemId } = req.params;
+    const { hqId, barcode } = req.body;
+    const updates: Record<string, any> = {};
+    if (hqId !== undefined) updates.hqId = hqId === '' || hqId === null ? null : Number(hqId);
+    if (barcode !== undefined) updates.barcode = barcode || null;
+    await storage.upsertFredItems([{ itemId: Number(itemId), ...updates }]);
+    const updated = await storage.getFredItemById(Number(itemId));
+    res.json(updated);
+  } catch (error) {
+    console.error('Error updating Fred item:', error);
+    res.status(500).json({ error: 'Failed to update Fred item' });
+  }
+});
+
+// Get all barcodes for a Fred item
+router.get('/admin/fred/items/:itemId/barcodes', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const barcodes = await storage.getBarcodesForFredItem(Number(req.params.itemId));
+    res.json(barcodes);
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to fetch barcodes' });
+  }
+});
+
+// Add a barcode to a Fred item
+router.post('/admin/fred/items/:itemId/barcodes', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { barcode, barcodeSetupId } = req.body;
+    if (!barcode) return res.status(400).json({ error: 'barcode is required' });
+    const row = await storage.addFredItemBarcode(Number(req.params.itemId), String(barcode), barcodeSetupId);
+    res.json(row);
+  } catch (error) {
+    console.error('Error adding barcode:', error);
+    res.status(500).json({ error: 'Failed to add barcode' });
+  }
+});
+
+// Deactivate a barcode from a Fred item
+router.delete('/admin/fred/items/:itemId/barcodes/:barcode', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    await storage.deactivateFredItemBarcode(Number(req.params.itemId), req.params.barcode);
+    res.json({ success: true });
+  } catch (error) {
+    res.status(500).json({ error: 'Failed to deactivate barcode' });
+  }
+});
+
 // Get Fred suppliers
 router.get('/admin/fred/suppliers', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
@@ -351,12 +402,43 @@ router.get('/admin/fred/stock/low', requirePermission('admin:manage_integrations
   }
 });
 
-// Get manual review queue
+// Get manual review queue (with auto-match suggestions per unmapped SKU)
 router.get('/admin/fred/manual-review', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
     const { status = 'pending' } = req.query;
     const items = await storage.getFredManualReviewQueue(String(status));
-    res.json(items);
+
+    // Enrich each unmapped SKU with match suggestions and BC barcode info
+    const enriched = await Promise.all(items.map(async (item: any) => {
+      if (!item.unmappedSkus || !Array.isArray(item.unmappedSkus)) return item;
+
+      const enrichedSkus = await Promise.all(item.unmappedSkus.map(async (skuEntry: any) => {
+        const sku = skuEntry.sku || skuEntry;
+        const bcProduct = await storage.getProductBySku(String(sku));
+        const suggestions = await fredMatchingService.suggestMatchesForSku(
+          String(sku),
+          bcProduct?.upc ?? null,
+          bcProduct?.gtin ?? null
+        );
+        return {
+          ...skuEntry,
+          bcUpc:  bcProduct?.upc  ?? null,
+          bcGtin: bcProduct?.gtin ?? null,
+          suggestions: suggestions.map(s => ({
+            fredItemId:   s.fredItem.itemId,
+            fredItemName: s.fredItem.itemName,
+            fredBarcode:  s.fredItem.barcode,
+            fredHqId:     s.fredItem.hqId,
+            matchMethod:  s.matchMethod,
+            confidence:   s.confidence
+          }))
+        };
+      }));
+
+      return { ...item, unmappedSkus: enrichedSkus };
+    }));
+
+    res.json(enriched);
   } catch (error) {
     console.error('Error fetching manual review queue:', error);
     res.status(500).json({ error: 'Failed to fetch manual review queue' });
@@ -468,12 +550,12 @@ router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_int
   }
 });
 
-// Get SKU mappings
+// Get SKU mappings (enriched with BC barcode data)
 router.get('/admin/fred/sku-mappings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
     const { search } = req.query;
     
-    let mappings;
+    let mappings: any[];
     if (search) {
       mappings = await storage.searchFredSkuMappings(String(search));
     } else {
@@ -484,8 +566,19 @@ router.get('/admin/fred/sku-mappings', requirePermission('admin:manage_integrati
         isVerified: false
       }));
     }
+
+    // Enrich each mapping with BC barcode data (UPC/GTIN from the products table)
+    const enriched = await Promise.all(mappings.map(async (m: any) => {
+      const bcProduct = await storage.getProductBySku(m.bigcommerceSku);
+      return {
+        ...m,
+        bcProductName: bcProduct?.name ?? null,
+        bcUpc:         bcProduct?.upc  ?? null,
+        bcGtin:        bcProduct?.gtin ?? null
+      };
+    }));
     
-    res.json(mappings);
+    res.json(enriched);
   } catch (error) {
     console.error('Error fetching SKU mappings:', error);
     res.status(500).json({ error: 'Failed to fetch SKU mappings' });

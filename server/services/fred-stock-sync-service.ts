@@ -1,5 +1,6 @@
 import { storage } from '../storage';
 import { FredApiClient } from './fred-api-client';
+import { fredMatchingService } from './fred-matching-service';
 import type { FredStockLevel, FredItem } from '@shared/schema';
 
 export class FredStockSyncService {
@@ -64,11 +65,6 @@ export class FredStockSyncService {
       const stockLevels = response.data;
       console.log(`📦 Received ${stockLevels.length} stock updates from Fred`);
 
-      // First, build a map of HQ IDs to items for efficient lookups
-      console.log(`🗺️ Building item lookup map...`);
-      const allItems = await storage.getAllFredItems(100000, 0); // Get all items
-      const itemByHqId = new Map(allItems.map(item => [item.hqId, item]));
-      
       // Process stock levels in batches
       const batchSize = 100;
       let processedCount = 0;
@@ -79,8 +75,10 @@ export class FredStockSyncService {
         const batch = stockLevels.slice(i, i + batchSize);
         
         for (const stockData of batch) {
-          // Direct lookup using preloaded map - O(1) instead of N database queries
-          const item = itemByHqId.get(stockData.appCatHqId);
+          // Resolve via matching service (uses hq_id index — no full table scan needed)
+          const item = stockData.appCatHqId
+            ? await fredMatchingService.resolveByHqId(stockData.appCatHqId)
+            : undefined;
           
           if (item) {
             // Get the previous stock level
