@@ -160,6 +160,14 @@ export class FredOrderSyncService {
         throw new Error(`Order ${orderId} not found in database`);
       }
 
+      // Block orders that haven't shipped yet
+      if (order.orderStatus === 'Awaiting Fulfillment') {
+        return {
+          success: false,
+          error: `Order #${orderId} is "Awaiting Fulfillment" and has not shipped yet`
+        };
+      }
+
       // Check if we've already synced this order
       const existingSync = await storage.getFredOrderSyncLogByOrderId(orderId);
       if (existingSync?.syncStatus === 'success') {

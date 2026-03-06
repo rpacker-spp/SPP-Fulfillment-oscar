@@ -1757,12 +1757,16 @@ function OrdersForFredSync() {
   }, [statusFilter, orderSearch]);
 
   const { data: ordersData, isLoading, refetch } = useQuery({
-    queryKey: ["/api/admin/fred/eligible-orders", statusFilter, page],
+    queryKey: ["/api/admin/fred/eligible-orders", statusFilter, page, orderSearch],
     queryFn: async () => {
-      const params = new URLSearchParams({
-        limit: String(PAGE_SIZE),
-        offset: String(page * PAGE_SIZE)
-      });
+      const searchTerm = orderSearch.trim();
+      const params = new URLSearchParams();
+      if (searchTerm) {
+        params.set("search", searchTerm);
+      } else {
+        params.set("limit", String(PAGE_SIZE));
+        params.set("offset", String(page * PAGE_SIZE));
+      }
       if (statusFilter !== "all") {
         params.append("status", statusFilter);
       }
@@ -1771,6 +1775,38 @@ function OrdersForFredSync() {
       return response.json();
     }
   });
+
+  const showSyncToasts = (data: any) => {
+    const { synced, failed, skipped, errors } = data.results;
+    if (synced > 0) {
+      toast({
+        title: synced === 1 ? "Order Synced" : "Bulk Sync Complete",
+        description: `${synced} order(s) successfully sent to Fred POS${failed > 0 ? ` · ${failed} failed` : ""}`
+      });
+    }
+    if (skipped > 0) {
+      const skippedErr = (errors as Array<{ orderId: string; error: string }>)
+        ?.find(e => e.error.toLowerCase().includes("unmapped") || e.error.toLowerCase().includes("manual"));
+      toast({
+        title: "Manual Review Required",
+        description: skippedErr
+          ? `${skippedErr.error} — check the Manual Review tab`
+          : `${skipped} order(s) queued for manual SKU review`
+      });
+    }
+    if (failed > 0) {
+      const failedErr = (errors as Array<{ orderId: string; error: string }>)
+        ?.find(e => !e.error.toLowerCase().includes("unmapped"));
+      toast({
+        title: "Sync Failed",
+        description: failedErr?.error || `${failed} order(s) failed to sync`,
+        variant: "destructive"
+      });
+    }
+    if (synced === 0 && skipped === 0 && failed === 0) {
+      toast({ title: "Nothing to sync", description: "No orders were processed" });
+    }
+  };
 
   const bulkSyncMutation = useMutation({
     mutationFn: async (orderIds: string[]) => {
@@ -1783,10 +1819,7 @@ function OrdersForFredSync() {
       return response.json();
     },
     onSuccess: (data) => {
-      toast({
-        title: "Bulk Sync Complete",
-        description: `Synced: ${data.results.synced}, Failed: ${data.results.failed}, Skipped: ${data.results.skipped}`
-      });
+      showSyncToasts(data);
       setSelectedOrders([]);
       refetch();
     },
@@ -1810,10 +1843,7 @@ function OrdersForFredSync() {
       return response.json();
     },
     onSuccess: (data) => {
-      toast({
-        title: "Order Sync Complete",
-        description: `Synced: ${data.results.synced}, Failed: ${data.results.failed}, Skipped: ${data.results.skipped}`
-      });
+      showSyncToasts(data);
       setQuickSyncOrderId("");
       refetch();
     },
@@ -1902,77 +1932,80 @@ function OrdersForFredSync() {
     }
   };
 
-  const orderSearchQ = orderSearch.trim().toLowerCase();
-  const filteredOrders: any[] = ordersData?.orders
-    ? orderSearchQ
-      ? ordersData.orders.filter((o: any) =>
-          o.bigcommerceOrderId?.toString().includes(orderSearchQ) ||
-          o.customerName?.toLowerCase().includes(orderSearchQ)
-        )
-      : ordersData.orders
-    : [];
+  const filteredOrders: any[] = ordersData?.orders || [];
+  const isSearching = !!orderSearch.trim();
 
   return (
     <Card>
       <CardHeader>
-        <div className="flex justify-between items-center">
+        <div className="flex justify-between items-start">
           <div>
             <CardTitle>Fred Order Sync</CardTitle>
             <CardDescription>
-              Manage and sync orders to Fred POS - bypass time restrictions with manual sync
-              {ordersData?.syncFromDate && (
+              Search and sync orders to Fred POS
+              {ordersData?.syncFromDate && !isSearching && (
                 <span className="block mt-1 text-xs">
-                  Showing orders since: <strong>{ordersData.syncFromDate}</strong>
+                  Showing eligible orders since: <strong>{ordersData.syncFromDate}</strong>
+                </span>
+              )}
+              {isSearching && (
+                <span className="block mt-1 text-xs text-blue-600 dark:text-blue-400">
+                  Searching all orders — including those not yet eligible for sync
                 </span>
               )}
             </CardDescription>
           </div>
-          <div className="flex gap-2">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search order # or customer..."
-                value={orderSearch}
-                onChange={e => setOrderSearch(e.target.value)}
-                className="pl-8 w-[220px]"
-              />
-            </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px]">
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Orders</SelectItem>
-                <SelectItem value="not_synced">Not Synced</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="success">Synced</SelectItem>
-                <SelectItem value="failed">Failed</SelectItem>
-                <SelectItem value="manual_review">Manual Review</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
         </div>
-        <div className="mt-3 flex gap-2 items-center">
-          <div className="relative flex-1 max-w-[300px]">
-            <Hash className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+
+        {/* Primary search row */}
+        <div className="mt-3 flex gap-2">
+          <div className="relative flex-1">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
             <Input
-              placeholder="Sync any order by # (e.g. 517688)"
-              value={quickSyncOrderId}
-              onChange={e => setQuickSyncOrderId(e.target.value.replace(/\D/g, ""))}
-              onKeyDown={e => { if (e.key === "Enter" && quickSyncOrderId) quickSyncMutation.mutate(quickSyncOrderId); }}
+              placeholder="Search by order # or customer name..."
+              value={orderSearch}
+              onChange={e => setOrderSearch(e.target.value)}
               className="pl-8"
             />
           </div>
+          <Select value={statusFilter} onValueChange={setStatusFilter}>
+            <SelectTrigger className="w-[180px]">
+              <SelectValue placeholder="Filter by status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Orders</SelectItem>
+              <SelectItem value="not_synced">Not Synced</SelectItem>
+              <SelectItem value="pending">Pending</SelectItem>
+              <SelectItem value="success">Synced</SelectItem>
+              <SelectItem value="failed">Failed</SelectItem>
+              <SelectItem value="manual_review">Manual Review</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+
+        {/* Secondary: Quick Sync (compact, muted) */}
+        <div className="mt-2 flex items-center gap-2">
+          <span className="text-xs text-muted-foreground shrink-0">Sync specific order #:</span>
+          <div className="relative">
+            <Hash className="absolute left-2 top-1.5 h-3.5 w-3.5 text-muted-foreground" />
+            <Input
+              placeholder="e.g. 517695"
+              value={quickSyncOrderId}
+              onChange={e => setQuickSyncOrderId(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={e => { if (e.key === "Enter" && quickSyncOrderId) quickSyncMutation.mutate(quickSyncOrderId); }}
+              className="pl-7 h-7 text-xs w-[130px]"
+            />
+          </div>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
+            className="h-7 text-xs px-2 text-muted-foreground hover:text-foreground"
             disabled={!quickSyncOrderId || quickSyncMutation.isPending}
             onClick={() => quickSyncMutation.mutate(quickSyncOrderId)}
           >
-            <Send className="w-4 h-4 mr-2" />
-            {quickSyncMutation.isPending ? "Syncing..." : "Quick Sync"}
+            <Send className="w-3 h-3 mr-1" />
+            {quickSyncMutation.isPending ? "Syncing..." : "Sync"}
           </Button>
-          <span className="text-xs text-muted-foreground">Syncs any order regardless of status</span>
         </div>
       </CardHeader>
       <CardContent>
@@ -2002,7 +2035,7 @@ function OrdersForFredSync() {
                 <span className="text-sm text-muted-foreground">
                   {selectedOrders.length > 0
                     ? `${selectedOrders.length} selected`
-                    : orderSearchQ ? `${filteredOrders.length} of ${ordersData.orders.length} orders` : "Select all"}
+                    : isSearching ? `${filteredOrders.length} result(s)` : "Select all"}
                 </span>
               </div>
               <Button
@@ -2213,11 +2246,11 @@ function OrdersForFredSync() {
 
             <div className="mt-4 flex items-center justify-between">
               <span className="text-sm text-muted-foreground">
-                {orderSearchQ
-                  ? `${filteredOrders.length} of ${ordersData.orders.length} orders on this page`
+                {isSearching
+                  ? `${filteredOrders.length} order(s) found`
                   : `Showing ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, ordersData.total)} of ${ordersData.total} eligible orders`}
               </span>
-              {ordersData.total > PAGE_SIZE && (
+              {!isSearching && ordersData.total > PAGE_SIZE && (
                 <div className="flex items-center gap-2">
                   <Button
                     variant="outline"

@@ -731,17 +731,28 @@ router.post('/admin/fred/scheduler/stop', requirePermission('admin:manage_integr
 // Get eligible orders for Fred sync with status
 router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const { status, limit = 100, offset = 0 } = req.query;
+    const { status, limit = 100, offset = 0, search } = req.query;
     
     const settings = await storage.getFredSyncSettings();
     const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
     const syncFromDate = settings?.syncFromDate;
     
-    // Get all orders with target statuses
     const allOrders = await storage.getAllOrders();
-    let eligibleOrders = allOrders.filter((order: any) => 
-      targetStatuses.includes(order.orderStatus || '')
-    );
+
+    // When search is active, match across ALL order statuses so any order can be found.
+    // When no search, only show eligible orders (Shipped/Complete etc.).
+    let eligibleOrders: any[];
+    if (search) {
+      const searchTerm = String(search).toLowerCase();
+      eligibleOrders = allOrders.filter((order: any) =>
+        order.bigcommerceOrderId?.toString().includes(searchTerm) ||
+        (order.customerName || '').toLowerCase().includes(searchTerm)
+      );
+    } else {
+      eligibleOrders = allOrders.filter((order: any) =>
+        targetStatuses.includes(order.orderStatus || '')
+      );
+    }
     
     // Filter by syncFromDate if set
     if (syncFromDate) {
@@ -751,10 +762,15 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
         return orderDate >= new Date(syncFromDate);
       });
     }
+
+    // When searching, return all matches (capped at 200); otherwise paginate normally
+    const sliced = search
+      ? eligibleOrders.slice(0, 200)
+      : eligibleOrders.slice(Number(offset), Number(offset) + Number(limit));
     
     // Get sync logs for these orders
     const ordersWithStatus = await Promise.all(
-      eligibleOrders.slice(Number(offset), Number(offset) + Number(limit)).map(async (order: any) => {
+      sliced.map(async (order: any) => {
         const syncLog = await storage.getFredOrderSyncLogByOrderId(order.bigcommerceOrderId);
         return {
           ...order,
@@ -766,7 +782,7 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
       })
     );
     
-    // Filter by status if provided
+    // Filter by Fred sync status if provided
     const filtered = status 
       ? ordersWithStatus.filter(o => o.fredSyncStatus === status)
       : ordersWithStatus;
@@ -776,6 +792,7 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
       total: eligibleOrders.length,
       limit: Number(limit),
       offset: Number(offset),
+      isSearching: !!search,
       syncFromDate: syncFromDate ? new Date(syncFromDate).toLocaleDateString('en-GB') : null
     });
   } catch (error) {
