@@ -1740,6 +1740,7 @@ function SuppliersModalContent({ supplierSearch, setSupplierSearch }: { supplier
 function OrdersForFredSync() {
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [orderSearch, setOrderSearch] = useState<string>("");
   const [payloadPreview, setPayloadPreview] = useState<{ orderId: string; payload: any } | null>(null);
   const { toast } = useToast();
 
@@ -1875,6 +1876,15 @@ function OrdersForFredSync() {
             </CardDescription>
           </div>
           <div className="flex gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search order # or customer..."
+                value={orderSearch}
+                onChange={e => setOrderSearch(e.target.value)}
+                className="pl-8 w-[220px]"
+              />
+            </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
               <SelectTrigger className="w-[180px]">
                 <SelectValue placeholder="Filter by status" />
@@ -1895,12 +1905,21 @@ function OrdersForFredSync() {
         {isLoading ? (
           <div className="text-center py-8">Loading orders...</div>
         ) : ordersData?.orders && ordersData.orders.length > 0 ? (
+          (() => {
+            const q = orderSearch.trim().toLowerCase();
+            const filteredOrders = q
+              ? ordersData.orders.filter((o: any) =>
+                  o.bigcommerceOrderId?.toString().includes(q) ||
+                  o.customerName?.toLowerCase().includes(q)
+                )
+              : ordersData.orders;
+            return (
           <>
             <div className="mb-4 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <input
                   type="checkbox"
-                  checked={selectedOrders.length === ordersData.orders.length}
+                  checked={filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length}
                   onChange={handleSelectAll}
                   className="w-4 h-4"
                   data-testid="checkbox-select-all"
@@ -1908,7 +1927,7 @@ function OrdersForFredSync() {
                 <span className="text-sm text-muted-foreground">
                   {selectedOrders.length > 0 
                     ? `${selectedOrders.length} selected` 
-                    : "Select all"}
+                    : q ? `${filteredOrders.length} of ${ordersData.orders.length} orders` : "Select all"}
                 </span>
               </div>
               <Button
