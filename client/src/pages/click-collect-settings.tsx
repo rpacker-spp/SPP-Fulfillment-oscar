@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/table';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest, queryClient } from '@/lib/queryClient';
-import { Settings, MessageSquare, ArrowLeft, Save, Zap, ArrowRightLeft, Loader2 } from 'lucide-react';
+import { Settings, MessageSquare, ArrowLeft, Save, Zap, ArrowRightLeft, Loader2, RefreshCw } from 'lucide-react';
 import { Link } from 'wouter';
 import { Switch } from '@/components/ui/switch';
 
@@ -100,6 +100,30 @@ export default function ClickCollectSettings() {
     onError: (error: any) => {
       toast({
         title: 'Failed to update automation rule',
+        description: error.message,
+        variant: 'destructive',
+      });
+    },
+  });
+
+  const syncAllBCStatusMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiRequest('POST', '/api/click-collect/sync-all-bc-status', {});
+      return res.json();
+    },
+    onSuccess: (data: any) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
+      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/order-details'] });
+      const updated = data.synced ?? 0;
+      const checked = data.checked ?? 0;
+      toast({
+        title: 'BC status sync complete',
+        description: `${updated} order${updated !== 1 ? 's' : ''} updated, ${checked - updated} already current`,
+      });
+    },
+    onError: (error: any) => {
+      toast({
+        title: 'Sync failed',
         description: error.message,
         variant: 'destructive',
       });
@@ -326,6 +350,29 @@ export default function ClickCollectSettings() {
               ))}
             </div>
           )}
+          <div className="mt-6 pt-4 border-t border-gray-200">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-sm font-medium text-gray-700">Manual BC Status Sync</p>
+                <p className="text-xs text-gray-500 mt-0.5">
+                  Force-fetch the latest status from BigCommerce for all active orders and apply any pending updates now, without waiting for the hourly sync.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => syncAllBCStatusMutation.mutate()}
+                disabled={syncAllBCStatusMutation.isPending}
+                className="ml-4 bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-700 shrink-0"
+              >
+                {syncAllBCStatusMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <RefreshCw className="h-4 w-4 mr-2" />
+                )}
+                {syncAllBCStatusMutation.isPending ? 'Syncing...' : 'Sync BC Status Now'}
+              </Button>
+            </div>
+          </div>
         </CardContent>
       </Card>
 

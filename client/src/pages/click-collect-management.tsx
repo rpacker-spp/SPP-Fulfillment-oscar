@@ -56,7 +56,6 @@ import {
   History,
   MessageSquare,
   Download,
-  RotateCcw,
   PhoneOff,
 } from 'lucide-react';
 import { format } from 'date-fns';
@@ -187,36 +186,6 @@ export default function ClickCollectManagement() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
       toast({ title: 'Downstairs flag updated' });
-    },
-  });
-
-  // Force sync BC status mutation
-  const syncBCStatusMutation = useMutation({
-    mutationFn: async (orderId: number) => {
-      const res = await apiRequest('POST', `/api/click-collect/${orderId}/sync-bc-status`, {});
-      return res.json();
-    },
-    onSuccess: (data: any) => {
-      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/orders'] });
-      queryClient.invalidateQueries({ queryKey: ['/api/click-collect/order-details'] });
-      if (data.synced) {
-        toast({
-          title: 'Status synced',
-          description: data.message,
-        });
-      } else {
-        toast({
-          title: 'No sync needed',
-          description: data.message,
-        });
-      }
-    },
-    onError: (error: any) => {
-      toast({
-        title: 'Sync failed',
-        description: error.message,
-        variant: 'destructive',
-      });
     },
   });
 
@@ -562,23 +531,6 @@ export default function ClickCollectManagement() {
                         <MapPin className="h-4 w-4 mr-2" />
                         {order.isDownstairs ? 'Move Upstairs' : 'Move Downstairs'}
                       </Button>
-                      {!['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status) && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            syncBCStatusMutation.mutate(order.id);
-                          }}
-                          disabled={syncBCStatusMutation.isPending}
-                          title="Fetch latest status from BigCommerce and sync to OSCAR"
-                          data-testid={`button-sync-bc-${order.id}`}
-                          className="bg-yellow-50 hover:bg-yellow-100 border-yellow-300 text-yellow-700"
-                        >
-                          <RotateCcw className="h-4 w-4 mr-2" />
-                          Sync BC Status
-                        </Button>
-                      )}
                       <Button
                         variant="outline"
                         size="sm"

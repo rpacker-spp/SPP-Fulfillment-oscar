@@ -19036,6 +19036,45 @@ ${urls}`
     }
   });
 
+  // Bulk sync all active C&C orders from BC
+  app.post('/api/click-collect/sync-all-bc-status', isAuthenticated, async (req, res) => {
+    try {
+      const { clickCollectBCSync } = await import('./services/click-collect-bc-sync');
+
+      const [confirmedOrders, readyOrders, overdueOrders] = await Promise.all([
+        storage.getClickCollectOrders('order_confirmed'),
+        storage.getClickCollectOrders('ready_for_collection'),
+        storage.getClickCollectOrders('overdue'),
+      ]);
+
+      const allOrders = [
+        ...(confirmedOrders || []),
+        ...(readyOrders || []),
+        ...(overdueOrders || []),
+      ];
+
+      const details: any[] = [];
+      let synced = 0;
+
+      for (const ccOrder of allOrders) {
+        try {
+          const result = await clickCollectBCSync.forceSyncBCStatusToOscar(ccOrder.bigcommerceOrderId, ccOrder.id);
+          details.push({ orderId: ccOrder.bigcommerceOrderId, ...result });
+          if (result.synced) synced++;
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : 'Unknown error';
+          details.push({ orderId: ccOrder.bigcommerceOrderId, synced: false, message: msg });
+        }
+      }
+
+      console.log(`🔄 Bulk BC sync: checked ${allOrders.length} orders, updated ${synced}`);
+      res.json({ checked: allOrders.length, synced, details });
+    } catch (error) {
+      console.error('Error in bulk BC status sync:', error);
+      res.status(500).json({ message: 'Failed to sync BC statuses' });
+    }
+  });
+
   // Send manual SMS for Click & Collect order
   app.post('/api/click-collect/send-sms', isAuthenticated, async (req, res) => {
     try {
