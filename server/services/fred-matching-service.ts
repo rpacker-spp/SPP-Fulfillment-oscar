@@ -1,7 +1,7 @@
 import { storage } from '../storage';
 import type { FredItem } from '@shared/schema';
 
-export type MatchMethod = 'manual_mapping' | 'direct_sku' | 'upc' | 'gtin' | 'barcode';
+export type MatchMethod = 'manual_mapping' | 'direct_sku' | 'upc' | 'gtin' | 'barcode' | 'name_search';
 
 export interface MatchResult {
   fredItem: FredItem;
@@ -142,11 +142,11 @@ export class FredMatchingService {
       add(byGtin, 'gtin', 0.90);
     }
 
-    // Full-text search fallback — include top result if different
+    // Name/text search fallback — low confidence since it's a substring coincidence
     if (candidates.length < 3) {
       const fuzzy = await storage.searchFredItems(bcSku, 3);
       for (const item of fuzzy) {
-        add(item, 'barcode', 0.40);
+        add(item, 'name_search', 0.15);
         if (candidates.length >= 3) break;
       }
     }
