@@ -405,6 +405,7 @@ router.get('/admin/fred/stock/low', requirePermission('admin:manage_integrations
 // Get manual review queue (with auto-match suggestions per unmapped SKU)
 router.get('/admin/fred/manual-review', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store');
     const { status = 'pending' } = req.query;
     const items = await storage.getFredManualReviewQueue(String(status));
 

@@ -152,7 +152,9 @@ export default function FredIntegration() {
       });
       if (!response.ok) throw new Error("Failed to fetch manual review queue");
       return response.json();
-    }
+    },
+    staleTime: 0,
+    refetchInterval: 30000,
   });
 
   useEffect(() => {
@@ -607,6 +609,40 @@ export default function FredIntegration() {
                       View Suppliers
                     </Button>
                   </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* Manual Review Card */}
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <AlertTriangle className="w-5 h-5 mr-2 text-orange-500" />
+                  Manual Review
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {manualReviewQueue && manualReviewQueue.length > 0 ? (
+                    <>
+                      <p className="text-3xl font-bold text-orange-500">{manualReviewQueue.length}</p>
+                      <p className="text-sm text-muted-foreground">
+                        {manualReviewQueue.length === 1 ? "order" : "orders"} awaiting SKU mapping
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-3xl font-bold text-green-600">0</p>
+                      <p className="text-sm text-muted-foreground">All orders resolved</p>
+                    </>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setActiveTab("manual-review")}
+                  >
+                    View Queue
+                  </Button>
                 </div>
               </CardContent>
             </Card>
