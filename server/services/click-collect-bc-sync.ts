@@ -218,15 +218,15 @@ class ClickCollectBCSync {
   }
 
   async checkAndSyncBCStatusToOscar(bigcommerceOrderId: string, bcStatus: string, ccOrderId: number, currentOscarStatus: string): Promise<{ synced: boolean; message: string }> {
-    const rule = await storage.getClickCollectAutomationRule('bc_to_oscar_status');
-    if (!rule?.enabled) {
-      return { synced: false, message: 'BigCommerce → OSCAR status sync rule is disabled' };
-    }
-
     const shippedStatuses = ['Shipped', 'Partially Shipped'];
-    const eligibleOscarStatuses = ['order_confirmed', 'pending_dispatch'];
+    const eligibleForReadyStatuses = ['order_confirmed', 'pending_dispatch'];
 
-    if (shippedStatuses.includes(bcStatus) && eligibleOscarStatuses.includes(currentOscarStatus)) {
+    if (shippedStatuses.includes(bcStatus) && eligibleForReadyStatuses.includes(currentOscarStatus)) {
+      const rule = await storage.getClickCollectAutomationRule('bc_to_oscar_status');
+      if (!rule?.enabled) {
+        return { synced: false, message: 'BigCommerce → OSCAR status sync rule is disabled' };
+      }
+
       await storage.updateClickCollectOrder(ccOrderId, {
         status: 'ready_for_collection',
         readyForCollectionAt: new Date(),
@@ -249,7 +249,6 @@ class ClickCollectBCSync {
         const { clickCollectSMSService } = await import('./click-collect-sms');
         let updatedOrder = await storage.getClickCollectOrder(ccOrderId);
         if (updatedOrder) {
-          // If phone is missing, try to re-fetch from BC before sending SMS
           if (!updatedOrder.customerPhone) {
             const { STORE_HASH, ACCESS_TOKEN } = this.getCredentials();
             if (STORE_HASH && ACCESS_TOKEN) {
@@ -284,6 +283,34 @@ class ClickCollectBCSync {
       return { synced: true, message: `Order ${bigcommerceOrderId} status synced to ready_for_collection` };
     }
 
+    if (bcStatus === 'Refunded') {
+      const refundRule = await storage.getClickCollectAutomationRule('bc_to_oscar_refunded');
+      if (!refundRule?.enabled) {
+        return { synced: false, message: 'BigCommerce → OSCAR refunded sync rule is disabled' };
+      }
+
+      const alreadyTerminal = ['refunded', 'cancelled', 'collected'].includes(currentOscarStatus);
+      if (alreadyTerminal) {
+        return { synced: false, message: `Order already in terminal status "${currentOscarStatus}" — no sync needed` };
+      }
+
+      await storage.updateClickCollectOrder(ccOrderId, { status: 'refunded' });
+
+      await storage.createClickCollectActivity({
+        orderId: ccOrderId,
+        action: 'status_updated',
+        performedByEmail: 'system (BC sync)',
+        details: {
+          previousStatus: currentOscarStatus,
+          newStatus: 'refunded',
+          noteContent: 'Automatically synced from BigCommerce: order was Refunded',
+        },
+      });
+
+      console.log(`🔄 Synced BC order ${bigcommerceOrderId} status "Refunded" → OSCAR "refunded"`);
+      return { synced: true, message: `Order ${bigcommerceOrderId} status synced to refunded` };
+    }
+
     return { synced: false, message: 'No sync needed - conditions not met' };
   }
 
@@ -312,59 +339,99 @@ class ClickCollectBCSync {
       const bcOrder = await bcRes.json();
       const bcStatus: string = bcOrder.status;
 
-      const shippedStatuses = ['Shipped', 'Partially Shipped'];
-      if (!shippedStatuses.includes(bcStatus)) {
-        return {
-          synced: false,
-          bcStatus,
-          oscarStatusBefore,
-          oscarStatusAfter: oscarStatusBefore,
-          message: `BC order is "${bcStatus}" — only Shipped/Partially Shipped can sync to ready_for_collection`,
-        };
-      }
-
-      const alreadyReady = ['ready_for_collection', 'overdue', 'collected', 'refunded', 'cancelled', 'shipped'].includes(oscarStatusBefore);
-      if (alreadyReady) {
-        return {
-          synced: false,
-          bcStatus,
-          oscarStatusBefore,
-          oscarStatusAfter: oscarStatusBefore,
-          message: `Order already in "${oscarStatusBefore}" — no sync needed`,
-        };
-      }
-
-      await storage.updateClickCollectOrder(ccOrderId, {
-        status: 'ready_for_collection',
-        readyForCollectionAt: new Date(),
-      });
-
-      await storage.createClickCollectActivity({
-        orderId: ccOrderId,
-        action: 'status_updated',
-        performedByEmail: 'system (forced BC sync)',
-        details: {
-          previousStatus: oscarStatusBefore,
-          newStatus: 'ready_for_collection',
-          noteContent: `Force-synced from BigCommerce status: ${bcStatus}`,
-        },
-      });
-
-      // Re-fetch phone if missing
-      if (!ccOrder.customerPhone) {
-        const phone = await this.fetchBCOrderPhone(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
-        if (phone) {
-          await storage.updateClickCollectOrder(ccOrderId, { customerPhone: phone });
-          console.log(`📞 Re-fetched phone from BC for order ${bigcommerceOrderId}: ${phone}`);
+      // Update the local orders table with the live BC status
+      try {
+        const localOrder = await storage.getOrderByBigCommerceId(bigcommerceOrderId);
+        if (localOrder) {
+          await storage.updateOrder(localOrder.id, { orderStatus: bcStatus } as any);
         }
+      } catch (err) {
+        console.warn(`⚠️ Could not update local orders table for ${bigcommerceOrderId}:`, err);
+      }
+
+      // Handle Refunded
+      if (bcStatus === 'Refunded') {
+        const refundRule = await storage.getClickCollectAutomationRule('bc_to_oscar_refunded');
+        if (!refundRule?.enabled) {
+          return { synced: false, bcStatus, oscarStatusBefore, oscarStatusAfter: oscarStatusBefore, message: 'BC → OSCAR refunded sync rule is disabled' };
+        }
+
+        const alreadyTerminal = ['refunded', 'cancelled', 'collected'].includes(oscarStatusBefore);
+        if (alreadyTerminal) {
+          return { synced: false, bcStatus, oscarStatusBefore, oscarStatusAfter: oscarStatusBefore, message: `Order already in "${oscarStatusBefore}" — no sync needed` };
+        }
+
+        await storage.updateClickCollectOrder(ccOrderId, { status: 'refunded' });
+
+        await storage.createClickCollectActivity({
+          orderId: ccOrderId,
+          action: 'status_updated',
+          performedByEmail: 'system (forced BC sync)',
+          details: {
+            previousStatus: oscarStatusBefore,
+            newStatus: 'refunded',
+            noteContent: `Force-synced from BigCommerce: order was Refunded`,
+          },
+        });
+
+        console.log(`🔄 Force-synced BC order ${bigcommerceOrderId} "Refunded" → OSCAR "refunded"`);
+        return { synced: true, bcStatus, oscarStatusBefore, oscarStatusAfter: 'refunded', message: `Order ${bigcommerceOrderId} force-synced from "${oscarStatusBefore}" → "refunded"` };
+      }
+
+      // Handle Shipped / Partially Shipped
+      const shippedStatuses = ['Shipped', 'Partially Shipped'];
+      if (shippedStatuses.includes(bcStatus)) {
+        const alreadyReady = ['ready_for_collection', 'overdue', 'collected', 'refunded', 'cancelled', 'shipped'].includes(oscarStatusBefore);
+        if (alreadyReady) {
+          return {
+            synced: false,
+            bcStatus,
+            oscarStatusBefore,
+            oscarStatusAfter: oscarStatusBefore,
+            message: `Order already in "${oscarStatusBefore}" — no sync needed`,
+          };
+        }
+
+        await storage.updateClickCollectOrder(ccOrderId, {
+          status: 'ready_for_collection',
+          readyForCollectionAt: new Date(),
+        });
+
+        await storage.createClickCollectActivity({
+          orderId: ccOrderId,
+          action: 'status_updated',
+          performedByEmail: 'system (forced BC sync)',
+          details: {
+            previousStatus: oscarStatusBefore,
+            newStatus: 'ready_for_collection',
+            noteContent: `Force-synced from BigCommerce status: ${bcStatus}`,
+          },
+        });
+
+        // Re-fetch phone if missing
+        if (!ccOrder.customerPhone) {
+          const phone = await this.fetchBCOrderPhone(STORE_HASH, ACCESS_TOKEN, bigcommerceOrderId);
+          if (phone) {
+            await storage.updateClickCollectOrder(ccOrderId, { customerPhone: phone });
+            console.log(`📞 Re-fetched phone from BC for order ${bigcommerceOrderId}: ${phone}`);
+          }
+        }
+
+        return {
+          synced: true,
+          bcStatus,
+          oscarStatusBefore,
+          oscarStatusAfter: 'ready_for_collection',
+          message: `Order ${bigcommerceOrderId} force-synced from "${oscarStatusBefore}" → "ready_for_collection"`,
+        };
       }
 
       return {
-        synced: true,
+        synced: false,
         bcStatus,
         oscarStatusBefore,
-        oscarStatusAfter: 'ready_for_collection',
-        message: `Order ${bigcommerceOrderId} force-synced from "${oscarStatusBefore}" → "ready_for_collection"`,
+        oscarStatusAfter: oscarStatusBefore,
+        message: `BC order is "${bcStatus}" — no automatic sync action for this status`,
       };
     } catch (error) {
       const msg = error instanceof Error ? error.message : 'Unknown error';

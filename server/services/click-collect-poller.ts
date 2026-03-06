@@ -39,7 +39,8 @@ class ClickCollectPoller {
     try {
       console.log('🔄 Polling for new Click & Collect orders...');
       
-      const minDateCreated = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+      // Look back 65 minutes to ensure overlap with the 1-hour poll interval
+      const minDateCreated = new Date(Date.now() - 65 * 60 * 1000).toISOString();
       const excludedStatuses = ['Incomplete', 'Declined', 'Cancelled', 'Disputed', 'Refunded', 'Awaiting Payment'];
       
       const url = `https://api.bigcommerce.com/stores/${STORE_HASH}/v2/orders?limit=250&min_date_created=${encodeURIComponent(minDateCreated)}&sort=date_created:desc`;
@@ -142,19 +143,28 @@ class ClickCollectPoller {
 
   private async checkBCStatusSync(storeHash: string, accessToken: string) {
     try {
-      const rule = await storage.getClickCollectAutomationRule('bc_to_oscar_status');
-      if (!rule?.enabled) {
-        return;
-      }
+      const { clickCollectBCSync } = await import('./click-collect-bc-sync');
 
-      const confirmedOrders = await storage.getClickCollectOrders('order_confirmed');
-      const pendingDispatchOrders = await storage.getClickCollectOrders('pending_dispatch');
-      const ccOrders = [...(confirmedOrders || []), ...(pendingDispatchOrders || [])];
+      // Fetch orders in statuses that need BC status monitoring:
+      // - order_confirmed (Awaiting Fulfillment): may transition to ready_for_collection or refunded
+      // - ready_for_collection + overdue (Ready to Collect): may transition to refunded
+      const [confirmedOrders, readyOrders, overdueOrders] = await Promise.all([
+        storage.getClickCollectOrders('order_confirmed'),
+        storage.getClickCollectOrders('ready_for_collection'),
+        storage.getClickCollectOrders('overdue'),
+      ]);
+
+      const ccOrders = [
+        ...(confirmedOrders || []),
+        ...(readyOrders || []),
+        ...(overdueOrders || []),
+      ];
+
       if (ccOrders.length === 0) {
         return;
       }
 
-      console.log(`🔄 Checking ${ccOrders.length} eligible orders for BC status sync...`);
+      console.log(`🔄 Checking BC status for ${ccOrders.length} active C&C orders (Awaiting Fulfillment: ${confirmedOrders?.length || 0}, Ready/Overdue: ${(readyOrders?.length || 0) + (overdueOrders?.length || 0)})...`);
       let syncedCount = 0;
 
       for (const ccOrder of ccOrders) {
@@ -173,19 +183,28 @@ class ClickCollectPoller {
           }
 
           const bcOrder = await bcResponse.json();
-          const bcStatus = bcOrder.status;
+          const bcStatus: string = bcOrder.status;
 
-          if (bcStatus === 'Shipped' || bcStatus === 'Partially Shipped') {
-            const { clickCollectBCSync } = await import('./click-collect-bc-sync');
-            const result = await clickCollectBCSync.checkAndSyncBCStatusToOscar(
-              ccOrder.bigcommerceOrderId,
-              bcStatus,
-              ccOrder.id,
-              ccOrder.status
-            );
-            if (result.synced) {
-              syncedCount++;
+          // Always update the local orders table with the live BC status
+          try {
+            const localOrder = await storage.getOrderByBigCommerceId(ccOrder.bigcommerceOrderId);
+            if (localOrder && (localOrder as any).orderStatus !== bcStatus) {
+              await storage.updateOrder(localOrder.id, { orderStatus: bcStatus } as any);
             }
+          } catch (err) {
+            // Non-critical — don't let this block the sync
+            console.warn(`⚠️ Could not update local orders table for ${ccOrder.bigcommerceOrderId}:`, err);
+          }
+
+          // Attempt OSCAR status sync based on BC status
+          const result = await clickCollectBCSync.checkAndSyncBCStatusToOscar(
+            ccOrder.bigcommerceOrderId,
+            bcStatus,
+            ccOrder.id,
+            ccOrder.status
+          );
+          if (result.synced) {
+            syncedCount++;
           }
         } catch (error) {
           console.error(`❌ Error checking BC status for order ${ccOrder.bigcommerceOrderId}:`, error);
@@ -193,7 +212,7 @@ class ClickCollectPoller {
       }
 
       if (syncedCount > 0) {
-        console.log(`✅ BC → OSCAR status sync: ${syncedCount} orders updated to ready_for_collection`);
+        console.log(`✅ BC → OSCAR status sync: ${syncedCount} orders updated`);
       }
     } catch (error) {
       console.error('❌ Error in BC status sync check:', error);
@@ -206,13 +225,13 @@ class ClickCollectPoller {
       return;
     }
 
-    console.log('🚀 Starting Click & Collect polling service (10-minute interval)');
+    console.log('🚀 Starting Click & Collect polling service (1-hour interval)');
     
     this.pollForOrders();
     
     this.intervalId = setInterval(() => {
       this.pollForOrders();
-    }, 10 * 60 * 1000);
+    }, 60 * 60 * 1000);
 
     console.log('✅ Click & Collect poller started');
   }

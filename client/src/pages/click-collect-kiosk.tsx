@@ -413,15 +413,15 @@ export default function ClickCollectKiosk() {
           <CardContent>
             <div className="space-y-4">
               {searchResults.map((order) => {
-                const isReadyForCollection = order.status === 'ready_for_collection';
+                const canCollect = order.status === 'ready_for_collection' || order.status === 'overdue';
                 const isCollected = order.status === 'collected';
                 
                 return (
                   <Card
                     key={order.id}
-                    className={`border-l-4 ${isReadyForCollection ? 'cursor-pointer hover:shadow-lg' : 'cursor-default'} transition-shadow`}
+                    className={`border-l-4 ${canCollect ? 'cursor-pointer hover:shadow-lg' : 'cursor-default'} transition-shadow`}
                     style={{ borderLeftColor: statusColors[order.status] || '#6b7280' }}
-                    onClick={() => isReadyForCollection && openCollectionDialog(order)}
+                    onClick={() => canCollect && openCollectionDialog(order)}
                     data-testid={`card-order-${order.id}`}
                   >
                     <CardContent className="p-6">
@@ -474,7 +474,7 @@ export default function ClickCollectKiosk() {
                             </div>
                           )}
                           
-                          {!isCollected && !isReadyForCollection && (
+                          {!isCollected && !canCollect && (
                             <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
                               <div className="flex items-center gap-2 text-yellow-700">
                                 <XCircle className="h-5 w-5" />
@@ -490,9 +490,9 @@ export default function ClickCollectKiosk() {
                           <Button
                             size="lg"
                             className="ml-4"
-                            disabled={!isReadyForCollection}
+                            disabled={!canCollect}
                             onClick={(e) => {
-                              if (isReadyForCollection) {
+                              if (canCollect) {
                                 e.stopPropagation();
                                 openCollectionDialog(order);
                               }
