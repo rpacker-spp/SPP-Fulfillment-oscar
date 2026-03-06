@@ -40,6 +40,9 @@ import {
   Copy,
   Code,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Hash,
   Loader2,
   ScanBarcode
 } from "lucide-react";
@@ -1737,17 +1740,29 @@ function SuppliersModalContent({ supplierSearch, setSupplierSearch }: { supplier
 }
 
 // Orders for Fred Sync Component
+const PAGE_SIZE = 100;
+
 function OrdersForFredSync() {
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [orderSearch, setOrderSearch] = useState<string>("");
+  const [page, setPage] = useState(0);
+  const [quickSyncOrderId, setQuickSyncOrderId] = useState("");
   const [payloadPreview, setPayloadPreview] = useState<{ orderId: string; payload: any } | null>(null);
   const { toast } = useToast();
 
+  useEffect(() => {
+    setPage(0);
+    setSelectedOrders([]);
+  }, [statusFilter, orderSearch]);
+
   const { data: ordersData, isLoading, refetch } = useQuery({
-    queryKey: ["/api/admin/fred/eligible-orders", statusFilter],
+    queryKey: ["/api/admin/fred/eligible-orders", statusFilter, page],
     queryFn: async () => {
-      const params = new URLSearchParams({ limit: "100" });
+      const params = new URLSearchParams({
+        limit: String(PAGE_SIZE),
+        offset: String(page * PAGE_SIZE)
+      });
       if (statusFilter !== "all") {
         params.append("status", statusFilter);
       }
@@ -1778,6 +1793,33 @@ function OrdersForFredSync() {
     onError: (error: Error) => {
       toast({
         title: "Bulk Sync Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
+
+  const quickSyncMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      const response = await fetch("/api/admin/fred/bulk-sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ orderIds: [orderId] })
+      });
+      if (!response.ok) throw new Error("Sync failed");
+      return response.json();
+    },
+    onSuccess: (data) => {
+      toast({
+        title: "Order Sync Complete",
+        description: `Synced: ${data.results.synced}, Failed: ${data.results.failed}, Skipped: ${data.results.skipped}`
+      });
+      setQuickSyncOrderId("");
+      refetch();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Sync Failed",
         description: error.message,
         variant: "destructive"
       });
@@ -1909,6 +1951,28 @@ function OrdersForFredSync() {
               </SelectContent>
             </Select>
           </div>
+        </div>
+        <div className="mt-3 flex gap-2 items-center">
+          <div className="relative flex-1 max-w-[300px]">
+            <Hash className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Sync any order by # (e.g. 517688)"
+              value={quickSyncOrderId}
+              onChange={e => setQuickSyncOrderId(e.target.value.replace(/\D/g, ""))}
+              onKeyDown={e => { if (e.key === "Enter" && quickSyncOrderId) quickSyncMutation.mutate(quickSyncOrderId); }}
+              className="pl-8"
+            />
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!quickSyncOrderId || quickSyncMutation.isPending}
+            onClick={() => quickSyncMutation.mutate(quickSyncOrderId)}
+          >
+            <Send className="w-4 h-4 mr-2" />
+            {quickSyncMutation.isPending ? "Syncing..." : "Quick Sync"}
+          </Button>
+          <span className="text-xs text-muted-foreground">Syncs any order regardless of status</span>
         </div>
       </CardHeader>
       <CardContent>
@@ -2147,8 +2211,37 @@ function OrdersForFredSync() {
               ))}
             </Accordion>
 
-            <div className="mt-4 text-sm text-muted-foreground">
-              Showing {filteredOrders.length}{orderSearchQ ? ` of ${ordersData.orders.length}` : ""} eligible orders
+            <div className="mt-4 flex items-center justify-between">
+              <span className="text-sm text-muted-foreground">
+                {orderSearchQ
+                  ? `${filteredOrders.length} of ${ordersData.orders.length} orders on this page`
+                  : `Showing ${page * PAGE_SIZE + 1}–${Math.min((page + 1) * PAGE_SIZE, ordersData.total)} of ${ordersData.total} eligible orders`}
+              </span>
+              {ordersData.total > PAGE_SIZE && (
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page === 0}
+                    onClick={() => setPage(p => p - 1)}
+                  >
+                    <ChevronLeft className="w-4 h-4 mr-1" />
+                    Previous
+                  </Button>
+                  <span className="text-sm text-muted-foreground">
+                    Page {page + 1} of {Math.ceil(ordersData.total / PAGE_SIZE)}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={(page + 1) * PAGE_SIZE >= ordersData.total}
+                    onClick={() => setPage(p => p + 1)}
+                  >
+                    Next
+                    <ChevronRight className="w-4 h-4 ml-1" />
+                  </Button>
+                </div>
+              )}
             </div>
           </>
         )}
