@@ -1860,6 +1860,16 @@ function OrdersForFredSync() {
     }
   };
 
+  const orderSearchQ = orderSearch.trim().toLowerCase();
+  const filteredOrders: any[] = ordersData?.orders
+    ? orderSearchQ
+      ? ordersData.orders.filter((o: any) =>
+          o.bigcommerceOrderId?.toString().includes(orderSearchQ) ||
+          o.customerName?.toLowerCase().includes(orderSearchQ)
+        )
+      : ordersData.orders
+    : [];
+
   return (
     <Card>
       <CardHeader>
@@ -1904,16 +1914,17 @@ function OrdersForFredSync() {
       <CardContent>
         {isLoading ? (
           <div className="text-center py-8">Loading orders...</div>
-        ) : ordersData?.orders && ordersData.orders.length > 0 ? (
-          (() => {
-            const q = orderSearch.trim().toLowerCase();
-            const filteredOrders = q
-              ? ordersData.orders.filter((o: any) =>
-                  o.bigcommerceOrderId?.toString().includes(q) ||
-                  o.customerName?.toLowerCase().includes(q)
-                )
-              : ordersData.orders;
-            return (
+        ) : !ordersData?.orders || ordersData.orders.length === 0 ? (
+          <div className="text-center py-12">
+            <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No orders found</p>
+          </div>
+        ) : filteredOrders.length === 0 ? (
+          <div className="text-center py-12">
+            <Search className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No orders match your search</p>
+          </div>
+        ) : (
           <>
             <div className="mb-4 flex justify-between items-center">
               <div className="flex items-center gap-2">
@@ -1925,9 +1936,9 @@ function OrdersForFredSync() {
                   data-testid="checkbox-select-all"
                 />
                 <span className="text-sm text-muted-foreground">
-                  {selectedOrders.length > 0 
-                    ? `${selectedOrders.length} selected` 
-                    : q ? `${filteredOrders.length} of ${ordersData.orders.length} orders` : "Select all"}
+                  {selectedOrders.length > 0
+                    ? `${selectedOrders.length} selected`
+                    : orderSearchQ ? `${filteredOrders.length} of ${ordersData.orders.length} orders` : "Select all"}
                 </span>
               </div>
               <Button
@@ -1941,7 +1952,7 @@ function OrdersForFredSync() {
             </div>
 
             <Accordion type="single" collapsible className="space-y-2">
-              {ordersData.orders.map((order: any) => (
+              {filteredOrders.map((order: any) => (
                 <AccordionItem 
                   key={order.id} 
                   value={order.bigcommerceOrderId}
@@ -2137,14 +2148,9 @@ function OrdersForFredSync() {
             </Accordion>
 
             <div className="mt-4 text-sm text-muted-foreground">
-              Showing {ordersData.orders.length} of {ordersData.total} eligible orders
+              Showing {filteredOrders.length}{orderSearchQ ? ` of ${ordersData.orders.length}` : ""} eligible orders
             </div>
           </>
-        ) : (
-          <div className="text-center py-12">
-            <Package className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">No orders found</p>
-          </div>
         )}
       </CardContent>
 
@@ -2410,6 +2416,7 @@ function FredStockMonitor() {
 // Fred Sync Logs Component
 function FredSyncLogs() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [logSearch, setLogSearch] = useState<string>("");
   const { toast } = useToast();
   
   const { data: logsData, isLoading } = useQuery({
@@ -2470,6 +2477,16 @@ function FredSyncLogs() {
     }
   };
 
+  const logSearchQ = logSearch.trim().toLowerCase();
+  const filteredLogs: any[] = logsData
+    ? logSearchQ
+      ? logsData.filter((l: any) =>
+          l.bigcommerceOrderId?.toString().includes(logSearchQ) ||
+          l.fredTransactionNumber?.toLowerCase().includes(logSearchQ)
+        )
+      : logsData
+    : [];
+
   return (
     <Card>
       <CardHeader>
@@ -2480,26 +2497,47 @@ function FredSyncLogs() {
               View order sync attempts and status
             </CardDescription>
           </div>
-          <Select value={statusFilter} onValueChange={setStatusFilter}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Filter by status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Logs</SelectItem>
+          <div className="flex gap-2">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+              <Input
+                placeholder="Search order # or transaction..."
+                value={logSearch}
+                onChange={e => setLogSearch(e.target.value)}
+                className="pl-8 w-[220px]"
+              />
+            </div>
+            <Select value={statusFilter} onValueChange={setStatusFilter}>
+              <SelectTrigger className="w-[180px]">
+                <SelectValue placeholder="Filter by status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Logs</SelectItem>
               <SelectItem value="success">Success</SelectItem>
               <SelectItem value="failed">Failed</SelectItem>
               <SelectItem value="manual_review">Manual Review</SelectItem>
               <SelectItem value="pending">Pending</SelectItem>
             </SelectContent>
-          </Select>
+            </Select>
+          </div>
         </div>
       </CardHeader>
       <CardContent>
         {isLoading ? (
           <div className="text-center py-8">Loading logs...</div>
-        ) : logsData && logsData.length > 0 ? (
+        ) : !logsData || logsData.length === 0 ? (
+          <div className="text-center py-12">
+            <Info className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No sync logs yet</p>
+          </div>
+        ) : filteredLogs.length === 0 ? (
+          <div className="text-center py-12">
+            <Search className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
+            <p className="text-muted-foreground">No logs match your search</p>
+          </div>
+        ) : (
           <Accordion type="multiple" className="space-y-2">
-            {logsData.map((log: any) => (
+            {filteredLogs.map((log: any) => (
               <AccordionItem
                 key={log.id}
                 value={`log-${log.id}`}
@@ -2608,11 +2646,6 @@ function FredSyncLogs() {
               </AccordionItem>
             ))}
           </Accordion>
-        ) : (
-          <div className="text-center py-12">
-            <Activity className="w-12 h-12 mx-auto text-muted-foreground mb-3" />
-            <p className="text-muted-foreground">No sync logs found</p>
-          </div>
         )}
       </CardContent>
     </Card>
