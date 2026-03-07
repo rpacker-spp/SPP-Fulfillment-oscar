@@ -155,7 +155,8 @@ export class FredApiClient {
   async makeAsyncRequest<T>(
     endpoint: string,
     params?: Record<string, any>,
-    options?: FredRequestOptions
+    options?: FredRequestOptions,
+    onResponseId?: (responseId: string) => Promise<void>
   ): Promise<FredSyncResponse<T>> {
     // Build query string
     const queryParams = new URLSearchParams();
@@ -218,12 +219,29 @@ export class FredApiClient {
 
     console.log(`🔑 Fred async responseId: ${responseId}`);
 
+    // Step 1.5: Persist the responseId before polling (allows resume after restart)
+    if (onResponseId) {
+      await onResponseId(responseId);
+    }
+
     // Step 2: Poll for results
     return await this.pollForResponse<T>(
       responseId,
       endpoint.replace('-async', '-response'),
       options
     );
+  }
+
+  /**
+   * Poll for async response using responseId (public, for resuming after restart)
+   */
+  async pollForResponseById<T>(
+    responseId: string,
+    endpoint: string,
+    options?: FredRequestOptions
+  ): Promise<FredSyncResponse<T>> {
+    const responseEndpoint = endpoint.replace('-async', '-response');
+    return this.pollForResponse<T>(responseId, responseEndpoint, options);
   }
 
   /**
@@ -286,8 +304,8 @@ export class FredApiClient {
   async getItemsAsync(params?: {
     itemId?: number;
     lastUpdated?: string;
-  }, options?: FredRequestOptions): Promise<FredSyncResponse<any>> {
-    return this.makeAsyncRequest('/fred-office/items-async', params, options);
+  }, options?: FredRequestOptions, onResponseId?: (responseId: string) => Promise<void>): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/items-async', params, options, onResponseId);
   }
 
   // Stock by HQ ID - uses items endpoint which includes stock fields

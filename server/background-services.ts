@@ -19,6 +19,7 @@ import { delayedOrderProcessor } from './services/delayed-order-processor';
 import { B2BQuotePollingService } from './services/b2b-quote-polling-service';
 import { syncService } from './services/syncService';
 import { variantSyncService } from './services/variantSyncService';
+import { fredItemSyncService } from './services/fred-item-sync-service';
 import { storage } from './storage';
 import { launchBrowser, markChromiumPrewarmed } from './services/chromium-manager';
 import { validateBigCommerceCredentials } from './services/bigcommerce-config';
@@ -115,6 +116,15 @@ async function initializeBackgroundSync(): Promise<void> {
   } catch (error) {
     console.error('[Sync] Failed to clean up stuck syncs:', error);
   }
+
+  // Resume any pending Fred item sync (e.g., killed by a previous app restart)
+  setTimeout(async () => {
+    try {
+      await fredItemSyncService.resumePendingSync();
+    } catch (error) {
+      console.error('[Sync] Failed to resume pending Fred item sync:', error);
+    }
+  }, 15000); // Wait 15s for app to fully initialize
   
   // Initial order sync to catch up on missing orders (delayed 30s)
   setTimeout(async () => {

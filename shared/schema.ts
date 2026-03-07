@@ -1543,6 +1543,7 @@ export const fredSyncStatus = pgTable("fred_sync_status", {
   recordCount: integer("record_count").default(0),
   syncDuration: integer("sync_duration"), // milliseconds
   syncStatus: text("sync_status").default("idle"), // 'idle', 'syncing', 'success', 'failed'
+  pendingResponseId: text("pending_response_id"), // Fred async responseId being polled
   nextScheduledSync: timestamp("next_scheduled_sync"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()

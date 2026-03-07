@@ -50,15 +50,15 @@ router.post('/admin/fred/sync/test-items', async (req, res) => {
   if (forwarded || (ip !== '127.0.0.1' && ip !== '::1' && ip !== '::ffff:127.0.0.1')) {
     return res.status(403).json({ error: 'Localhost only' });
   }
-  try {
-    const limit = req.body?.limit ? parseInt(req.body.limit, 10) : undefined;
-    console.log(`🧪 Test item sync triggered with limit: ${limit}`);
-    const result = await fredItemSyncService.syncItems(true, limit);
-    res.json(result);
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    res.status(500).json({ error: msg });
-  }
+  const limit = req.body?.limit ? parseInt(req.body.limit, 10) : undefined;
+  console.log(`🧪 Test item sync triggered with limit: ${limit} (background)`);
+  // Fire and forget — respond immediately so the connection doesn't block
+  res.json({ success: true, message: 'Full Fred item sync started in background' });
+  fredItemSyncService.syncItems(true, limit).then(result => {
+    console.log(`🧪 Test item sync completed:`, JSON.stringify(result));
+  }).catch(err => {
+    console.error(`🧪 Test item sync failed:`, err.message);
+  });
 });
 
 // Internal test endpoint to fetch a single item by itemId from Fred API (localhost only, temporary)
