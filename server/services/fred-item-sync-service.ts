@@ -157,18 +157,24 @@ export class FredItemSyncService {
         await storage.upsertFredItems(transformedItems);
 
         // Persist all barcodes for each item into fred_item_barcodes
+        // Supports both nested Barcodes array (new API) and flat barcode string (old API)
         for (let j = 0; j < batch.length; j++) {
           const rawItem = batch[j];
           const transformed = transformedItems[j];
-          if (!transformed.itemId || !rawItem.Barcodes || !Array.isArray(rawItem.Barcodes)) continue;
-          const barcodes = rawItem.Barcodes
-            .filter((b: any) => b.Barcode)
-            .map((b: any, idx: number) => ({
-              barcode: b.Barcode as string,
-              barcodeSetupId: b.BarcodeSetupId,
-              isActive: b.Active !== 'N',
-              isPrimary: idx === 0
-            }));
+          if (!transformed.itemId) continue;
+          let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+          if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+            barcodes = rawItem.Barcodes
+              .filter((b: any) => b.Barcode)
+              .map((b: any, idx: number) => ({
+                barcode: b.Barcode as string,
+                barcodeSetupId: b.BarcodeSetupId,
+                isActive: b.Active !== 'N',
+                isPrimary: idx === 0
+              }));
+          } else if (rawItem.barcode) {
+            barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+          }
           if (barcodes.length > 0) {
             await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
           }
@@ -310,15 +316,20 @@ export class FredItemSyncService {
         for (let j = 0; j < batch.length; j++) {
           const rawItem = batch[j];
           const transformed = transformedItems[j];
-          if (!transformed.itemId || !rawItem.Barcodes || !Array.isArray(rawItem.Barcodes)) continue;
-          const barcodes = rawItem.Barcodes
-            .filter((b: any) => b.Barcode)
-            .map((b: any, idx: number) => ({
-              barcode: b.Barcode as string,
-              barcodeSetupId: b.BarcodeSetupId,
-              isActive: b.Active !== 'N',
-              isPrimary: idx === 0
-            }));
+          if (!transformed.itemId) continue;
+          let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+          if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+            barcodes = rawItem.Barcodes
+              .filter((b: any) => b.Barcode)
+              .map((b: any, idx: number) => ({
+                barcode: b.Barcode as string,
+                barcodeSetupId: b.BarcodeSetupId,
+                isActive: b.Active !== 'N',
+                isPrimary: idx === 0
+              }));
+          } else if (rawItem.barcode) {
+            barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+          }
           if (barcodes.length > 0) {
             await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
           }
