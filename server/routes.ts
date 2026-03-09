@@ -10189,26 +10189,18 @@ Date Calculation Details:
 
       let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
 
-      const existingOptionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
-      const hasExistingOptions = existingOptionValues.length > 0;
-
       if (variantId > 0 || product.sku?.includes('-')) {
         try {
           const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
             await fetchVariantOptionsBySku(product.sku);
           if (fetchedOptions && fetchedOptions.length > 0) {
             product._fetchedOptionValues = fetchedOptions;
-          } else if (hasExistingOptions) {
-            product._fetchedOptionValues = existingOptionValues;
           }
           if (fetchedVariantId > 0) {
             variantId = fetchedVariantId;
           }
         } catch (error) {
           console.error(`${logPrefix} Error fetching option values for ${product.sku}:`, error);
-          if (hasExistingOptions) {
-            product._fetchedOptionValues = existingOptionValues;
-          }
         }
       }
 
@@ -10241,7 +10233,9 @@ Date Calculation Details:
 
       const hasModifiers = productData.option_selections && productData.option_selections.length > 0;
       const hasVariant = productData.variantId > 0;
-      const optionValues = product.b2bProductData?.option_values || product._fetchedOptionValues || [];
+      // Prefer BC API fetched options (correct id/option_id fields) over b2bProductData.option_values
+      // which may be loaded from B2B API response (different field format) or old incorrectly-mapped data
+      const optionValues = product._fetchedOptionValues || product.b2bProductData?.option_values || [];
 
       const productClassification =
         hasModifiers && hasVariant ? 'VARIANT+MODIFIER' :
@@ -10249,26 +10243,36 @@ Date Calculation Details:
         hasVariant ? 'VARIANT-ONLY' :
         'SIMPLE';
 
-      console.log(`${logPrefix} Product ${product.sku}: ${productClassification}`);
+      console.log(`${logPrefix} Product ${product.sku}: ${productClassification} (optionValues=${optionValues.length}, b2bOptions=${product.b2bProductData?.options?.length || 0})`);
 
       if (hasModifiers && hasVariant) {
+        // Build B2B Quote API-format options for variant, keep modifier selections separate
         if (optionValues.length > 0) {
-          const variantOptionSelections = optionValues
+          const validVariantOptions = optionValues
             .map((opt: any) => {
               const optionId = opt.option_id;
               const valueId = opt.id || opt.value_id;
+              const valueLabel = opt.label || opt.value || '';
+              const optionName = opt.option_display_name || opt.name || '';
               if (!optionId || !valueId) return null;
               return {
-                option_id: parseInt(String(optionId)),
-                option_value: parseInt(String(valueId))
+                optionId: parseInt(String(optionId)),
+                optionValue: parseInt(String(valueId)),
+                optionLabel: valueLabel,
+                optionName: optionName
               };
             })
             .filter((opt: any) => opt !== null);
-          const originalModifierCount = productData.option_selections.length;
-          productData.option_selections = [...variantOptionSelections, ...productData.option_selections];
-          console.log(`${logPrefix} Merged ${variantOptionSelections.length} variant + ${originalModifierCount} modifier selections for ${product.sku}`);
+          if (validVariantOptions.length > 0) {
+            productData.options = validVariantOptions;
+            console.log(`${logPrefix} VARIANT+MODIFIER: ${validVariantOptions.length} variant options + ${productData.option_selections.length} modifier selections for ${product.sku}`);
+          }
+        } else if (product.b2bProductData?.options && product.b2bProductData.options.length > 0) {
+          // Fallback: options already in B2B format from a loaded quote — use as-is
+          productData.options = product.b2bProductData.options;
+          console.log(`${logPrefix} VARIANT+MODIFIER: using ${product.b2bProductData.options.length} B2B-format options from loaded quote for ${product.sku}`);
         }
-        delete productData.variantId;
+        // Keep variantId and option_selections (modifier data) — do NOT merge or delete
       } else if (hasVariant && !hasModifiers) {
         if (optionValues.length > 0) {
           const validOptions = optionValues
@@ -10288,8 +10292,12 @@ Date Calculation Details:
             .filter((opt: any) => opt !== null);
           if (validOptions.length > 0) {
             productData.options = validOptions;
-            console.log(`${logPrefix} Added ${validOptions.length} display options for ${product.sku}`);
+            console.log(`${logPrefix} VARIANT-ONLY: Added ${validOptions.length} options for ${product.sku}`);
           }
+        } else if (product.b2bProductData?.options && product.b2bProductData.options.length > 0) {
+          // Fallback: options already in B2B format from a loaded quote — use as-is
+          productData.options = product.b2bProductData.options;
+          console.log(`${logPrefix} VARIANT-ONLY: using ${product.b2bProductData.options.length} B2B-format options from loaded quote for ${product.sku}`);
         }
       }
 
@@ -11462,7 +11470,8 @@ Date Calculation Details:
 
                     // Format variant option values - PRIORITIZE B2B API data which has proper option_display_name
                     const variantOptions = (variantB2bData?.option_values || variant.option_values)?.map((optionValue: any) => ({
-                      id: optionValue.option_id,
+                      id: optionValue.id,
+                      option_id: optionValue.option_id,
                       option_display_name: optionValue.option_display_name,
                       label: optionValue.label
                     })) || [];
@@ -11525,7 +11534,8 @@ Date Calculation Details:
                   
                   // Use B2B API data for option values which has proper option_display_name
                   const singleVariantOptions = (singleVariantB2bData?.option_values || variants[0]?.option_values)?.map((optionValue: any) => ({
-                    id: optionValue.option_id,
+                    id: optionValue.id,
+                    option_id: optionValue.option_id,
                     option_display_name: optionValue.option_display_name,
                     label: optionValue.label
                   })) || [];
@@ -11550,7 +11560,8 @@ Date Calculation Details:
               } else {
                 // No variants data available - use main product with B2B option values
                 const fallbackOptions = b2bData?.option_values?.map((optionValue: any) => ({
-                  id: optionValue.option_id,
+                  id: optionValue.id,
+                  option_id: optionValue.option_id,
                   option_display_name: optionValue.option_display_name,
                   label: optionValue.label
                 })) || [];
@@ -11577,7 +11588,8 @@ Date Calculation Details:
               
               // Fallback to main product with B2B option values
               const errorFallbackOptions = b2bData?.option_values?.map((optionValue: any) => ({
-                id: optionValue.option_id,
+                id: optionValue.id,
+                option_id: optionValue.option_id,
                 option_display_name: optionValue.option_display_name,
                 label: optionValue.label
               })) || [];
