@@ -75,11 +75,19 @@ export class FredStockSyncService {
         const batch = stockLevels.slice(i, i + batchSize);
         
         for (const stockData of batch) {
-          // Resolve via matching service (uses hq_id index — no full table scan needed)
-          const item = stockData.appCatHqId
+          // Resolve via matching service — try hqId first (legacy camelCase format),
+          // then fall back to ItemId/itemId lookup (PascalCase format)
+          let item = stockData.appCatHqId
             ? await fredMatchingService.resolveByHqId(stockData.appCatHqId)
             : undefined;
-          
+
+          if (!item) {
+            const fredItemId = stockData.ItemId || String(stockData.itemId || '');
+            if (fredItemId) {
+              item = await storage.getFredItemBySku(fredItemId);
+            }
+          }
+
           if (item) {
             // Get the previous stock level
             const previousLevel = item.stockOnHand ? parseFloat(item.stockOnHand) : 0;
@@ -94,7 +102,7 @@ export class FredStockSyncService {
               previousLevel: previousLevel.toString(),
               changeAmount: (newLevel - previousLevel).toString(),
               changeReason: lastUpdated ? 'Incremental sync' : 'Full sync',
-              fredModifiedDate: stockData.modifiedDate ? new Date(stockData.modifiedDate) : undefined,
+              fredModifiedDate: (stockData.modifiedDate || stockData.ModifiedDateTime) ? new Date(stockData.modifiedDate || stockData.ModifiedDateTime) : undefined,
               syncedAt: new Date()
             });
             

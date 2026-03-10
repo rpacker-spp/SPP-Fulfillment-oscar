@@ -107,7 +107,7 @@ export class FredItemSyncService {
           const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
           return {
             itemId: item.itemId || item.ItemId,
-            hqId: item.appCatHqId,
+            hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
             code: item.code || item.ItemId,
             barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
             sku: item.code || item.ItemId,
@@ -270,7 +270,7 @@ export class FredItemSyncService {
           const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
           return {
             itemId: item.itemId || item.ItemId,
-            hqId: item.appCatHqId,
+            hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
             code: item.code || item.ItemId,
             barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
             sku: item.code || item.ItemId,

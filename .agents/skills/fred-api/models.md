@@ -128,7 +128,7 @@ Extracted from official Fred Integration API QAT OpenAPI spec.
 
 ## TPI.Integration.Api.Models.ProductInventoryPricing (flat stock endpoint)
 
-Used by stock sync endpoint. **Flat PascalCase** (not nested):
+Available via `GET /v1.2/Products/ProductInventoryPricing`. **Flat PascalCase** (not nested):
 
 | Field | Type | Description |
 |---|---|---|
@@ -140,6 +140,24 @@ Used by stock sync endpoint. **Flat PascalCase** (not nested):
 | `CostPrice` | double | Cost price |
 | `AverageCostPrice` | double | Average cost price |
 | `SOHModifiedDateTimeUTC` | datetime | SOH last modified (UTC) |
+
+## hqId Mapping (IMPORTANT)
+
+The stock sync uses `/fred-office/items-async` (same as item sync) and matches items by hqId.
+
+- **Legacy camelCase format**: `item.appCatHqId` (integer) → stored as `hqId`
+- **PascalCase format**: `item.APPCatItemId` (string) → parse as int → stored as `hqId`
+
+In code: `item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined)`
+
+## Stock Sync Item Matching (IMPORTANT)
+
+The stock sync matches incoming records to stored Fred items using a two-step fallback:
+
+1. **hqId match** (legacy): `resolveByHqId(stockData.appCatHqId)` — works when API returns camelCase
+2. **ItemId fallback** (PascalCase): `getFredItemBySku(stockData.ItemId || stockData.itemId)` — used when `appCatHqId` is undefined
+
+Always implement both steps. Missing the fallback causes zero SOH updates when the API returns PascalCase format.
 
 ## TPI.Integration.Api.Models.Barcode (from `/v1.2/Barcodes`)
 
