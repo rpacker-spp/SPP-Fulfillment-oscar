@@ -157,6 +157,8 @@ class VariantSyncService {
         FROM sync_status 
         WHERE sync_type = 'variants_gradual' 
           AND status IN ('running', 'completed', 'partial')
+          AND sync_details IS NOT NULL
+          AND sync_details->>'lastSyncedPage' IS NOT NULL
         ORDER BY started_at DESC 
         LIMIT 1
       `);
@@ -320,7 +322,7 @@ class VariantSyncService {
                   bigcommerce_id, sku, name, price, upc, bin_picking_number,
                   variant_options, inventory_level, gtin
                 ) VALUES (${variant.id}, ${variant.sku || `VAR-${variant.id}`}, ${variantName}, ${variant.price || 0}, ${variant.upc || null}, ${binNumber}, ${JSON.stringify(optionValues)}, ${variant.inventory_level || 0}, ${variant.gtin || null})
-                ON CONFLICT (sku) DO UPDATE SET
+                ON CONFLICT (bigcommerce_id) DO UPDATE SET
                   name = EXCLUDED.name,
                   price = EXCLUDED.price,
                   upc = COALESCE(EXCLUDED.upc, products.upc),

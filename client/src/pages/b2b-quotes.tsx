@@ -1507,6 +1507,12 @@ export default function B2BQuotes() {
     setCompanyFilter("all");
     setEditingQuoteId(null);
     setShippingRates([]);
+    if (tempQuoteId) {
+      console.log(`🗑️ [New Quote] Deleting unsaved temp quote ${tempQuoteId} from BigCommerce`);
+      fetch(`/api/b2b-quotes/${tempQuoteId}`, { method: 'DELETE' }).catch(err =>
+        console.warn('Failed to delete temp quote:', err)
+      );
+    }
     setTempQuoteId(null);
     setShippingRatesError(null);
     setInvalidProducts([]);
