@@ -3,6 +3,8 @@ import { isAuthenticated } from "../replitAuth";
 import { requirePermission } from "../middleware/permissions";
 import { listInvoices, getInvoice, createOfflinePayment, sendInvoiceMail, getPayments } from "../services/bigcommerceB2BInvoices";
 import { getOrder, getOrderByNumber, updateOrderStatus } from "../services/bigcommerceOrders";
+import { getStoreHash } from "../services/bigcommerce-config";
+import { sendEmail } from "../services/email-service";
 import { z } from "zod";
 import { db } from "../db";
 import { orders } from "../../shared/schema";
@@ -29,7 +31,15 @@ const bulkPaymentSchema = z.object({
 const resendInvoiceSchema = z.object({
   invoiceIds: z.array(z.number()),
   toEmail: z.string().optional(),
-  customBody: z.string().optional()
+  customBody: z.string().optional(),
+  combineIntoOneEmail: z.boolean().optional(),
+  customerName: z.string().optional(),
+  invoiceDetails: z.array(z.object({
+    orderNumber: z.string(),
+    invoiceDate: z.string().nullable().optional(),
+    dueDate: z.string().nullable().optional(),
+    amount: z.union([z.string(), z.number()])
+  })).optional()
 });
 
 // Shared helpers
@@ -64,6 +74,116 @@ async function fetchBcOrderStatuses(orderNumbers: string[]): Promise<Record<stri
 }
 
 /**
+ * Fetch customer emails from local DB for a list of order numbers.
+ * Returns a map of orderNumber (string) → customerEmail (string|null)
+ */
+async function fetchOrderEmails(orderNumbers: string[]): Promise<Record<string, string | null>> {
+  if (orderNumbers.length === 0) return {};
+  try {
+    const rows = await db
+      .select({ bigcommerceOrderId: orders.bigcommerceOrderId, customerEmail: orders.customerEmail })
+      .from(orders)
+      .where(inArray(orders.bigcommerceOrderId, orderNumbers));
+    const map: Record<string, string | null> = {};
+    for (const row of rows) {
+      map[row.bigcommerceOrderId] = row.customerEmail ?? null;
+    }
+    return map;
+  } catch (err) {
+    console.error("[B2B Admin] Failed to fetch order emails:", err);
+    return {};
+  }
+}
+
+/**
+ * Build an HTML combined invoice email body
+ */
+function buildCombinedInvoiceEmailHtml(params: {
+  customBody?: string;
+  customerName?: string;
+  invoiceDetails: Array<{
+    orderNumber: string;
+    invoiceDate?: string | null;
+    dueDate?: string | null;
+    amount: string | number;
+  }>;
+}): string {
+  const { customBody, customerName, invoiceDetails } = params;
+  const now = new Date();
+
+  const formatDate = (d: string | null | undefined): string => {
+    if (!d) return "—";
+    try {
+      return new Date(d).toLocaleDateString("en-AU", { day: "2-digit", month: "2-digit", year: "numeric" });
+    } catch {
+      return "—";
+    }
+  };
+
+  const bodyText = (customBody || "")
+    .replace(/\{\{customerName\}\}/g, customerName || "Valued Customer")
+    .replace(/\n/g, "<br>");
+
+  const rows = invoiceDetails.map(inv => {
+    const isOverdue = inv.dueDate && new Date(inv.dueDate) < now;
+    const rowStyle = isOverdue
+      ? 'background-color:#fff5f5; color:#c0392b;'
+      : '';
+    const amountNum = parseFloat(String(inv.amount)) || 0;
+    return `
+      <tr style="${rowStyle}">
+        <td style="padding:8px 12px; border-bottom:1px solid #e5e7eb;">${inv.orderNumber}</td>
+        <td style="padding:8px 12px; border-bottom:1px solid #e5e7eb;">${formatDate(inv.invoiceDate)}</td>
+        <td style="padding:8px 12px; border-bottom:1px solid #e5e7eb;">${formatDate(inv.dueDate)}${isOverdue ? ' <span style="color:#c0392b; font-weight:bold;">(OVERDUE)</span>' : ''}</td>
+        <td style="padding:8px 12px; border-bottom:1px solid #e5e7eb; text-align:right; font-weight:600;">$${amountNum.toFixed(2)}</td>
+      </tr>`;
+  }).join("");
+
+  return `
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body style="font-family: Arial, sans-serif; color: #374151; max-width: 700px; margin: 0 auto; padding: 20px;">
+  <div style="margin-bottom: 24px;">
+    ${bodyText}
+  </div>
+  <table style="width:100%; border-collapse:collapse; border:1px solid #e5e7eb; margin-top:16px;">
+    <thead>
+      <tr style="background-color:#f9fafb;">
+        <th style="padding:10px 12px; border-bottom:2px solid #e5e7eb; text-align:left; font-size:13px;">Order #</th>
+        <th style="padding:10px 12px; border-bottom:2px solid #e5e7eb; text-align:left; font-size:13px;">Invoice Date</th>
+        <th style="padding:10px 12px; border-bottom:2px solid #e5e7eb; text-align:left; font-size:13px;">Due Date</th>
+        <th style="padding:10px 12px; border-bottom:2px solid #e5e7eb; text-align:right; font-size:13px;">Amount Owing</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows}
+    </tbody>
+  </table>
+  <p style="margin-top:24px; font-size:12px; color:#9ca3af;">
+    This is an automated invoice summary. Please do not reply to this email.
+  </p>
+</body>
+</html>`;
+}
+
+/**
+ * GET /api/b2b-admin/config
+ * Returns store admin URL for linking to BC admin order views
+ */
+router.get("/config", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
+  try {
+    const storeHash = getStoreHash();
+    const storeAdminUrl = storeHash
+      ? `https://store-${storeHash}.mybigcommerce.com/manage/orders`
+      : null;
+    res.json({ storeAdminUrl });
+  } catch (error: any) {
+    res.status(500).json({ message: error.message || "Internal server error" });
+  }
+});
+
+/**
  * GET /api/b2b-admin/invoices/outstanding
  * Returns outstanding invoices grouped by company (status 0 + 1)
  */
@@ -85,9 +205,12 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
       allInvoices = allInvoices.filter(inv => inv.dueDate && inv.dueDate < now);
     }
 
-    // Enrich with BC order status from local DB
+    // Enrich with BC order status and customer emails from local DB
     const orderNumbers = Array.from(new Set(allInvoices.map(inv => String(inv.orderNumber))));
-    const bcStatusMap = await fetchBcOrderStatuses(orderNumbers);
+    const [bcStatusMap, emailMap] = await Promise.all([
+      fetchBcOrderStatuses(orderNumbers),
+      fetchOrderEmails(orderNumbers)
+    ]);
 
     // Group by customerId
     const grouped = allInvoices.reduce((acc: any, inv) => {
@@ -99,10 +222,11 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
           invoices: []
         };
       }
+      const orderNum = String(inv.orderNumber);
       acc[companyId].invoices.push({
         invoice_id: inv.id,
         invoiceNumber: inv.invoiceNumber,
-        orderNumber: String(inv.orderNumber),
+        orderNumber: orderNum,
         dueDate: toISO(inv.dueDate),
         invoiceDate: toISO(inv.details?.header?.orderDate),
         originalBalance: {
@@ -117,7 +241,8 @@ router.get("/invoices/outstanding", isAuthenticated, requirePermission('b2b.admi
         customerId: inv.customerId,
         customerName: inv.customerName,
         status: inv.status,
-        bcOrderStatus: bcStatusMap[String(inv.orderNumber)] ?? null
+        bcOrderStatus: bcStatusMap[orderNum] ?? null,
+        customerEmail: emailMap[orderNum] ?? null
       });
       return acc;
     }, {});
@@ -293,11 +418,37 @@ router.post("/payments", isAuthenticated, requirePermission('b2b.admin.payments'
 
 /**
  * POST /api/b2b-admin/invoices/resend
- * Bulk resend invoice emails
+ * Resend invoice emails — supports single combined email for multiple invoices
  */
 router.post("/invoices/resend", isAuthenticated, requirePermission('b2b.admin.view'), async (req, res) => {
   try {
-    const { invoiceIds, toEmail, customBody } = resendInvoiceSchema.parse(req.body);
+    const { invoiceIds, toEmail, customBody, combineIntoOneEmail, customerName, invoiceDetails } = resendInvoiceSchema.parse(req.body);
+
+    // Single combined email mode
+    if (combineIntoOneEmail && invoiceIds.length > 1 && toEmail && invoiceDetails && invoiceDetails.length > 0) {
+      const html = buildCombinedInvoiceEmailHtml({ customBody, customerName, invoiceDetails });
+      const emailResult = await sendEmail({
+        to: toEmail,
+        subject: "Your Outstanding Invoices",
+        html
+      });
+
+      if (!emailResult.success) {
+        console.error("[B2B Admin] Combined email failed:", emailResult.error);
+        return res.status(500).json({ successCount: 0, failCount: invoiceIds.length, error: emailResult.error });
+      }
+
+      // Also notify BC of each send (fire-and-forget, don't fail if these error)
+      for (const id of invoiceIds) {
+        sendInvoiceMail(id, {}).catch(err =>
+          console.warn(`[B2B Admin] BC send-mail notification failed for invoice ${id}:`, err.message)
+        );
+      }
+
+      return res.json({ successCount: invoiceIds.length, failCount: 0 });
+    }
+
+    // Default: send individual emails for each invoice
     let successCount = 0;
     let failCount = 0;
 

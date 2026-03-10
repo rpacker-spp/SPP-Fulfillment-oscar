@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from "react";
+import { useState, useMemo, useEffect, useCallback } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   Card,
@@ -53,11 +53,12 @@ import {
   ChevronUp,
   ChevronDown,
   ChevronsUpDown,
-  Loader2
+  Loader2,
+  ExternalLink
 } from "lucide-react";
 import { useTitle } from "@/hooks/useTitle";
 import { useToast } from "@/hooks/use-toast";
-import { format } from "date-fns";
+import { format, formatDistanceToNow } from "date-fns";
 import PaymentModal from "@/components/B2BAdmin/PaymentModal";
 import ResendInvoiceModal from "@/components/B2BAdmin/ResendInvoiceModal";
 
@@ -74,6 +75,7 @@ interface Invoice {
   customerName: string;
   status: number;
   bcOrderStatus?: string | null;
+  customerEmail?: string | null;
 }
 
 interface AllInvoice {
@@ -99,28 +101,23 @@ interface CompanyGroup {
   invoices: Invoice[];
 }
 
-interface VolumeData {
-  current30d: number;
-  previous30d: number;
-  percentChange: number;
-  chartData: { date: string; value: number }[];
-}
-
 const PERIOD_OPTIONS = [
-  { label: "Last 7 days", days: 7 },
-  { label: "Last 30 days", days: 30 },
-  { label: "Last 90 days", days: 90 },
-  { label: "Last 6 months", days: 180 },
-  { label: "Last 12 months", days: 365 },
-  { label: "All time", days: 0 },
+  { label: "Last 30 Days", days: 30 },
+  { label: "Last 60 Days", days: 60 },
+  { label: "Last 90 Days", days: 90 },
+  { label: "Last 365 Days", days: 365 },
+  { label: "All Time", days: 0 },
 ];
 
 const STATUS_FILTER_OPTIONS = [
-  { label: "All", value: "all" },
+  { label: "All Statuses", value: "all" },
   { label: "Outstanding", value: "outstanding" },
   { label: "Overdue", value: "overdue" },
   { label: "Paid", value: "paid" },
 ];
+
+const num = (v: any) => parseFloat(String(v ?? 0)) || 0;
+const isOverdue = (dueDate: string | null) => !!dueDate && new Date(dueDate) < new Date();
 
 export default function B2BAdmin() {
   useTitle("B2B Admin Dashboard");
@@ -141,6 +138,7 @@ export default function B2BAdmin() {
 
   const [liveStatusMap, setLiveStatusMap] = useState<Record<string, string | null>>({});
   const [liveStatusLoading, setLiveStatusLoading] = useState(false);
+  const [liveStatusLastFetched, setLiveStatusLastFetched] = useState<Date | null>(null);
 
   const handleSort = (col: string) => {
     if (col === sortColumn) {
@@ -161,24 +159,17 @@ export default function B2BAdmin() {
   const { data: companyGroups = [], isLoading, isError, refetch } = useQuery<CompanyGroup[]>({
     queryKey: ["/api/b2b-admin/invoices/outstanding"],
   });
-
   const { data: allStatusInvoices = [] } = useQuery<AllInvoice[]>({
     queryKey: ["/api/b2b-admin/invoices/all"],
   });
-
-  const { data: volumeData } = useQuery<VolumeData>({
+  const { data: volumeData } = useQuery<{ current30d: number; previous30d: number; percentChange: number; chartData: { date: string; value: number }[] }>({
     queryKey: ["/api/b2b-admin/volume"],
   });
+  const { data: b2bConfig } = useQuery<{ storeAdminUrl: string | null }>({
+    queryKey: ["/api/b2b-admin/config"],
+  });
 
-  const num = (v: any): number => {
-    const n = typeof v === "number" ? v : parseFloat(String(v ?? 0));
-    return isNaN(n) ? 0 : n;
-  };
-
-  const isOverdue = (dateStr: string | null | undefined): boolean => {
-    if (!dateStr) return false;
-    return new Date(dateStr) < new Date();
-  };
+  const storeAdminUrl = b2bConfig?.storeAdminUrl ?? null;
 
   const allInvoices = useMemo(() => {
     return companyGroups.flatMap(group => group.invoices);
@@ -196,20 +187,18 @@ export default function B2BAdmin() {
     const openValue = allInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
     const overdueInvoices = allInvoices.filter(inv => isOverdue(inv.dueDate));
     const overdueValue = overdueInvoices.reduce((sum, inv) => sum + num(inv.openBalance.value), 0);
-
     const thirtyDaysAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
     const paidLast30 = allStatusInvoices.filter(inv =>
       inv.status === 2 && inv.invoiceDate && new Date(inv.invoiceDate) >= thirtyDaysAgo
     );
-    const paidValue = paidLast30.reduce((sum, inv) => sum + num(inv.originalBalance.value), 0);
-
+    const paidLast30Value = paidLast30.reduce((sum, inv) => sum + num(inv.originalBalance.value), 0);
     return {
       openValue,
       overdueValue,
       overdueCount: overdueInvoices.length,
       totalCount: allInvoices.length,
-      paidValue,
-      paidCount: paidLast30.length
+      paidLast30Value,
+      paidLast30Count: paidLast30.length
     };
   }, [allInvoices, allStatusInvoices]);
 
@@ -217,22 +206,33 @@ export default function B2BAdmin() {
     return companyGroups.find(g => g.company_id === selectedCompanyId) || null;
   }, [companyGroups, selectedCompanyId]);
 
-  useEffect(() => {
-    if (!selectedCompanyId || !selectedCompany) {
+  const doFetchLiveStatuses = useCallback((company: typeof selectedCompany) => {
+    if (!company) {
       setLiveStatusMap({});
       return;
     }
-    const orderNumbers = selectedCompany.invoices.map(inv => inv.orderNumber).filter(Boolean);
+    const orderNumbers = company.invoices.map(inv => inv.orderNumber).filter(Boolean);
     if (orderNumbers.length === 0) return;
 
     setLiveStatusMap({});
     setLiveStatusLoading(true);
     fetch(`/api/b2b-admin/live-order-statuses?orderNumbers=${orderNumbers.join(",")}`)
       .then(r => r.ok ? r.json() : Promise.reject(r.status))
-      .then(data => setLiveStatusMap(data))
-      .catch(() => {})
+      .then(data => {
+        setLiveStatusMap(data);
+        setLiveStatusLastFetched(new Date());
+      })
+      .catch(err => console.error("[B2B Admin] Live status fetch failed:", err))
       .finally(() => setLiveStatusLoading(false));
+  }, []);
+
+  useEffect(() => {
+    doFetchLiveStatuses(selectedCompany);
   }, [selectedCompanyId]);
+
+  const refreshLiveStatuses = () => {
+    doFetchLiveStatuses(selectedCompany);
+  };
 
   const sortedInvoices = useMemo(() => {
     if (!selectedCompany) return [];
@@ -248,10 +248,6 @@ export default function B2BAdmin() {
         case "orderNumber":
           aVal = a.orderNumber;
           bVal = b.orderNumber;
-          break;
-        case "invoiceNumber":
-          aVal = a.invoiceNumber;
-          bVal = b.invoiceNumber;
           break;
         case "invoiceDate":
           aVal = dateVal(a.invoiceDate);
@@ -337,6 +333,24 @@ export default function B2BAdmin() {
       return matchesQuery && matchesStatus;
     });
   }, [allStatusInvoices, searchQuery, searchStatusFilter]);
+
+  // Helper: render an order number, optionally linked to BC admin
+  const OrderLink = ({ orderNumber }: { orderNumber: string }) => {
+    if (storeAdminUrl) {
+      return (
+        <a
+          href={`${storeAdminUrl}/${orderNumber}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-blue-600 hover:text-blue-800 underline font-semibold"
+        >
+          {orderNumber}
+          <ExternalLink className="h-3 w-3 flex-shrink-0" />
+        </a>
+      );
+    }
+    return <span className="font-semibold">{orderNumber}</span>;
+  };
 
   if (isLoading) {
     return (
@@ -433,54 +447,37 @@ export default function B2BAdmin() {
               <CardTitle className="text-sm font-medium">Total B2B Volume (30d)</CardTitle>
               {isGrowthPositive
                 ? <TrendingUp className="h-4 w-4 text-green-500" />
-                : <TrendingDown className="h-4 w-4 text-destructive" />
-              }
+                : <TrendingDown className="h-4 w-4 text-destructive" />}
             </CardHeader>
             <CardContent>
-              <div className="flex items-end gap-2">
-                <div className="text-2xl font-bold">
-                  ${volumeData ? Math.round(volumeData.current30d).toLocaleString() : "—"}
-                </div>
-                {volumeData && (
-                  <Badge
-                    variant={isGrowthPositive ? "default" : "destructive"}
-                    className={`mb-0.5 text-xs ${isGrowthPositive ? "bg-green-100 text-green-700 hover:bg-green-100" : ""}`}
-                  >
-                    {isGrowthPositive ? "▲" : "▼"} {Math.abs(volumeGrowth)}%
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                {volumeData
-                  ? `vs $${Math.round(volumeData.previous30d).toLocaleString()} prev. 30 days`
-                  : "Loading..."}
+              <div className="text-2xl font-bold">${(volumeData?.current30d ?? 0).toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
+              <p className={`text-xs ${isGrowthPositive ? "text-green-600" : "text-destructive"}`}>
+                {isGrowthPositive ? "+" : ""}{volumeGrowth}% vs previous 30d
               </p>
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <CardTitle className="text-sm font-medium">Orders Paid (30d)</CardTitle>
+              <CardTitle className="text-sm font-medium">Paid (Last 30d)</CardTitle>
               <CheckCircle2 className="h-4 w-4 text-green-500" />
             </CardHeader>
             <CardContent>
-              <div className="text-2xl font-bold text-green-600">
-                ${stats.paidValue.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}
-              </div>
-              <p className="text-xs text-muted-foreground">{stats.paidCount} invoice{stats.paidCount !== 1 ? "s" : ""} paid</p>
+              <div className="text-2xl font-bold text-green-600">${stats.paidLast30Value.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 0 })}</div>
+              <p className="text-xs text-muted-foreground">{stats.paidLast30Count} invoice{stats.paidLast30Count !== 1 ? "s" : ""} paid</p>
             </CardContent>
           </Card>
         </div>
 
-        {/* Invoice Search Section */}
+        {/* Global Search */}
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Search Invoices</CardTitle>
-            <CardDescription>Search across all invoices by order number, company, or invoice number</CardDescription>
+          <CardHeader>
+            <CardTitle className="text-base">Search All Invoices</CardTitle>
+            <CardDescription>Search across all B2B invoices by order number, company, or invoice number</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex gap-2">
-              <div className="relative flex-1">
+            <div className="flex gap-2 flex-wrap">
+              <div className="relative flex-1 min-w-[200px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   className="pl-9"
@@ -518,8 +515,11 @@ export default function B2BAdmin() {
                       <TableHead className="font-semibold">Order #</TableHead>
                       <TableHead>Company</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Shipping Status</TableHead>
-                      <TableHead className="text-muted-foreground">Invoice #</TableHead>
+                      <TableHead>
+                        <span title="Status sourced from local DB cache — select the company to see live status">
+                          Shipping Status
+                        </span>
+                      </TableHead>
                       <TableHead>Date</TableHead>
                       <TableHead className="text-right">Outstanding</TableHead>
                       <TableHead className="w-[80px]"></TableHead>
@@ -530,7 +530,9 @@ export default function B2BAdmin() {
                       const statusLabel = getInvoiceStatusLabel(inv);
                       return (
                         <TableRow key={inv.invoice_id}>
-                          <TableCell className="font-semibold">{inv.orderNumber}</TableCell>
+                          <TableCell className="font-semibold">
+                            <OrderLink orderNumber={inv.orderNumber} />
+                          </TableCell>
                           <TableCell className="text-sm">{inv.companyName}</TableCell>
                           <TableCell>
                             {statusLabel === "paid" && (
@@ -544,11 +546,13 @@ export default function B2BAdmin() {
                             )}
                           </TableCell>
                           <TableCell>
-                            <span className="text-xs text-muted-foreground">
+                            <span
+                              className="text-xs text-muted-foreground"
+                              title="Sourced from local DB cache — select the company to see live status"
+                            >
                               {inv.bcOrderStatus ?? "—"}
                             </span>
                           </TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{inv.invoiceNumber}</TableCell>
                           <TableCell className="text-sm">
                             {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd/MM/yyyy") : "—"}
                           </TableCell>
@@ -708,10 +712,6 @@ export default function B2BAdmin() {
                           onClick={() => handleSort("orderNumber")}
                         >Order # <SortIcon col="orderNumber" /></TableHead>
                         <TableHead
-                          className="cursor-pointer select-none text-muted-foreground text-xs hover:text-foreground"
-                          onClick={() => handleSort("invoiceNumber")}
-                        >Invoice # <SortIcon col="invoiceNumber" /></TableHead>
-                        <TableHead
                           className="cursor-pointer select-none hover:text-foreground"
                           onClick={() => handleSort("invoiceDate")}
                         >Invoice Date <SortIcon col="invoiceDate" /></TableHead>
@@ -719,7 +719,26 @@ export default function B2BAdmin() {
                           className="cursor-pointer select-none hover:text-foreground"
                           onClick={() => handleSort("dueDate")}
                         >Due Date <SortIcon col="dueDate" /></TableHead>
-                        <TableHead>Shipping Status</TableHead>
+                        <TableHead>
+                          <div className="flex items-center gap-1.5">
+                            <span>Shipping Status</span>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="h-6 w-6 p-0 text-muted-foreground hover:text-foreground"
+                              title="Refresh live shipping statuses from BigCommerce"
+                              disabled={liveStatusLoading}
+                              onClick={refreshLiveStatuses}
+                            >
+                              <RefreshCw className={`h-3 w-3 ${liveStatusLoading ? "animate-spin" : ""}`} />
+                            </Button>
+                          </div>
+                          {liveStatusLastFetched && !liveStatusLoading && (
+                            <div className="text-[10px] text-muted-foreground font-normal mt-0.5">
+                              Live · {formatDistanceToNow(liveStatusLastFetched, { addSuffix: true })}
+                            </div>
+                          )}
+                        </TableHead>
                         <TableHead
                           className="cursor-pointer select-none text-right hover:text-foreground"
                           onClick={() => handleSort("total")}
@@ -743,8 +762,9 @@ export default function B2BAdmin() {
                               onCheckedChange={() => toggleInvoice(inv.invoice_id)}
                             />
                           </TableCell>
-                          <TableCell className="font-semibold">{inv.orderNumber}</TableCell>
-                          <TableCell className="text-xs text-muted-foreground">{inv.invoiceNumber}</TableCell>
+                          <TableCell>
+                            <OrderLink orderNumber={inv.orderNumber} />
+                          </TableCell>
                           <TableCell className="text-sm">
                             {inv.invoiceDate ? format(new Date(inv.invoiceDate), "dd/MM/yyyy") : "—"}
                           </TableCell>
@@ -761,7 +781,9 @@ export default function B2BAdmin() {
                               <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />
                             ) : (
                               <span className="text-xs text-muted-foreground">
-                                {(liveStatusMap[inv.orderNumber] ?? inv.bcOrderStatus) || "—"}
+                                {Object.hasOwn(liveStatusMap, inv.orderNumber)
+                                  ? (liveStatusMap[inv.orderNumber] || "—")
+                                  : (inv.bcOrderStatus || "—")}
                               </span>
                             )}
                           </TableCell>
@@ -801,7 +823,7 @@ export default function B2BAdmin() {
                       ))}
                       {selectedCompany.invoices.length === 0 && (
                         <TableRow>
-                          <TableCell colSpan={9} className="h-24 text-center text-muted-foreground">
+                          <TableCell colSpan={8} className="h-24 text-center text-muted-foreground">
                             No outstanding invoices for this company.
                           </TableCell>
                         </TableRow>
@@ -981,7 +1003,15 @@ export default function B2BAdmin() {
           setSelectedInvoices(new Set());
         }}
         invoiceIds={preloadedInvoices.map(inv => inv.invoice_id)}
-        invoiceNumbers={preloadedInvoices.map(inv => inv.invoiceNumber)}
+        orderNumbers={preloadedInvoices.map(inv => inv.orderNumber)}
+        invoiceDetails={preloadedInvoices.map(inv => ({
+          orderNumber: inv.orderNumber,
+          invoiceDate: inv.invoiceDate,
+          dueDate: inv.dueDate,
+          amount: inv.openBalance.value
+        }))}
+        defaultEmail={preloadedInvoices[0]?.customerEmail || ""}
+        customerName={preloadedInvoices[0]?.customerName}
       />
     </div>
   );
