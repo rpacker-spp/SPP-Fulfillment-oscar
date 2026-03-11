@@ -1,4 +1,6 @@
 import express, { type Request, Response, NextFunction } from "express";
+import helmet from "helmet";
+import cors from "cors";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 import path from "path";
@@ -9,6 +11,46 @@ import { bootstrapBackgroundServices, getBackgroundServicesStatus, isAllServices
 shutdownManager.init();
 
 const app = express();
+
+// --- Security headers (helmet) ---
+// In development, disable CSP to avoid blocking Vite HMR / inline scripts.
+// In production, apply a strict policy.
+if (process.env.NODE_ENV === 'production') {
+  app.use(helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:", "https://api.dicebear.com"],
+        connectSrc: ["'self'"],
+        frameSrc: ["'none'"],
+        objectSrc: ["'none'"],
+      },
+    },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  }));
+} else {
+  app.use(helmet({ contentSecurityPolicy: false }));
+}
+
+// --- CORS allowlist ---
+// The BigCommerce webhook is called by an external server, so it gets its own
+// permissive CORS rule before the global policy applies.
+app.use('/api/webhooks', cors({ origin: '*', credentials: false }));
+
+// All other routes only allow our own domains.
+const allowedOrigins: (string | RegExp)[] = [
+  'https://oscarspp.replit.app',
+  /\.replit\.dev$/,
+  /\.repl\.co$/,
+];
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+}));
 
 // Capture raw body for webhook signature verification
 app.use('/api/webhooks/order-created', express.json({ 

@@ -8,12 +8,12 @@ import { storage } from "./storage";
 import { verifyPassword } from "./auth-utils";
 
 export function getSession() {
-  const sessionTtl = 7 * 24 * 60 * 60 * 1000; // 1 week
+  const sessionTtl = 8 * 60 * 60 * 1000; // 8 hours — idle sessions expire; rolling TTL keeps active users in
   const pgStore = connectPg(session);
   const sessionStore = new pgStore({
     conString: process.env.DATABASE_URL,
     createTableIfMissing: false,
-    ttl: sessionTtl,
+    ttl: sessionTtl / 1000, // connect-pg-simple expects seconds
     tableName: "sessions",
   });
   return session({
@@ -21,9 +21,10 @@ export function getSession() {
     store: sessionStore,
     resave: false,
     saveUninitialized: false,
+    rolling: true, // Reset TTL on every request so active users stay logged in
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production', // Secure cookies in production (HTTPS)
+      secure: process.env.NODE_ENV === 'production',
       maxAge: sessionTtl,
       sameSite: 'lax'
     },

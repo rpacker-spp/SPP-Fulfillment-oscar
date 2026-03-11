@@ -1,5 +1,6 @@
 import type { Express, Request } from "express";
 import { createServer, type Server } from "http";
+import rateLimit from "express-rate-limit";
 import { storage } from "./storage";
 import { db } from "./db";
 import { sendPickListToSlack } from "./slack";
@@ -734,8 +735,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
     });
   });
 
+  // Rate limiters for auth endpoints
+  const loginRateLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000, // 15 minutes
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many login attempts. Please try again in 15 minutes.' },
+  });
+
+  const passwordResetRateLimiter = rateLimit({
+    windowMs: 60 * 60 * 1000, // 60 minutes
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: { error: 'Too many password reset attempts. Please try again in 1 hour.' },
+  });
+
   // Local login route
-  app.post('/api/auth/login', (req, res, next) => {
+  app.post('/api/auth/login', loginRateLimiter, (req, res, next) => {
     passport.authenticate('local', (err: any, user: any, info: any) => {
       console.log('🔐 AUTH RESULT:', { error: err, hasUser: !!user, info });
       if (err) {
@@ -6362,7 +6380,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   // Password Reset API - Public endpoints for password reset functionality
-  app.post('/api/auth/request-password-reset', async (req, res) => {
+  app.post('/api/auth/request-password-reset', passwordResetRateLimiter, async (req, res) => {
     try {
       const resetRequestSchema = z.object({
         email: z.string().email("Invalid email address").transform(v => v.trim().toLowerCase()),
@@ -6402,7 +6420,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  app.post('/api/auth/reset-password', async (req, res) => {
+  app.post('/api/auth/reset-password', passwordResetRateLimiter, async (req, res) => {
     try {
       const resetPasswordSchema = z.object({
         token: z.string().min(1, "Token is required"),

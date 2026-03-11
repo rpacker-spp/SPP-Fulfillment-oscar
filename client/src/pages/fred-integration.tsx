@@ -23,6 +23,7 @@ import {
   Warehouse,
   TrendingUp,
   ShoppingCart,
+  AlertCircle,
   AlertTriangle,
   Clock,
   Database,
@@ -54,7 +55,7 @@ import {
 interface FredSettings {
   id: number;
   environment: string;
-  fredApiKey: string;
+  fredApiKey: string | null;
   fredApiUrl: string;
   enabled: boolean;
   autoSyncEnabled: boolean;
@@ -75,6 +76,7 @@ interface FredSettings {
   internationalTaxFree?: boolean;
   lowStockThreshold?: number;
   usingSecrets?: boolean;
+  apiKeyConfigured?: boolean;
   scheduledSyncFrequency?: string;
   scheduledSyncTime?: string;
   scheduledSyncDay?: number;
@@ -722,14 +724,25 @@ export default function FredIntegration() {
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Security Alert for Replit Secrets */}
-              <Alert className="border-green-500 bg-green-50 dark:bg-green-950">
-                <CheckCircle2 className="h-4 w-4 text-green-600" />
-                <AlertTitle>Secure Credential Storage</AlertTitle>
-                <AlertDescription>
-                  Fred API key is securely stored in Replit Secrets (FRED_API_KEY). 
-                  To update the API key, go to Replit Secrets in your project settings.
-                </AlertDescription>
-              </Alert>
+              {settings.apiKeyConfigured ? (
+                <Alert className="border-green-500 bg-green-50 dark:bg-green-950">
+                  <CheckCircle2 className="h-4 w-4 text-green-600" />
+                  <AlertTitle>Secure Credential Storage</AlertTitle>
+                  <AlertDescription>
+                    Fred API key is securely stored in Replit Secrets (FRED_API_KEY). 
+                    To update the API key, go to Replit Secrets in your project settings.
+                  </AlertDescription>
+                </Alert>
+              ) : (
+                <Alert className="border-red-500 bg-red-50 dark:bg-red-950">
+                  <AlertCircle className="h-4 w-4 text-red-600" />
+                  <AlertTitle>API Key Not Configured</AlertTitle>
+                  <AlertDescription>
+                    No Fred API key is set. You must add <strong>FRED_API_KEY</strong> to Replit Secrets before Fred integration will work. 
+                    API keys cannot be saved in settings — they must be stored in Replit Secrets only.
+                  </AlertDescription>
+                </Alert>
+              )}
 
               {/* Environment Settings */}
               <div className="space-y-4">

@@ -55,13 +55,13 @@ export class FredApiClient {
    * 2. FRED_API_KEY only - Will be used for both headers if subscription key not provided
    */
   static fromSettings(settings: FredSyncSettings): FredApiClient | null {
-    // Get keys from environment variables or database
+    // Keys MUST come from Replit Secrets (environment variables) — never from the database
     const subscriptionKey = process.env.FRED_SUBSCRIPTION_KEY;
-    const apiKey = process.env.FRED_API_KEY || settings.fredApiKey;
+    const apiKey = process.env.FRED_API_KEY;
     const apiUrl = process.env.FRED_API_URL || settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2';
     
     if (!apiKey && !subscriptionKey) {
-      console.warn('Fred API: No API key or subscription key found');
+      console.error('❌ Fred API: FRED_API_KEY (or FRED_SUBSCRIPTION_KEY) must be set in Replit Secrets — storing API keys in the database is not permitted');
       return null;
     }
 
@@ -70,10 +70,8 @@ export class FredApiClient {
       console.log('🔐 Fred API: Using both Subscription Key (Ocp-Apim) and API Key (FredApiKey) from Replit Secrets');
     } else if (subscriptionKey) {
       console.log('🔐 Fred API: Using Subscription Key from Replit Secrets (will use for both headers)');
-    } else if (process.env.FRED_API_KEY) {
-      console.log('🔐 Fred API: Using API key from Replit Secrets (will use for both headers)');
     } else {
-      console.warn('⚠️ Fred API: Using API key from database (less secure - migrate to Replit Secrets)');
+      console.log('🔐 Fred API: Using API key from Replit Secrets (will use for both headers)');
     }
 
     // Use the subscription key if available, otherwise fall back to apiKey for both headers

@@ -106,18 +106,22 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
         syncOrderStatuses: ['Shipped', 'Complete'],
         dryRunMode: false
       });
+      const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
       return res.json({
         ...defaultSettings,
         usingSecrets: !!process.env.FRED_API_KEY,
-        fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : defaultSettings.fredApiKey
+        apiKeyConfigured,
+        fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
       });
     }
     
-    // Return settings with security info
+    // Return settings with security info — never expose the raw key
+    const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
     res.json({
       ...settings,
       usingSecrets: !!process.env.FRED_API_KEY,
-      fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : settings.fredApiKey
+      apiKeyConfigured,
+      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
     });
   } catch (error) {
     console.error('Error fetching Fred settings:', error);
@@ -156,11 +160,13 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
     // Update scheduler if settings changed
     await fredSyncScheduler.updateSettings();
     
-    // Return settings with security info
+    // Return settings with security info — never expose the raw key
+    const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
     res.json({
       ...updatedSettings,
       usingSecrets: !!process.env.FRED_API_KEY,
-      fredApiKey: process.env.FRED_API_KEY ? '***STORED_IN_SECRETS***' : updatedSettings.fredApiKey
+      apiKeyConfigured,
+      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
     });
   } catch (error) {
     console.error('Error updating Fred settings:', error);
@@ -276,10 +282,10 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
   try {
     const settings = await storage.getFredSyncSettings();
     
-    // Check if API key is available (either in env or database)
-    if (!process.env.FRED_API_KEY && (!settings || !settings.fredApiKey)) {
+    // API key must be in Replit Secrets — database storage is not permitted
+    if (!process.env.FRED_API_KEY && !process.env.FRED_SUBSCRIPTION_KEY) {
       return res.status(400).json({ 
-        error: 'Fred API key not configured. Please set FRED_API_KEY in Replit Secrets or in settings.' 
+        error: 'Fred API key not configured. Please set FRED_API_KEY in Replit Secrets.' 
       });
     }
     
