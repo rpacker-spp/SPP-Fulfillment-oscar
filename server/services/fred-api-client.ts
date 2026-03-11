@@ -126,21 +126,41 @@ export class FredApiClient {
         
         if (!response.ok) {
           const errorText = await response.text().catch(() => '');
-          let errorData: FredErrorResponse = {};
+          let errorData: FredErrorResponse & { errors?: Record<string, string[]> } = {};
           try { errorData = JSON.parse(errorText); } catch {}
           console.error(`Fred API ${response.status} response body:`, errorText);
-          throw new Error(
-            `Fred API Error ${response.status}: ${errorData.detail || errorData.title || response.statusText}`
-          );
+
+          // Build a detailed message including field-level validation errors if present
+          let message = errorData.detail || errorData.title || response.statusText;
+          if (errorData.errors && Object.keys(errorData.errors).length > 0) {
+            const fieldErrors = Object.entries(errorData.errors)
+              .map(([field, msgs]) => `${field}: ${msgs.join(', ')}`)
+              .join('; ');
+            message = `${errorData.title || 'Validation error'} — ${fieldErrors}`;
+          }
+          const err = new Error(`Fred API Error ${response.status}: ${message}`);
+
+          // Client errors (4xx) are not retryable — throw immediately
+          if (response.status >= 400 && response.status < 500) {
+            throw err;
+          }
+
+          throw err;
         }
 
         return await response.json();
       } catch (error) {
-        lastError = error as Error;
-        console.error(`Fred API request attempt ${attempt + 1} failed:`, error);
-        
+        const err = error as Error;
+        console.error(`Fred API request attempt ${attempt + 1} failed:`, err.message);
+
+        // Client errors (4xx) are deterministic — don't retry
+        if (err.message.match(/Fred API Error [45]\d\d/) && err.message.match(/Fred API Error 4/)) {
+          throw err;
+        }
+
+        lastError = err;
         if (attempt < maxRetries) {
-          // Exponential backoff
+          // Exponential backoff for server/network errors
           await this.sleep(Math.min(1000 * Math.pow(2, attempt), 10000));
         }
       }
@@ -440,6 +460,7 @@ export class FredApiClient {
    * Reverse a POS Sale (synchronous endpoint)
    */
   async reversePosSale(reverseData: {
+    transactionNumber: number;
     referenceNumber: string;
     comment?: string;
   }): Promise<any> {

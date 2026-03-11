@@ -578,9 +578,16 @@ export class FredOrderSyncService {
 
       const referenceNumber = `BC-${orderId}`;
       const fredTransactionNumber = successSync.fredTransactionNumber || undefined;
-      console.log(`🔄 Reversing Fred POS sale for order ${orderId} (ref: ${referenceNumber})...`);
+      const transactionNumber = fredTransactionNumber ? parseInt(fredTransactionNumber, 10) : NaN;
+
+      if (isNaN(transactionNumber)) {
+        throw new Error(`Order #${orderId} has no valid Fred transaction number to reverse`);
+      }
+
+      console.log(`🔄 Reversing Fred POS sale for order ${orderId} (ref: ${referenceNumber}, txn: ${transactionNumber})...`);
 
       const response = await this.apiClient.reversePosSale({
+        transactionNumber,
         referenceNumber,
         comment: `Reversal of BigCommerce Order #${orderId}`
       });
@@ -604,10 +611,18 @@ export class FredOrderSyncService {
       console.error(`❌ Failed to reverse Fred POS sale for order ${orderId}:`, errorMessage);
 
       const successSync = await storage.getFredSuccessSyncLogByOrderId(orderId).catch(() => null);
+      const failedTxnNum = successSync?.fredTransactionNumber
+        ? parseInt(successSync.fredTransactionNumber, 10)
+        : undefined;
       await storage.createFredOrderSyncLog({
         bigcommerceOrderId: orderId,
         syncStatus: 'reversal_failed',
         fredTransactionNumber: successSync?.fredTransactionNumber || undefined,
+        requestPayload: {
+          transactionNumber: isNaN(failedTxnNum!) ? undefined : failedTxnNum,
+          referenceNumber: `BC-${orderId}`,
+          comment: `Reversal of BigCommerce Order #${orderId}`
+        } as Record<string, any>,
         errorMessage: `Reversal failed: ${errorMessage}`,
         syncedAt: new Date()
       });
