@@ -437,6 +437,20 @@ export class FredApiClient {
   }
 
   /**
+   * Reverse a POS Sale (synchronous endpoint)
+   */
+  async reversePosSale(reverseData: {
+    referenceNumber: string;
+    comment?: string;
+  }): Promise<any> {
+    return this.makeRequest(
+      'POST',
+      '/fred-office/sales/ecommerce/reverse',
+      reverseData
+    );
+  }
+
+  /**
    * Create a POS Order (synchronous endpoint)
    */
   async createPosOrder(orderData: {

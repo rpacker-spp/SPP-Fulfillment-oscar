@@ -11,6 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -44,7 +46,8 @@ import {
   ChevronRight,
   Hash,
   Loader2,
-  ScanBarcode
+  ScanBarcode,
+  RotateCcw
 } from "lucide-react";
 
 interface FredSettings {
@@ -1749,6 +1752,8 @@ function OrdersForFredSync() {
   const [page, setPage] = useState(0);
   const [quickSyncOrderId, setQuickSyncOrderId] = useState("");
   const [payloadPreview, setPayloadPreview] = useState<{ orderId: string; payload: any } | null>(null);
+  const [reverseConfirmOrderId, setReverseConfirmOrderId] = useState<string | null>(null);
+  const [reverseConfirmTxn, setReverseConfirmTxn] = useState<string | null>(null);
   const { toast } = useToast();
 
   useEffect(() => {
@@ -1853,6 +1858,29 @@ function OrdersForFredSync() {
         description: error.message,
         variant: "destructive"
       });
+    }
+  });
+
+  const reverseMutation = useMutation({
+    mutationFn: async (orderId: string) =>
+      apiRequest("POST", `/api/admin/fred/reverse-order/${orderId}`),
+    onSuccess: (_data, orderId) => {
+      toast({
+        title: "Sale Reversed",
+        description: `Fred POS sale for order #${orderId} has been reversed successfully.`
+      });
+      setReverseConfirmOrderId(null);
+      setReverseConfirmTxn(null);
+      refetch();
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Reversal Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+      setReverseConfirmOrderId(null);
+      setReverseConfirmTxn(null);
     }
   });
 
@@ -2087,31 +2115,46 @@ function OrdersForFredSync() {
                         <div className="text-sm text-muted-foreground">
                           {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
                         </div>
-                        <div className="flex justify-end gap-2">
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              fetchPayload(order.bigcommerceOrderId, true);
-                            }}
-                            data-testid={`button-test-payload-${order.bigcommerceOrderId}`}
-                          >
-                            <Code className="w-4 h-4 mr-1" />
-                            Test Payload
-                          </Button>
-                          <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              fetchPayload(order.bigcommerceOrderId, false);
-                            }}
-                            data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
-                          >
-                            <Code className="w-4 h-4 mr-1" />
-                            View Payload
-                          </Button>
+                        <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <Button variant="outline" size="sm">
+                                Actions
+                                <ChevronDown className="w-4 h-4 ml-1" />
+                              </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              <DropdownMenuItem
+                                onSelect={() => fetchPayload(order.bigcommerceOrderId, true)}
+                                data-testid={`button-test-payload-${order.bigcommerceOrderId}`}
+                              >
+                                <Code className="w-4 h-4 mr-2" />
+                                Test Payload
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onSelect={() => fetchPayload(order.bigcommerceOrderId, false)}
+                                data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
+                              >
+                                <Code className="w-4 h-4 mr-2" />
+                                View Payload
+                              </DropdownMenuItem>
+                              {order.fredTransactionNumber && (
+                                <>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onSelect={() => {
+                                      setReverseConfirmOrderId(order.bigcommerceOrderId);
+                                      setReverseConfirmTxn(order.fredTransactionNumber);
+                                    }}
+                                    className="text-destructive focus:text-destructive"
+                                  >
+                                    <RotateCcw className="w-4 h-4 mr-2" />
+                                    Reverse POS Sale
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
                         </div>
                       </div>
                     </AccordionTrigger>
@@ -2279,6 +2322,35 @@ function OrdersForFredSync() {
           </>
         )}
       </CardContent>
+
+      {/* Reverse POS Sale Confirmation Dialog */}
+      <AlertDialog open={!!reverseConfirmOrderId} onOpenChange={(open) => { if (!open) { setReverseConfirmOrderId(null); setReverseConfirmTxn(null); } }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Reverse POS Sale</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will reverse the entire Fred POS sale for order <strong>#{reverseConfirmOrderId}</strong>
+              {reverseConfirmTxn && <> (transaction <strong>{reverseConfirmTxn}</strong>)</>}.
+              <br /><br />
+              This applies to the whole sale and cannot be undone. Are you sure you want to continue?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => reverseConfirmOrderId && reverseMutation.mutate(reverseConfirmOrderId)}
+              disabled={reverseMutation.isPending}
+            >
+              {reverseMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Reversing...</>
+              ) : (
+                <><RotateCcw className="w-4 h-4 mr-2" />Reverse Sale</>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Fred Payload Preview Dialog */}
       <Dialog open={!!payloadPreview} onOpenChange={() => setPayloadPreview(null)}>

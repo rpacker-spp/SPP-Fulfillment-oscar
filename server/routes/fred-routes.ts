@@ -671,6 +671,18 @@ router.post('/admin/fred/sync-order/:orderId', requirePermission('admin:manage_i
   }
 });
 
+// Reverse a previously synced Fred POS sale
+router.post('/admin/fred/reverse-order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const result = await fredOrderSyncService.reverseOrder(orderId);
+    res.json(result);
+  } catch (error) {
+    console.error('Error reversing Fred POS sale:', error);
+    res.status(500).json({ error: 'Failed to reverse Fred POS sale' });
+  }
+});
+
 // Batch sync orders
 router.post('/admin/fred/sync-orders-batch', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

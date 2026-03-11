@@ -559,6 +559,64 @@ export class FredOrderSyncService {
   }
 
   /**
+   * Reverse a previously synced Fred POS sale for an order
+   */
+  async reverseOrder(orderId: string): Promise<{
+    success: boolean;
+    error?: string;
+  }> {
+    try {
+      await this.initialize();
+      if (!this.apiClient) {
+        throw new Error('Fred API client not initialized - missing API key');
+      }
+
+      const existingSync = await storage.getFredOrderSyncLogByOrderId(orderId);
+      if (!existingSync || existingSync.syncStatus !== 'success') {
+        throw new Error(
+          existingSync
+            ? `Order #${orderId} sync status is "${existingSync.syncStatus}" — can only reverse a successfully synced sale`
+            : `No successful sync record found for order #${orderId}`
+        );
+      }
+
+      const referenceNumber = `BC-${orderId}`;
+      console.log(`🔄 Reversing Fred POS sale for order ${orderId} (ref: ${referenceNumber})...`);
+
+      const response = await this.apiClient.reversePosSale({
+        referenceNumber,
+        comment: `Reversal of BigCommerce Order #${orderId}`
+      });
+
+      console.log(`✅ Fred POS sale reversed for order ${orderId}:`, JSON.stringify(response));
+
+      await storage.createFredOrderSyncLog({
+        bigcommerceOrderId: orderId,
+        syncStatus: 'reversed',
+        requestPayload: { referenceNumber, comment: `Reversal of BigCommerce Order #${orderId}` },
+        responsePayload: response as Record<string, any>,
+        syncedAt: new Date(),
+        environment: await this.getEnvironment()
+      });
+
+      return { success: true };
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error(`❌ Failed to reverse Fred POS sale for order ${orderId}:`, errorMessage);
+
+      await storage.createFredOrderSyncLog({
+        bigcommerceOrderId: orderId,
+        syncStatus: 'failed',
+        errorMessage: `Reversal failed: ${errorMessage}`,
+        syncedAt: new Date()
+      });
+
+      return { success: false, error: errorMessage };
+    }
+  }
+
+  /**
    * Retry failed sync attempts
    */
   async retryFailedSyncs(limit = 10): Promise<number> {
