@@ -32,7 +32,7 @@ if (process.env.NODE_ENV === 'production') {
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   }));
 } else {
-  app.use(helmet({ contentSecurityPolicy: false }));
+  app.use(helmet({ contentSecurityPolicy: false, frameguard: false }));
 }
 
 // --- CORS allowlist ---
