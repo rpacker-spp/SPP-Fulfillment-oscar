@@ -571,16 +571,13 @@ export class FredOrderSyncService {
         throw new Error('Fred API client not initialized - missing API key');
       }
 
-      const existingSync = await storage.getFredOrderSyncLogByOrderId(orderId);
-      if (!existingSync || existingSync.syncStatus !== 'success') {
-        throw new Error(
-          existingSync
-            ? `Order #${orderId} sync status is "${existingSync.syncStatus}" — can only reverse a successfully synced sale`
-            : `No successful sync record found for order #${orderId}`
-        );
+      const successSync = await storage.getFredSuccessSyncLogByOrderId(orderId);
+      if (!successSync) {
+        throw new Error(`No successful sync record found for order #${orderId}`);
       }
 
       const referenceNumber = `BC-${orderId}`;
+      const fredTransactionNumber = successSync.fredTransactionNumber || undefined;
       console.log(`🔄 Reversing Fred POS sale for order ${orderId} (ref: ${referenceNumber})...`);
 
       const response = await this.apiClient.reversePosSale({
@@ -593,7 +590,8 @@ export class FredOrderSyncService {
       await storage.createFredOrderSyncLog({
         bigcommerceOrderId: orderId,
         syncStatus: 'reversed',
-        requestPayload: { referenceNumber, comment: `Reversal of BigCommerce Order #${orderId}` },
+        fredTransactionNumber,
+        requestPayload: { referenceNumber, comment: `Reversal of BigCommerce Order #${orderId}` } as Record<string, any>,
         responsePayload: response as Record<string, any>,
         syncedAt: new Date(),
         environment: await this.getEnvironment()
@@ -605,9 +603,11 @@ export class FredOrderSyncService {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       console.error(`❌ Failed to reverse Fred POS sale for order ${orderId}:`, errorMessage);
 
+      const successSync = await storage.getFredSuccessSyncLogByOrderId(orderId).catch(() => null);
       await storage.createFredOrderSyncLog({
         bigcommerceOrderId: orderId,
-        syncStatus: 'failed',
+        syncStatus: 'reversal_failed',
+        fredTransactionNumber: successSync?.fredTransactionNumber || undefined,
         errorMessage: `Reversal failed: ${errorMessage}`,
         syncedAt: new Date()
       });

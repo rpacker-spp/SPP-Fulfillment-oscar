@@ -478,6 +478,7 @@ export interface IStorage {
   createFredOrderSyncLog(log: InsertFredOrderSyncLog): Promise<FredOrderSyncLog>;
   updateFredOrderSyncLog(id: number, updates: Partial<InsertFredOrderSyncLog>): Promise<FredOrderSyncLog>;
   getFredOrderSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
+  getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
   getFredOrderSyncLogs(limit?: number, status?: string): Promise<FredOrderSyncLog[]>;
   getFredOrderSyncErrors(limit?: number): Promise<FredOrderSyncLog[]>;
   
@@ -3491,6 +3492,21 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(fredOrderSyncLogs)
       .where(eq(fredOrderSyncLogs.bigcommerceOrderId, orderId))
+      .orderBy(desc(fredOrderSyncLogs.createdAt))
+      .limit(1);
+    return log;
+  }
+
+  async getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(fredOrderSyncLogs)
+      .where(
+        and(
+          eq(fredOrderSyncLogs.bigcommerceOrderId, orderId),
+          eq(fredOrderSyncLogs.syncStatus, 'success')
+        )
+      )
       .orderBy(desc(fredOrderSyncLogs.createdAt))
       .limit(1);
     return log;

@@ -47,7 +47,8 @@ import {
   Hash,
   Loader2,
   ScanBarcode,
-  RotateCcw
+  RotateCcw,
+  MoreVertical
 } from "lucide-react";
 
 interface FredSettings {
@@ -1955,6 +1956,10 @@ function OrdersForFredSync() {
         return <Badge className="bg-orange-500">Manual Review</Badge>;
       case "not_synced":
         return <Badge className="bg-gray-500">Not Synced</Badge>;
+      case "reversed":
+        return <Badge className="bg-blue-500 flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversed</Badge>;
+      case "reversal_failed":
+        return <Badge className="bg-red-700 flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversal Failed</Badge>;
       default:
         return <Badge>{status}</Badge>;
     }
@@ -2012,7 +2017,7 @@ function OrdersForFredSync() {
         </div>
 
         {/* Secondary: Quick Sync (compact, muted) */}
-        <div className="mt-2 flex items-center gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground shrink-0">Sync specific order #:</span>
           <div className="relative">
             <Hash className="absolute left-2 top-1.5 h-3.5 w-3.5 text-muted-foreground" />
@@ -2050,7 +2055,8 @@ function OrdersForFredSync() {
             <p className="text-muted-foreground">No orders match your search</p>
           </div>
         ) : (
-          <>
+          <div className="overflow-x-auto">
+            <div className="min-w-[480px]">
             <div className="mb-4 flex justify-between items-center">
               <div className="flex items-center gap-2">
                 <input
@@ -2076,51 +2082,62 @@ function OrdersForFredSync() {
               </Button>
             </div>
 
-            <Accordion type="single" collapsible className="space-y-2">
+            {/* Column headers */}
+            <div className="hidden md:flex items-center gap-3 px-3 pb-1 text-xs font-medium text-muted-foreground uppercase tracking-wide border-b mb-1">
+              <div className="w-4 shrink-0" />
+              <div className="grid flex-1 gap-3 grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px]">
+                <div>Order</div>
+                <div>Status / Total</div>
+                <div>Fred Sync</div>
+                <div className="hidden lg:block">Date</div>
+                <div />
+              </div>
+              <div className="w-4 shrink-0" />
+            </div>
+
+            <Accordion type="single" collapsible className="space-y-1.5">
               {filteredOrders.map((order: any) => (
                 <AccordionItem 
                   key={order.id} 
                   value={order.bigcommerceOrderId}
-                  className="border rounded-lg"
+                  className="border rounded-lg bg-card"
                   data-testid={`order-row-${order.bigcommerceOrderId}`}
                 >
-                  <div className="flex items-center gap-4 px-3">
+                  <div className="flex items-center gap-3 px-3">
                     <input
                       type="checkbox"
                       checked={selectedOrders.includes(order.bigcommerceOrderId)}
                       onChange={() => handleToggleOrder(order.bigcommerceOrderId)}
-                      className="w-4 h-4"
+                      className="w-4 h-4 shrink-0"
                       data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
                     />
-                    <AccordionTrigger className="flex-1 hover:no-underline py-3">
-                      <div className="flex-1 grid grid-cols-5 gap-4 text-left">
-                        <div>
-                          <div className="font-medium">#{order.bigcommerceOrderId}</div>
-                          <div className="text-sm text-muted-foreground">{order.customerName}</div>
+                    <AccordionTrigger className="flex-1 hover:no-underline py-3 min-w-0">
+                      <div className="flex-1 grid gap-3 text-left min-w-0 grid-cols-[2fr_1.5fr_40px] md:grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px]">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">#{order.bigcommerceOrderId}</div>
+                          <div className="text-sm text-muted-foreground truncate">{order.customerName}</div>
                         </div>
-                        <div>
-                          <div className="text-sm">{order.orderStatus}</div>
-                          <div className="text-sm text-muted-foreground">
-                            ${order.orderTotal}
-                          </div>
+                        <div className="min-w-0">
+                          <div className="text-sm truncate">{order.orderStatus}</div>
+                          <div className="text-sm text-muted-foreground">${order.orderTotal}</div>
                         </div>
-                        <div>
+                        <div className="hidden md:block min-w-0">
                           {getStatusBadge(order.fredSyncStatus)}
                           {order.fredTransactionNumber && (
-                            <div className="text-xs text-muted-foreground mt-1">
-                              Fred: {order.fredTransactionNumber}
+                            <div className="text-xs text-muted-foreground mt-1 truncate">
+                              #{order.fredTransactionNumber}
                             </div>
                           )}
                         </div>
-                        <div className="text-sm text-muted-foreground">
+                        <div className="hidden lg:block text-sm text-muted-foreground self-center">
                           {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
                         </div>
-                        <div className="flex justify-end gap-2" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex justify-end items-center" onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="outline" size="sm">
-                                Actions
-                                <ChevronDown className="w-4 h-4 ml-1" />
+                              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+                                <MoreVertical className="w-4 h-4" />
+                                <span className="sr-only">Order actions</span>
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
@@ -2138,7 +2155,7 @@ function OrdersForFredSync() {
                                 <Code className="w-4 h-4 mr-2" />
                                 View Payload
                               </DropdownMenuItem>
-                              {order.fredTransactionNumber && (
+                              {order.fredTransactionNumber && order.fredSyncStatus !== 'reversed' && (
                                 <>
                                   <DropdownMenuSeparator />
                                   <DropdownMenuItem
@@ -2319,7 +2336,8 @@ function OrdersForFredSync() {
                 </div>
               )}
             </div>
-          </>
+            </div>
+          </div>
         )}
       </CardContent>
 
