@@ -2596,41 +2596,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
           
           if (clientId && accessToken && apiPath) {
             let foundSku = null;
-            
-            // Search by GTIN first
-            let gtinResponse = await fetch(
+            const bcHeaders = {
+              'X-Auth-Client': clientId,
+              'X-Auth-Token': accessToken,
+              'Content-Type': 'application/json',
+              'Accept': 'application/json'
+            };
+
+            // 1. Search parent products by GTIN
+            const gtinResponse = await fetch(
               `${apiPath}catalog/products?gtin=${encodeURIComponent(identifier)}`,
-              {
-                headers: {
-                  'X-Auth-Client': clientId,
-                  'X-Auth-Token': accessToken,
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json'
-                }
-              }
+              { headers: bcHeaders }
             );
-            
             if (gtinResponse.ok) {
               const data = await gtinResponse.json();
               if (data.data && data.data.length > 0) {
                 foundSku = data.data[0].sku;
               }
             }
-            
-            // If no GTIN match, try UPC
+
+            // 2. Search parent products by UPC
             if (!foundSku) {
-              let upcResponse = await fetch(
+              const upcResponse = await fetch(
                 `${apiPath}catalog/products?upc=${encodeURIComponent(identifier)}`,
-                {
-                  headers: {
-                    'X-Auth-Client': clientId,
-                    'X-Auth-Token': accessToken,
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                  }
-                }
+                { headers: bcHeaders }
               );
-              
               if (upcResponse.ok) {
                 const data = await upcResponse.json();
                 if (data.data && data.data.length > 0) {
@@ -2638,8 +2628,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
                 }
               }
             }
-            
-            // If found a product, search orders with its SKU
+
+            // 3. Direct variant-level barcode search (covers barcodes stored on variants, not the parent)
+            if (!foundSku) {
+              console.log(`[SKU Order Search] No parent product match, searching variant barcodes`);
+              for (const field of ['gtin', 'upc']) {
+                const variantResp = await fetch(
+                  `${apiPath}catalog/variants?${field}=${encodeURIComponent(identifier)}&limit=1`,
+                  { headers: bcHeaders }
+                );
+                if (variantResp.ok) {
+                  const variantData = await variantResp.json();
+                  const hit = variantData.data?.[0];
+                  if (hit?.sku) {
+                    foundSku = hit.sku;
+                    console.log(`[SKU Order Search] Found via variant ${field}: SKU=${foundSku}`);
+                    break;
+                  }
+                }
+              }
+            }
+
+            // If found a SKU via any method, search orders with it
             if (foundSku) {
               console.log(`Found product via BigCommerce: ${foundSku}`);
               const bcOrderIds = await storage.searchOrdersBySku(foundSku);
@@ -2808,102 +2818,156 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // If no parent product found by SKU or if variant search is specifically requested
       if (products.length === 0 || variants === 'true') {
-        console.log(`Searching for SKU ${identifier} in product variants`);
-        
-        // Use targeted keyword search to find potential parent products
-        try {
-          console.log(`Keyword search for potential variant parent products containing: ${identifier}`);
-          const searchResponse = await fetch(
-            `${apiPath}catalog/products?keyword=${encodeURIComponent(identifier)}&limit=20`,
-            {
-              headers: {
-                'X-Auth-Client': clientId,
-                'X-Auth-Token': accessToken,
-                'Content-Type': 'application/json',
-                'Accept': 'application/json'
-              }
-            }
+        console.log(`Searching for identifier "${identifier}" in product variants`);
+
+        const bcHeaders = {
+          'X-Auth-Client': clientId,
+          'X-Auth-Token': accessToken,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json'
+        };
+
+        // --- Step 1: Direct variant barcode search (store-wide, fast) ---
+        // The catalog/variants endpoint can filter by GTIN or UPC across ALL variants,
+        // which is much more reliable than a keyword search for barcode values.
+        const resolveVariantAndParent = async (variantRecord: any) => {
+          const parentResponse = await fetch(
+            `${apiPath}catalog/products/${variantRecord.product_id}`,
+            { headers: bcHeaders }
           );
+          if (!parentResponse.ok) return;
 
-          if (searchResponse.ok) {
-            const searchData = await searchResponse.json();
-            const searchProducts = searchData.data || [];
-            console.log(`Found ${searchProducts.length} potential parent products with keyword search`);
-            
-            // Check variants for each found product
-            for (const product of searchProducts) {
-              const variantsResponse = await fetch(
-                `${apiPath}catalog/products/${product.id}/variants`,
-                {
-                  headers: {
-                    'X-Auth-Client': clientId,
-                    'X-Auth-Token': accessToken,
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json'
-                  }
-                }
+          const parentData = await parentResponse.json();
+          const parentProduct = parentData.data;
+          if (!parentProduct) return;
+
+          // Fetch all variants for the parent so we can get option values
+          const allVariantsResponse = await fetch(
+            `${apiPath}catalog/products/${variantRecord.product_id}/variants`,
+            { headers: bcHeaders }
+          );
+          let matched = variantRecord;
+          if (allVariantsResponse.ok) {
+            const allVariantsData = await allVariantsResponse.json();
+            const full = (allVariantsData.data || []).find((v: any) => v.id === variantRecord.id);
+            if (full) matched = full;
+          }
+
+          // Enrich with option display names
+          if (matched.option_values && matched.option_values.length > 0) {
+            const optionDetailsPromises = matched.option_values.map(async (optionValue: any) => {
+              const optionResponse = await fetch(
+                `${apiPath}catalog/products/${variantRecord.product_id}/options/${optionValue.option_id}`,
+                { headers: bcHeaders }
               );
+              if (optionResponse.ok) {
+                const optionData = await optionResponse.json();
+                return { option_name: optionData.data.display_name, option_value: optionValue.label };
+              }
+              return null;
+            });
+            matched.option_details = (await Promise.all(optionDetailsPromises)).filter(Boolean);
+          }
 
-              if (variantsResponse.ok) {
-                const variantsData = await variantsResponse.json();
-                const variants = variantsData.data || [];
-                
-                // Check if any variant matches our identifier (prioritize GTIN/UPC barcodes, then SKU)
-                const matchingVariant = variants.find((variant: any) => {
-                  const variantGtin = variant.gtin?.toLowerCase();
-                  const variantUpc = variant.upc?.toLowerCase();
-                  const variantSku = variant.sku?.toLowerCase();
-                  const searchId = identifier.toLowerCase();
-                  
-                  // Check GTIN first, then UPC (barcode priority), then SKU
-                  return (variantGtin && variantGtin === searchId) || 
-                         (variantUpc && variantUpc === searchId) || 
-                         (variantSku && variantSku === searchId);
-                });
-                
-                if (matchingVariant) {
-                  foundVariant = matchingVariant;
-                  products = [product];
-                  console.log(`Found matching variant in product "${product.name}": SKU=${matchingVariant.sku}, GTIN=${matchingVariant.gtin}, UPC=${matchingVariant.upc}`);
-                  
-                  // Get variant option values for display
-                  if (foundVariant.option_values && foundVariant.option_values.length > 0) {
-                    console.log(`Processing ${foundVariant.option_values.length} option values`);
-                    const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
-                      const optionResponse = await fetch(
-                        `${apiPath}catalog/products/${product.id}/options/${optionValue.option_id}`,
-                        {
-                          headers: {
-                            'X-Auth-Client': clientId,
-                            'X-Auth-Token': accessToken,
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json'
-                          }
-                        }
-                      );
-                      
-                      if (optionResponse.ok) {
-                        const optionData = await optionResponse.json();
-                        return {
-                          option_name: optionData.data.display_name,
-                          option_value: optionValue.label
-                        };
-                      }
-                      return null;
-                    });
-                    
-                    const optionDetails = await Promise.all(optionDetailsPromises);
-                    foundVariant.option_details = optionDetails.filter(Boolean);
-                    console.log(`Processed option details:`, foundVariant.option_details);
-                  }
-                  
-                  break; // Found our variant, exit the loop
-                }
+          foundVariant = matched;
+          products = [parentProduct];
+          console.log(`[Variant Barcode] Found variant in product "${parentProduct.name}": SKU=${matched.sku}, GTIN=${matched.gtin}, UPC=${matched.upc}`);
+        };
+
+        try {
+          // Try GTIN first
+          console.log(`[Variant Barcode] Searching catalog/variants?gtin=${identifier}`);
+          const gtinVarResponse = await fetch(
+            `${apiPath}catalog/variants?gtin=${encodeURIComponent(identifier)}&limit=1`,
+            { headers: bcHeaders }
+          );
+          if (gtinVarResponse.ok) {
+            const gtinVarData = await gtinVarResponse.json();
+            const hit = gtinVarData.data?.[0];
+            if (hit) {
+              await resolveVariantAndParent(hit);
+            }
+          }
+
+          // If not found via GTIN, try UPC
+          if (products.length === 0) {
+            console.log(`[Variant Barcode] Searching catalog/variants?upc=${identifier}`);
+            const upcVarResponse = await fetch(
+              `${apiPath}catalog/variants?upc=${encodeURIComponent(identifier)}&limit=1`,
+              { headers: bcHeaders }
+            );
+            if (upcVarResponse.ok) {
+              const upcVarData = await upcVarResponse.json();
+              const hit = upcVarData.data?.[0];
+              if (hit) {
+                await resolveVariantAndParent(hit);
               }
             }
           }
-        } catch (searchError) {
-          console.log(`Keyword search failed:`, searchError);
+        } catch (variantBarcodeError) {
+          console.log(`[Variant Barcode] Direct variant search failed:`, variantBarcodeError);
+        }
+
+        // --- Step 2: Keyword search fallback (for SKU-style identifiers) ---
+        // Only run if the direct barcode search found nothing.
+        if (products.length === 0) {
+          try {
+            console.log(`[Keyword Search] Searching catalog/products?keyword=${identifier}`);
+            const searchResponse = await fetch(
+              `${apiPath}catalog/products?keyword=${encodeURIComponent(identifier)}&limit=20`,
+              { headers: bcHeaders }
+            );
+
+            if (searchResponse.ok) {
+              const searchData = await searchResponse.json();
+              const searchProducts = searchData.data || [];
+              console.log(`[Keyword Search] Found ${searchProducts.length} potential parent products`);
+
+              for (const product of searchProducts) {
+                const variantsResponse = await fetch(
+                  `${apiPath}catalog/products/${product.id}/variants`,
+                  { headers: bcHeaders }
+                );
+
+                if (variantsResponse.ok) {
+                  const variantsData = await variantsResponse.json();
+                  const productVariants = variantsData.data || [];
+
+                  const matchingVariant = productVariants.find((variant: any) => {
+                    const searchId = identifier.toLowerCase();
+                    return (variant.gtin?.toLowerCase() === searchId) ||
+                           (variant.upc?.toLowerCase() === searchId) ||
+                           (variant.sku?.toLowerCase() === searchId);
+                  });
+
+                  if (matchingVariant) {
+                    foundVariant = matchingVariant;
+                    products = [product];
+                    console.log(`[Keyword Search] Found variant in "${product.name}": SKU=${matchingVariant.sku}`);
+
+                    if (foundVariant.option_values && foundVariant.option_values.length > 0) {
+                      const optionDetailsPromises = foundVariant.option_values.map(async (optionValue: any) => {
+                        const optionResponse = await fetch(
+                          `${apiPath}catalog/products/${product.id}/options/${optionValue.option_id}`,
+                          { headers: bcHeaders }
+                        );
+                        if (optionResponse.ok) {
+                          const optionData = await optionResponse.json();
+                          return { option_name: optionData.data.display_name, option_value: optionValue.label };
+                        }
+                        return null;
+                      });
+                      foundVariant.option_details = (await Promise.all(optionDetailsPromises)).filter(Boolean);
+                    }
+
+                    break;
+                  }
+                }
+              }
+            }
+          } catch (searchError) {
+            console.log(`[Keyword Search] Failed:`, searchError);
+          }
         }
       }
 
