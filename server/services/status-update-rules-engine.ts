@@ -26,10 +26,33 @@ const BC_STATUS_MAP: Record<string, number> = {
   'Partially Refunded': 14,
 };
 
+function getSydneyOffsetHours(date?: Date): number {
+  const d = date ? new Date(date) : new Date();
+  try {
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: 'Australia/Sydney',
+      timeZoneName: 'shortOffset',
+    }).formatToParts(d);
+    const tzPart = parts.find((p) => p.type === 'timeZoneName');
+    if (tzPart?.value) {
+      const match = tzPart.value.match(/GMT([+-])(\d+)/);
+      if (match) {
+        const sign = match[1] === '+' ? 1 : -1;
+        return sign * parseInt(match[2], 10);
+      }
+    }
+  } catch {
+    // fall through to default
+  }
+  // Fallback: AEDT (UTC+11) Oct–Apr, AEST (UTC+10) Apr–Oct
+  const month = d.getUTCMonth() + 1;
+  return month >= 4 && month <= 9 ? 10 : 11;
+}
+
 function getAESTDate(date?: Date): Date {
   const d = date ? new Date(date) : new Date();
   const utcMs = d.getTime() + d.getTimezoneOffset() * 60000;
-  return new Date(utcMs + 11 * 3600000); // AEST = UTC+11 (AEDT during daylight saving)
+  return new Date(utcMs + getSydneyOffsetHours(d) * 3600000);
 }
 
 function getAESTDayOfWeek(date: Date): string {
@@ -119,9 +142,11 @@ async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
 
 async function updateBigCommerceOrderStatus(orderId: string, statusId: number): Promise<boolean> {
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
-                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
-                      process.env.BC_ACCESS_TOKEN || '';
+  // Use the main access token first for write operations — the shipping token
+  // only has read/shipping scope and returns 403 on order status updates.
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) {
     throw new Error('BigCommerce credentials not configured');
@@ -259,32 +284,43 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
   const lookbackAEST = new Date(nowAEST);
   lookbackAEST.setDate(lookbackAEST.getDate() - 14);
   lookbackAEST.setHours(0, 0, 0, 0);
-  const lookbackUTC = new Date(lookbackAEST.getTime() - 11 * 3600000);
+  const sydneyOffsetMs = getSydneyOffsetHours() * 3600000;
+  const lookbackUTC = new Date(lookbackAEST.getTime() - sydneyOffsetMs);
   const minDateCreated = lookbackUTC.toISOString();
 
-  const response = await fetch(
-    `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250&min_date_created=${encodeURIComponent(minDateCreated)}`,
-    {
+  // Fetch all pages of eligible orders (BigCommerce caps each page at 250)
+  const orders: any[] = [];
+  let page = 1;
+  while (true) {
+    const pageUrl = `https://api.bigcommerce.com/stores/${storeHash}/v2/orders?status_id=${sourceStatusId}&limit=250&page=${page}&min_date_created=${encodeURIComponent(minDateCreated)}`;
+    const pageResponse = await fetch(pageUrl, {
       headers: {
         'X-Auth-Token': accessToken,
         'Accept': 'application/json'
       }
-    }
-  );
+    });
 
-  if (!response.ok) {
-    const errorBody = await response.text().catch(() => 'Unable to read response body');
-    console.error(`❌ [Status Rules] Failed to fetch orders with status ${rule.sourceStatus} (status_id=${sourceStatusId}): ${response.status} - ${errorBody}`);
-    return;
+    if (!pageResponse.ok) {
+      const errorBody = await pageResponse.text().catch(() => 'Unable to read response body');
+      console.error(`❌ [Status Rules] Failed to fetch orders with status ${rule.sourceStatus} (status_id=${sourceStatusId}) page ${page}: ${pageResponse.status} - ${errorBody}`);
+      if (page === 1) return; // first page failed — abort
+      break; // subsequent page failed — process what we have
+    }
+
+    const pageOrders = await pageResponse.json();
+    if (!Array.isArray(pageOrders) || pageOrders.length === 0) break;
+
+    orders.push(...pageOrders);
+    if (pageOrders.length < 250) break; // last page
+    page++;
   }
 
-  const orders = await response.json();
-  if (!Array.isArray(orders) || orders.length === 0) {
+  if (orders.length === 0) {
     console.log(`📋 [Status Rules] Rule "${rule.name}": No orders found with status "${rule.sourceStatus}" (lookback: 14 days)`);
     return;
   }
 
-  console.log(`🔍 [Status Rules] Rule "${rule.name}": Found ${orders.length} orders with status "${rule.sourceStatus}"`);
+  console.log(`🔍 [Status Rules] Rule "${rule.name}": Found ${orders.length} orders with status "${rule.sourceStatus}" across ${page} page(s)`);
 
   let processed = 0;
   let skipped = 0;
@@ -354,10 +390,23 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         }
       }
 
-      const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 1 });
+      const existingLogs = await storage.getStatusUpdateRuleLogs({ ruleId: rule.id, orderId, limit: 5 });
       if (existingLogs.length > 0 && existingLogs[0].success) {
         skipped++;
         skipReasons['Already processed successfully'] = (skipReasons['Already processed successfully'] || 0) + 1;
+        continue;
+      }
+      // Skip orders that have failed 5+ consecutive times WITHIN THE LAST 24 HOURS.
+      // Using a 24-hour window prevents old accumulated failures (e.g. from a misconfigured
+      // API token) from blocking retries once the root cause is fixed.
+      const MAX_CONSECUTIVE_FAILURES = 5;
+      const oneDayAgo = new Date(Date.now() - 24 * 3600000);
+      const recentFailures = existingLogs.filter(
+        l => !l.success && new Date(l.executedAt) > oneDayAgo
+      );
+      if (recentFailures.length >= MAX_CONSECUTIVE_FAILURES) {
+        skipped++;
+        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ failures in 24h`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ failures in 24h`] || 0) + 1;
         continue;
       }
 
@@ -457,7 +506,7 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
     for (const rule of webhookRules) {
       const inFlightKey = `${rule.id}:${orderId}`;
       try {
-        if (orderCreatedDate < new Date(todayAEST.getTime() - 11 * 3600000)) {
+        if (orderCreatedDate < new Date(todayAEST.getTime() - getSydneyOffsetHours() * 3600000)) {
           continue;
         }
 
