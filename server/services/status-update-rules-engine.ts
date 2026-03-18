@@ -396,18 +396,24 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         skipReasons['Already processed successfully'] = (skipReasons['Already processed successfully'] || 0) + 1;
         continue;
       }
-      // Skip orders with 5+ recent consecutive failures. Count from the most recent log
-      // backward — stop as soon as a success is found. This resets automatically once a
-      // successful run is recorded (the success becomes the newest log entry).
+      // Skip orders with 5+ recent consecutive failures within the last 24 hours.
+      // Counting only recent failures (not older ones) means orders that accumulated
+      // failures from a misconfigured token (e.g. pre-fix 403 loop) will automatically
+      // become eligible for retry once those old failures age out of the 24-hour window.
+      // The consecutive check (stop at first success) resets the cap whenever a success
+      // is recorded, so recovered orders are never permanently blocked.
       const MAX_CONSECUTIVE_FAILURES = 5;
-      let consecutiveFailures = 0;
+      const failureWindowMs = 24 * 3600000;
+      const windowStart = new Date(Date.now() - failureWindowMs);
+      let consecutiveRecentFailures = 0;
       for (const log of existingLogs) {
-        if (log.success) break;
-        consecutiveFailures++;
+        if (log.success) break; // a success resets the consecutive run
+        if (new Date(log.executedAt) < windowStart) break; // old failure — outside window
+        consecutiveRecentFailures++;
       }
-      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      if (consecutiveRecentFailures >= MAX_CONSECUTIVE_FAILURES) {
         skipped++;
-        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures`] || 0) + 1;
+        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures in 24h`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures in 24h`] || 0) + 1;
         continue;
       }
 

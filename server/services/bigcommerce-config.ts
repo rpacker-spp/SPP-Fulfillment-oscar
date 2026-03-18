@@ -61,7 +61,9 @@ export function getB2BAccessToken(): string {
 
 /**
  * Gets the shipping/fulfillment access token (BIGCOMMERCE_SHIPPING_ACCESS_TOKEN).
- * Required for order status update (PUT /v2/orders) calls.
+ * Suitable for read-only order/shipping-address fetches.
+ * Do NOT use this token for order status writes (PUT /v2/orders) — it lacks write scope
+ * and returns 403. Use BIGCOMMERCE_ACCESS_TOKEN for all write operations.
  * @returns The shipping access token or empty string if not configured
  */
 export function getShippingAccessToken(): string {
