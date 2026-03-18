@@ -5,6 +5,12 @@ import type { StatusUpdateRule } from '@shared/schema';
 // duplicate updates when BigCommerce fires multiple webhook events for the same order
 const processingWebhookOrders = new Set<string>();
 
+// Recorded at module load (i.e. service startup / deployment).
+// Failures logged before this time are pre-deployment and are excluded from the
+// consecutive-failure cap so that orders blocked by a pre-fix bug are retried
+// immediately on the first evaluation cycle after deployment.
+const SERVICE_START_TIME = new Date();
+
 const BC_STATUS_MAP: Record<string, number> = {
   'Incomplete': 0,
   'Pending': 1,
@@ -396,24 +402,22 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         skipReasons['Already processed successfully'] = (skipReasons['Already processed successfully'] || 0) + 1;
         continue;
       }
-      // Skip orders with 5+ recent consecutive failures within the last 24 hours.
-      // Counting only recent failures (not older ones) means orders that accumulated
-      // failures from a misconfigured token (e.g. pre-fix 403 loop) will automatically
-      // become eligible for retry once those old failures age out of the 24-hour window.
-      // The consecutive check (stop at first success) resets the cap whenever a success
-      // is recorded, so recovered orders are never permanently blocked.
+      // Skip orders with 5+ consecutive failures that all occurred after this deployment.
+      // Only counting post-deployment failures means orders blocked by a pre-fix bug
+      // (e.g. wrong API token causing 403s) are eligible to retry immediately on the
+      // first evaluation cycle after the service is restarted with the fix in place.
+      // The consecutive check resets automatically whenever a success is recorded
+      // (success becomes the newest log entry, breaking the consecutive run).
       const MAX_CONSECUTIVE_FAILURES = 5;
-      const failureWindowMs = 24 * 3600000;
-      const windowStart = new Date(Date.now() - failureWindowMs);
       let consecutiveRecentFailures = 0;
       for (const log of existingLogs) {
         if (log.success) break; // a success resets the consecutive run
-        if (new Date(log.executedAt) < windowStart) break; // old failure — outside window
+        if (new Date(log.executedAt) < SERVICE_START_TIME) break; // pre-deployment failure — don't count
         consecutiveRecentFailures++;
       }
       if (consecutiveRecentFailures >= MAX_CONSECUTIVE_FAILURES) {
         skipped++;
-        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures in 24h`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures in 24h`] || 0) + 1;
+        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive post-deployment failures`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive post-deployment failures`] || 0) + 1;
         continue;
       }
 
