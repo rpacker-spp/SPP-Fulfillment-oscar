@@ -10096,8 +10096,10 @@ Date Calculation Details:
             return { productId: variant.product_id, variantId: variant.id, optionValues };
           }
           
-          // Variant found but no options (shouldn't happen for variant SKUs, but handle it)
-          return { productId: variant.product_id, variantId: variant.id, optionValues: [] };
+          // Variant found but no options — this is a simple product's base variant.
+          // BC B2B expects variantId: 0 for simple products (no option selections needed).
+          console.log(`ℹ️ SKU ${sku} base variant has no option_values — treating as simple product (variantId: 0)`);
+          return { productId: variant.product_id, variantId: 0, optionValues: [] };
         }
       }
 
@@ -10271,7 +10273,7 @@ Date Calculation Details:
 
       let variantId = variantIdFromB2B || product.b2bProductData?.variantId || product.variant_id || product.variantId || 0;
 
-      if (variantId > 0 || product.sku?.includes('-')) {
+      if (variantId > 0) {
         try {
           const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
             await fetchVariantOptionsBySku(product.sku);
@@ -10295,8 +10297,8 @@ Date Calculation Details:
         offeredPrice: offeredPrice,
         quantity: parseInt(product.quantity || 1),
         productName: product.name || product.productName || `Product ${product.sku}`,
-        imageUrl: product.imageUrl || product.image_url || '',
-        productUrl: product.productUrl || product.product_url || '',
+        imageUrl: product.imageUrl || product.image_url || product.b2bProductData?.image_url || '',
+        productUrl: product.productUrl || product.product_url || product.b2bProductData?.product_url || '',
         ...(product.b2bProductData && {
           type: product.b2bProductData.type || 'physical',
           inventoryLevel: product.b2bProductData.inventoryLevel || 0,
@@ -10426,12 +10428,10 @@ Date Calculation Details:
 
     let buyerName = body.buyerName;
     if (!buyerName) {
-      const billingName = body.billingAddress ?
-        `${body.billingAddress.firstName || ''} ${body.billingAddress.lastName || ''}`.trim() : '';
-      const shippingName = body.shippingAddress ?
-        `${body.shippingAddress.firstName || ''} ${body.shippingAddress.lastName || ''}`.trim() : '';
-      buyerName = billingName || shippingName || body.contactName;
-      if (!buyerName && buyerEmail) {
+      // Do NOT fall back to billingAddress/shippingAddress firstName+lastName — those are the
+      // BC company's registered billing contact, not the person who sent the RFQ. Using them
+      // causes unrelated contacts (from a wrong auto-matched company) to appear as the quote contact.
+      if (buyerEmail) {
         const emailPrefix = buyerEmail.split('@')[0];
         buyerName = emailPrefix
           .split(/[._-]/)

@@ -2240,12 +2240,14 @@ export default function B2BQuotes() {
         }
       }
       
-      // 2. If no exact match, try partial company name match (company name contains extracted name or vice versa)
-      if (!matchedCompany && extractedCompanyName) {
+      // 2. If no exact match, try partial company name match — only where the BC company name
+      //    contains the full extracted name (not the reverse). Allowing "extractedName.includes(bcName)"
+      //    causes false positives: e.g. "first to care" contains "care", matching a completely
+      //    different company called "Care" and pulling in their billing contact name.
+      if (!matchedCompany && extractedCompanyName && extractedCompanyName.length >= 4) {
         matchedCompany = allCompanies.find(c => {
           const companyNameLower = c.name?.toLowerCase().trim() || '';
-          return companyNameLower.includes(extractedCompanyName) || 
-                 extractedCompanyName.includes(companyNameLower);
+          return companyNameLower.includes(extractedCompanyName);
         });
         if (matchedCompany) {
           console.log('✅ Partial company name match found:', matchedCompany.name);
