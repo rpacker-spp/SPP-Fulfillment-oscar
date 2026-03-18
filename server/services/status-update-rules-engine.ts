@@ -115,9 +115,9 @@ async function fetchOrderShippingAddresses(orderId: string, storeHash: string, a
 
 async function fetchOrderFromBigCommerce(orderId: string): Promise<any> {
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
-                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
-                      process.env.BC_ACCESS_TOKEN || '';
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) {
     throw new Error('BigCommerce credentials not configured');
@@ -268,9 +268,9 @@ export async function evaluateScheduledRules(): Promise<void> {
 async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
   const conditions = rule.conditions as any;
   const storeHash = process.env.BIGCOMMERCE_STORE_HASH;
-  const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN ||
-                      process.env.BIGCOMMERCE_ACCESS_TOKEN ||
-                      process.env.BC_ACCESS_TOKEN || '';
+  const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN ||
+                      process.env.BC_ACCESS_TOKEN ||
+                      process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || '';
 
   if (!storeHash || !accessToken) return;
 
@@ -396,17 +396,18 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         skipReasons['Already processed successfully'] = (skipReasons['Already processed successfully'] || 0) + 1;
         continue;
       }
-      // Skip orders that have failed 5+ consecutive times WITHIN THE LAST 24 HOURS.
-      // Using a 24-hour window prevents old accumulated failures (e.g. from a misconfigured
-      // API token) from blocking retries once the root cause is fixed.
+      // Skip orders with 5+ recent consecutive failures. Count from the most recent log
+      // backward — stop as soon as a success is found. This resets automatically once a
+      // successful run is recorded (the success becomes the newest log entry).
       const MAX_CONSECUTIVE_FAILURES = 5;
-      const oneDayAgo = new Date(Date.now() - 24 * 3600000);
-      const recentFailures = existingLogs.filter(
-        l => !l.success && new Date(l.executedAt) > oneDayAgo
-      );
-      if (recentFailures.length >= MAX_CONSECUTIVE_FAILURES) {
+      let consecutiveFailures = 0;
+      for (const log of existingLogs) {
+        if (log.success) break;
+        consecutiveFailures++;
+      }
+      if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
         skipped++;
-        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ failures in 24h`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ failures in 24h`] || 0) + 1;
+        skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures`] = (skipReasons[`Skipped after ${MAX_CONSECUTIVE_FAILURES}+ consecutive failures`] || 0) + 1;
         continue;
       }
 
