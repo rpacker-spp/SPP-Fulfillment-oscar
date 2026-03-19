@@ -47,3 +47,7 @@ integrations = ["javascript_log_in_with_replit:1.0.0", "javascript_object_storag
 
 [userenv.production]
 GOOGLE_OAUTH_CALLBACK_DOMAIN = "oscarspp.replit.app"
+
+[postMerge]
+path = "scripts/post-merge.sh"
+timeoutMs = 120000
