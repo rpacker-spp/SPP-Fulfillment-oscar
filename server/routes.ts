@@ -10013,7 +10013,7 @@ Date Calculation Details:
   });
 
   // Helper function to fetch variant options by SKU
-  async function fetchVariantOptionsBySku(sku: string): Promise<{ productId: number; variantId: number; optionValues: any[] }> {
+  async function fetchVariantOptionsBySku(sku: string): Promise<{ productId: number; variantId: number; optionValues: any[]; imageUrl: string }> {
     try {
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -10021,12 +10021,12 @@ Date Calculation Details:
       
       if (!clientId || !accessToken || !storeHash) {
         console.log(`⚠️ Cannot fetch variant options for SKU ${sku}: Missing API credentials`);
-        return { productId: 0, variantId: 0, optionValues: [] };
+        return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
       }
 
       // Step 1: Try to find the product by product SKU
       const productResponse = await fetch(
-        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${sku}&include=variants,options`,
+        `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products?sku=${sku}&include=variants,options,images`,
         {
           headers: {
             'X-Auth-Client': clientId,
@@ -10040,6 +10040,7 @@ Date Calculation Details:
         const productData = await productResponse.json();
         if (productData.data && productData.data.length > 0) {
           const product = productData.data[0];
+          const imageUrl = product.images?.[0]?.url_standard || product.images?.[0]?.url_thumbnail || '';
           
           // Check if this SKU is a variant
           if (product.variants && product.variants.length > 0) {
@@ -10054,14 +10055,14 @@ Date Calculation Details:
                 option_display_name: opt.option_display_name
               }));
               
-              return { productId: product.id, variantId: variant.id, optionValues };
+              return { productId: product.id, variantId: variant.id, optionValues, imageUrl };
             }
           }
 
           // Check if main product SKU matches (simple product)
           if (product.sku === sku) {
             console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
-            return { productId: product.id, variantId: 0, optionValues: [] };
+            return { productId: product.id, variantId: 0, optionValues: [], imageUrl };
           }
         }
       }
@@ -10093,21 +10094,21 @@ Date Calculation Details:
               option_display_name: opt.option_display_name
             }));
             
-            return { productId: variant.product_id, variantId: variant.id, optionValues };
+            return { productId: variant.product_id, variantId: variant.id, optionValues, imageUrl: '' };
           }
           
           // Variant found but no options — this is a simple product's base variant.
           // BC B2B expects variantId: 0 for simple products (no option selections needed).
           console.log(`ℹ️ SKU ${sku} base variant has no option_values — treating as simple product (variantId: 0)`);
-          return { productId: variant.product_id, variantId: 0, optionValues: [] };
+          return { productId: variant.product_id, variantId: 0, optionValues: [], imageUrl: '' };
         }
       }
 
       console.log(`ℹ️ No variant information found for SKU ${sku}`);
-      return { productId: 0, variantId: 0, optionValues: [] };
+      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
     } catch (error) {
       console.error(`Error fetching variant options for SKU ${sku}:`, error);
-      return { productId: 0, variantId: 0, optionValues: [] };
+      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
     }
   }
 
@@ -10253,7 +10254,7 @@ Date Calculation Details:
       if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
         console.log(`${logPrefix} No product ID for SKU ${product.sku}, looking up...`);
         try {
-          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl } =
             await fetchVariantOptionsBySku(product.sku);
           if (fetchedProductId > 0) {
             bigcommerceId = fetchedProductId;
@@ -10266,6 +10267,9 @@ Date Calculation Details:
           if (fetchedOptions && fetchedOptions.length > 0) {
             product._fetchedOptionValues = fetchedOptions;
           }
+          if (fetchedImageUrl) {
+            product._fetchedImageUrl = fetchedImageUrl;
+          }
         } catch (error) {
           console.error(`${logPrefix} Error looking up product ID for SKU ${product.sku}:`, error);
         }
@@ -10275,7 +10279,7 @@ Date Calculation Details:
 
       if (variantId > 0) {
         try {
-          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions } =
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl } =
             await fetchVariantOptionsBySku(product.sku);
           if (fetchedOptions && fetchedOptions.length > 0) {
             product._fetchedOptionValues = fetchedOptions;
@@ -10283,8 +10287,22 @@ Date Calculation Details:
           if (fetchedVariantId > 0) {
             variantId = fetchedVariantId;
           }
+          if (fetchedImageUrl && !product._fetchedImageUrl) {
+            product._fetchedImageUrl = fetchedImageUrl;
+          }
         } catch (error) {
           console.error(`${logPrefix} Error fetching option values for ${product.sku}:`, error);
+        }
+      }
+
+      let resolvedImageUrl = product.imageUrl || product.image_url || product.b2bProductData?.image_url || product._fetchedImageUrl || '';
+      if (!resolvedImageUrl && parseInt(bigcommerceId) > 0) {
+        try {
+          const dbProduct = await storage.getProductBySku(product.sku);
+          const dbImages = dbProduct?.images as any[] | null;
+          resolvedImageUrl = dbImages?.[0]?.standard_url || '';
+        } catch (dbErr) {
+          console.error(`${logPrefix} DB image fallback failed for SKU ${product.sku}:`, dbErr);
         }
       }
 
@@ -10297,7 +10315,7 @@ Date Calculation Details:
         offeredPrice: offeredPrice,
         quantity: parseInt(product.quantity || 1),
         productName: product.name || product.productName || `Product ${product.sku}`,
-        imageUrl: product.imageUrl || product.image_url || product.b2bProductData?.image_url || '',
+        imageUrl: resolvedImageUrl,
         productUrl: product.productUrl || product.product_url || product.b2bProductData?.product_url || '',
         ...(product.b2bProductData && {
           type: product.b2bProductData.type || 'physical',
