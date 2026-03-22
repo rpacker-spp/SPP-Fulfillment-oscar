@@ -29,6 +29,7 @@ import {
   syncStatus
 } from "@shared/schema";
 import { sql, inArray, eq } from "drizzle-orm";
+import { getB2BOrderIds } from "./services/b2bOrderIdCache";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 import { hashPassword, generateResetToken, generateTemporaryPassword } from "./auth-utils";
 import { sendPasswordResetEmail, sendWelcomeEmail } from "./email-service";
@@ -2000,6 +2001,77 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ 
         message: error instanceof Error ? error.message : "Failed to fetch BigCommerce orders" 
       });
+    }
+  });
+
+  // Optimized partial orders endpoint - server-side filtering, sorting, and pagination
+  app.get("/api/partial-orders", isAuthenticated, async (req, res) => {
+    try {
+      const {
+        dateStart,
+        dateEnd,
+        page = '1',
+        pageSize = '20',
+        search = '',
+        shippingMethod = 'all',
+        fulfillmentStatus = 'all',
+        sortField = 'createdAt',
+        sortDirection = 'desc',
+        showB2BOnly = 'false',
+        skuOrderIds = '',
+      } = req.query as Record<string, string>;
+
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const parsedDateStart = dateStart ? new Date(dateStart) : thirtyDaysAgo;
+      const parsedDateEnd = dateEnd ? new Date(dateEnd) : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+
+      // Validate parsed dates to avoid sending invalid dates to PostgreSQL
+      if (isNaN(parsedDateStart.getTime()) || isNaN(parsedDateEnd.getTime())) {
+        return res.status(400).json({ message: "Invalid dateStart or dateEnd parameter" });
+      }
+
+      const parsedPage = Math.max(1, parseInt(page) || 1);
+      const parsedPageSize = Math.min(100, Math.max(1, parseInt(pageSize) || 20));
+
+      const skuOrderIdsArray = skuOrderIds ? skuOrderIds.split(',').filter(Boolean) : [];
+
+      // Fetch B2B order IDs server-side (cached, 5-min TTL) when B2B-only filter is active
+      let b2bOrderIdsArray: string[] | undefined;
+      if (showB2BOnly === 'true') {
+        b2bOrderIdsArray = await getB2BOrderIds();
+      }
+
+      const result = await storage.getPartialOrders({
+        dateStart: parsedDateStart,
+        dateEnd: parsedDateEnd,
+        page: parsedPage,
+        pageSize: parsedPageSize,
+        search: search || undefined,
+        shippingMethod: shippingMethod || undefined,
+        fulfillmentStatus: fulfillmentStatus || undefined,
+        sortField,
+        sortDirection,
+        skuOrderIds: skuOrderIdsArray.length > 0 ? skuOrderIdsArray : undefined,
+        // Pass the array as defined (possibly empty) when B2B filter is active;
+        // undefined means no B2B filter. Empty array enforces zero results.
+        b2bOrderIds: showB2BOnly === 'true' ? (b2bOrderIdsArray ?? []) : undefined,
+      });
+
+      const totalPages = Math.ceil(result.total / parsedPageSize);
+
+      res.json({
+        data: result.data,
+        total: result.total,
+        page: parsedPage,
+        pageSize: parsedPageSize,
+        totalPages,
+      });
+    } catch (error) {
+      console.error('Error fetching partial orders:', error);
+      res.status(500).json({ message: "Failed to fetch partial orders" });
     }
   });
 

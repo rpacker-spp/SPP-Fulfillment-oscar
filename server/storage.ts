@@ -177,6 +177,29 @@ import {
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull, not } from "drizzle-orm";
+import type { FulfillmentItem, OrderItem } from "@shared/schema";
+
+export interface PartialOrderRow {
+  id: number;
+  orderId: string;
+  status: string;
+  timestamp: Date;
+  items: FulfillmentItem[];
+  notes: string | null;
+  completedBy: string | null;
+  orderData: {
+    id: number;
+    bigcommerceOrderId: string;
+    customerName: string | null;
+    orderStatus: string | null;
+    createdAt: Date;
+    updatedAt: Date;
+    orderTotal: string | null;
+    shippingMethod: string | null;
+    communicationStatus: string | null;
+    items: OrderItem[];
+  };
+}
 
 export interface IStorage {
   // Backup operations (READ-ONLY for data protection)
@@ -575,6 +598,21 @@ export interface IStorage {
   getStatusUpdateRuleLogs(filters?: { ruleId?: number; orderId?: string; limit?: number }): Promise<StatusUpdateRuleLog[]>;
   getAppConfig(key: string): Promise<string | null>;
   setAppConfig(key: string, value: string): Promise<void>;
+
+  // Partial orders optimized query
+  getPartialOrders(params: {
+    dateStart: Date;
+    dateEnd: Date;
+    page: number;
+    pageSize: number;
+    search?: string;
+    shippingMethod?: string;
+    fulfillmentStatus?: string;
+    sortField: string;
+    sortDirection: string;
+    skuOrderIds?: string[];
+    b2bOrderIds?: string[];
+  }): Promise<{ data: PartialOrderRow[]; total: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4187,6 +4225,169 @@ export class DatabaseStorage implements IStorage {
         target: appConfig.key,
         set: { value, updatedAt: new Date() },
       });
+  }
+
+  async getPartialOrders(params: {
+    dateStart: Date;
+    dateEnd: Date;
+    page: number;
+    pageSize: number;
+    search?: string;
+    shippingMethod?: string;
+    fulfillmentStatus?: string;
+    sortField: string;
+    sortDirection: string;
+    skuOrderIds?: string[];
+    b2bOrderIds?: string[];
+  }): Promise<{ data: PartialOrderRow[]; total: number }> {
+    const {
+      dateStart,
+      dateEnd,
+      page,
+      pageSize,
+      search,
+      shippingMethod,
+      fulfillmentStatus,
+      sortField,
+      sortDirection,
+      skuOrderIds,
+      b2bOrderIds,
+    } = params;
+
+    const offset = (page - 1) * pageSize;
+
+    // Whitelist-validated sort column - prevents SQL injection
+    const sortColMap: Record<string, ReturnType<typeof sql.raw>> = {
+      orderId: sql.raw('CAST(ll.order_id AS BIGINT)'),
+      customerName: sql.raw('o.customer_name'),
+      createdAt: sql.raw('o.created_at'),
+      lastUpdated: sql.raw('ll.timestamp'),
+      progress: sql.raw(`(
+        SELECT COALESCE(SUM((item->>'scanned')::numeric + (item->>'manual')::numeric), 0) /
+               NULLIF(SUM((item->>'expected')::numeric), 0)
+        FROM jsonb_array_elements(ll.items::jsonb) AS item
+      )`),
+      orderTotal: sql.raw('CAST(o.order_total AS NUMERIC)'),
+    };
+
+    const sortCol = sortColMap[sortField] || sql.raw('o.created_at');
+    const sortDirRaw = sortDirection === 'asc' ? sql.raw('ASC') : sql.raw('DESC');
+
+    // Build filter conditions using Drizzle sql template literals for safe parameterization
+    const conditions: ReturnType<typeof sql>[] = [
+      sql`o.order_status IS NOT NULL`,
+      sql`o.order_status != ''`,
+      sql`o.created_at >= ${dateStart}`,
+      sql`o.created_at <= ${dateEnd}`,
+    ];
+
+    if (fulfillmentStatus && fulfillmentStatus !== 'all') {
+      conditions.push(sql`ll.status = ${fulfillmentStatus}`);
+    }
+    if (shippingMethod && shippingMethod !== 'all') {
+      conditions.push(sql`o.shipping_method = ${shippingMethod}`);
+    }
+    // SKU search and text search are mutually exclusive: SKU search takes precedence
+    if (skuOrderIds && skuOrderIds.length > 0) {
+      // Safely bind array as values via sql.join
+      const idPlaceholders = sql.join(skuOrderIds.map(id => sql`${id}`), sql`, `);
+      conditions.push(sql`ll.order_id IN (${idPlaceholders})`);
+    } else if (search && search.trim()) {
+      const searchPattern = `%${search.trim()}%`;
+      conditions.push(sql`(o.customer_name ILIKE ${searchPattern} OR ll.order_id ILIKE ${searchPattern})`);
+    }
+    // b2bOrderIds: defined means B2B filter is active (even if empty = return 0 rows)
+    if (b2bOrderIds !== undefined) {
+      if (b2bOrderIds.length === 0) {
+        // B2B filter active but no B2B orders exist — force zero results
+        conditions.push(sql`1 = 0`);
+      } else {
+        const idPlaceholders = sql.join(b2bOrderIds.map(id => sql`${id}`), sql`, `);
+        conditions.push(sql`ll.order_id IN (${idPlaceholders})`);
+      }
+    }
+
+    const whereClause = sql.join(conditions, sql` AND `);
+
+    const dataQuery = sql`
+      WITH latest_logs AS (
+        SELECT DISTINCT ON (order_id)
+          id, order_id, status, timestamp, items, notes, completed_by
+        FROM fulfillment_logs
+        ORDER BY order_id, timestamp DESC
+      )
+      SELECT
+        ll.id,
+        ll.order_id,
+        ll.status,
+        ll.timestamp,
+        ll.items,
+        ll.notes,
+        ll.completed_by,
+        o.id AS order_db_id,
+        o.bigcommerce_order_id,
+        o.customer_name,
+        o.order_status,
+        o.created_at AS order_created_at,
+        o.updated_at AS order_updated_at,
+        o.order_total,
+        o.shipping_method,
+        o.communication_status,
+        o.items AS order_items
+      FROM latest_logs ll
+      JOIN orders o ON o.bigcommerce_order_id = ll.order_id
+      WHERE ll.status IN ('partial', 'incomplete', 'new')
+      AND ${whereClause}
+      ORDER BY ${sortCol} ${sortDirRaw} NULLS LAST
+      LIMIT ${pageSize} OFFSET ${offset}
+    `;
+
+    const countQuery = sql`
+      WITH latest_logs AS (
+        SELECT DISTINCT ON (order_id)
+          id, order_id, status, timestamp, items, notes, completed_by
+        FROM fulfillment_logs
+        ORDER BY order_id, timestamp DESC
+      )
+      SELECT COUNT(*) AS total
+      FROM latest_logs ll
+      JOIN orders o ON o.bigcommerce_order_id = ll.order_id
+      WHERE ll.status IN ('partial', 'incomplete', 'new')
+      AND ${whereClause}
+    `;
+
+    const [dataResult, countResult] = await Promise.all([
+      db.execute(dataQuery),
+      db.execute(countQuery),
+    ]);
+
+    const rows = (dataResult as { rows: Record<string, unknown>[] }).rows ?? (dataResult as unknown as Record<string, unknown>[]);
+    const countRows = (countResult as { rows: Record<string, unknown>[] }).rows ?? (countResult as unknown as Record<string, unknown>[]);
+    const total = parseInt(String(countRows[0]?.total ?? 0), 10);
+
+    const data: PartialOrderRow[] = rows.map((row: Record<string, unknown>) => ({
+      id: row.id as number,
+      orderId: row.order_id as string,
+      status: row.status as string,
+      timestamp: row.timestamp as Date,
+      items: typeof row.items === 'string' ? JSON.parse(row.items) : (row.items ?? []),
+      notes: (row.notes as string | null) ?? null,
+      completedBy: (row.completed_by as string | null) ?? null,
+      orderData: {
+        id: row.order_db_id as number,
+        bigcommerceOrderId: row.bigcommerce_order_id as string,
+        customerName: (row.customer_name as string | null) ?? null,
+        orderStatus: (row.order_status as string | null) ?? null,
+        createdAt: row.order_created_at as Date,
+        updatedAt: row.order_updated_at as Date,
+        orderTotal: (row.order_total as string | null) ?? null,
+        shippingMethod: (row.shipping_method as string | null) ?? null,
+        communicationStatus: (row.communication_status as string | null) ?? null,
+        items: typeof row.order_items === 'string' ? JSON.parse(row.order_items) : (row.order_items ?? []),
+      },
+    }));
+
+    return { data, total };
   }
 }
 
