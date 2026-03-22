@@ -184,6 +184,28 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Auth middleware
   await setupAuth(app);
 
+  // One-time cleanup: nullify legacy webhook-generated notes in fulfillment_logs.
+  // Gated by a COUNT check so no writes occur once all records are already clean.
+  try {
+    const countResult = await db.execute(sql`
+      SELECT COUNT(*) AS count FROM fulfillment_logs
+      WHERE notes ILIKE 'Auto-created from webhook%'
+         OR notes ILIKE 'Webhook event:%'
+    `);
+    const dirtyCount = Number((countResult.rows[0] as any)?.count ?? 0);
+    if (dirtyCount > 0) {
+      await db.execute(sql`
+        UPDATE fulfillment_logs
+        SET notes = NULL
+        WHERE notes ILIKE 'Auto-created from webhook%'
+           OR notes ILIKE 'Webhook event:%'
+      `);
+      console.log(`✅ [Startup] Cleaned up ${dirtyCount} legacy webhook note(s) in fulfillment_logs`);
+    }
+  } catch (cleanupErr) {
+    console.warn('⚠️ [Startup] Could not clean webhook notes (non-critical):', cleanupErr);
+  }
+
   // Import version utility at startup (lazy import)
   const { getVersionInfo } = await import('./services/version');
 
@@ -2156,6 +2178,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching order fulfillment logs:', error);
       res.status(500).json({ message: "Failed to fetch order fulfillment logs" });
+    }
+  });
+
+  // Get order status change history (used by View Logs modal in partial-orders)
+  app.get("/api/fulfillment-logs/order/:orderId/status-logs", isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+      const changes = await storage.getOrderStatusChanges(orderId, 100);
+      res.json(changes);
+    } catch (error) {
+      console.error('Error fetching order status logs:', error);
+      res.status(500).json({ message: "Failed to fetch order status logs" });
     }
   });
 

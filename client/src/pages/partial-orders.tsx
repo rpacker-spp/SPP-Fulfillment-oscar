@@ -97,6 +97,9 @@ export default function PartialOrders() {
   const [systemLogModalOpen, setSystemLogModalOpen] = useState(false);
   const [systemLogOrder, setSystemLogOrder] = useState<PartialOrderItem | null>(null);
 
+  // Show/hide auto-created 'new' orders toggle
+  const [showNewOrders, setShowNewOrders] = useState(false);
+
   // Mark as Partially Shipped modal states
   const [partiallyShippedModalOpen, setPartiallyShippedModalOpen] = useState(false);
   const [partiallyShippedOrderId, setPartiallyShippedOrderId] = useState<string | null>(null);
@@ -134,6 +137,27 @@ export default function PartialOrders() {
 
   // Used only for badge display, not for filtering (filtering is done server-side)
   const b2bOrderIds = useMemo(() => new Set(b2bOrderData?.orderIds || []), [b2bOrderData]);
+
+  // Status logs for View Logs modal
+  interface StatusLog {
+    id: number;
+    orderId: string;
+    previousStatus: string | null;
+    newStatus: string;
+    source: string;
+    metadata: { notes?: string; webhookEventId?: number; userId?: string; userName?: string } | null;
+    createdAt: string;
+  }
+  const { data: statusLogs, isLoading: statusLogsLoading } = useQuery<StatusLog[]>({
+    queryKey: ["/api/fulfillment-logs/order", systemLogOrder?.orderId, "status-logs"],
+    queryFn: async () => {
+      const res = await fetch(`/api/fulfillment-logs/order/${systemLogOrder!.orderId}/status-logs`);
+      if (!res.ok) throw new Error('Failed to fetch status logs');
+      return res.json();
+    },
+    enabled: systemLogModalOpen && !!systemLogOrder?.orderId,
+    staleTime: 30 * 1000,
+  });
 
   // Get date range bounds
   const getDateRangeBounds = (range: DateRange): { start: Date; end: Date } => {
@@ -239,7 +263,19 @@ export default function PartialOrders() {
     });
   }, [paginatedOrders, bcStatusFilter, bcStatuses]);
 
-  const displayedOrders: PartialOrderItem[] = filteredByBcStatus;
+  // Hide auto-created 'new' orders (status=new, completedBy=system) unless toggle is on
+  const autoNewOrders = useMemo(
+    () => filteredByBcStatus.filter((item) => item.status === 'new' && item.completedBy === 'system'),
+    [filteredByBcStatus]
+  );
+  const hiddenNewCount = showNewOrders ? 0 : autoNewOrders.length;
+
+  const displayedOrders: PartialOrderItem[] = useMemo(
+    () => showNewOrders
+      ? filteredByBcStatus
+      : filteredByBcStatus.filter((item) => !(item.status === 'new' && item.completedBy === 'system')),
+    [filteredByBcStatus, showNewOrders]
+  );
 
   // Fetch BC statuses for currently displayed orders
   useEffect(() => {
@@ -820,6 +856,22 @@ export default function PartialOrders() {
                   ? <>{displayedOrders.length} orders on this page matching BC status filter<span className="text-xs text-amber-600 ml-1">(page-only)</span></>
                   : <>{totalCount} orders ({getDateRangeLabel(dateRange)})</>
                 }
+                {hiddenNewCount > 0 && !showNewOrders && (
+                  <button
+                    onClick={() => setShowNewOrders(true)}
+                    className="block text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2 mt-1"
+                  >
+                    {hiddenNewCount} new unprocessed hidden — show
+                  </button>
+                )}
+                {showNewOrders && autoNewOrders.length > 0 && (
+                  <button
+                    onClick={() => setShowNewOrders(false)}
+                    className="block text-xs text-gray-500 hover:text-gray-700 underline underline-offset-2 mt-1"
+                  >
+                    Hide {autoNewOrders.length} new unprocessed
+                  </button>
+                )}
               </div>
               <Select value={`${sortField}-${sortDirection}`} onValueChange={(value) => {
                 const [field, direction] = value.split('-') as [SortField, SortDirection];
@@ -1184,12 +1236,30 @@ export default function PartialOrders() {
           </div>
           
           <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
-            <div>
-              <AlertCircle size={16} className="mr-1 inline" />
-              {bcStatusFilter !== 'all'
-                ? <>{displayedOrders.length} orders on this page matching BC status filter <span className="text-xs text-amber-600">(page-only filter)</span></>
-                : <>{totalCount} partial orders found - Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span></>
-              }
+            <div className="flex items-center gap-3 flex-wrap">
+              <div>
+                <AlertCircle size={16} className="mr-1 inline" />
+                {bcStatusFilter !== 'all'
+                  ? <>{displayedOrders.length} orders on this page matching BC status filter <span className="text-xs text-amber-600">(page-only filter)</span></>
+                  : <>{totalCount} partial orders found - Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span></>
+                }
+              </div>
+              {hiddenNewCount > 0 && !showNewOrders && (
+                <button
+                  onClick={() => setShowNewOrders(true)}
+                  className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2"
+                >
+                  {hiddenNewCount} new unprocessed order{hiddenNewCount !== 1 ? 's' : ''} hidden — show
+                </button>
+              )}
+              {showNewOrders && autoNewOrders.length > 0 && (
+                <button
+                  onClick={() => setShowNewOrders(false)}
+                  className="text-xs text-gray-500 hover:text-gray-700 underline underline-offset-2"
+                >
+                  Hide {autoNewOrders.length} new unprocessed order{autoNewOrders.length !== 1 ? 's' : ''}
+                </button>
+              )}
             </div>
             <div className="flex items-center">
               <ArrowUpDown size={16} className="mr-1" />
@@ -1634,43 +1704,50 @@ export default function PartialOrders() {
 
       {/* System Log Modal */}
       <Dialog open={systemLogModalOpen} onOpenChange={setSystemLogModalOpen}>
-        <DialogContent className="sm:max-w-[480px]">
+        <DialogContent className="sm:max-w-[560px] max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <FileText size={18} className="text-gray-600" />
               Order Logs
             </DialogTitle>
-            <DialogDescription>Order #{systemLogOrder?.orderId} — system activity</DialogDescription>
+            <DialogDescription>Order #{systemLogOrder?.orderId} — status change history</DialogDescription>
           </DialogHeader>
-          <div className="mt-4 space-y-3">
-            <div className="flex items-start gap-3 p-3 bg-gray-50 border border-gray-200 rounded-md">
-              <ClipboardList size={16} className="text-gray-500 mt-0.5 flex-shrink-0" />
-              <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium text-gray-700 mb-1">Fulfillment Record Created</p>
-                {systemLogOrder && (
-                  <p className="text-sm text-gray-600">
-                    Status: <span className="font-medium capitalize">{systemLogOrder.status}</span>
-                    {systemLogOrder.completedBy && systemLogOrder.completedBy !== 'system' && (
-                      <> · By: {systemLogOrder.completedBy}</>
-                    )}
-                    {systemLogOrder.completedBy === 'system' && (
-                      <> · Auto-created via webhook</>
-                    )}
-                  </p>
-                )}
-                {systemLogOrder?.timestamp && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    {format(new Date(systemLogOrder.timestamp), "MMM dd yyyy, h:mm a")}
-                  </p>
-                )}
-                {systemLogOrder?.notes && isSystemNote(systemLogOrder.notes) && (
-                  <p className="text-xs text-gray-400 mt-1 font-mono">{systemLogOrder.notes}</p>
-                )}
+          <div className="mt-4 space-y-2">
+            {statusLogsLoading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 size={24} className="animate-spin text-gray-400 mr-2" />
+                <span className="text-sm text-gray-500">Loading logs...</span>
               </div>
-            </div>
-            {!systemLogOrder?.notes || !isSystemNote(systemLogOrder.notes) ? (
-              <p className="text-sm text-gray-400 text-center py-2">No additional webhook logs for this order.</p>
-            ) : null}
+            ) : !statusLogs || statusLogs.length === 0 ? (
+              <p className="text-sm text-gray-400 text-center py-6">No status change history found for this order.</p>
+            ) : (
+              statusLogs.map((log) => (
+                <div key={log.id} className="flex items-start gap-3 p-3 bg-gray-50 border border-gray-200 rounded-md">
+                  <Clock size={14} className="text-gray-400 mt-0.5 flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-medium text-gray-700">
+                        {log.previousStatus ? (
+                          <><span className="text-gray-500">{log.previousStatus}</span> → <span className="text-gray-900">{log.newStatus}</span></>
+                        ) : (
+                          <span className="text-gray-900">Set to: {log.newStatus}</span>
+                        )}
+                      </span>
+                      <Badge className="text-xs bg-blue-50 text-blue-700 border-blue-200">{log.source}</Badge>
+                    </div>
+                    {log.metadata?.notes && (
+                      <p className="text-xs text-gray-500 mt-1">{log.metadata.notes}</p>
+                    )}
+                    {log.metadata?.userName && (
+                      <p className="text-xs text-gray-500 mt-0.5">By: {log.metadata.userName}</p>
+                    )}
+                    <p className="text-xs text-gray-400 mt-1">
+                      {format(new Date(log.createdAt), "MMM dd yyyy, h:mm a")}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
           <div className="flex justify-end mt-4">
             <Button variant="outline" onClick={() => setSystemLogModalOpen(false)}>Close</Button>
