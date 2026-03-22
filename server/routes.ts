@@ -16264,7 +16264,7 @@ ${urls}`
                 items: fulfillmentItems,
                 status: 'new',
                 completedBy: 'system',
-                notes: `Auto-created from webhook (${scope}) - status: ${orderStatus}`,
+                notes: null,
               });
 
               console.log(`📦 [Auto-Fulfillment] Created "new" fulfillment log for order ${orderId} with ${orderProducts.length} items`);

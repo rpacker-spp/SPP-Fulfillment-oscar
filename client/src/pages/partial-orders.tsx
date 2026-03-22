@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign, AlertTriangle, CheckCircle, ShoppingCart, X, ArrowUpDown, ArrowUp, ArrowDown, Loader2, ClipboardList, Search, BarChart, AlertCircle, User, Calendar, Clock, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowLeft, Square, CheckSquare } from "lucide-react";
+import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign, AlertTriangle, CheckCircle, ShoppingCart, X, ArrowUpDown, ArrowUp, ArrowDown, Loader2, ClipboardList, Search, BarChart, AlertCircle, User, Calendar, Clock, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowLeft, Square, CheckSquare, FileText } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
@@ -76,7 +76,7 @@ export default function PartialOrders() {
   
   // Filter states
   const [shippingMethodFilter, setShippingMethodFilter] = useState<string>('all');
-  const [fulfillmentStatusFilter, setFulfillmentStatusFilter] = useState<string>('all');
+  const [fulfillmentStatusFilter, setFulfillmentStatusFilter] = useState<string>('active');
   const [bcStatusFilter, setBcStatusFilter] = useState<string>('all');
   
   // Modal states
@@ -92,6 +92,10 @@ export default function PartialOrders() {
   // Communication status modal states
   const [communicationModalOpen, setCommunicationModalOpen] = useState(false);
   const [selectedCommunicationStatus, setSelectedCommunicationStatus] = useState("");
+
+  // System log modal state
+  const [systemLogModalOpen, setSystemLogModalOpen] = useState(false);
+  const [systemLogOrder, setSystemLogOrder] = useState<PartialOrderItem | null>(null);
 
   // Mark as Partially Shipped modal states
   const [partiallyShippedModalOpen, setPartiallyShippedModalOpen] = useState(false);
@@ -483,9 +487,21 @@ export default function PartialOrders() {
     }
   };
 
+  // Detect auto-generated webhook system notes (legacy DB records created before the fix)
+  const isSystemNote = (notes: string | null): boolean => {
+    if (!notes || !notes.trim()) return false;
+    return /^Auto-created from webhook/i.test(notes.trim());
+  };
+
+  // Returns true only when there's a real user-written note
+  const hasUserNote = (notes: string | null): boolean => {
+    return !!notes && !!notes.trim() && !isSystemNote(notes);
+  };
+
   const openNoteModal = (order: PartialOrderItem) => {
     setSelectedOrder(order);
-    setEditNoteText(order.notes || "");
+    // Don't pre-fill with system notes — user should start fresh
+    setEditNoteText(hasUserNote(order.notes) ? order.notes! : "");
     setNoteModalOpen(true);
   };
 
@@ -768,8 +784,9 @@ export default function PartialOrders() {
               <Select value={fulfillmentStatusFilter} onValueChange={(value) => { setFulfillmentStatusFilter(value); setCurrentPage(1); }}>
                 <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="active">Active (Partial + Incomplete)</SelectItem>
                   <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="new">New</SelectItem>
+                  <SelectItem value="new">New (auto-created)</SelectItem>
                   <SelectItem value="partial">Partial</SelectItem>
                   <SelectItem value="incomplete">Incomplete</SelectItem>
                 </SelectContent>
@@ -898,7 +915,7 @@ export default function PartialOrders() {
                             <CheckCircle size={12} className="inline mr-1" />Ordered
                           </Badge>
                         )}
-                        {item.notes && item.notes.trim() ? (
+                        {hasUserNote(item.notes) ? (
                           <button onClick={() => openNoteModal(item)} className="text-blue-600 hover:text-blue-800 transition-colors p-1" title="View order notes">
                             <StickyNote size={20} className="fill-current" />
                           </button>
@@ -921,6 +938,9 @@ export default function PartialOrders() {
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => openNoteModal(item)}>
                               <Edit size={16} className="mr-2" />Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={() => { setSystemLogOrder(item); setSystemLogModalOpen(true); }} className="text-gray-600">
+                              <FileText size={16} className="mr-2" />View Logs
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { item.items?.forEach((fi: FulfillmentItem) => { if (fi.manualOrderFlag !== 'needs-ordering') handleToggleManualOrderFlag(item.id, fi.sku, null); }); }} className="text-orange-600">
                               <AlertTriangle size={16} className="mr-2" />Flag All Items Need Ordering
@@ -951,6 +971,14 @@ export default function PartialOrders() {
                         </DropdownMenu>
                       </div>
                     </div>
+
+                    {/* Inline user note — visible directly in the card */}
+                    {hasUserNote(item.notes) && (
+                      <div className="mb-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-md flex items-start gap-2">
+                        <StickyNote size={14} className="text-yellow-600 mt-0.5 flex-shrink-0 fill-current" />
+                        <p className="text-sm text-yellow-900 break-words">{item.notes}</p>
+                      </div>
+                    )}
                     
                     <div className="text-sm text-gray-600 mb-3 space-y-1">
                       {item.orderData?.customerName && (
@@ -1112,8 +1140,9 @@ export default function PartialOrders() {
               <Select value={fulfillmentStatusFilter} onValueChange={(value) => { setFulfillmentStatusFilter(value); setCurrentPage(1); }}>
                 <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="active">Active (Partial + Incomplete)</SelectItem>
                   <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="new">New</SelectItem>
+                  <SelectItem value="new">New (auto-created)</SelectItem>
                   <SelectItem value="partial">Partial</SelectItem>
                   <SelectItem value="incomplete">Incomplete</SelectItem>
                 </SelectContent>
@@ -1324,7 +1353,7 @@ export default function PartialOrders() {
                         </AccordionTrigger>
                       </div>
                       <div className="absolute right-4 top-0 h-full flex items-center gap-2">
-                        {item.notes && item.notes.trim() ? (
+                        {hasUserNote(item.notes) ? (
                           <button onClick={(e) => { e.stopPropagation(); openNoteModal(item); }} className="text-blue-600 hover:text-blue-800 transition-colors p-1" title="View order notes">
                             <StickyNote size={16} className="fill-current" />
                           </button>
@@ -1347,6 +1376,9 @@ export default function PartialOrders() {
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => openNoteModal(item)}>
                               <Edit size={16} className="mr-2" />Edit Note
+                            </DropdownMenuItem>
+                            <DropdownMenuItem onClick={(e) => { e.stopPropagation(); setSystemLogOrder(item); setSystemLogModalOpen(true); }} className="text-gray-600">
+                              <FileText size={16} className="mr-2" />View Logs
                             </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => { item.items?.forEach((fi: FulfillmentItem) => { if (fi.manualOrderFlag !== 'needs-ordering') handleToggleManualOrderFlag(item.id, fi.sku, null); }); }} className="text-orange-600">
                               <AlertTriangle size={16} className="mr-2" />Flag All Items Need Ordering
@@ -1379,6 +1411,13 @@ export default function PartialOrders() {
                     </div>
                     <AccordionContent>
                       <div className="px-4 pb-4">
+                        {/* Inline user note in desktop accordion */}
+                        {hasUserNote(item.notes) && (
+                          <div className="mb-3 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-md flex items-start gap-2">
+                            <StickyNote size={14} className="text-yellow-600 mt-0.5 flex-shrink-0 fill-current" />
+                            <p className="text-sm text-yellow-900 break-words">{item.notes}</p>
+                          </div>
+                        )}
                         <div className="overflow-x-auto">
                           <table className="w-full">
                             <thead>
@@ -1522,7 +1561,7 @@ export default function PartialOrders() {
             <div className="flex justify-between items-center mt-2">
               <span className="text-sm text-gray-500">{editNoteText.length}/500 characters</span>
               <div className="flex gap-2">
-                <Button variant="outline" onClick={() => { setEditNoteText(selectedOrder?.notes || ""); setNoteModalOpen(false); }} disabled={updateNoteMutation.isPending}>
+                <Button variant="outline" onClick={() => { setEditNoteText(hasUserNote(selectedOrder?.notes ?? null) ? selectedOrder!.notes! : ""); setNoteModalOpen(false); }} disabled={updateNoteMutation.isPending}>
                   Cancel
                 </Button>
                 <Button onClick={() => { if (selectedOrder) { updateNoteMutation.mutate({ orderId: selectedOrder.orderId, notes: editNoteText }); setNoteModalOpen(false); } }} disabled={updateNoteMutation.isPending}>
@@ -1589,6 +1628,52 @@ export default function PartialOrders() {
                 {updateCommunicationStatusMutation.isPending ? "Updating..." : "Update Status"}
               </Button>
             </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* System Log Modal */}
+      <Dialog open={systemLogModalOpen} onOpenChange={setSystemLogModalOpen}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <FileText size={18} className="text-gray-600" />
+              Order Logs
+            </DialogTitle>
+            <DialogDescription>Order #{systemLogOrder?.orderId} — system activity</DialogDescription>
+          </DialogHeader>
+          <div className="mt-4 space-y-3">
+            <div className="flex items-start gap-3 p-3 bg-gray-50 border border-gray-200 rounded-md">
+              <ClipboardList size={16} className="text-gray-500 mt-0.5 flex-shrink-0" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium text-gray-700 mb-1">Fulfillment Record Created</p>
+                {systemLogOrder && (
+                  <p className="text-sm text-gray-600">
+                    Status: <span className="font-medium capitalize">{systemLogOrder.status}</span>
+                    {systemLogOrder.completedBy && systemLogOrder.completedBy !== 'system' && (
+                      <> · By: {systemLogOrder.completedBy}</>
+                    )}
+                    {systemLogOrder.completedBy === 'system' && (
+                      <> · Auto-created via webhook</>
+                    )}
+                  </p>
+                )}
+                {systemLogOrder?.timestamp && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    {format(new Date(systemLogOrder.timestamp), "MMM dd yyyy, h:mm a")}
+                  </p>
+                )}
+                {systemLogOrder?.notes && isSystemNote(systemLogOrder.notes) && (
+                  <p className="text-xs text-gray-400 mt-1 font-mono">{systemLogOrder.notes}</p>
+                )}
+              </div>
+            </div>
+            {!systemLogOrder?.notes || !isSystemNote(systemLogOrder.notes) ? (
+              <p className="text-sm text-gray-400 text-center py-2">No additional webhook logs for this order.</p>
+            ) : null}
+          </div>
+          <div className="flex justify-end mt-4">
+            <Button variant="outline" onClick={() => setSystemLogModalOpen(false)}>Close</Button>
           </div>
         </DialogContent>
       </Dialog>

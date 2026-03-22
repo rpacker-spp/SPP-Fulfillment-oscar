@@ -4290,7 +4290,12 @@ export class DatabaseStorage implements IStorage {
     ];
 
     if (fulfillmentStatus && fulfillmentStatus !== 'all') {
-      conditions.push(sql`ll.status = ${fulfillmentStatus}`);
+      if (fulfillmentStatus === 'active') {
+        // 'active' means partial + incomplete — orders that need attention (excludes auto-created 'new')
+        conditions.push(sql`ll.status IN ('partial', 'incomplete')`);
+      } else {
+        conditions.push(sql`ll.status = ${fulfillmentStatus}`);
+      }
     }
     if (shippingMethod && shippingMethod !== 'all') {
       conditions.push(sql`o.shipping_method = ${shippingMethod}`);
