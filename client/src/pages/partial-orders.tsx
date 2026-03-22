@@ -92,6 +92,10 @@ export default function PartialOrders() {
   // Communication status modal states
   const [communicationModalOpen, setCommunicationModalOpen] = useState(false);
   const [selectedCommunicationStatus, setSelectedCommunicationStatus] = useState("");
+
+  // Mark as Partially Shipped modal states
+  const [partiallyShippedModalOpen, setPartiallyShippedModalOpen] = useState(false);
+  const [partiallyShippedOrderId, setPartiallyShippedOrderId] = useState<string | null>(null);
   
   // Accordion state
   const [openAccordions, setOpenAccordions] = useState<string[]>([]);
@@ -339,6 +343,31 @@ export default function PartialOrders() {
     }
   });
 
+  // Mutation for marking an order as Partially Shipped in BigCommerce
+  const markPartiallyShippedMutation = useMutation({
+    mutationFn: async (orderId: string) => {
+      return apiRequest("POST", `/api/orders/${orderId}/mark-partially-shipped`, {});
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/orders"] });
+      toast({
+        title: "Order Marked as Partially Shipped",
+        description: "BigCommerce order status has been updated to Partially Shipped.",
+        variant: "default"
+      });
+      setPartiallyShippedModalOpen(false);
+      setPartiallyShippedOrderId(null);
+    },
+    onError: (error: any) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to mark order as Partially Shipped",
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Mutation for updating communication status
   const updateCommunicationStatusMutation = useMutation({
     mutationFn: async ({ orderId, status }: { orderId: string; status: string }) => {
       return apiRequest("PATCH", `/api/orders/${orderId}/communication-status`, { status });
@@ -902,6 +931,16 @@ export default function PartialOrders() {
                             <DropdownMenuItem onClick={() => { item.items?.forEach((fi: FulfillmentItem) => { if (fi.manualOrderFlag) handleToggleManualOrderFlag(item.id, fi.sku, 'ordered'); }); }} className="text-gray-600">
                               <X size={16} className="mr-2" />Clear All Manual Order Flags
                             </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setPartiallyShippedOrderId(item.orderId);
+                                setPartiallyShippedModalOpen(true);
+                              }}
+                              className="text-blue-600"
+                            >
+                              <Package size={16} className="mr-2" />
+                              Mark as Partially Shipped
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleMarkRefunded(item.orderId)} disabled={markRefundedMutation.isPending} className="text-orange-600">
                               <DollarSign size={16} className="mr-2" />Mark as Refunded
                             </DropdownMenuItem>
@@ -1318,6 +1357,16 @@ export default function PartialOrders() {
                             <DropdownMenuItem onClick={() => { item.items?.forEach((fi: FulfillmentItem) => { if (fi.manualOrderFlag) handleToggleManualOrderFlag(item.id, fi.sku, 'ordered'); }); }} className="text-gray-600">
                               <X size={16} className="mr-2" />Clear All Manual Order Flags
                             </DropdownMenuItem>
+                            <DropdownMenuItem
+                              onClick={() => {
+                                setPartiallyShippedOrderId(item.orderId);
+                                setPartiallyShippedModalOpen(true);
+                              }}
+                              className="text-blue-600"
+                            >
+                              <Package size={16} className="mr-2" />
+                              Mark as Partially Shipped
+                            </DropdownMenuItem>
                             <DropdownMenuItem onClick={() => handleMarkRefunded(item.orderId)} disabled={markRefundedMutation.isPending} className="text-orange-600">
                               <DollarSign size={16} className="mr-2" />Mark as Refunded
                             </DropdownMenuItem>
@@ -1538,6 +1587,48 @@ export default function PartialOrders() {
               </Button>
               <Button onClick={handleUpdateCommunicationStatus} disabled={updateCommunicationStatusMutation.isPending}>
                 {updateCommunicationStatusMutation.isPending ? "Updating..." : "Update Status"}
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Mark as Partially Shipped Warning Modal */}
+      <Dialog open={partiallyShippedModalOpen} onOpenChange={(open) => {
+        setPartiallyShippedModalOpen(open);
+        if (!open) setPartiallyShippedOrderId(null);
+      }}>
+        <DialogContent className="sm:max-w-[480px]">
+          <DialogHeader>
+            <DialogTitle>Mark as Partially Shipped</DialogTitle>
+            <DialogDescription>
+              Order #{partiallyShippedOrderId}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="mt-2">
+            <p className="text-sm text-gray-700">
+              <strong>Warning:</strong> Before proceeding, confirm that this order has already been shipped and the label has been manifested in Ready to Ship. If the label has not been manifested, the shipment will not be tracked correctly. Do you want to continue?
+            </p>
+            <div className="flex gap-2 mt-5 justify-end">
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setPartiallyShippedModalOpen(false);
+                  setPartiallyShippedOrderId(null);
+                }}
+                disabled={markPartiallyShippedMutation.isPending}
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={() => {
+                  if (partiallyShippedOrderId) {
+                    markPartiallyShippedMutation.mutate(partiallyShippedOrderId);
+                  }
+                }}
+                disabled={markPartiallyShippedMutation.isPending}
+              >
+                {markPartiallyShippedMutation.isPending ? "Updating..." : "Yes, Mark as Partially Shipped"}
               </Button>
             </div>
           </div>

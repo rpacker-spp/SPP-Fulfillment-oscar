@@ -13528,6 +13528,48 @@ ${urls}`
     }
   });
 
+  // Mark an order as "Partially Shipped" in BigCommerce
+  app.post('/api/orders/:orderId/mark-partially-shipped', isAuthenticated, async (req, res) => {
+    try {
+      const { orderId } = req.params;
+
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+
+      if (!storeHash || !accessToken) {
+        return res.status(500).json({ message: "BigCommerce credentials not configured" });
+      }
+
+      const bcResponse = await fetch(
+        `https://api.bigcommerce.com/stores/${storeHash}/v2/orders/${orderId}`,
+        {
+          method: 'PUT',
+          headers: {
+            'X-Auth-Token': accessToken,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+          },
+          body: JSON.stringify({ status_id: 3 }),
+        }
+      );
+
+      if (!bcResponse.ok) {
+        const errorText = await bcResponse.text();
+        console.error(`BC API error marking order ${orderId} as Partially Shipped:`, errorText);
+        return res.status(502).json({ message: "Failed to update order status in BigCommerce" });
+      }
+
+      // Update local order status
+      await storage.updateOrderStatus(orderId, 'Partially Shipped');
+
+      console.log(`📦 [Mark Partially Shipped] Order ${orderId} marked as Partially Shipped in BigCommerce`);
+      res.json({ success: true, message: "Order marked as Partially Shipped" });
+    } catch (error) {
+      console.error('Error marking order as Partially Shipped:', error);
+      res.status(500).json({ message: "Failed to mark order as Partially Shipped" });
+    }
+  });
+
   // Update communication status for an order
   app.patch('/api/orders/:orderId/communication-status', isAuthenticated, async (req, res) => {
     try {
@@ -16195,6 +16237,35 @@ ${urls}`
         }
       } catch (autoFulfillError) {
         console.error('⚠️ Auto-fulfillment log creation failed (non-critical):', autoFulfillError);
+      }
+
+      // Auto-close geat2go orders when BC reports them as Shipped
+      try {
+        const isGeat2Go = (shippingMethod: string) =>
+          /geat.?2.?go/i.test(shippingMethod || '');
+
+        const orderStatusForGeat2Go = order.status || '';
+        if (orderStatusForGeat2Go.toLowerCase() === 'shipped') {
+          const shippingFromPayload = order.shipping_addresses?.[0]?.shipping_method || '';
+          const shippingFromDb = shippingFromPayload || (await storage.getOrderByBigCommerceId(orderId))?.shippingMethod || '';
+
+          if (isGeat2Go(shippingFromDb)) {
+            const existingLogs = await storage.getFulfillmentLogsByOrderId(orderId);
+            const latestLog = existingLogs[0];
+            if (latestLog && ['new', 'partial', 'incomplete'].includes(latestLog.status)) {
+              await storage.createFulfillmentLog({
+                orderId,
+                items: latestLog.items,
+                status: 'fulfilled',
+                completedBy: 'system',
+                notes: 'Auto-closed: Geat2Go order marked as Shipped in BigCommerce',
+              });
+              console.log(`📦 [Geat2Go Auto-Close] Closed fulfillment log for order ${orderId}`);
+            }
+          }
+        }
+      } catch (geat2goAutoCloseError) {
+        console.error('⚠️ Geat2Go auto-close failed (non-critical):', geat2goAutoCloseError);
       }
 
       // CRITICAL EARLY CHECK: Has invoice already been sent for this order?

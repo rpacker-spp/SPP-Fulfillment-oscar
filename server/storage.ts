@@ -325,6 +325,7 @@ export interface IStorage {
   updateOrder(id: number, updates: Partial<InsertOrder>): Promise<Order>;
   upsertOrderByBigCommerceId(bigcommerceOrderId: string, orderData: InsertOrder): Promise<Order>;
   updateOrderCommunicationStatus(bigcommerceOrderId: string, status: string): Promise<Order>;
+  updateOrderStatus(bigcommerceOrderId: string, status: string): Promise<void>;
   
   // Fulfillment log operations
   getFulfillmentLog(id: number): Promise<FulfillmentLog | undefined>;
@@ -761,6 +762,13 @@ export class DatabaseStorage implements IStorage {
       .where(eq(orders.bigcommerceOrderId, bigcommerceOrderId))
       .returning();
     return order;
+  }
+
+  async updateOrderStatus(bigcommerceOrderId: string, status: string): Promise<void> {
+    await db
+      .update(orders)
+      .set({ orderStatus: status })
+      .where(eq(orders.bigcommerceOrderId, bigcommerceOrderId));
   }
 
   async getFulfillmentLog(id: number): Promise<FulfillmentLog | undefined> {

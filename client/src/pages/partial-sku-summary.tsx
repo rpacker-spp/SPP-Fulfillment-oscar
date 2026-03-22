@@ -450,10 +450,21 @@ export default function PartialSkuSummary() {
       return acc;
     }, {} as Record<string, FulfillmentLog>);
 
+    const isGeat2Go = (method: string) => /geat.?2.?go/i.test(method || '');
+
     // Filter for orders that are CURRENTLY partial or incomplete (exclude refunded orders)
-    const currentPartialOrders = Object.values(mostRecentLogs).filter(log => 
-      log.status === 'partial' || log.status === 'incomplete' || log.status === 'new'
-    );
+    const currentPartialOrders = Object.values(mostRecentLogs).filter(log => {
+      if (log.status !== 'partial' && log.status !== 'incomplete' && log.status !== 'new') return false;
+
+      // Belt-and-suspenders: exclude geat2go orders that BC has already marked as Shipped
+      const orderData = orders.find(o => String(o.bigcommerceOrderId) === String(log.orderId));
+      if (orderData && isGeat2Go(orderData.shippingMethod || '') &&
+          orderData.orderStatus?.toLowerCase() === 'shipped') {
+        return false;
+      }
+
+      return true;
+    });
 
     console.log(`Total orders currently partial/incomplete/new: ${currentPartialOrders.length}`);
 
