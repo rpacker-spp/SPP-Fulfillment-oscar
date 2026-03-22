@@ -57,7 +57,7 @@ export default function PartialOrders() {
   const isMobile = useIsMobile();
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [dateRange, setDateRange] = useState<DateRange>('last30Days');
+  const [dateRange, setDateRange] = useState<DateRange>('allTime');
   // Editing states for custom date - shown in inputs but not applied to query until debounced
   const [customDateStartEditing, setCustomDateStartEditing] = useState(() => format(subDays(new Date(), 30), 'yyyy-MM-dd'));
   const [customDateEndEditing, setCustomDateEndEditing] = useState(() => format(new Date(), 'yyyy-MM-dd'));
