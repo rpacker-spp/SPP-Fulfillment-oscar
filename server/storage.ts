@@ -193,7 +193,7 @@ export interface PartialOrderRow {
     customerName: string | null;
     orderStatus: string | null;
     createdAt: Date;
-    updatedAt: Date;
+    updatedAt: Date | null;
     orderTotal: string | null;
     shippingMethod: string | null;
     communicationStatus: string | null;
@@ -4337,7 +4337,7 @@ export class DatabaseStorage implements IStorage {
         o.customer_name,
         o.order_status,
         o.created_at AS order_created_at,
-        o.updated_at AS order_updated_at,
+        o.last_synced_at AS order_updated_at,
         o.order_total,
         o.shipping_method,
         o.communication_status,
@@ -4387,7 +4387,7 @@ export class DatabaseStorage implements IStorage {
         customerName: (row.customer_name as string | null) ?? null,
         orderStatus: (row.order_status as string | null) ?? null,
         createdAt: row.order_created_at as Date,
-        updatedAt: row.order_updated_at as Date,
+        updatedAt: (row.order_updated_at as Date | null) ?? null,
         orderTotal: (row.order_total as string | null) ?? null,
         shippingMethod: (row.shipping_method as string | null) ?? null,
         communicationStatus: (row.communication_status as string | null) ?? null,
