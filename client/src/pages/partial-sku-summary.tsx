@@ -38,7 +38,8 @@ interface SkuSummaryItem {
     'dropship': number;
     'none': number;
   };
-  processedOrderFlags?: Map<string, string | null>; // Track which orders we've counted for flag aggregation
+  processedOrderFlags?: Map<string, string | null>;
+  bcStatuses?: string[];
 }
 
 interface SkuSummaryResult {
@@ -122,6 +123,9 @@ export default function PartialSkuSummary() {
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedSkus, setSelectedSkus] = useState<Set<string>>(new Set());
   const [isAllSelected, setIsAllSelected] = useState(false);
+  const [supplierFilter, setSupplierFilter] = useState<string>('all');
+  const [binPickingFilter, setBinPickingFilter] = useState<string>('');
+  const [bcStatusFilter, setBcStatusFilter] = useState<string>('all');
 
   const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
     queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
@@ -589,6 +593,17 @@ export default function PartialSkuSummary() {
               existing.orderIds.push(log.orderId);
             }
             
+            // Aggregate BC statuses
+            {
+              const orderDataForBc = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
+              const bcStatus = orderDataForBc?.orderStatus;
+              if (bcStatus && !existing.bcStatuses) {
+                existing.bcStatuses = [bcStatus];
+              } else if (bcStatus && existing.bcStatuses && !existing.bcStatuses.includes(bcStatus)) {
+                existing.bcStatuses.push(bcStatus);
+              }
+            }
+            
             // Track flag counts for proper aggregation - only count each order once per SKU
             if (!existing.flagCounts) {
               existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
@@ -687,7 +702,12 @@ export default function PartialSkuSummary() {
             
             processedOrderFlags.set(log.orderId, manualOrderFlag);
             
-            skuMap.set(sku, {
+            // Get BC status for this order
+            const orderData2 = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
+            const orderBcStatus = orderData2?.orderStatus || null;
+            const initialBcStatuses: string[] = orderBcStatus ? [orderBcStatus] : [];
+
+          skuMap.set(sku, {
               sku,
               productName: orderItem.name || `Unknown Product (${sku})`,
               quantity: remainingQty,
@@ -695,7 +715,8 @@ export default function PartialSkuSummary() {
               manualOrderFlag: manualOrderFlag,
               hasManualOrderFlag: !!manualOrderFlag,
               flagCounts,
-              processedOrderFlags
+              processedOrderFlags,
+              bcStatuses: initialBcStatuses
             });
           }
         }
@@ -731,11 +752,6 @@ export default function PartialSkuSummary() {
     // Apply manual order filter - with debug logging
     if (manualOrderFilter !== 'all') {
       console.log(`Applying manual order filter: ${manualOrderFilter}`);
-      console.log('Items before filter:', summaryArray.map(item => ({
-        sku: item.sku,
-        flag: item.manualOrderFlag,
-        hasFlag: item.hasManualOrderFlag
-      })));
       
       summaryArray = summaryArray.filter(item => {
         switch (manualOrderFilter) {
@@ -752,8 +768,10 @@ export default function PartialSkuSummary() {
         }
       });
       
-      console.log(`Items after filter: ${summaryArray.length} items`);
+      console.log(`Items after manual filter: ${summaryArray.length} items`);
     }
+    
+    // Note: BC Status filter is applied in filteredItems (below) to keep options stable
     
     // Sort the filtered results
     summaryArray = summaryArray.sort((a, b) => {
@@ -826,6 +844,72 @@ export default function PartialSkuSummary() {
   }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm, manualOrderFilter, refreshTrigger]);
   
   const isLoading = logsLoading || ordersLoading;
+
+  // Apply supplier, bin picking, and BC status filters (these run after main useMemo to keep option lists stable)
+  const filteredItems = useMemo(() => {
+    let items = skuSummary?.items || [];
+
+    // BC Status filter applied here so availableBcStatuses options don't collapse
+    if (bcStatusFilter !== 'all') {
+      items = items.filter(item =>
+        item.bcStatuses && item.bcStatuses.includes(bcStatusFilter)
+      );
+    }
+
+    if (binPickingFilter.trim()) {
+      const filterLower = binPickingFilter.toLowerCase().trim();
+      items = items.filter(item => {
+        const binNum = binPickingNumbers[item.sku] || '';
+        return binNum.toLowerCase().includes(filterLower);
+      });
+    }
+
+    if (supplierFilter !== 'all') {
+      items = items.filter(item => {
+        const binNum = binPickingNumbers[item.sku] || '';
+        const supplier = getSupplierFromBinPickingNumber(binNum);
+        return supplier === supplierFilter;
+      });
+    }
+
+    return items;
+  }, [skuSummary?.items, binPickingNumbers, binPickingFilter, supplierFilter, bcStatusFilter]);
+
+  // Derive available supplier options from all (unfiltered by supplier/bin) items
+  const availableSuppliers = useMemo(() => {
+    const supplierSet = new Set<string>();
+    (skuSummary?.items || []).forEach(item => {
+      const binNum = binPickingNumbers[item.sku] || '';
+      const supplier = getSupplierFromBinPickingNumber(binNum);
+      if (supplier) supplierSet.add(supplier);
+    });
+    return Array.from(supplierSet).sort();
+  }, [skuSummary?.items, binPickingNumbers]);
+
+  // Derive available BC status options from unfiltered items (all items for the date range)
+  const availableBcStatuses = useMemo(() => {
+    const allItems = skuSummary?.items || [];
+    const statusSet = new Set<string>();
+    allItems.forEach(item => {
+      (item.bcStatuses || []).forEach(s => {
+        if (s) statusSet.add(s);
+      });
+    });
+    return Array.from(statusSet).sort();
+  }, [skuSummary?.items]);
+
+  // Summary stat card values (from filteredItems)
+  const statCards = useMemo(() => {
+    const items = filteredItems;
+    const totalSkus = items.length;
+    const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
+    const needsOrdering = items.filter(item => item.manualOrderFlag === 'needs-ordering').length;
+    const ordered = items.filter(item => item.manualOrderFlag === 'ordered').length;
+    const dropship = items.filter(item => item.manualOrderFlag === 'dropship').length;
+    const noFlag = items.filter(item => !item.hasManualOrderFlag).length;
+    const filteredOrderCount = new Set(items.flatMap(item => item.orderIds)).size;
+    return { totalSkus, totalUnits, needsOrdering, ordered, dropship, noFlag, filteredOrderCount };
+  }, [filteredItems]);
   
   // Debug logging for skuSummary
   console.log('SKU Summary object:', skuSummary);
@@ -989,7 +1073,7 @@ export default function PartialSkuSummary() {
       setSelectedSkus(new Set());
       setIsAllSelected(false);
     } else {
-      const allSkus = new Set(skuSummary?.items?.map(item => item.sku) || []);
+      const allSkus = new Set(filteredItems.map(item => item.sku));
       setSelectedSkus(allSkus);
       setIsAllSelected(true);
     }
@@ -1003,7 +1087,7 @@ export default function PartialSkuSummary() {
       newSelection.add(sku);
     }
     setSelectedSkus(newSelection);
-    setIsAllSelected(newSelection.size === (skuSummary?.items?.length || 0) && newSelection.size > 0);
+    setIsAllSelected(newSelection.size === filteredItems.length && newSelection.size > 0);
   };
 
   const handleBulkAction = (flag: 'needs-ordering' | 'ordered' | null) => {
@@ -1049,10 +1133,10 @@ export default function PartialSkuSummary() {
           <div class="summary">
             <div class="summary-left">
               <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
-              <p><strong>Total Items:</strong> ${skuSummary.items.length} unique SKUs from ${skuSummary.orderCount} orders</p>
+              <p><strong>Total Items:</strong> ${filteredItems.length} unique SKUs</p>
             </div>
             <div class="summary-right">
-              <p><strong>Total Quantity:</strong> ${skuSummary.items.reduce((sum, item) => sum + item.quantity, 0)} items</p>
+              <p><strong>Total Quantity:</strong> ${filteredItems.reduce((sum, item) => sum + item.quantity, 0)} items</p>
               <p><strong>Generated:</strong> ${format(new Date(), "MMM dd, yyyy 'at' h:mm a")}</p>
             </div>
           </div>
@@ -1066,11 +1150,11 @@ export default function PartialSkuSummary() {
               </tr>
             </thead>
             <tbody>
-              ${skuSummary.items.map(item => `
+              ${filteredItems.map(item => `
                 <tr>
                   <td>${item.sku}</td>
                   <td>${item.productName}</td>
-                  <td>${binPickingNumbers[item.sku] || (item.sku ? 'Loading...' : '-')}</td>
+                  <td>${binPickingNumbers[item.sku] || '-'}</td>
                   <td class="qty">${item.quantity}</td>
                 </tr>
               `).join('')}
@@ -1092,8 +1176,48 @@ export default function PartialSkuSummary() {
         <MobileHeader title="Partial SKU Summary" showBackButton />
         
         <div className="p-4">
+          {/* Stat Cards Mobile - 2x3 grid */}
+          <div className="grid grid-cols-2 gap-2 mb-4">
+            <Card className="bg-white border border-gray-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-gray-800">{statCards.totalSkus}</div>
+                <div className="text-xs text-gray-500 uppercase tracking-wide">Total SKUs</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-white border border-gray-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-blue-700">{statCards.totalUnits}</div>
+                <div className="text-xs text-blue-500 uppercase tracking-wide">Total Units</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-amber-50 border border-amber-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-amber-700">{statCards.needsOrdering}</div>
+                <div className="text-xs text-amber-600 uppercase tracking-wide">Needs Ordering</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-green-50 border border-green-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-green-700">{statCards.ordered}</div>
+                <div className="text-xs text-green-600 uppercase tracking-wide">Ordered</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-blue-50 border border-blue-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-blue-600">{statCards.dropship}</div>
+                <div className="text-xs text-blue-500 uppercase tracking-wide">Dropship</div>
+              </CardContent>
+            </Card>
+            <Card className="bg-gray-50 border border-gray-200">
+              <CardContent className="p-3 text-center">
+                <div className="text-xl font-bold text-gray-500">{statCards.noFlag}</div>
+                <div className="text-xs text-gray-400 uppercase tracking-wide">No Flag</div>
+              </CardContent>
+            </Card>
+          </div>
+
           {/* Controls */}
-          <div className="mb-6 space-y-4">
+          <div className="mb-4 space-y-3">
             <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
               <SelectTrigger>
                 <SelectValue placeholder="Select date range" />
@@ -1111,7 +1235,7 @@ export default function PartialSkuSummary() {
             
             <Select value={manualOrderFilter} onValueChange={(value: ManualOrderFilter) => setManualOrderFilter(value)}>
               <SelectTrigger>
-                <SelectValue placeholder="Filter by manual order status" />
+                <SelectValue placeholder="Manual Order Status" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Items</SelectItem>
@@ -1121,6 +1245,36 @@ export default function PartialSkuSummary() {
                 <SelectItem value="no-flag">No Flag</SelectItem>
               </SelectContent>
             </Select>
+
+            <Select value={bcStatusFilter} onValueChange={setBcStatusFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="BC Status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All BC Statuses</SelectItem>
+                {availableBcStatuses.map(status => (
+                  <SelectItem key={status} value={status}>{status}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Select value={supplierFilter} onValueChange={setSupplierFilter}>
+              <SelectTrigger>
+                <SelectValue placeholder="Supplier" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Suppliers</SelectItem>
+                {availableSuppliers.map(supplier => (
+                  <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+
+            <Input
+              placeholder="Filter by bin picking number..."
+              value={binPickingFilter}
+              onChange={(e) => setBinPickingFilter(e.target.value)}
+            />
             
             <div className="relative">
               <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={16} />
@@ -1136,9 +1290,8 @@ export default function PartialSkuSummary() {
             <div className="flex space-x-2">
               <Button 
                 onClick={() => {
-                  if (skuSummary?.items) {
-                    // Add bin picking numbers to items before export
-                    const itemsWithBin = skuSummary.items.map(item => ({
+                  if (filteredItems.length > 0) {
+                    const itemsWithBin = filteredItems.map(item => ({
                       ...item,
                       binPickingNumber: binPickingNumbers[item.sku] || ''
                     }));
@@ -1147,9 +1300,9 @@ export default function PartialSkuSummary() {
                 }} 
                 variant="outline" 
                 className="flex-1"
-                disabled={!skuSummary?.items || skuSummary.items.length === 0}
+                disabled={filteredItems.length === 0}
               >
-                <Download size={16} className="mr-2" />Export Excel
+                <Download size={16} className="mr-2" />Export
               </Button>
               <Button onClick={handlePrint} variant="outline" className="flex-1">
                 <i className="fas fa-print mr-2"></i>Print
@@ -1159,10 +1312,8 @@ export default function PartialSkuSummary() {
               </Button>
             </div>
             
-            <div className="text-sm text-gray-600 text-center">
-              <i className="fas fa-info-circle mr-1"></i>
-              {skuSummary?.items?.length || 0} unique SKU{(skuSummary?.items?.length || 0) !== 1 ? 's' : ''} from {skuSummary?.orderCount || 0} order{(skuSummary?.orderCount || 0) !== 1 ? 's' : ''}, {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items ({getDateRangeLabel(dateRange)})
-              {searchTerm && <span className="block mt-1 text-xs">Filtered by: "{searchTerm}"</span>}
+            <div className="text-sm text-gray-500 text-center">
+              <span className="font-semibold text-gray-700">{filteredItems.length}</span> SKUs &middot; <span className="font-semibold text-gray-700">{statCards.totalUnits}</span> units &middot; {getDateRangeLabel(dateRange)}
             </div>
           </div>
 
@@ -1173,66 +1324,84 @@ export default function PartialSkuSummary() {
                 <p className="text-lg">Loading SKU summary...</p>
               </div>
             </div>
-          ) : (skuSummary?.items?.length || 0) === 0 ? (
+          ) : filteredItems.length === 0 ? (
             <Card className="bg-surface">
               <CardContent className="p-8 text-center">
-                <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
-                <h3 className="text-xl font-semibold text-gray-600 mb-2">No Items Required</h3>
-                <p className="text-gray-500">No outstanding items found in partial orders for the selected date range.</p>
+                <i className="fas fa-clipboard-list text-6xl text-gray-200 mb-4"></i>
+                <h3 className="text-xl font-semibold text-gray-500 mb-2">No Items Found</h3>
+                <p className="text-gray-400 mb-4">
+                  {(skuSummary?.items?.length || 0) > 0
+                    ? 'No items match the current filters.'
+                    : 'No outstanding items found for the selected date range.'}
+                </p>
+                <Button onClick={() => {
+                  setSearchTerm('');
+                  setSupplierFilter('all');
+                  setBinPickingFilter('');
+                  setBcStatusFilter('all');
+                  setManualOrderFilter('all');
+                }} variant="outline" size="sm">
+                  <i className="fas fa-times mr-2"></i>Clear Filters
+                </Button>
               </CardContent>
             </Card>
           ) : (
             <div className="space-y-3">
-              {(skuSummary?.items || []).map((item) => (
-                <Card key={item.sku} className="p-4 bg-white border border-gray-200 rounded-lg">
-                  <div className="space-y-2">
+              {filteredItems.map((item) => (
+                <Card key={item.sku} className="bg-white border border-gray-200 rounded-lg shadow-sm">
+                  <div className="p-4 space-y-2">
                     <div className="flex items-center justify-between">
-                      <div className="text-sm font-medium text-gray-900">{item.sku}</div>
+                      <div className="text-sm font-mono font-semibold text-gray-900">{item.sku}</div>
                       <div className="text-lg font-bold text-primary">{item.quantity}</div>
                     </div>
                     <div className="text-sm text-gray-600">{item.productName}</div>
                     {binPickingNumbers[item.sku] && (
                       <div>
-                        <div className="text-sm font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
+                        <div className="text-xs font-medium text-blue-600 bg-blue-50 px-2 py-1 rounded">
                           <i className="fas fa-map-marker-alt mr-1"></i>
-                          Bin: {binPickingNumbers[item.sku]}
+                          {binPickingNumbers[item.sku]}
                         </div>
                         {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku]) && (
-                          <div className="text-xs text-gray-500 mt-1 ml-2">
-                            Supplier: {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku])}
+                          <div className="text-xs text-gray-400 mt-1 ml-1">
+                            {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku])}
                           </div>
                         )}
                       </div>
                     )}
                     {item.manualOrderFlag && (
-                      <div className="mt-2">
+                      <div>
                         {item.manualOrderFlag === 'needs-ordering' ? (
-                          <Badge className="bg-orange-100 text-orange-800 border-orange-200">
-                            <i className="fas fa-exclamation-triangle mr-1"></i>
+                          <Badge className="bg-amber-100 text-amber-800 border border-amber-300">
+                            <i className="fas fa-exclamation-triangle mr-1 text-xs"></i>
                             Needs Ordering
                           </Badge>
                         ) : item.manualOrderFlag === 'ordered' ? (
-                          <Badge className="bg-green-100 text-green-800 border-green-200">
-                            <i className="fas fa-check-circle mr-1"></i>
+                          <Badge className="bg-green-100 text-green-800 border border-green-300">
+                            <i className="fas fa-check-circle mr-1 text-xs"></i>
                             Ordered
                           </Badge>
                         ) : item.manualOrderFlag === 'dropship' ? (
-                          <Badge className="bg-blue-100 text-blue-800 border-blue-200">
-                            <i className="fas fa-shipping-fast mr-1"></i>
+                          <Badge className="bg-blue-100 text-blue-800 border border-blue-300">
+                            <i className="fas fa-shipping-fast mr-1 text-xs"></i>
                             Dropship
+                          </Badge>
+                        ) : item.manualOrderFlag === 'mixed' ? (
+                          <Badge className="bg-purple-100 text-purple-800 border border-purple-300">
+                            <i className="fas fa-layer-group mr-1 text-xs"></i>
+                            Mixed
                           </Badge>
                         ) : null}
                       </div>
                     )}
-                    <div className="flex items-center justify-between">
-                      <div className="text-xs text-gray-500">
-                        {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}: {item.orderIds.join(', ')}
+                    <div className="flex items-center justify-between pt-1">
+                      <div className="text-xs text-gray-400">
+                        {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}
                       </div>
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => handleViewOrders(item.sku)}
-                        className="text-xs ml-2"
+                        className="text-xs h-7 px-2 ml-2"
                       >
                         <Eye size={12} className="mr-1" />
                         View
@@ -1258,20 +1427,19 @@ export default function PartialSkuSummary() {
         <div className="flex space-x-3">
           <Button 
             onClick={() => {
-              if (skuSummary?.items) {
-                exportToCSV(skuSummary.items, binPickingNumbers);
+              if (filteredItems.length > 0) {
+                exportToCSV(filteredItems, binPickingNumbers);
               }
             }} 
             variant="outline"
-            disabled={!skuSummary?.items || skuSummary.items.length === 0}
+            disabled={filteredItems.length === 0}
           >
             <Download size={16} className="mr-2" />Export CSV
           </Button>
           <Button 
             onClick={() => {
-              if (skuSummary?.items) {
-                // Add bin picking numbers to items before export
-                const itemsWithBin = skuSummary.items.map(item => ({
+              if (filteredItems.length > 0) {
+                const itemsWithBin = filteredItems.map(item => ({
                   ...item,
                   binPickingNumber: binPickingNumbers[item.sku] || ''
                 }));
@@ -1279,7 +1447,7 @@ export default function PartialSkuSummary() {
               }
             }} 
             variant="outline"
-            disabled={!skuSummary?.items || skuSummary.items.length === 0}
+            disabled={filteredItems.length === 0}
           >
             <Download size={16} className="mr-2" />Export Excel
           </Button>
@@ -1292,30 +1460,69 @@ export default function PartialSkuSummary() {
         </div>
       </div>
 
-      {/* Search and Filter Controls - Exact copy from partial-orders */}
-      <Card className="bg-surface mb-6">
-        <CardContent className="p-6">
-          {/* Full-width search bar */}
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Search Items</label>
-            <div className="relative">
-              <Input
-                placeholder="Search by SKU or product name..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10 w-full"
-              />
-              <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400"></i>
+      {/* Summary Stat Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+        <Card className="bg-white border border-gray-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-gray-800">{statCards.totalSkus}</div>
+            <div className="text-xs font-medium text-gray-500 mt-1 uppercase tracking-wide">Total SKUs</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-white border border-gray-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-blue-700">{statCards.totalUnits}</div>
+            <div className="text-xs font-medium text-blue-500 mt-1 uppercase tracking-wide">Total Units</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-amber-50 border border-amber-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-amber-700">{statCards.needsOrdering}</div>
+            <div className="text-xs font-medium text-amber-600 mt-1 uppercase tracking-wide">Needs Ordering</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-green-50 border border-green-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-green-700">{statCards.ordered}</div>
+            <div className="text-xs font-medium text-green-600 mt-1 uppercase tracking-wide">Ordered</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-blue-50 border border-blue-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-blue-600">{statCards.dropship}</div>
+            <div className="text-xs font-medium text-blue-500 mt-1 uppercase tracking-wide">Dropship</div>
+          </CardContent>
+        </Card>
+        <Card className="bg-gray-50 border border-gray-200">
+          <CardContent className="p-4 text-center">
+            <div className="text-2xl font-bold text-gray-500">{statCards.noFlag}</div>
+            <div className="text-xs font-medium text-gray-400 mt-1 uppercase tracking-wide">No Flag</div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Filter Bar */}
+      <Card className="bg-surface mb-6 sticky top-0 z-10 shadow-sm">
+        <CardContent className="p-4">
+          {/* Row 1: Search + Date Range + Manual Order Status + BC Status */}
+          <div className="flex flex-wrap gap-3 items-end mb-3">
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Search</label>
+              <div className="relative">
+                <Input
+                  placeholder="SKU or product name..."
+                  value={searchTerm}
+                  onChange={(e) => setSearchTerm(e.target.value)}
+                  className="pl-9 h-9 text-sm"
+                />
+                <i className="fas fa-search absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 text-xs"></i>
+              </div>
             </div>
-          </div>
-          
-          {/* Filters in a single line */}
-          <div className="flex flex-wrap gap-4 items-end">
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+
+            <div className="min-w-[150px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Date Range</label>
               <Select value={dateRange} onValueChange={(value: DateRange) => setDateRange(value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Select date range" />
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="Date range" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="today">Today</SelectItem>
@@ -1334,11 +1541,11 @@ export default function PartialSkuSummary() {
               </Select>
             </div>
 
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Manual Order Status</label>
+            <div className="min-w-[150px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Manual Order Status</label>
               <Select value={manualOrderFilter} onValueChange={(value: ManualOrderFilter) => setManualOrderFilter(value)}>
-                <SelectTrigger>
-                  <SelectValue placeholder="Filter by manual order status" />
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="All Items" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Items</SelectItem>
@@ -1350,10 +1557,53 @@ export default function PartialSkuSummary() {
               </Select>
             </div>
 
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Sort By</label>
+            <div className="min-w-[150px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">BC Status</label>
+              <Select value={bcStatusFilter} onValueChange={setBcStatusFilter}>
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="All Statuses" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Statuses</SelectItem>
+                  {availableBcStatuses.map(status => (
+                    <SelectItem key={status} value={status}>{status}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          {/* Row 2: Supplier + Bin Picking + Sort + Clear */}
+          <div className="flex flex-wrap gap-3 items-end">
+            <div className="min-w-[180px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Supplier</label>
+              <Select value={supplierFilter} onValueChange={setSupplierFilter}>
+                <SelectTrigger className="h-9 text-sm">
+                  <SelectValue placeholder="All Suppliers" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Suppliers</SelectItem>
+                  {availableSuppliers.map(supplier => (
+                    <SelectItem key={supplier} value={supplier}>{supplier}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex-1 min-w-[180px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Bin Picking Number</label>
+              <Input
+                placeholder="Filter by bin picking..."
+                value={binPickingFilter}
+                onChange={(e) => setBinPickingFilter(e.target.value)}
+                className="h-9 text-sm"
+              />
+            </div>
+
+            <div className="min-w-[130px]">
+              <label className="block text-xs font-medium text-gray-500 mb-1">Sort By</label>
               <Select value={sortField} onValueChange={(value: any) => setSortField(value)}>
-                <SelectTrigger>
+                <SelectTrigger className="h-9 text-sm">
                   <SelectValue placeholder="Sort by..." />
                 </SelectTrigger>
                 <SelectContent>
@@ -1368,39 +1618,37 @@ export default function PartialSkuSummary() {
             <Button
               onClick={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
               variant="outline"
-              className="whitespace-nowrap"
+              size="sm"
+              className="h-9 whitespace-nowrap"
             >
               <i className={`fas fa-sort-${sortDirection === 'asc' ? 'up' : 'down'} mr-2`}></i>
-              {sortDirection === 'asc' ? 'A-Z' : 'Z-A'}
+              {sortDirection === 'asc' ? 'Asc' : 'Desc'}
             </Button>
-            
+
             <Button
-              onClick={() => setSearchTerm("")}
+              onClick={() => {
+                setSearchTerm("");
+                setSupplierFilter('all');
+                setBinPickingFilter('');
+                setBcStatusFilter('all');
+                setManualOrderFilter('all');
+              }}
               variant="outline"
-              className="whitespace-nowrap"
+              size="sm"
+              className="h-9 whitespace-nowrap"
             >
-              <i className="fas fa-times mr-2"></i>Clear Search
+              <i className="fas fa-times mr-2"></i>Clear All
             </Button>
           </div>
-          
-          <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
-            <div>
-              <i className="fas fa-exclamation-circle mr-1"></i>
-              {skuSummary?.items?.length || 0} unique SKUs from {skuSummary?.orderCount || 0} partial orders requiring {skuSummary?.items?.reduce((sum, item) => sum + item.quantity, 0) || 0} total items - 
-              Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
-            </div>
-            <div className="flex items-center">
-              <i className="fas fa-sort mr-1"></i>
-              Sorted by: <span className="font-medium ml-1">
-                {sortField === 'sku' && 'SKU'}
-                {sortField === 'productName' && 'Product Name'}
-                {sortField === 'quantity' && 'Quantity'}
-                {sortField === 'orderCount' && 'Order Count'}
-              </span>
-              <span className="text-xs ml-1">
-                ({sortDirection === 'asc' ? 'ascending' : 'descending'})
-              </span>
-            </div>
+
+          {/* Result count row */}
+          <div className="mt-3 flex items-center justify-between text-sm text-gray-500 border-t pt-3">
+            <span>
+              <span className="font-semibold text-gray-700">{filteredItems.length}</span> SKU{filteredItems.length !== 1 ? 's' : ''} &middot; <span className="font-semibold text-gray-700">{statCards.totalUnits}</span> units &middot; from <span className="font-semibold text-gray-700">{statCards.filteredOrderCount}</span> orders &middot; <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+            </span>
+            <span className="text-xs text-gray-400">
+              Sorted by {sortField === 'sku' ? 'SKU' : sortField === 'productName' ? 'Product Name' : sortField === 'quantity' ? 'Quantity' : 'Order Count'} ({sortDirection === 'asc' ? 'asc' : 'desc'})
+            </span>
           </div>
         </CardContent>
       </Card>
@@ -1482,22 +1730,37 @@ export default function PartialSkuSummary() {
             <p className="text-lg">Loading SKU summary...</p>
           </div>
         </div>
-      ) : (skuSummary?.items?.length || 0) === 0 ? (
+      ) : filteredItems.length === 0 ? (
         <Card className="bg-surface">
-          <CardContent className="p-8 text-center">
-            <i className="fas fa-clipboard-list text-6xl text-gray-300 mb-4"></i>
-            <h3 className="text-xl font-semibold text-gray-600 mb-2">No Items Required</h3>
-            <p className="text-gray-500 mb-6">No outstanding items found in partial orders for the selected date range.</p>
-            <Button onClick={() => setLocation("/partial-orders")} variant="outline">
-              <i className="fas fa-arrow-left mr-2"></i>Return to Partial Orders
-            </Button>
+          <CardContent className="p-16 text-center">
+            <i className="fas fa-clipboard-list text-6xl text-gray-200 mb-6"></i>
+            <h3 className="text-xl font-semibold text-gray-500 mb-2">No Items Found</h3>
+            <p className="text-gray-400 mb-6">
+              {(skuSummary?.items?.length || 0) > 0
+                ? 'No items match the current filters. Try adjusting or clearing filters.'
+                : 'No outstanding items found in partial orders for the selected date range.'}
+            </p>
+            <div className="flex justify-center gap-3">
+              <Button onClick={() => {
+                setSearchTerm('');
+                setSupplierFilter('all');
+                setBinPickingFilter('');
+                setBcStatusFilter('all');
+                setManualOrderFilter('all');
+              }} variant="outline">
+                <i className="fas fa-times mr-2"></i>Clear Filters
+              </Button>
+              <Button onClick={() => setLocation("/partial-orders")} variant="outline">
+                <i className="fas fa-arrow-left mr-2"></i>Return to Partial Orders
+              </Button>
+            </div>
           </CardContent>
         </Card>
       ) : (
         <Card className="bg-surface">
           <div className="overflow-x-auto">
             <table className="w-full">
-              <thead className="bg-gray-50">
+              <thead className="bg-gray-50 sticky top-0">
                 <tr>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     <Checkbox
@@ -1518,113 +1781,127 @@ export default function PartialSkuSummary() {
                   >
                     Product Name {getSortIcon('productName')}
                   </th>
-                  <th 
-                    className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    BIN Picking Number / Supplier
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    BIN / Supplier
                   </th>
                   <th 
                     className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                     onClick={() => handleSort('quantity')}
                   >
-                    Qty Needed {getSortIcon('quantity')}
+                    Qty {getSortIcon('quantity')}
                   </th>
-
                   <th 
                     className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider cursor-pointer hover:bg-gray-100"
                     onClick={() => handleSort('orderCount')}
                   >
                     Orders {getSortIcon('orderCount')}
                   </th>
-                  <th 
-                    className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider"
-                  >
-                    Manual Order Status
+                  <th className="px-6 py-3 text-center text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Status
                   </th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
-                {(skuSummary?.items || []).map((item) => (
-                  <tr key={item.sku} className={`hover:bg-gray-50 ${selectedSkus.has(item.sku) ? 'bg-blue-50' : ''}`}>
-                    <td className="px-6 py-4 whitespace-nowrap">
+              <tbody className="divide-y divide-gray-100">
+                {filteredItems.map((item, index) => (
+                  <tr key={item.sku} className={`hover:bg-blue-50 transition-colors ${selectedSkus.has(item.sku) ? 'bg-blue-50' : index % 2 === 0 ? 'bg-white' : 'bg-gray-50'}`}>
+                    <td className="px-6 py-3 whitespace-nowrap">
                       <Checkbox
                         checked={selectedSkus.has(item.sku)}
                         onCheckedChange={() => handleSelectSku(item.sku)}
                         aria-label={`Select SKU ${item.sku}`}
                       />
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap">
-                      <span className="text-sm font-medium text-gray-900">{item.sku}</span>
+                    <td className="px-6 py-3 whitespace-nowrap">
+                      <span className="text-sm font-mono font-medium text-gray-900">{item.sku}</span>
                     </td>
-                    <td className="px-6 py-4">
-                      <span className="text-sm text-gray-900">{item.productName}</span>
+                    <td className="px-6 py-3">
+                      <span className="text-sm text-gray-800">{item.productName}</span>
                     </td>
-                    <td className="px-6 py-4">
+                    <td className="px-6 py-3">
                       <div>
-                        <span className="text-sm font-medium text-blue-600">
+                        <span className="text-xs font-medium text-blue-600">
                           {binPickingNumbers[item.sku] || '-'}
                         </span>
-                        {binPickingNumbers[item.sku] && (
-                          <div className="text-xs text-gray-500 mt-1">
-                            {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku]) || ''}
+                        {binPickingNumbers[item.sku] && getSupplierFromBinPickingNumber(binPickingNumbers[item.sku]) && (
+                          <div className="text-xs text-gray-400 mt-0.5">
+                            {getSupplierFromBinPickingNumber(binPickingNumbers[item.sku])}
                           </div>
                         )}
                       </div>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
-                      <span className="text-lg font-bold text-primary">{item.quantity}</span>
+                    <td className="px-6 py-3 whitespace-nowrap text-center">
+                      <span className="text-base font-bold text-primary">{item.quantity}</span>
                     </td>
-
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                    <td className="px-6 py-3 whitespace-nowrap text-center">
                       <Button
                         variant="outline"
                         size="sm"
                         onClick={() => handleViewOrders(item.sku)}
-                        className="text-xs"
+                        className="text-xs h-7 px-2"
                       >
-                        <Eye size={14} className="mr-1" />
-                        {item.orderIds.length} order{item.orderIds.length > 1 ? 's' : ''}
+                        <Eye size={12} className="mr-1" />
+                        {item.orderIds.length}
                       </Button>
                     </td>
-                    <td className="px-6 py-4 whitespace-nowrap text-center">
+                    <td className="px-6 py-3 whitespace-nowrap text-center">
                       {item.manualOrderFlag === 'needs-ordering' ? (
-                        <Badge className="bg-orange-100 text-orange-800 border-orange-200">
-                          <i className="fas fa-exclamation-triangle mr-1"></i>
+                        <Badge className="bg-amber-100 text-amber-800 border border-amber-300 font-medium">
+                          <i className="fas fa-exclamation-triangle mr-1 text-xs"></i>
                           Needs Ordering
                         </Badge>
                       ) : item.manualOrderFlag === 'ordered' ? (
-                        <Badge className="bg-green-100 text-green-800 border-green-200">
-                          <i className="fas fa-check-circle mr-1"></i>
+                        <Badge className="bg-green-100 text-green-800 border border-green-300 font-medium">
+                          <i className="fas fa-check-circle mr-1 text-xs"></i>
                           Ordered
                         </Badge>
                       ) : item.manualOrderFlag === 'dropship' ? (
-                        <Badge className="bg-blue-100 text-blue-800 border-blue-200">
-                          <i className="fas fa-shipping-fast mr-1"></i>
+                        <Badge className="bg-blue-100 text-blue-800 border border-blue-300 font-medium">
+                          <i className="fas fa-shipping-fast mr-1 text-xs"></i>
                           Dropship
                         </Badge>
                       ) : item.manualOrderFlag === 'mixed' ? (
                         <div className="flex flex-col items-center space-y-1">
-                          <Badge className="bg-blue-100 text-blue-800 border-blue-200">
-                            <i className="fas fa-layer-group mr-1"></i>
-                            Mixed Status
+                          <Badge className="bg-purple-100 text-purple-800 border border-purple-300 font-medium">
+                            <i className="fas fa-layer-group mr-1 text-xs"></i>
+                            Mixed
                           </Badge>
                           {item.flagCounts && (
-                            <div className="text-xs text-gray-500">
-                              {item.flagCounts['needs-ordering'] > 0 && `${item.flagCounts['needs-ordering']} need ordering`}
-                              {item.flagCounts['needs-ordering'] > 0 && item.flagCounts['ordered'] > 0 && ', '}
-                              {item.flagCounts['ordered'] > 0 && `${item.flagCounts['ordered']} ordered`}
-                              {(item.flagCounts['needs-ordering'] > 0 || item.flagCounts['ordered'] > 0) && item.flagCounts['none'] > 0 && ', '}
-                              {item.flagCounts['none'] > 0 && `${item.flagCounts['none']} no flag`}
+                            <div className="text-xs text-gray-400">
+                              {[
+                                item.flagCounts['needs-ordering'] > 0 && `${item.flagCounts['needs-ordering']} ordering`,
+                                item.flagCounts['ordered'] > 0 && `${item.flagCounts['ordered']} ordered`,
+                                item.flagCounts['none'] > 0 && `${item.flagCounts['none']} unflagged`,
+                              ].filter(Boolean).join(', ')}
                             </div>
                           )}
                         </div>
                       ) : (
-                        <span className="text-xs text-gray-400">—</span>
+                        <Badge variant="outline" className="text-gray-400 border-gray-200 font-normal">
+                          No Flag
+                        </Badge>
                       )}
                     </td>
                   </tr>
                 ))}
               </tbody>
+              {filteredItems.length > 0 && (
+                <tfoot className="bg-gray-50 border-t-2 border-gray-300 sticky bottom-0">
+                  <tr>
+                    <td colSpan={4} className="px-6 py-3 text-sm font-semibold text-gray-700">
+                      Totals ({filteredItems.length} SKUs)
+                    </td>
+                    <td className="px-6 py-3 text-center">
+                      <span className="text-base font-bold text-primary">
+                        {filteredItems.reduce((sum, item) => sum + item.quantity, 0)}
+                      </span>
+                    </td>
+                    <td className="px-6 py-3 text-center text-sm text-gray-500">
+                      {statCards.filteredOrderCount} orders
+                    </td>
+                    <td className="px-6 py-3"></td>
+                  </tr>
+                </tfoot>
+              )}
             </table>
           </div>
         </Card>
