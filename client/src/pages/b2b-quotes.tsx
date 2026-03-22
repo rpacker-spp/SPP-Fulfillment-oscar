@@ -1068,7 +1068,17 @@ export default function B2BQuotes() {
         
         items = quoteDetails.productList.map((product: any) => {
           // Enhanced product description extraction from all available fields
-          let productDescription = product.productName || product.name || product.description || product.title || `Product ${product.sku}`;
+          let productDescription = product.productName || product.name || product.description || product.title || '';
+
+          // Discard BC auto-generated "Variant {SKU}" names — they are not the real product name
+          if (productDescription && /^Variant\s+\S+$/i.test(productDescription.trim())) {
+            console.log(`⚠️ Discarding BC auto-name "${productDescription}" for SKU ${product.sku}`);
+            productDescription = '';
+          }
+
+          if (!productDescription) {
+            productDescription = `Product ${product.sku}`;
+          }
           
           // Check if we have a URL path that might contain more descriptive info
           if (product.productUrl && productDescription === `Product ${product.sku}`) {
@@ -1089,6 +1099,9 @@ export default function B2BQuotes() {
             price: product.offeredPrice || product.price || product.basePrice,
             quantity: product.quantity
           });
+
+          // Normalise image URL — BC B2B quote API may use either casing
+          const resolvedImageUrl = product.imageUrl || product.image_url || '';
           
           return {
             sku: product.sku || '',
@@ -1103,7 +1116,7 @@ export default function B2BQuotes() {
             // Keep complete BigCommerce product data for UI display
             b2bProductData: {
               ...product,
-              image_url: product.imageUrl,
+              image_url: resolvedImageUrl,
               description: productDescription,
               name: productDescription,
               price: product.offeredPrice || product.price || product.basePrice || 0
@@ -3662,13 +3675,19 @@ export default function B2BQuotes() {
                       {extractedData.products.map((product, index) => (
                         <div key={index} className="p-4 border rounded-lg bg-white shadow-sm">
                           <div className="flex gap-4">
-                            {product.b2bProductData?.image_url && (
-                              <img 
-                                src={product.b2bProductData.image_url} 
-                                alt={product.name}
-                                className="w-20 h-20 object-cover rounded"
-                              />
-                            )}
+                            <div className="w-20 h-20 flex-shrink-0">
+                              {product.b2bProductData?.image_url ? (
+                                <img 
+                                  src={product.b2bProductData.image_url} 
+                                  alt={product.name}
+                                  className="w-20 h-20 object-cover rounded"
+                                />
+                              ) : (
+                                <div className="w-20 h-20 bg-gray-100 rounded flex items-center justify-center">
+                                  <Package className="w-8 h-8 text-gray-400" />
+                                </div>
+                              )}
+                            </div>
                             <div className="flex-1">
                               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                                 {/* Product Info */}

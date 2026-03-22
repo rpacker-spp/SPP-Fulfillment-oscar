@@ -10085,7 +10085,7 @@ Date Calculation Details:
   });
 
   // Helper function to fetch variant options by SKU
-  async function fetchVariantOptionsBySku(sku: string): Promise<{ productId: number; variantId: number; optionValues: any[]; imageUrl: string }> {
+  async function fetchVariantOptionsBySku(sku: string): Promise<{ productId: number; variantId: number; optionValues: any[]; imageUrl: string; productName: string }> {
     try {
       const clientId = process.env.BIGCOMMERCE_CLIENT_ID;
       const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN;
@@ -10093,7 +10093,7 @@ Date Calculation Details:
       
       if (!clientId || !accessToken || !storeHash) {
         console.log(`⚠️ Cannot fetch variant options for SKU ${sku}: Missing API credentials`);
-        return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
+        return { productId: 0, variantId: 0, optionValues: [], imageUrl: '', productName: '' };
       }
 
       // Step 1: Try to find the product by product SKU
@@ -10113,6 +10113,7 @@ Date Calculation Details:
         if (productData.data && productData.data.length > 0) {
           const product = productData.data[0];
           const imageUrl = product.images?.[0]?.url_standard || product.images?.[0]?.url_thumbnail || '';
+          const productName = product.name || '';
           
           // Check if this SKU is a variant
           if (product.variants && product.variants.length > 0) {
@@ -10127,14 +10128,14 @@ Date Calculation Details:
                 option_display_name: opt.option_display_name
               }));
               
-              return { productId: product.id, variantId: variant.id, optionValues, imageUrl };
+              return { productId: product.id, variantId: variant.id, optionValues, imageUrl, productName };
             }
           }
 
           // Check if main product SKU matches (simple product)
           if (product.sku === sku) {
             console.log(`ℹ️ SKU ${sku} is a simple product without variants`);
-            return { productId: product.id, variantId: 0, optionValues: [], imageUrl };
+            return { productId: product.id, variantId: 0, optionValues: [], imageUrl, productName };
           }
         }
       }
@@ -10158,6 +10159,29 @@ Date Calculation Details:
           const variant = variantData.data[0];
           console.log(`✅ Found variant by SKU ${sku}: variant ID ${variant.id}, product ID ${variant.product_id}`);
           
+          // Fetch parent product to get name and image URL (not available in variants endpoint)
+          let parentImageUrl = '';
+          let parentProductName = '';
+          try {
+            const parentResponse = await fetch(
+              `https://api.bigcommerce.com/stores/${storeHash}/v3/catalog/products/${variant.product_id}?include=images`,
+              {
+                headers: {
+                  'X-Auth-Client': clientId,
+                  'X-Auth-Token': accessToken,
+                  'Accept': 'application/json'
+                }
+              }
+            );
+            if (parentResponse.ok) {
+              const parentData = await parentResponse.json();
+              parentImageUrl = parentData.data?.images?.[0]?.url_standard || parentData.data?.images?.[0]?.url_thumbnail || '';
+              parentProductName = parentData.data?.name || '';
+            }
+          } catch (parentErr) {
+            console.warn(`⚠️ Could not fetch parent product for variant ${variant.id}:`, parentErr);
+          }
+
           if (variant.option_values && variant.option_values.length > 0) {
             const optionValues = variant.option_values.map((opt: any) => ({
               id: opt.id,
@@ -10166,21 +10190,21 @@ Date Calculation Details:
               option_display_name: opt.option_display_name
             }));
             
-            return { productId: variant.product_id, variantId: variant.id, optionValues, imageUrl: '' };
+            return { productId: variant.product_id, variantId: variant.id, optionValues, imageUrl: parentImageUrl, productName: parentProductName };
           }
           
           // Variant found but no options — this is a simple product's base variant.
           // BC B2B expects variantId: 0 for simple products (no option selections needed).
           console.log(`ℹ️ SKU ${sku} base variant has no option_values — treating as simple product (variantId: 0)`);
-          return { productId: variant.product_id, variantId: 0, optionValues: [], imageUrl: '' };
+          return { productId: variant.product_id, variantId: 0, optionValues: [], imageUrl: parentImageUrl, productName: parentProductName };
         }
       }
 
       console.log(`ℹ️ No variant information found for SKU ${sku}`);
-      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
+      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '', productName: '' };
     } catch (error) {
       console.error(`Error fetching variant options for SKU ${sku}:`, error);
-      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '' };
+      return { productId: 0, variantId: 0, optionValues: [], imageUrl: '', productName: '' };
     }
   }
 
@@ -10326,7 +10350,7 @@ Date Calculation Details:
       if (!bigcommerceId || bigcommerceId === 0 || bigcommerceId === '0') {
         console.log(`${logPrefix} No product ID for SKU ${product.sku}, looking up...`);
         try {
-          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl } =
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl, productName: fetchedProductName } =
             await fetchVariantOptionsBySku(product.sku);
           if (fetchedProductId > 0) {
             bigcommerceId = fetchedProductId;
@@ -10342,6 +10366,9 @@ Date Calculation Details:
           if (fetchedImageUrl) {
             product._fetchedImageUrl = fetchedImageUrl;
           }
+          if (fetchedProductName) {
+            product._fetchedProductName = fetchedProductName;
+          }
         } catch (error) {
           console.error(`${logPrefix} Error looking up product ID for SKU ${product.sku}:`, error);
         }
@@ -10351,7 +10378,7 @@ Date Calculation Details:
 
       if (variantId > 0) {
         try {
-          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl } =
+          const { productId: fetchedProductId, variantId: fetchedVariantId, optionValues: fetchedOptions, imageUrl: fetchedImageUrl, productName: fetchedProductName } =
             await fetchVariantOptionsBySku(product.sku);
           if (fetchedOptions && fetchedOptions.length > 0) {
             product._fetchedOptionValues = fetchedOptions;
@@ -10361,6 +10388,9 @@ Date Calculation Details:
           }
           if (fetchedImageUrl && !product._fetchedImageUrl) {
             product._fetchedImageUrl = fetchedImageUrl;
+          }
+          if (fetchedProductName && !product._fetchedProductName) {
+            product._fetchedProductName = fetchedProductName;
           }
         } catch (error) {
           console.error(`${logPrefix} Error fetching option values for ${product.sku}:`, error);
@@ -10386,7 +10416,7 @@ Date Calculation Details:
         discount: 0,
         offeredPrice: offeredPrice,
         quantity: parseInt(product.quantity || 1),
-        productName: product.name || product.productName || `Product ${product.sku}`,
+        productName: product._fetchedProductName || product.name || product.productName || `Product ${product.sku}`,
         imageUrl: resolvedImageUrl,
         productUrl: product.productUrl || product.product_url || product.b2bProductData?.product_url || '',
         ...(product.b2bProductData && {
@@ -11593,9 +11623,19 @@ Date Calculation Details:
 
               if (variantsResponse.ok) {
                 const variantsData = await variantsResponse.json();
-                const variants = variantsData.data || [];
+                let variants = variantsData.data || [];
                 
                 console.log(`Found ${variants.length} variants for ${product.sku}`);
+
+                // If search query exactly matches a specific variant SKU, return only that variant
+                // (skip the modal — the user typed the exact SKU they want)
+                const exactVariantSkuMatch = variants.find((v: any) =>
+                  v.sku && v.sku.toLowerCase() === searchQuery.toLowerCase()
+                );
+                if (exactVariantSkuMatch) {
+                  console.log(`🎯 Search query "${searchQuery}" is an exact variant SKU — returning only variant ${exactVariantSkuMatch.id} directly`);
+                  variants = [exactVariantSkuMatch];
+                }
 
                 if (variants.length > 1) {
                   // Multiple variants - create separate entries for each
