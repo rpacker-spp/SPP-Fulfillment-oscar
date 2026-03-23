@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Textarea } from "@/components/ui/textarea";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
-import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign, AlertTriangle, CheckCircle, ShoppingCart, X, ArrowUpDown, ArrowUp, ArrowDown, Loader2, ClipboardList, Search, BarChart, AlertCircle, User, Calendar, Clock, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowLeft, Square, CheckSquare, FileText } from "lucide-react";
+import { StickyNote, MoreVertical, Check, Edit, Trash2, ChevronUp, ChevronDown, MessageSquare, DollarSign, AlertTriangle, CheckCircle, ShoppingCart, X, ArrowUpDown, ArrowUp, ArrowDown, Loader2, ClipboardList, Search, BarChart, AlertCircle, User, Calendar, Clock, Package, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, ArrowLeft, Square, CheckSquare, FileText, Zap, CircleDot, CircleAlert, Filter } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
@@ -19,7 +19,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest } from "@/lib/queryClient";
-import { getCommunicationStatusColor } from "@/utils/communication-status";
+import { getCommunicationStatusColor, getCommunicationStatusBadgeColor } from "@/utils/communication-status";
 import type { OrderItem, FulfillmentItem } from "@shared/schema";
 import { useTitle } from "@/hooks/useTitle";
 
@@ -116,6 +116,9 @@ export default function PartialOrders() {
 
   // B2B filter state
   const [showB2BOnly, setShowB2BOnly] = useState(false);
+
+  // Mobile filter collapse state
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   // Track BC status updates
   const [bcStatuses, setBcStatuses] = useState<Record<string, string>>({});
@@ -690,6 +693,55 @@ export default function PartialOrders() {
     return "—";
   };
 
+  const activeFilterCount = useMemo(() => {
+    let count = 0;
+    if (shippingMethodFilter !== 'all') count++;
+    if (fulfillmentStatusFilter !== 'active') count++;
+    if (bcStatusFilter !== 'all') count++;
+    if (showB2BOnly) count++;
+    if (dateRange !== 'allTime') count++;
+    return count;
+  }, [shippingMethodFilter, fulfillmentStatusFilter, bcStatusFilter, showB2BOnly, dateRange]);
+
+  const getStatusBadge = (status: string, size: 'sm' | 'xs' = 'sm') => {
+    const iconSize = size === 'xs' ? 10 : 12;
+    if (status === 'new') {
+      return (
+        <Badge className="bg-blue-600 text-white border-0 font-semibold gap-1 px-2 py-0.5">
+          <Zap size={iconSize} />
+          New
+        </Badge>
+      );
+    }
+    if (status === 'incomplete') {
+      return (
+        <Badge className="bg-red-600 text-white border-0 font-semibold gap-1 px-2 py-0.5">
+          <CircleAlert size={iconSize} />
+          Incomplete
+        </Badge>
+      );
+    }
+    return (
+      <Badge className="bg-amber-500 text-white border-0 font-semibold gap-1 px-2 py-0.5">
+        <CircleDot size={iconSize} />
+        Partial
+      </Badge>
+    );
+  };
+
+  const getProgressBar = (scanned: number, expected: number, compact = false) => {
+    const pct = Math.min(100, Math.round((scanned / Math.max(1, expected)) * 100));
+    const barColor = pct >= 100 ? 'bg-green-500' : pct >= 50 ? 'bg-amber-500' : 'bg-red-500';
+    return (
+      <div className={`flex items-center gap-1.5 ${compact ? '' : 'w-full'}`}>
+        <span className="text-xs font-semibold tabular-nums text-gray-700 whitespace-nowrap">{scanned} / {expected}</span>
+        <div className={`${compact ? 'w-10' : 'w-14'} bg-gray-200 rounded-full h-1.5 flex-shrink-0`}>
+          <div className={`${barColor} h-1.5 rounded-full transition-all`} style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  };
+
   const getDateRangeLabel = (range: DateRange) => {
     switch (range) {
       case 'today': return 'Today';
@@ -791,63 +843,108 @@ export default function PartialOrders() {
         <MobileHeader title="Partial Orders" showBackButton />
         
         <div className="p-4">
-          <div className="mb-6 space-y-4">
-            <div className="flex space-x-3">
-              <Input
-                placeholder="Search orders, customers, or scan SKU/barcode..."
-                value={searchQuery}
-                onChange={(e) => handleSearchChange(e.target.value)}
-                className="flex-1"
-              />
+          <div className="mb-4 space-y-3">
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <Input
+                  placeholder="Search orders, customers, or scan SKU/barcode..."
+                  value={searchQuery}
+                  onChange={(e) => handleSearchChange(e.target.value)}
+                  className="pl-9"
+                />
+                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+              </div>
               <Button onClick={() => handleSearchChange("")} variant="outline" size="sm" className="px-3">
                 <X size={16} />
               </Button>
             </div>
+
+            {/* Filter collapse toggle */}
+            <button
+              onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
+              className="w-full flex items-center justify-between px-3 py-2 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors text-sm font-medium text-gray-700"
+            >
+              <span className="flex items-center gap-2">
+                <Filter size={15} />
+                Filters
+                {activeFilterCount > 0 && (
+                  <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 bg-blue-600 text-white text-xs font-bold rounded-full">
+                    {activeFilterCount}
+                  </span>
+                )}
+              </span>
+              {mobileFiltersOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+            </button>
+
+            {mobileFiltersOpen && (
+              <div className="space-y-2 px-1">
+                <DateRangeSelect value={dateRange} onChange={setDateRange} />
+                
+                <Select value={shippingMethodFilter} onValueChange={(value) => { setShippingMethodFilter(value); setCurrentPage(1); }}>
+                  <SelectTrigger className={shippingMethodFilter !== 'all' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""}><SelectValue placeholder="All shipping methods" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All Shipping Methods</SelectItem>
+                    {uniqueShippingMethods.map(method => (
+                      <SelectItem key={method} value={method}>{method}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                
+                <Select value={fulfillmentStatusFilter} onValueChange={(value) => { setFulfillmentStatusFilter(value); setCurrentPage(1); }}>
+                  <SelectTrigger className={fulfillmentStatusFilter !== 'active' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""}><SelectValue placeholder="All statuses" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="active">Active (Partial + Incomplete)</SelectItem>
+                    <SelectItem value="all">All Statuses</SelectItem>
+                    <SelectItem value="new">New (auto-created)</SelectItem>
+                    <SelectItem value="partial">Partial</SelectItem>
+                    <SelectItem value="incomplete">Incomplete</SelectItem>
+                  </SelectContent>
+                </Select>
+                
+                <Select value={bcStatusFilter} onValueChange={(value) => { setBcStatusFilter(value); setCurrentPage(1); }}>
+                  <SelectTrigger className={bcStatusFilter !== 'all' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""} title="BC Status filter applies to current page only"><SelectValue placeholder="All BC statuses" /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All BC Statuses</SelectItem>
+                    {uniqueBcStatuses.map(status => (
+                      <SelectItem key={status} value={status}>{status}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+
+                <div className="flex gap-2">
+                  <Button
+                    variant={showB2BOnly ? "default" : "outline"}
+                    size="sm"
+                    onClick={() => { setShowB2BOnly(!showB2BOnly); setCurrentPage(1); }}
+                    className={`flex-1 ${showB2BOnly ? "bg-indigo-600 hover:bg-indigo-700 border-indigo-600" : ""}`}
+                  >
+                    {showB2BOnly ? <CheckSquare size={14} className="mr-1.5" /> : <Square size={14} className="mr-1.5" />}
+                    B2B Only
+                  </Button>
+                  <Select value={pageSize.toString()} onValueChange={(value) => { setPageSize(Number(value) as PageSize); setCurrentPage(1); }}>
+                    <SelectTrigger className="flex-1"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="20">20 per page</SelectItem>
+                      <SelectItem value="40">40 per page</SelectItem>
+                      <SelectItem value="60">60 per page</SelectItem>
+                      <SelectItem value="100">100 per page</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
             
-            <DateRangeSelect value={dateRange} onChange={setDateRange} />
-            
-            <div className="grid grid-cols-1 gap-2">
-              <Select value={shippingMethodFilter} onValueChange={(value) => { setShippingMethodFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger><SelectValue placeholder="All shipping methods" /></SelectTrigger>
+            {!mobileFiltersOpen && (
+              <Select value={pageSize.toString()} onValueChange={(value) => { setPageSize(Number(value) as PageSize); setCurrentPage(1); }}>
+                <SelectTrigger className="h-8 text-xs w-32"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Shipping Methods</SelectItem>
-                  {uniqueShippingMethods.map(method => (
-                    <SelectItem key={method} value={method}>{method}</SelectItem>
-                  ))}
+                  <SelectItem value="20">20 per page</SelectItem>
+                  <SelectItem value="40">40 per page</SelectItem>
+                  <SelectItem value="60">60 per page</SelectItem>
+                  <SelectItem value="100">100 per page</SelectItem>
                 </SelectContent>
               </Select>
-              
-              <Select value={fulfillmentStatusFilter} onValueChange={(value) => { setFulfillmentStatusFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active (Partial + Incomplete)</SelectItem>
-                  <SelectItem value="all">All Statuses</SelectItem>
-                  <SelectItem value="new">New (auto-created)</SelectItem>
-                  <SelectItem value="partial">Partial</SelectItem>
-                  <SelectItem value="incomplete">Incomplete</SelectItem>
-                </SelectContent>
-              </Select>
-              
-              <Select value={bcStatusFilter} onValueChange={(value) => { setBcStatusFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger title="BC Status filter applies to current page only"><SelectValue placeholder="All BC statuses" /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All BC Statuses</SelectItem>
-                  {uniqueBcStatuses.map(status => (
-                    <SelectItem key={status} value={status}>{status}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-            
-            <Select value={pageSize.toString()} onValueChange={(value) => { setPageSize(Number(value) as PageSize); setCurrentPage(1); }}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="20">20 per page</SelectItem>
-                <SelectItem value="40">40 per page</SelectItem>
-                <SelectItem value="60">60 per page</SelectItem>
-                <SelectItem value="100">100 per page</SelectItem>
-              </SelectContent>
-            </Select>
+            )}
             
             <div className="flex items-center justify-between text-sm text-gray-600">
               <div>
@@ -934,45 +1031,50 @@ export default function PartialOrders() {
                 <span className="text-sm text-gray-600">Select all ({displayedOrders.length} orders)</span>
               </div>
               {displayedOrders.map((item) => (
-                <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2 ${b2bOrderIds.has(parseInt(item.orderId)) ? "border-l-indigo-500" : ""}`}>
-                  <CardContent className="p-4">
-                    <div className="flex items-center justify-between mb-2">
-                      <div className="flex items-center gap-3">
+                <Card key={item.id} className={`${getCommunicationStatusColor(item.orderData?.communicationStatus || "Not Contacted")} border-2 ${b2bOrderIds.has(parseInt(item.orderId)) ? "border-l-4 border-l-indigo-500" : ""}`}>
+                  <CardContent className="p-3">
+                    <div className="flex items-start justify-between mb-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
                         <Checkbox
                           checked={selectedOrderIds.has(item.orderId)}
                           onCheckedChange={(checked) => handleSelectOrder(item.orderId, checked === true)}
                           aria-label={`Select order ${item.orderId}`}
+                          className="mt-1"
                         />
-                        <button 
-                          onClick={() => handleOrderClick(item.orderId)}
-                          className="font-semibold text-lg text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-2"
-                        >
-                          Order #{item.orderId}
-                          {b2bOrderIds.has(parseInt(item.orderId)) && (
-                            <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">B2B</Badge>
+                        <div className="min-w-0">
+                          <button 
+                            onClick={() => handleOrderClick(item.orderId)}
+                            className="font-bold text-xl text-blue-600 hover:text-blue-800 hover:underline flex items-center gap-2 leading-tight"
+                          >
+                            #{item.orderId}
+                            {b2bOrderIds.has(parseInt(item.orderId)) && (
+                              <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 text-xs">B2B</Badge>
+                            )}
+                          </button>
+                          {item.orderData?.customerName && (
+                            <div className="font-semibold text-gray-800 text-sm mt-0.5">{item.orderData.customerName}</div>
                           )}
-                        </button>
+                        </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Badge className={item.status === 'new' ? "bg-blue-100 text-blue-800" : "bg-yellow-100 text-yellow-800"}>
-                          {item.status === 'new' ? 'New' : 'Partial'}
-                        </Badge>
+                      <div className="flex flex-col items-end gap-1.5 flex-shrink-0 ml-2">
+                        {getStatusBadge(item.status)}
+                        <div className="flex items-center gap-1">
                         {item.items?.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
-                          <Badge className="bg-orange-100 text-orange-800" title="Items need manual ordering">
-                            <AlertTriangle size={12} className="inline mr-1" />Order
+                          <Badge className="bg-orange-500 text-white border-0" title="Items need manual ordering">
+                            <AlertTriangle size={10} className="mr-1" />Order
                           </Badge>
                         )}
                         {item.items?.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
-                          <Badge className="bg-green-100 text-green-800" title="Items have been ordered">
-                            <CheckCircle size={12} className="inline mr-1" />Ordered
+                          <Badge className="bg-green-500 text-white border-0" title="Items have been ordered">
+                            <CheckCircle size={10} className="mr-1" />Ordered
                           </Badge>
                         )}
                         {hasUserNote(item.notes) ? (
-                          <button onClick={() => openNoteModal(item)} className="text-blue-600 hover:text-blue-800 transition-colors p-1" title="View order notes">
-                            <StickyNote size={20} className="fill-current" />
+                          <button onClick={() => openNoteModal(item)} className="text-amber-600 hover:text-amber-800 transition-colors p-1" title="View order notes">
+                            <StickyNote size={18} className="fill-current" />
                           </button>
                         ) : (
-                          <span className="text-gray-300 p-1"><StickyNote size={20} /></span>
+                          <span className="text-gray-300 p-1"><StickyNote size={18} /></span>
                         )}
                         <DropdownMenu>
                           <DropdownMenuTrigger asChild>
@@ -1021,40 +1123,49 @@ export default function PartialOrders() {
                             </DropdownMenuItem>
                           </DropdownMenuContent>
                         </DropdownMenu>
+                        </div>
                       </div>
                     </div>
 
                     {/* Inline user note — visible directly in the card */}
                     {hasUserNote(item.notes) && (
-                      <div className="mb-2 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-md flex items-start gap-2">
-                        <StickyNote size={14} className="text-yellow-600 mt-0.5 flex-shrink-0 fill-current" />
-                        <p className="text-sm text-yellow-900 break-words">{item.notes}</p>
+                      <div className="mb-2 px-3 py-2 bg-amber-100 border-l-4 border-amber-500 rounded-r-md flex items-start gap-2">
+                        <StickyNote size={14} className="text-amber-700 mt-0.5 flex-shrink-0 fill-current" />
+                        <p className="text-sm font-medium text-amber-900 break-words">{item.notes}</p>
                       </div>
                     )}
+
+                    {/* Progress bar - always visible */}
+                    <div className="mb-2">
+                      {getProgressBar(getTotalItems(item), getExpectedItems(item))}
+                    </div>
                     
-                    <div className="text-sm text-gray-600 mb-3 space-y-1">
-                      {item.orderData?.customerName && (
-                        <div className="flex items-center"><User size={16} className="mr-2 text-gray-400 w-4" />{item.orderData.customerName}</div>
-                      )}
-                      {item.orderData?.createdAt && (
-                        <div className="flex items-center"><Calendar size={16} className="mr-2 text-gray-400 w-4" />{format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}</div>
-                      )}
+                    <div className="text-xs text-gray-500 mb-2 space-y-0.5">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {item.orderData?.communicationStatus && (
+                          <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-xs font-medium ${getCommunicationStatusBadgeColor(item.orderData.communicationStatus)}`}>
+                            <MessageSquare size={10} />
+                            {item.orderData.communicationStatus}
+                          </span>
+                        )}
+                        {item.orderData?.createdAt && (
+                          <span className="flex items-center gap-1"><Calendar size={11} className="text-gray-400" />{format(new Date(item.orderData.createdAt), "MMM dd, yyyy")}</span>
+                        )}
+                      </div>
                       {(bcStatuses[item.orderId] || item.orderData?.orderStatus) && (
-                        <div className="flex items-center">
-                          <ShoppingCart size={16} className="mr-2 text-gray-400 w-4" />
-                          BC Status: {bcStatuses[item.orderId] || item.orderData?.orderStatus}
-                          {fetchingBcStatus && !bcStatuses[item.orderId] && <Loader2 size={12} className="animate-spin ml-2 text-xs text-gray-400" />}
+                        <div className="flex items-center gap-1.5">
+                          <ShoppingCart size={11} className="text-gray-400" />
+                          <span>BC: {bcStatuses[item.orderId] || item.orderData?.orderStatus}</span>
+                          {fetchingBcStatus && !bcStatuses[item.orderId] && <Loader2 size={10} className="animate-spin text-gray-400" />}
                         </div>
                       )}
-                      <div className="flex items-center"><Clock size={16} className="mr-2 text-gray-400 w-4" />Updated: {format(new Date(item.timestamp), "MMM dd, h:mm a")}</div>
-                      <div className="flex items-center"><Edit size={16} className="mr-2 text-gray-400 w-4" />By: {getUserInitials(item.completedBy)}</div>
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center"><Package size={16} className="mr-2 text-gray-400 w-4" />{getTotalItems(item)}/{getExpectedItems(item)} items</div>
-                        <div className="text-xs text-gray-500">{Math.round((getTotalItems(item) / Math.max(1, getExpectedItems(item))) * 100)}%</div>
+                      <div className="flex items-center gap-3">
+                        <span className="flex items-center gap-1"><Clock size={11} className="text-gray-400" />{format(new Date(item.timestamp), "MMM dd, h:mm a")}</span>
+                        <span className="flex items-center gap-1"><Edit size={11} className="text-gray-400" />{getUserInitials(item.completedBy)}</span>
+                        {item.orderData?.orderTotal && (
+                          <span className="flex items-center gap-1"><DollarSign size={11} className="text-gray-400" />${parseFloat(item.orderData.orderTotal).toFixed(2)}</span>
+                        )}
                       </div>
-                      {item.orderData?.orderTotal && (
-                        <div className="flex items-center"><DollarSign size={16} className="mr-2 text-gray-400 w-4" />Total: ${parseFloat(item.orderData.orderTotal).toFixed(2)} AUD</div>
-                      )}
                     </div>
                     
                     <div className="mt-3 pt-3 border-t">
@@ -1153,31 +1264,38 @@ export default function PartialOrders() {
         </div>
       </div>
 
-      <Card className="bg-surface mb-6">
-        <CardContent className="p-6">
-          <div className="mb-4">
-            <label className="block text-sm font-medium text-gray-700 mb-2">Search Orders</label>
-            <div className="relative">
+      <Card className="bg-surface mb-4">
+        <CardContent className="p-4">
+          <div className="flex gap-3 items-center mb-3">
+            <div className="relative flex-1">
               <Input
                 placeholder="Search by order number, customer name, user, or scan SKU/barcode..."
                 value={searchQuery}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                className="pl-10 w-full"
+                className="pl-9 h-9"
               />
-              <Search size={16} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
+              <Search size={15} className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
             </div>
+            <Button
+              onClick={() => { handleSearchChange(""); setShowB2BOnly(false); setShippingMethodFilter('all'); setFulfillmentStatusFilter('active'); setBcStatusFilter('all'); setDateRange('allTime'); setCurrentPage(1); }}
+              variant="outline"
+              size="sm"
+              className="h-9 px-3 whitespace-nowrap"
+            >
+              <X size={14} className="mr-1.5" />Clear All
+            </Button>
           </div>
           
-          <div className="flex flex-wrap gap-4 items-end">
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+          <div className="flex flex-wrap gap-2 items-end">
+            <div className="flex-1 min-w-[140px]">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Date Range</label>
               <DateRangeSelect value={dateRange} onChange={setDateRange} />
             </div>
             
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Shipping Method</label>
+            <div className="flex-1 min-w-[140px]">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Shipping</label>
               <Select value={shippingMethodFilter} onValueChange={(value) => { setShippingMethodFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger><SelectValue placeholder="All shipping methods" /></SelectTrigger>
+                <SelectTrigger className={shippingMethodFilter !== 'all' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""}><SelectValue placeholder="All methods" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All Shipping Methods</SelectItem>
                   {uniqueShippingMethods.map(method => (
@@ -1187,10 +1305,10 @@ export default function PartialOrders() {
               </Select>
             </div>
             
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Fulfillment Status</label>
+            <div className="flex-1 min-w-[140px]">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Fulfillment Status</label>
               <Select value={fulfillmentStatusFilter} onValueChange={(value) => { setFulfillmentStatusFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger><SelectValue placeholder="All statuses" /></SelectTrigger>
+                <SelectTrigger className={fulfillmentStatusFilter !== 'active' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""}><SelectValue placeholder="All statuses" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="active">Active (Partial + Incomplete)</SelectItem>
                   <SelectItem value="all">All Statuses</SelectItem>
@@ -1201,10 +1319,10 @@ export default function PartialOrders() {
               </Select>
             </div>
             
-            <div className="flex-1 min-w-[150px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">BC Status <span className="text-xs text-amber-600 font-normal">(page-only)</span></label>
+            <div className="flex-1 min-w-[140px]">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">BC Status <span className="text-amber-600 normal-case font-normal">(page only)</span></label>
               <Select value={bcStatusFilter} onValueChange={(value) => { setBcStatusFilter(value); setCurrentPage(1); }}>
-                <SelectTrigger title="BC Status filter applies to current page only"><SelectValue placeholder="All BC statuses" /></SelectTrigger>
+                <SelectTrigger className={bcStatusFilter !== 'all' ? "border-blue-500 ring-1 ring-blue-200 bg-blue-50" : ""} title="BC Status filter applies to current page only"><SelectValue placeholder="All BC statuses" /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All BC Statuses</SelectItem>
                   {uniqueBcStatuses.map(status => (
@@ -1214,64 +1332,57 @@ export default function PartialOrders() {
               </Select>
             </div>
 
-            <div className="flex flex-col mb-[1px]">
-              <label className="block text-sm font-medium text-gray-700 mb-2">B2B Only</label>
+            <div className="flex flex-col">
+              <label className="block text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">B2B</label>
               <Button
                 variant={showB2BOnly ? "default" : "outline"}
+                size="sm"
                 onClick={() => { setShowB2BOnly(!showB2BOnly); setCurrentPage(1); }}
-                className="whitespace-nowrap"
+                className={`whitespace-nowrap h-9 ${showB2BOnly ? "bg-indigo-600 hover:bg-indigo-700 border-indigo-600" : ""}`}
               >
-                {showB2BOnly ? <CheckSquare size={16} className="mr-2" /> : <Square size={16} className="mr-2" />}
+                {showB2BOnly ? <CheckSquare size={14} className="mr-1.5" /> : <Square size={14} className="mr-1.5" />}
                 B2B Only
               </Button>
             </div>
-            
-            <Button
-              onClick={() => { handleSearchChange(""); setShowB2BOnly(false); }}
-              variant="outline"
-              className="whitespace-nowrap"
-            >
-              <X size={16} className="mr-2" />Clear Search
-            </Button>
           </div>
           
-          <div className="mt-4 flex items-center justify-between text-sm text-gray-600">
+          <div className="mt-3 flex items-center justify-between text-xs text-gray-500 border-t pt-2.5">
             <div className="flex items-center gap-3 flex-wrap">
-              <div>
-                <AlertCircle size={16} className="mr-1 inline" />
+              <div className="flex items-center gap-1.5">
+                <Filter size={13} className="text-gray-400" />
                 {bcStatusFilter !== 'all'
-                  ? <>{displayedOrders.length} orders on this page matching BC status filter <span className="text-xs text-amber-600">(page-only filter)</span></>
-                  : <>{totalCount} partial orders found - Showing results for: <span className="font-medium">{getDateRangeLabel(dateRange)}</span></>
+                  ? <><strong>{displayedOrders.length}</strong> orders on page matching BC filter <span className="text-amber-600">(page-only)</span></>
+                  : <><strong>{totalCount}</strong> orders — <span className="text-gray-600">{getDateRangeLabel(dateRange)}</span></>
                 }
               </div>
               {hiddenNewCount > 0 && !showNewOrders && (
                 <button
                   onClick={() => setShowNewOrders(true)}
-                  className="text-xs text-blue-600 hover:text-blue-800 underline underline-offset-2"
+                  className="text-blue-600 hover:text-blue-800 underline underline-offset-2"
                 >
-                  {hiddenNewCount} new unprocessed order{hiddenNewCount !== 1 ? 's' : ''} hidden — show
+                  {hiddenNewCount} new unprocessed hidden — show
                 </button>
               )}
               {showNewOrders && autoNewOrders.length > 0 && (
                 <button
                   onClick={() => setShowNewOrders(false)}
-                  className="text-xs text-gray-500 hover:text-gray-700 underline underline-offset-2"
+                  className="text-gray-500 hover:text-gray-700 underline underline-offset-2"
                 >
-                  Hide {autoNewOrders.length} new unprocessed order{autoNewOrders.length !== 1 ? 's' : ''}
+                  Hide {autoNewOrders.length} new unprocessed
                 </button>
               )}
             </div>
-            <div className="flex items-center">
-              <ArrowUpDown size={16} className="mr-1" />
-              Sorted by: <span className="font-medium ml-1">
+            <div className="flex items-center gap-1 text-gray-500">
+              <ArrowUpDown size={12} />
+              <span>
                 {sortField === 'orderId' && 'Order ID'}
                 {sortField === 'customerName' && 'Customer'}
                 {sortField === 'createdAt' && 'BC Created'}
                 {sortField === 'lastUpdated' && 'Last Updated'}
                 {sortField === 'progress' && 'Progress'}
-                {sortField === 'orderTotal' && 'Order Total'}
+                {sortField === 'orderTotal' && 'Total'}
               </span>
-              <span className="text-xs ml-1">({sortDirection === 'asc' ? 'ascending' : 'descending'})</span>
+              <span className="text-gray-400">({sortDirection === 'asc' ? '↑' : '↓'})</span>
             </div>
           </div>
         </CardContent>
@@ -1361,70 +1472,69 @@ export default function PartialOrders() {
                             aria-label={`Select order ${item.orderId}`}
                           />
                         </div>
-                        <AccordionTrigger className="flex-1 hover:no-underline py-3">
+                        <AccordionTrigger className="flex-1 hover:no-underline py-2.5">
                           <div className="grid grid-cols-12 gap-2 w-full pr-16 text-sm">
                             <div className="col-span-1">
                               <span
                                 onClick={(e) => { e.stopPropagation(); handleOrderClick(item.orderId); }}
-                                className="font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+                                className="font-bold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer text-base"
                               >
                                 #{item.orderId}
                               </span>
                             </div>
                             <div className="col-span-1">
                               {b2bOrderIds.has(parseInt(item.orderId)) && (
-                                <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200">B2B</Badge>
+                                <Badge className="bg-indigo-100 text-indigo-800 border-indigo-200 text-xs">B2B</Badge>
                               )}
                             </div>
-                            <div className="col-span-1 text-gray-600 truncate" title={order?.customerName || "—"}>
+                            <div className="col-span-1 font-semibold text-gray-800 truncate" title={order?.customerName || "—"}>
                               {order?.customerName || "—"}
                             </div>
-                            <div className="col-span-1 text-gray-600 text-sm">
+                            <div className="col-span-1 text-gray-500 text-xs">
                               {order?.createdAt ? format(new Date(order.createdAt), "MMM dd, yyyy") : "—"}
                             </div>
-                            <div className="col-span-1 text-gray-600 text-sm truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
+                            <div className="col-span-1 text-gray-500 text-xs truncate" title={bcStatuses[item.orderId] || order?.orderStatus || "—"}>
                               {bcStatuses[item.orderId] || order?.orderStatus || "—"}
                               {fetchingBcStatus && !bcStatuses[item.orderId] && <Loader2 size={12} className="animate-spin ml-2 text-gray-400 inline" />}
                             </div>
                             <div className="col-span-1 text-center">
                               <div className="flex items-center justify-center gap-1">
-                                <Badge className={item.status === 'new' ? "bg-blue-100 text-blue-800 text-xs" : "bg-yellow-100 text-yellow-800 text-xs"}>
-                                  {item.status === 'new' ? 'New' : item.status === 'incomplete' ? 'Incomplete' : 'Partial'}
-                                </Badge>
+                                {getStatusBadge(item.status, 'xs')}
                                 {item.items?.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'needs-ordering') && (
-                                  <Badge className="bg-orange-100 text-orange-800 text-xs" title="Items need manual ordering"><AlertTriangle size={12} /></Badge>
+                                  <Badge className="bg-orange-500 text-white border-0 text-xs p-0.5" title="Items need manual ordering"><AlertTriangle size={10} /></Badge>
                                 )}
                                 {item.items?.some((fi: FulfillmentItem) => fi.manualOrderFlag === 'ordered') && (
-                                  <Badge className="bg-green-100 text-green-800 text-xs" title="Items have been ordered"><CheckCircle size={12} /></Badge>
+                                  <Badge className="bg-green-500 text-white border-0 text-xs p-0.5" title="Items have been ordered"><CheckCircle size={10} /></Badge>
                                 )}
                               </div>
                             </div>
-                            <div className="col-span-1 text-gray-600 text-sm">
+                            <div className="col-span-1 text-gray-500 text-xs">
                               {format(new Date(item.timestamp), "MMM dd, h:mm a")}
                             </div>
                             <div className="col-span-1">
-                              <div className="flex items-center justify-center space-x-1">
-                                <span className="text-xs text-gray-600">{getTotalItems(item)}/{getExpectedItems(item)}</span>
-                                <div className="w-8 bg-gray-200 rounded-full h-1.5">
-                                  <div className="bg-yellow-500 h-1.5 rounded-full" style={{ width: `${Math.min(100, Math.round((getTotalItems(item) / Math.max(1, getExpectedItems(item))) * 100))}%` }}></div>
-                                </div>
-                                <span className="text-xs text-gray-500">{Math.round((getTotalItems(item) / Math.max(1, getExpectedItems(item))) * 100)}%</span>
-                              </div>
+                              {getProgressBar(getTotalItems(item), getExpectedItems(item), true)}
                             </div>
-                            <div className="col-span-1 text-center text-gray-600 font-medium text-sm">
+                            <div className="col-span-1 text-center text-gray-500 text-xs font-medium">
                               {order?.orderTotal ? `$${parseFloat(order.orderTotal).toFixed(2)}` : "—"}
                             </div>
                             <div className="col-span-1 text-center">
-                              <span className="inline-flex items-center justify-center w-7 h-7 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
+                              <span className="inline-flex items-center justify-center w-6 h-6 bg-gray-100 text-gray-600 rounded-full text-xs font-medium">
                                 {getUserInitials(item.completedBy)}
                               </span>
                             </div>
                           </div>
                         </AccordionTrigger>
                       </div>
-                      <div className="absolute right-4 top-0 h-full flex items-center gap-2">
+                      <div className="absolute right-4 top-0 h-full flex items-center gap-1.5">
+                        <button
+                          onClick={(e) => { e.stopPropagation(); openCommunicationModal(item); }}
+                          className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold transition-opacity hover:opacity-80 ${getCommunicationStatusBadgeColor(order?.communicationStatus || "Not Contacted")}`}
+                          title={`Comm: ${order?.communicationStatus || "Not Contacted"}`}
+                        >
+                          <MessageSquare size={11} />
+                        </button>
                         {hasUserNote(item.notes) ? (
-                          <button onClick={(e) => { e.stopPropagation(); openNoteModal(item); }} className="text-blue-600 hover:text-blue-800 transition-colors p-1" title="View order notes">
+                          <button onClick={(e) => { e.stopPropagation(); openNoteModal(item); }} className="text-amber-600 hover:text-amber-800 transition-colors p-1" title="View order notes">
                             <StickyNote size={16} className="fill-current" />
                           </button>
                         ) : (
@@ -1483,9 +1593,9 @@ export default function PartialOrders() {
                       <div className="px-4 pb-4">
                         {/* Inline user note in desktop accordion */}
                         {hasUserNote(item.notes) && (
-                          <div className="mb-3 px-3 py-2 bg-yellow-50 border border-yellow-200 rounded-md flex items-start gap-2">
-                            <StickyNote size={14} className="text-yellow-600 mt-0.5 flex-shrink-0 fill-current" />
-                            <p className="text-sm text-yellow-900 break-words">{item.notes}</p>
+                          <div className="mb-3 px-3 py-2.5 bg-amber-100 border-l-4 border-amber-500 rounded-r-md flex items-start gap-2">
+                            <StickyNote size={16} className="text-amber-700 mt-0.5 flex-shrink-0 fill-current" />
+                            <p className="text-sm font-medium text-amber-900 break-words">{item.notes}</p>
                           </div>
                         )}
                         <div className="overflow-x-auto">

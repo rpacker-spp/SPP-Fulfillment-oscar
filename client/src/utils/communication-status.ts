@@ -9,21 +9,21 @@ export const getCommunicationStatusColor = (status: string) => {
     case "Manual Verification Required":
       return "bg-red-50 border-red-200 hover:bg-red-100";
     default:
-      return "bg-orange-50 border-orange-200 hover:bg-orange-100"; // Default to "Not Contacted" styling
+      return "bg-orange-50 border-orange-200 hover:bg-orange-100";
   }
 };
 
 export const getCommunicationStatusBadgeColor = (status: string) => {
   switch (status) {
     case "Not Contacted":
-      return "bg-orange-100 text-orange-800";
+      return "bg-orange-500 text-white";
     case "Customer Contacted":
-      return "bg-green-100 text-green-800";
+      return "bg-green-600 text-white";
     case "Awaiting Response":
-      return "bg-blue-100 text-blue-800";
+      return "bg-blue-500 text-white";
     case "Manual Verification Required":
-      return "bg-red-100 text-red-800";
+      return "bg-red-600 text-white";
     default:
-      return "bg-orange-100 text-orange-800";
+      return "bg-orange-500 text-white";
   }
 };
