@@ -462,7 +462,11 @@ function InlineProductSearch({
                         <div className="flex-1 min-w-0">
                           <div className="flex items-start justify-between">
                             <div className="min-w-0 flex-1">
-                              <p className="font-medium text-sm truncate">{product.productName}</p>
+                              <p className="font-medium text-sm truncate">
+                                {product.productName && !/^Variant\s+\S+$/i.test(product.productName.trim())
+                                  ? product.productName
+                                  : ''}
+                              </p>
                               <p className="text-xs text-muted-foreground">
                                 SKU: {product.sku}
                               </p>
@@ -3787,7 +3791,11 @@ export default function B2BQuotes() {
                               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
                                 {/* Product Info */}
                                 <div className="md:col-span-5">
-                                  <p className="font-medium text-lg">{product.name}</p>
+                                  <p className="font-medium text-lg">
+                                    {product.name && !/^Variant\s+\S+$/i.test(product.name.trim())
+                                      ? product.name
+                                      : product.sku}
+                                  </p>
                                   <p className="text-sm text-muted-foreground">SKU: {product.sku}</p>
                                   {product.b2bProductData?.option_values && product.b2bProductData.option_values.length > 0 && (
                                     <p className="text-sm text-blue-600 font-medium">

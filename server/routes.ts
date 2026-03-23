@@ -11348,6 +11348,10 @@ Date Calculation Details:
     try {
       const { query, companyId, buyerEmail, limit = "20" } = req.query;
       
+      // Strip BC auto-generated "Variant {SKU}" names — they are not real product names
+      const sanitizeProductName = (name: string): string =>
+        /^Variant\s+\S+$/i.test((name || '').trim()) ? '' : (name || '');
+
       console.log(`=== B2B Product Search ===`);
       console.log(`Query: ${query}`);
       console.log(`Company ID: ${companyId}`);
@@ -11820,7 +11824,7 @@ Date Calculation Details:
                       productId: product.id.toString(),
                       variantId: variant.id.toString(),
                       sku: variant.sku || product.sku,
-                      productName: product.name,
+                      productName: sanitizeProductName(product.name),
                       calculated_price: variantB2bPrice || 0,
                       price_source: variantPriceSource,
                       cost_price: variant.cost_price || product.cost_price || 0,
@@ -11899,7 +11903,7 @@ Date Calculation Details:
                     productId: product.id.toString(),
                     variantId: variants[0]?.id?.toString() || product.id.toString(),
                     sku: variants[0]?.sku || product.sku,
-                    productName: product.name,
+                    productName: sanitizeProductName(product.name),
                     calculated_price: singleVariantPrice || 0,
                     price_source: singleVariantPriceSource,
                     cost_price: variants[0]?.cost_price || product.cost_price || 0,
@@ -11926,7 +11930,7 @@ Date Calculation Details:
                   productId: product.id.toString(),
                   variantId: product.id.toString(),
                   sku: product.sku,
-                  productName: product.name,
+                  productName: sanitizeProductName(product.name),
                   calculated_price: b2bPrice || 0,
                   price_source: priceSource,
                   cost_price: product.cost_price || 0,
@@ -11955,7 +11959,7 @@ Date Calculation Details:
                 productId: product.id.toString(),
                 variantId: product.id.toString(),
                 sku: product.sku,
-                productName: product.name,
+                productName: sanitizeProductName(product.name),
                 calculated_price: b2bPrice || 0,
                 price_source: priceSource,
                 cost_price: product.cost_price || 0,
@@ -11981,7 +11985,7 @@ Date Calculation Details:
               productId: product.id.toString(),
               variantId: product.id.toString(),
               sku: product.sku,
-              productName: product.name,
+              productName: sanitizeProductName(product.name),
               calculated_price: outerFallbackPrice,
               price_source: (outerSalePrice > 0 && outerSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
               cost_price: product.cost_price || 0,
@@ -12061,7 +12065,7 @@ Date Calculation Details:
             productId: product.id.toString(),
             variantId: product.id.toString(),
             sku: product.sku,
-            productName: product.name,
+            productName: sanitizeProductName(product.name),
             calculated_price: noB2bFinalPrice,
             price_source: (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
             cost_price: product.cost_price || 0,
