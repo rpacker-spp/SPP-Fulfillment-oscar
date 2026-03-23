@@ -11377,15 +11377,20 @@ Date Calculation Details:
 
       // Async resolver: strips "Variant {SKU}" auto-names and looks up the real parent
       // product name from (1) local DB, (2) BC variant→product API, (3) SKU fallback.
+      // Per-request cache avoids redundant lookups when the same phantom SKU appears
+      // across multiple variants of the same product in a single search response.
+      const _resolvedNameCache = new Map<string, string>();
       const resolveProductName = async (sku: string, name: string): Promise<string> => {
         const isAutoName = (n: string) => /^Variant\s+\S+$/i.test((n || '').trim());
         if (!isAutoName(name)) return name || '';
+        if (_resolvedNameCache.has(sku)) return _resolvedNameCache.get(sku)!;
         // Local DB: the real parent product may already be synced with its proper name
         try {
           const dbRows = await storage.getProductsBySku([sku]);
           const real = dbRows.find(r => !isAutoName(r.name));
           if (real?.name) {
             console.log(`[resolveProductName] Using local DB name "${real.name}" for SKU ${sku}`);
+            _resolvedNameCache.set(sku, real.name);
             return real.name;
           }
         } catch (dbErr) {
@@ -11410,6 +11415,7 @@ Date Calculation Details:
                 const parentName = pData.data?.name || '';
                 if (parentName && !isAutoName(parentName)) {
                   console.log(`[resolveProductName] BC variant lookup found "${parentName}" for SKU ${sku}`);
+                  _resolvedNameCache.set(sku, parentName);
                   return parentName;
                 }
               }
@@ -11420,6 +11426,7 @@ Date Calculation Details:
         }
         // Last resort: use the SKU itself so the card is never blank
         console.log(`[resolveProductName] No real name found for SKU ${sku} — displaying SKU`);
+        _resolvedNameCache.set(sku, sku);
         return sku;
       };
 
