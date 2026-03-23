@@ -866,6 +866,8 @@ export default function B2BQuotes() {
   const [selectedShippingAddressId, setSelectedShippingAddressId] = useState<string>("");
   const [companySearchTerm, setCompanySearchTerm] = useState<string>("");
   const [companyDropdownOpen, setCompanyDropdownOpen] = useState(false);
+  const [billingAddressOpen, setBillingAddressOpen] = useState(false);
+  const [shippingAddressOpen, setShippingAddressOpen] = useState(false);
   
   // Bulk actions state
   const [selectedQuotes, setSelectedQuotes] = useState<Set<string>>(new Set());
@@ -3218,42 +3220,79 @@ export default function B2BQuotes() {
                     <h3 className="text-lg font-medium">Billing Address</h3>
                     {/* Show dropdown whenever a company is selected - allows user to change billing address */}
                     {selectedCompanyId && selectedCompanyId !== "no-company" && (
-                      <Select
-                        value={selectedBillingAddressId}
-                        onValueChange={(value) => handleAddressSelect('billing', value)}
-                      >
-                        <SelectTrigger className="w-[250px]" data-testid="select-billing-address">
-                          <SelectValue placeholder="Select billing address">
-                            <MapPin className="mr-2 h-4 w-4 inline" />
-                            {selectedBillingAddressId ? 'Change Address' : 'Select Billing Address'}
-                          </SelectValue>
-                        </SelectTrigger>
-                        <SelectContent>
-                          {addressesLoading ? (
-                            <SelectItem value="loading" disabled>
-                              <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                              Loading addresses...
-                            </SelectItem>
-                          ) : addressesError ? (
-                            <SelectItem value="error" disabled>
-                              ⚠️ Error loading addresses: {addressesError.message}
-                            </SelectItem>
-                          ) : companyAddresses && companyAddresses.filter(a => a.type === 'billing' || a.type === 'both').length > 0 ? (
-                            companyAddresses
-                              .filter(a => a.type === 'billing' || a.type === 'both')
-                              .map((address) => (
-                                <SelectItem key={address.id} value={address.id} data-testid={`billing-address-${address.id}`}>
-                                  {(address.isDefaultBilling || address.isDefault) && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
-                                  {address.firstName} {address.lastName} - {address.street}, {address.city}
-                                </SelectItem>
-                              ))
-                          ) : (
-                            <SelectItem value="no-addresses" disabled>
-                              No saved billing addresses found ({companyAddresses?.length || 0} total) - enter manually below
-                            </SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
+                      <Popover open={billingAddressOpen} onOpenChange={setBillingAddressOpen}>
+                        <PopoverTrigger asChild>
+                          <Button
+                            variant="outline"
+                            role="combobox"
+                            aria-expanded={billingAddressOpen}
+                            className="w-[250px] justify-between"
+                            data-testid="select-billing-address"
+                          >
+                            <span className="flex items-center gap-1 truncate">
+                              <MapPin className="h-4 w-4 flex-shrink-0" />
+                              <span className="truncate">
+                                {selectedBillingAddressId
+                                  ? (() => {
+                                      const a = companyAddresses?.find(a => a.id === selectedBillingAddressId);
+                                      return a ? `${a.street}, ${a.city}` : 'Change Address';
+                                    })()
+                                  : 'Select Billing Address'}
+                              </span>
+                            </span>
+                            <ChevronsUpDown className="ml-1 h-4 w-4 flex-shrink-0 opacity-50" />
+                          </Button>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[380px] p-0" align="end">
+                          <Command>
+                            <CommandInput placeholder="Search address…" />
+                            <CommandList>
+                              {addressesLoading ? (
+                                <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+                                  <Loader2 className="h-4 w-4 animate-spin" /> Loading addresses…
+                                </div>
+                              ) : addressesError ? (
+                                <div className="px-4 py-3 text-sm text-destructive">⚠️ {addressesError.message}</div>
+                              ) : (
+                                <>
+                                  <CommandEmpty>No addresses match your search.</CommandEmpty>
+                                  <CommandGroup>
+                                    {(companyAddresses ?? [])
+                                      .filter(a => a.type === 'billing' || a.type === 'both')
+                                      .map((address) => {
+                                        const label = `${address.firstName} ${address.lastName} - ${address.street}, ${address.city}`;
+                                        return (
+                                          <CommandItem
+                                            key={address.id}
+                                            value={label}
+                                            onSelect={() => {
+                                              handleAddressSelect('billing', address.id);
+                                              setBillingAddressOpen(false);
+                                            }}
+                                            data-testid={`billing-address-${address.id}`}
+                                          >
+                                            <Check className={`mr-2 h-4 w-4 flex-shrink-0 ${selectedBillingAddressId === address.id ? 'opacity-100' : 'opacity-0'}`} />
+                                            <span className="flex-1 min-w-0">
+                                              {(address.isDefaultBilling || address.isDefault) && (
+                                                <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100 text-xs">Default</Badge>
+                                              )}
+                                              {label}
+                                            </span>
+                                          </CommandItem>
+                                        );
+                                      })}
+                                    {(companyAddresses ?? []).filter(a => a.type === 'billing' || a.type === 'both').length === 0 && (
+                                      <div className="px-4 py-3 text-sm text-muted-foreground">
+                                        No saved billing addresses — enter manually below.
+                                      </div>
+                                    )}
+                                  </CommandGroup>
+                                </>
+                              )}
+                            </CommandList>
+                          </Command>
+                        </PopoverContent>
+                      </Popover>
                     )}
                   </div>
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -3402,42 +3441,77 @@ export default function B2BQuotes() {
                         </Label>
                       </div>
                       {(isManualMode || extractedData.buyerEmail) && selectedCompanyId && selectedCompanyId !== "no-company" && !sameAsBilling && (
-                        <Select
-                          value={selectedShippingAddressId}
-                          onValueChange={(value) => handleAddressSelect('shipping', value)}
-                        >
-                          <SelectTrigger className="w-[200px]">
-                            <SelectValue placeholder="Select saved address">
-                              <MapPin className="mr-2 h-4 w-4 inline" />
-                              Saved Addresses
-                            </SelectValue>
-                          </SelectTrigger>
-                          <SelectContent>
-                            {addressesLoading ? (
-                              <SelectItem value="loading" disabled>
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin inline" />
-                                Loading addresses...
-                              </SelectItem>
-                            ) : addressesError ? (
-                              <SelectItem value="error" disabled>
-                                ⚠️ Error loading addresses: {addressesError.message}
-                              </SelectItem>
-                            ) : companyAddresses && companyAddresses.filter(a => a.type === 'shipping' || a.type === 'both').length > 0 ? (
-                              companyAddresses
-                                .filter(a => a.type === 'shipping' || a.type === 'both')
-                                .map((address) => (
-                                  <SelectItem key={address.id} value={address.id}>
-                                    {address.isDefault && <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100">Default</Badge>}
-                                    {address.firstName} {address.lastName} - {address.street}, {address.city}
-                                  </SelectItem>
-                                ))
-                            ) : (
-                              <SelectItem value="no-addresses" disabled>
-                                No saved addresses found ({companyAddresses?.length || 0} total) - enter manually below
-                              </SelectItem>
-                            )}
-                          </SelectContent>
-                        </Select>
+                        <Popover open={shippingAddressOpen} onOpenChange={setShippingAddressOpen}>
+                          <PopoverTrigger asChild>
+                            <Button
+                              variant="outline"
+                              role="combobox"
+                              aria-expanded={shippingAddressOpen}
+                              className="w-[200px] justify-between"
+                            >
+                              <span className="flex items-center gap-1 truncate">
+                                <MapPin className="h-4 w-4 flex-shrink-0" />
+                                <span className="truncate">
+                                  {selectedShippingAddressId
+                                    ? (() => {
+                                        const a = companyAddresses?.find(a => a.id === selectedShippingAddressId);
+                                        return a ? `${a.street}, ${a.city}` : 'Saved Addresses';
+                                      })()
+                                    : 'Saved Addresses'}
+                                </span>
+                              </span>
+                              <ChevronsUpDown className="ml-1 h-4 w-4 flex-shrink-0 opacity-50" />
+                            </Button>
+                          </PopoverTrigger>
+                          <PopoverContent className="w-[380px] p-0" align="end">
+                            <Command>
+                              <CommandInput placeholder="Search address…" />
+                              <CommandList>
+                                {addressesLoading ? (
+                                  <div className="flex items-center gap-2 px-4 py-3 text-sm text-muted-foreground">
+                                    <Loader2 className="h-4 w-4 animate-spin" /> Loading addresses…
+                                  </div>
+                                ) : addressesError ? (
+                                  <div className="px-4 py-3 text-sm text-destructive">⚠️ {addressesError.message}</div>
+                                ) : (
+                                  <>
+                                    <CommandEmpty>No addresses match your search.</CommandEmpty>
+                                    <CommandGroup>
+                                      {(companyAddresses ?? [])
+                                        .filter(a => a.type === 'shipping' || a.type === 'both')
+                                        .map((address) => {
+                                          const label = `${address.firstName} ${address.lastName} - ${address.street}, ${address.city}`;
+                                          return (
+                                            <CommandItem
+                                              key={address.id}
+                                              value={label}
+                                              onSelect={() => {
+                                                handleAddressSelect('shipping', address.id);
+                                                setShippingAddressOpen(false);
+                                              }}
+                                            >
+                                              <Check className={`mr-2 h-4 w-4 flex-shrink-0 ${selectedShippingAddressId === address.id ? 'opacity-100' : 'opacity-0'}`} />
+                                              <span className="flex-1 min-w-0">
+                                                {address.isDefault && (
+                                                  <Badge className="mr-2 bg-blue-100 text-blue-800 hover:bg-blue-100 text-xs">Default</Badge>
+                                                )}
+                                                {label}
+                                              </span>
+                                            </CommandItem>
+                                          );
+                                        })}
+                                      {(companyAddresses ?? []).filter(a => a.type === 'shipping' || a.type === 'both').length === 0 && (
+                                        <div className="px-4 py-3 text-sm text-muted-foreground">
+                                          No saved shipping addresses — enter manually below.
+                                        </div>
+                                      )}
+                                    </CommandGroup>
+                                  </>
+                                )}
+                              </CommandList>
+                            </Command>
+                          </PopoverContent>
+                        </Popover>
                       )}
                     </div>
                   </div>
