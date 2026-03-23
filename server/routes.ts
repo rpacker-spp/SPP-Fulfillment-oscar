@@ -11346,11 +11346,16 @@ Date Calculation Details:
   // Search B2B products: First find via BigCommerce API, then get B2B pricing
   app.get("/api/b2b/products/search", isAuthenticated, async (req, res) => {
     try {
-      const { query, companyId, limit = "20" } = req.query;
+      const { query, companyId, buyerEmail, limit = "20" } = req.query;
       
       console.log(`=== B2B Product Search ===`);
       console.log(`Query: ${query}`);
       console.log(`Company ID: ${companyId}`);
+      // Mask PII: show only first char + domain
+      const maskedBuyerEmail = buyerEmail
+        ? (() => { const e = buyerEmail as string; const at = e.indexOf('@'); return at > 0 ? e[0] + '***' + e.slice(at) : '***'; })()
+        : 'Not provided';
+      console.log(`Buyer Email: ${maskedBuyerEmail}`);
       console.log(`User: ${req.user?.email || 'Unknown'}`);
       console.log(`========================`);
 
@@ -11669,6 +11674,9 @@ Date Calculation Details:
             if (companyId && companyId !== "no-company") {
               b2bParams.append('companyId', companyId as string);
             }
+            if (buyerEmail) {
+              b2bParams.append('customerEmail', buyerEmail as string);
+            }
 
             // Use Storefront API with Bearer token to get proper option_values for variants
             const b2bResponse = await fetch(
@@ -11682,8 +11690,12 @@ Date Calculation Details:
               }
             );
 
+            // Sale price from the BC catalog (> 0 means the product is on sale)
+            const catalogSalePrice: number = product.sale_price || 0;
+
             let b2bPrice = product.price;
             let b2bData = null;
+            let priceSource: 'sale' | 'company' | 'individual' | 'catalog' = 'catalog';
 
             if (b2bResponse.ok) {
               const b2bResult = await b2bResponse.json();
@@ -11691,10 +11703,22 @@ Date Calculation Details:
               b2bData = b2bResult.data?.[0] || b2bResult.data;
               if (b2bData?.calculated_price || b2bData?.calculatedPrice) {
                 b2bPrice = b2bData.calculated_price || b2bData.calculatedPrice;
+                // Label as 'individual' only when buyerEmail was sent AND the API explicitly
+                // signals an individual override (e.g. a dedicated field).  Without such a
+                // signal we cannot distinguish individual vs company price, so default to
+                // 'company' to avoid misleading staff.
+                priceSource = 'company';
               }
               console.log(`Got B2B pricing for ${product.sku}: $${b2bPrice}`, b2bData?.option_values ? `with ${b2bData.option_values.length} option values` : '');
             } else {
               console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
+            }
+
+            // Apply sale price if it is lower than the B2B/list price
+            if (catalogSalePrice > 0 && catalogSalePrice < b2bPrice) {
+              b2bPrice = catalogSalePrice;
+              priceSource = 'sale';
+              console.log(`Sale price $${catalogSalePrice} beats B2B price for ${product.sku} — using sale price`);
             }
 
             // Get variants for this product and create separate entries for each variant
@@ -11730,9 +11754,12 @@ Date Calculation Details:
                 if (variants.length > 1) {
                   // Multiple variants - create separate entries for each
                   for (const variant of variants) {
+                    // Sale price at the variant level (> 0 means on sale), fall back to product sale price
+                    const variantSalePrice: number = variant.sale_price || catalogSalePrice;
                     // Get B2B pricing for this specific variant SKU
                     let variantB2bPrice = variant.price || product.price;
                     let variantB2bData = null;
+                    let variantPriceSource: 'sale' | 'company' | 'individual' | 'catalog' = 'catalog';
 
                     if (variant.sku) {
                       try {
@@ -11742,6 +11769,9 @@ Date Calculation Details:
                         
                         if (companyId && companyId !== "no-company") {
                           variantB2bParams.append('companyId', companyId as string);
+                        }
+                        if (buyerEmail) {
+                          variantB2bParams.append('customerEmail', buyerEmail as string);
                         }
 
                         // Use Storefront API with Bearer token to get proper option_values for variants
@@ -11762,12 +11792,20 @@ Date Calculation Details:
                           variantB2bData = variantB2bResult.data?.[0] || variantB2bResult.data;
                           if (variantB2bData?.calculated_price || variantB2bData?.calculatedPrice) {
                             variantB2bPrice = variantB2bData.calculated_price || variantB2bData.calculatedPrice;
+                            variantPriceSource = 'company';
                           }
                           console.log(`Got B2B pricing for variant ${variant.sku}: $${variantB2bPrice}`, variantB2bData?.option_values ? `with ${variantB2bData.option_values.length} option values` : '');
                         }
                       } catch (variantPricingError) {
                         console.error(`Error getting B2B pricing for variant ${variant.sku}:`, variantPricingError);
                       }
+                    }
+
+                    // Apply variant-level sale price if lower
+                    if (variantSalePrice > 0 && variantSalePrice < variantB2bPrice) {
+                      variantB2bPrice = variantSalePrice;
+                      variantPriceSource = 'sale';
+                      console.log(`Sale price $${variantSalePrice} beats B2B price for variant ${variant.sku} — using sale price`);
                     }
 
                     // Format variant option values - PRIORITIZE B2B API data which has proper option_display_name
@@ -11784,6 +11822,7 @@ Date Calculation Details:
                       sku: variant.sku || product.sku,
                       productName: product.name,
                       calculated_price: variantB2bPrice || 0,
+                      price_source: variantPriceSource,
                       cost_price: variant.cost_price || product.cost_price || 0,
                       inventory_level: variant.inventory_level || 0,
                       purchasing_disabled: variant.purchasing_disabled || false,
@@ -11799,6 +11838,9 @@ Date Calculation Details:
                   // Single variant - fetch B2B data for the variant to get proper option_values
                   let singleVariantB2bData = b2bData;
                   let singleVariantPrice = b2bPrice;
+                  // Variant-level sale price takes priority over product-level
+                  const singleVariantSalePrice: number = variants[0]?.sale_price || catalogSalePrice;
+                  let singleVariantPriceSource: 'sale' | 'company' | 'individual' | 'catalog' = priceSource;
                   
                   if (variants[0]?.sku && variants[0].sku !== product.sku) {
                     try {
@@ -11808,6 +11850,9 @@ Date Calculation Details:
                       
                       if (companyId && companyId !== "no-company") {
                         singleVariantB2bParams.append('companyId', companyId as string);
+                      }
+                      if (buyerEmail) {
+                        singleVariantB2bParams.append('customerEmail', buyerEmail as string);
                       }
 
                       const singleVariantB2bResponse = await fetch(
@@ -11826,12 +11871,20 @@ Date Calculation Details:
                         singleVariantB2bData = singleVariantB2bResult.data?.[0] || singleVariantB2bResult.data;
                         if (singleVariantB2bData?.calculated_price || singleVariantB2bData?.calculatedPrice) {
                           singleVariantPrice = singleVariantB2bData.calculated_price || singleVariantB2bData.calculatedPrice;
+                          singleVariantPriceSource = 'company';
                         }
                         console.log(`Got B2B pricing for single variant ${variants[0].sku}: $${singleVariantPrice}`, singleVariantB2bData?.option_values ? `with ${singleVariantB2bData.option_values.length} option values` : '');
                       }
                     } catch (singleVariantPricingError) {
                       console.error(`Error getting B2B pricing for single variant ${variants[0].sku}:`, singleVariantPricingError);
                     }
+                  }
+
+                  // Apply variant-level sale price if lower
+                  if (singleVariantSalePrice > 0 && singleVariantSalePrice < singleVariantPrice) {
+                    singleVariantPrice = singleVariantSalePrice;
+                    singleVariantPriceSource = 'sale';
+                    console.log(`Sale price $${singleVariantSalePrice} beats B2B price for single variant ${variants[0]?.sku} — using sale price`);
                   }
                   
                   // Use B2B API data for option values which has proper option_display_name
@@ -11848,6 +11901,7 @@ Date Calculation Details:
                     sku: variants[0]?.sku || product.sku,
                     productName: product.name,
                     calculated_price: singleVariantPrice || 0,
+                    price_source: singleVariantPriceSource,
                     cost_price: variants[0]?.cost_price || product.cost_price || 0,
                     inventory_level: variants[0]?.inventory_level || product.inventory_level || 0,
                     purchasing_disabled: variants[0]?.purchasing_disabled || false,
@@ -11874,6 +11928,7 @@ Date Calculation Details:
                   sku: product.sku,
                   productName: product.name,
                   calculated_price: b2bPrice || 0,
+                  price_source: priceSource,
                   cost_price: product.cost_price || 0,
                   inventory_level: product.inventory_level || 0,
                   purchasing_disabled: false,
@@ -11902,6 +11957,7 @@ Date Calculation Details:
                 sku: product.sku,
                 productName: product.name,
                 calculated_price: b2bPrice || 0,
+                price_source: priceSource,
                 cost_price: product.cost_price || 0,
                 inventory_level: product.inventory_level || 0,
                 purchasing_disabled: false,
@@ -11916,13 +11972,18 @@ Date Calculation Details:
           } catch (error) {
             console.error(`Error getting B2B pricing for ${product.sku}:`, error);
             
-            // Fallback to regular product data
+            // Fallback to regular product data — still respect sale price
+            const outerSalePrice: number = product.sale_price || 0;
+            const outerFallbackPrice = (outerSalePrice > 0 && outerSalePrice < (product.price || 0))
+              ? outerSalePrice
+              : (product.price || 0);
             const fallbackProduct = {
               productId: product.id.toString(),
               variantId: product.id.toString(),
               sku: product.sku,
               productName: product.name,
-              calculated_price: product.price || 0,
+              calculated_price: outerFallbackPrice,
+              price_source: (outerSalePrice > 0 && outerSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
               cost_price: product.cost_price || 0,
               inventory_level: product.inventory_level || 0,
               purchasing_disabled: false,
@@ -11990,12 +12051,19 @@ Date Calculation Details:
             console.error(`Error fetching variants for ${product.sku}:`, variantError);
           }
 
+          // Apply sale price when no B2B token is available
+          const noB2bSalePrice: number = product.sale_price || 0;
+          const noB2bFinalPrice = (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0))
+            ? noB2bSalePrice
+            : (product.price || 0);
+
           const transformedProduct = {
             productId: product.id.toString(),
             variantId: product.id.toString(),
             sku: product.sku,
             productName: product.name,
-            calculated_price: product.price || 0,
+            calculated_price: noB2bFinalPrice,
+            price_source: (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
             cost_price: product.cost_price || 0,
             inventory_level: product.inventory_level || 0,
             purchasing_disabled: false,

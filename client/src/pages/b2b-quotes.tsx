@@ -105,6 +105,8 @@ interface B2BProduct {
   minQuantity: number;
   maxQuantity: number;
   image_url: string;
+  // Price source indicates how the price was determined
+  price_source?: 'sale' | 'company' | 'individual' | 'catalog';
   // Enhanced: variant options with proper typing
   option_values: VariantOption[];
   // NEW: for modifiers (customizations)
@@ -132,10 +134,12 @@ interface QuoteLineItem {
 
 // Inline Product Search Component
 function InlineProductSearch({ 
-  companyId, 
+  companyId,
+  buyerEmail,
   onSelectProduct 
 }: { 
   companyId?: string;
+  buyerEmail?: string;
   onSelectProduct: (product: B2BProduct) => void;
 }) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -170,6 +174,7 @@ function InlineProductSearch({
     try {
       const params = new URLSearchParams({ query: searchTerm.trim() });
       if (companyId) params.append("companyId", companyId);
+      if (buyerEmail) params.append("buyerEmail", buyerEmail);
       
       const response = await fetch(`/api/b2b/products/search?${params}`);
       if (response.ok) {
@@ -506,6 +511,21 @@ function InlineProductSearch({
                                 <p className="text-xs text-muted-foreground line-through">
                                   ${product.price?.toFixed(2)}
                                 </p>
+                              )}
+                              {product.price_source === 'sale' && (
+                                <span className="inline-block text-xs font-medium text-red-600 bg-red-50 dark:bg-red-950 dark:text-red-400 rounded px-1 mt-0.5">
+                                  Sale
+                                </span>
+                              )}
+                              {product.price_source === 'individual' && (
+                                <span className="inline-block text-xs font-medium text-purple-600 bg-purple-50 dark:bg-purple-950 dark:text-purple-400 rounded px-1 mt-0.5">
+                                  Customer
+                                </span>
+                              )}
+                              {product.price_source === 'company' && (
+                                <span className="inline-block text-xs font-medium text-blue-600 bg-blue-50 dark:bg-blue-950 dark:text-blue-400 rounded px-1 mt-0.5">
+                                  Company
+                                </span>
                               )}
                             </div>
                           </div>
@@ -3730,6 +3750,7 @@ export default function B2BQuotes() {
                   <h3 className="text-lg font-medium mb-3">Products</h3>
                   <InlineProductSearch 
                     companyId={selectedCompanyId === "no-company" ? undefined : selectedCompanyId}
+                    buyerEmail={extractedData.buyerEmail || undefined}
                     onSelectProduct={(product) => {
                       setExtractedData(prev => ({
                         ...prev,
