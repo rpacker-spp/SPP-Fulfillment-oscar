@@ -11348,10 +11348,6 @@ Date Calculation Details:
     try {
       const { query, companyId, buyerEmail, limit = "20" } = req.query;
       
-      // Strip BC auto-generated "Variant {SKU}" names — they are not real product names
-      const sanitizeProductName = (name: string): string =>
-        /^Variant\s+\S+$/i.test((name || '').trim()) ? '' : (name || '');
-
       console.log(`=== B2B Product Search ===`);
       console.log(`Query: ${query}`);
       console.log(`Company ID: ${companyId}`);
@@ -11392,7 +11388,9 @@ Date Calculation Details:
             console.log(`[resolveProductName] Using local DB name "${real.name}" for SKU ${sku}`);
             return real.name;
           }
-        } catch (_) {}
+        } catch (dbErr) {
+          console.warn(`[resolveProductName] DB lookup failed for SKU ${sku}:`, dbErr);
+        }
         // BC fallback: catalog/variants?sku → product_id → catalog/products/{id}
         try {
           const vRes = await fetch(
@@ -11417,7 +11415,9 @@ Date Calculation Details:
               }
             }
           }
-        } catch (_) {}
+        } catch (bcErr) {
+          console.warn(`[resolveProductName] BC variant/product lookup failed for SKU ${sku}:`, bcErr);
+        }
         // Last resort: use the SKU itself so the card is never blank
         console.log(`[resolveProductName] No real name found for SKU ${sku} — displaying SKU`);
         return sku;
