@@ -179,6 +179,41 @@ import { db } from "./db";
 import { eq, desc, or, ilike, sql, and, gte, lte, lt, inArray, ne, exists, isNotNull, isNull, not } from "drizzle-orm";
 import type { FulfillmentItem, OrderItem } from "@shared/schema";
 
+export interface SkuOrderDetail {
+  orderId: string;
+  logId: number;
+  timestamp: Date;
+  customerName: string;
+  items: Array<{
+    sku: string;
+    name: string;
+    expectedQty: number;
+    fulfilledQty: number;
+    remainingQty: number;
+    progress: number;
+    manualOrderFlag: string | null;
+  }>;
+  totalItems: number;
+  completedItems: number;
+}
+
+export interface SkuSummaryRow {
+  sku: string;
+  productName: string;
+  quantity: number;
+  orderIds: string[];
+  binPickingNumber: string | null;
+  manualOrderFlag: 'needs-ordering' | 'ordered' | 'dropship' | 'mixed' | null;
+  hasManualOrderFlag: boolean;
+  flagCounts: {
+    'needs-ordering': number;
+    'ordered': number;
+    'dropship': number;
+    'none': number;
+  };
+  bcStatuses: string[];
+}
+
 export interface PartialOrderRow {
   id: number;
   orderId: string;
@@ -614,6 +649,19 @@ export interface IStorage {
     skuOrderIds?: string[];
     b2bOrderIds?: string[];
   }): Promise<{ data: PartialOrderRow[]; total: number }>;
+
+  // Server-side SKU aggregation for Partial SKU Summary page
+  getSkuSummary(params: {
+    dateStart: Date;
+    dateEnd: Date;
+  }): Promise<SkuSummaryRow[]>;
+
+  // Per-SKU order details for the orders modal
+  getSkuOrderDetails(params: {
+    sku: string;
+    dateStart: Date;
+    dateEnd: Date;
+  }): Promise<SkuOrderDetail[]>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -4401,6 +4449,250 @@ export class DatabaseStorage implements IStorage {
     }));
 
     return { data, total };
+  }
+
+  async getSkuSummary(params: {
+    dateStart: Date;
+    dateEnd: Date;
+  }): Promise<SkuSummaryRow[]> {
+    const { dateStart, dateEnd } = params;
+
+    // Query: for each order whose latest fulfillment log is partial/incomplete/new,
+    // explode the order items and the log items to compute remaining quantity per SKU.
+    // Only include orders created within the date range with a valid order status.
+    const query = sql`
+      WITH latest_logs AS (
+        SELECT DISTINCT ON (order_id)
+          order_id, status, items AS log_items
+        FROM fulfillment_logs
+        ORDER BY order_id, timestamp DESC
+      ),
+      active_orders AS (
+        SELECT
+          ll.order_id,
+          ll.status       AS log_status,
+          ll.log_items,
+          o.created_at,
+          o.order_status,
+          o.shipping_method,
+          o.items         AS order_items
+        FROM latest_logs ll
+        JOIN orders o ON o.bigcommerce_order_id = ll.order_id
+        WHERE ll.status IN ('partial', 'incomplete', 'new')
+          AND o.created_at >= ${dateStart}
+          AND o.created_at <= ${dateEnd}
+          AND o.order_status IS NOT NULL
+          AND o.order_status != ''
+          AND NOT (
+            o.order_status ILIKE 'Shipped'
+            AND o.shipping_method ~* 'geat.?2.?go'
+          )
+      ),
+      order_items_expanded AS (
+        SELECT
+          ao.order_id,
+          ao.order_status,
+          oi->>'sku'       AS sku,
+          oi->>'name'      AS product_name,
+          (oi->>'quantity')::numeric AS expected_qty,
+          COALESCE(
+            (
+              SELECT
+                COALESCE((li->>'scanned')::numeric, 0)
+                + COALESCE((li->>'manual')::numeric, 0)
+              FROM jsonb_array_elements(ao.log_items::jsonb) li
+              WHERE li->>'sku' = oi->>'sku'
+              LIMIT 1
+            ),
+            0
+          ) AS fulfilled_qty,
+          COALESCE(
+            (
+              SELECT li->>'manualOrderFlag'
+              FROM jsonb_array_elements(ao.log_items::jsonb) li
+              WHERE li->>'sku' = oi->>'sku'
+              LIMIT 1
+            ),
+            NULL
+          ) AS manual_order_flag,
+          NULL::text AS bin_picking_number
+        FROM active_orders ao,
+             jsonb_array_elements(ao.order_items::jsonb) AS oi
+        WHERE oi->>'sku' IS NOT NULL AND oi->>'sku' != ''
+      ),
+      remaining AS (
+        SELECT *,
+          GREATEST(0, expected_qty - fulfilled_qty) AS remaining_qty
+        FROM order_items_expanded
+      ),
+      sku_agg AS (
+        SELECT
+          sku,
+          MAX(product_name) AS product_name,
+          SUM(remaining_qty) AS quantity,
+          array_agg(DISTINCT order_id) AS order_ids,
+          array_agg(DISTINCT order_status) FILTER (WHERE order_status IS NOT NULL) AS bc_statuses,
+          COUNT(*) FILTER (WHERE manual_order_flag = 'needs-ordering') AS flag_needs_ordering,
+          COUNT(*) FILTER (WHERE manual_order_flag = 'ordered') AS flag_ordered,
+          COUNT(*) FILTER (WHERE manual_order_flag = 'dropship') AS flag_dropship,
+          COUNT(*) FILTER (WHERE manual_order_flag IS NULL OR manual_order_flag NOT IN ('needs-ordering','ordered','dropship')) AS flag_none
+        FROM remaining
+        WHERE remaining_qty > 0
+        GROUP BY sku
+      )
+      SELECT
+        s.sku,
+        s.product_name,
+        s.quantity,
+        s.order_ids,
+        s.bc_statuses,
+        s.flag_needs_ordering,
+        s.flag_ordered,
+        s.flag_dropship,
+        s.flag_none,
+        p.bin_picking_number
+      FROM sku_agg s
+      LEFT JOIN products p ON p.sku = s.sku
+      ORDER BY s.quantity DESC
+    `;
+
+    const result = await db.execute(query);
+    const rows = (result as { rows: Record<string, unknown>[] }).rows ?? (result as unknown as Record<string, unknown>[]);
+
+    return rows.map((row: Record<string, unknown>) => {
+      const flagNeedsOrdering = Number(row.flag_needs_ordering ?? 0);
+      const flagOrdered = Number(row.flag_ordered ?? 0);
+      const flagDropship = Number(row.flag_dropship ?? 0);
+      const flagNone = Number(row.flag_none ?? 0);
+
+      const activeFlags = [
+        flagNeedsOrdering > 0 ? 'needs-ordering' : null,
+        flagOrdered > 0 ? 'ordered' : null,
+        flagDropship > 0 ? 'dropship' : null,
+      ].filter(Boolean);
+
+      let manualOrderFlag: SkuSummaryRow['manualOrderFlag'] = null;
+      if (activeFlags.length > 1) {
+        manualOrderFlag = 'mixed';
+      } else if (flagNeedsOrdering > 0) {
+        manualOrderFlag = 'needs-ordering';
+      } else if (flagOrdered > 0) {
+        manualOrderFlag = 'ordered';
+      } else if (flagDropship > 0) {
+        manualOrderFlag = 'dropship';
+      }
+
+      const hasManualOrderFlag = manualOrderFlag !== null;
+
+      const orderIdsRaw = row.order_ids;
+      const orderIds: string[] = Array.isArray(orderIdsRaw) ? orderIdsRaw.map(String) : [];
+
+      const bcStatusesRaw = row.bc_statuses;
+      const bcStatuses: string[] = Array.isArray(bcStatusesRaw) ? bcStatusesRaw.filter(Boolean).map(String) : [];
+
+      return {
+        sku: row.sku as string,
+        productName: (row.product_name as string | null) ?? `Unknown Product (${row.sku})`,
+        quantity: Number(row.quantity ?? 0),
+        orderIds,
+        binPickingNumber: (row.bin_picking_number as string | null) ?? null,
+        manualOrderFlag,
+        hasManualOrderFlag,
+        flagCounts: {
+          'needs-ordering': flagNeedsOrdering,
+          'ordered': flagOrdered,
+          'dropship': flagDropship,
+          'none': flagNone,
+        },
+        bcStatuses,
+      } satisfies SkuSummaryRow;
+    });
+  }
+
+  async getSkuOrderDetails(params: {
+    sku: string;
+    dateStart: Date;
+    dateEnd: Date;
+  }): Promise<SkuOrderDetail[]> {
+    const { sku, dateStart, dateEnd } = params;
+
+    const query = sql`
+      WITH latest_logs AS (
+        SELECT DISTINCT ON (order_id)
+          id, order_id, status, timestamp, items AS log_items, completed_by
+        FROM fulfillment_logs
+        ORDER BY order_id, timestamp DESC
+      )
+      SELECT
+        ll.id AS log_id,
+        ll.order_id,
+        ll.timestamp,
+        ll.log_items,
+        o.customer_name,
+        o.items AS order_items
+      FROM latest_logs ll
+      JOIN orders o ON o.bigcommerce_order_id = ll.order_id
+      WHERE ll.status IN ('partial', 'incomplete', 'new')
+        AND o.created_at >= ${dateStart}
+        AND o.created_at <= ${dateEnd}
+        AND o.order_status IS NOT NULL
+        AND o.order_status != ''
+        AND NOT (
+          o.order_status ILIKE 'Shipped'
+          AND o.shipping_method ~* 'geat.?2.?go'
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM jsonb_array_elements(o.items::jsonb) oi
+          WHERE oi->>'sku' = ${sku}
+        )
+      ORDER BY ll.timestamp DESC
+    `;
+
+    const result = await db.execute(query);
+    const rows = (result as { rows: Record<string, unknown>[] }).rows ?? (result as unknown as Record<string, unknown>[]);
+
+    return rows.map((row: Record<string, unknown>) => {
+      const orderItemsRaw = typeof row.order_items === 'string'
+        ? JSON.parse(row.order_items)
+        : (row.order_items ?? []) as any[];
+      const logItemsRaw = typeof row.log_items === 'string'
+        ? JSON.parse(row.log_items)
+        : (row.log_items ?? []) as any[];
+
+      const items = (Array.isArray(orderItemsRaw) ? orderItemsRaw : []).map((oi: any) => {
+        const expectedQty = Number(oi.quantity ?? 0);
+        const logItem = Array.isArray(logItemsRaw)
+          ? logItemsRaw.find((li: any) => li.sku === oi.sku)
+          : null;
+        const fulfilledQty = logItem
+          ? (Number(logItem.scanned ?? 0) + Number(logItem.manual ?? 0))
+          : 0;
+        const remainingQty = Math.max(0, expectedQty - fulfilledQty);
+        return {
+          sku: oi.sku as string,
+          name: (oi.name as string) ?? '',
+          expectedQty,
+          fulfilledQty,
+          remainingQty,
+          progress: expectedQty > 0 ? (fulfilledQty / expectedQty) * 100 : 0,
+          manualOrderFlag: logItem?.manualOrderFlag ?? null,
+        };
+      });
+
+      const totalItems = items.length;
+      const completedItems = items.filter(i => i.remainingQty === 0).length;
+
+      return {
+        orderId: row.order_id as string,
+        logId: row.log_id as number,
+        timestamp: row.timestamp as Date,
+        customerName: (row.customer_name as string | null) ?? 'Unknown Customer',
+        items,
+        totalItems,
+        completedItems,
+      } satisfies SkuOrderDetail;
+    });
   }
 }
 

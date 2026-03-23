@@ -1608,11 +1608,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const statuses: Record<string, string> = {};
-      
-      // Fetch status for each order with rate limiting
-      for (const orderId of limitedOrderIds) {
+      const baseUrl = apiPath.replace('/v3/', '/v2/');
+
+      // Fetch BC statuses in parallel with a concurrency limit of 5
+      const CONCURRENCY = 5;
+      const fetchOne = async (orderId: string) => {
         try {
-          const response = await fetch(`${apiPath.replace('/v3/', '/v2/')}orders/${orderId}`, {
+          const response = await fetch(`${baseUrl}orders/${orderId}`, {
             headers: {
               'X-Auth-Client': clientId,
               'X-Auth-Token': accessToken,
@@ -1620,17 +1622,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
               'Accept': 'application/json'
             }
           });
-
           if (response.ok) {
             const orderData = await response.json();
             statuses[orderId] = orderData.status;
           }
-          
-          // Small delay to avoid rate limiting
-          await new Promise(resolve => setTimeout(resolve, 50));
         } catch (error) {
           console.error(`Failed to fetch BC status for order ${orderId}:`, error);
         }
+      };
+
+      for (let i = 0; i < limitedOrderIds.length; i += CONCURRENCY) {
+        const batch = limitedOrderIds.slice(i, i + CONCURRENCY);
+        await Promise.all(batch.map(fetchOne));
       }
 
       res.json({ statuses });
@@ -2094,6 +2097,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error('Error fetching partial orders:', error);
       res.status(500).json({ message: "Failed to fetch partial orders" });
+    }
+  });
+
+  // Server-side SKU aggregation for Partial SKU Summary page
+  app.get("/api/partial-orders/sku-summary", isAuthenticated, async (req, res) => {
+    try {
+      const { dateStart, dateEnd } = req.query as Record<string, string>;
+
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const parsedDateStart = dateStart ? new Date(dateStart) : thirtyDaysAgo;
+      const parsedDateEnd = dateEnd ? new Date(dateEnd) : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+
+      if (isNaN(parsedDateStart.getTime()) || isNaN(parsedDateEnd.getTime())) {
+        return res.status(400).json({ message: "Invalid dateStart or dateEnd parameter" });
+      }
+
+      const rows = await storage.getSkuSummary({
+        dateStart: parsedDateStart,
+        dateEnd: parsedDateEnd,
+      });
+
+      res.json(rows);
+    } catch (error) {
+      console.error('Error fetching SKU summary:', error);
+      res.status(500).json({ message: "Failed to fetch SKU summary" });
+    }
+  });
+
+  // Per-SKU order details for the orders modal in Partial SKU Summary
+  app.get("/api/partial-orders/sku-orders/:sku", isAuthenticated, async (req, res) => {
+    try {
+      const { sku } = req.params;
+      const { dateStart, dateEnd } = req.query as Record<string, string>;
+
+      const today = new Date();
+      const thirtyDaysAgo = new Date(today);
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+
+      const parsedDateStart = dateStart ? new Date(dateStart) : thirtyDaysAgo;
+      const parsedDateEnd = dateEnd ? new Date(dateEnd) : new Date(today.getFullYear(), today.getMonth(), today.getDate(), 23, 59, 59, 999);
+
+      if (isNaN(parsedDateStart.getTime()) || isNaN(parsedDateEnd.getTime())) {
+        return res.status(400).json({ message: "Invalid dateStart or dateEnd parameter" });
+      }
+
+      const orderDetails = await storage.getSkuOrderDetails({ sku, dateStart: parsedDateStart, dateEnd: parsedDateEnd });
+      res.json(orderDetails);
+    } catch (error) {
+      console.error('Error fetching SKU order details:', error);
+      res.status(500).json({ message: "Failed to fetch SKU order details" });
     }
   });
 

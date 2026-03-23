@@ -14,8 +14,7 @@ import { useToast } from "@/hooks/use-toast";
 import { format, subDays, startOfDay, endOfDay, startOfWeek, endOfWeek, startOfYesterday, endOfYesterday } from "date-fns";
 import MobileHeader from "@/components/mobile-header";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { Eye, Package, Search, Download, Settings, ChevronDown } from "lucide-react";
-import type { FulfillmentLog, Order } from "@shared/schema";
+import { Eye, Package, Search, Download, ChevronDown } from "lucide-react";
 import { exportSkuSummaryToCSV, getSupplierFromBinPickingNumber } from "@/utils/supplier-mapping";
 import { apiRequest } from "@/lib/queryClient";
 
@@ -120,19 +119,11 @@ export default function PartialSkuSummary() {
   const [searchTerm, setSearchTerm] = useState<string>('');
   const [binPickingNumbers, setBinPickingNumbers] = useState<Record<string, string>>({});
   const [manualOrderFilter, setManualOrderFilter] = useState<ManualOrderFilter>('all');
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [selectedSkus, setSelectedSkus] = useState<Set<string>>(new Set());
   const [isAllSelected, setIsAllSelected] = useState(false);
   const [supplierFilter, setSupplierFilter] = useState<string>('all');
   const [binPickingFilter, setBinPickingFilter] = useState<string>('');
   const [bcStatusFilter, setBcStatusFilter] = useState<string>('all');
-
-  const { data: fulfillmentLogsRaw, isLoading: logsLoading, error: logsError, refetch: refetchLogs } = useQuery<FulfillmentLog[]>({
-    queryKey: ["/api/fulfillment-logs/partial"],  // Use the dedicated partial endpoint that gets ALL logs
-    staleTime: 0, // Force fresh data
-    gcTime: 0, // Don't cache
-    retry: 3, // Retry on failure
-  });
 
   // Bulk manual order flag update mutation
   const bulkUpdateMutation = useMutation({
@@ -142,33 +133,10 @@ export default function PartialSkuSummary() {
       });
     },
     onSuccess: async (_, variables) => {
-      console.log(`🔄 BULK UPDATE SUCCESS - Updated ${variables.updates.length} SKUs`);
-      
-      // Clear selection
       setSelectedSkus(new Set());
       setIsAllSelected(false);
-      
-      // Immediately invalidate all related queries
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/orders"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/products/batch-lookup"] }),
-      ]);
-      
-      // Force immediate refetch with proper error handling
-      try {
-        await Promise.all([
-          queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
-          queryClient.refetchQueries({ queryKey: ["/api/orders"] }),
-        ]);
-        console.log('✅ Bulk data refresh completed successfully');
-      } catch (error) {
-        console.error('❌ Error during bulk data refresh:', error);
-      }
-      
-      // Trigger a manual refresh of the SKU summary calculation
-      setRefreshTrigger(prev => prev + 1);
-      
+      await queryClient.invalidateQueries({ queryKey: ["/api/partial-orders/sku-summary"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/partial-orders/sku-orders"] });
       toast({
         title: "Bulk Update Complete", 
         description: `Successfully updated ${variables.updates.length} SKU(s). Data refreshed automatically.`,
@@ -192,31 +160,8 @@ export default function PartialSkuSummary() {
       });
     },
     onSuccess: async () => {
-      console.log('🔄 FLAG UPDATE SUCCESS - Starting comprehensive data refresh...');
-      
-      // Immediately invalidate all related queries
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/orders"] }),
-        queryClient.invalidateQueries({ queryKey: ["/api/products/batch-lookup"] }),
-      ]);
-      
-      console.log('✅ All queries invalidated, forcing immediate refetch...');
-      
-      // Force immediate refetch with proper error handling
-      try {
-        await Promise.all([
-          queryClient.refetchQueries({ queryKey: ["/api/fulfillment-logs/partial"] }),
-          queryClient.refetchQueries({ queryKey: ["/api/orders"] }),
-        ]);
-        console.log('✅ Data refresh completed successfully');
-      } catch (error) {
-        console.error('❌ Error during data refresh:', error);
-      }
-      
-      // Trigger a manual refresh of the SKU summary calculation
-      setRefreshTrigger(prev => prev + 1);
-      
+      await queryClient.invalidateQueries({ queryKey: ["/api/partial-orders/sku-summary"] });
+      await queryClient.invalidateQueries({ queryKey: ["/api/partial-orders/sku-orders"] });
       toast({
         title: "Status Updated", 
         description: "Manual order flag updated. Data refreshed automatically.",
@@ -230,159 +175,6 @@ export default function PartialSkuSummary() {
         variant: "destructive",
       });
     }
-  });
-
-  const { data: ordersRaw, isLoading: ordersLoading, error: ordersError, refetch: refetchOrders } = useQuery<Order[]>({
-    queryKey: ["/api/orders"],
-    staleTime: 0, // Force fresh data
-    gcTime: 0, // Don't cache
-    retry: 3, // Retry on failure
-  });
-
-  // Ensure we have arrays even if data is null/undefined
-  const fulfillmentLogs = fulfillmentLogsRaw || [];
-  const orders = ordersRaw || [];
-
-  // Log data fetching status
-  console.log('=== PARTIAL SKU SUMMARY DATA FETCH ===');
-  console.log('Fulfillment logs loading:', logsLoading, 'Error:', logsError);
-  console.log('Fulfillment logs raw data:', fulfillmentLogsRaw);
-  console.log('Fulfillment logs is null?', fulfillmentLogsRaw === null);
-  console.log('Fulfillment logs is undefined?', fulfillmentLogsRaw === undefined);
-  console.log('Fulfillment logs count:', fulfillmentLogs.length);
-  console.log('Orders loading:', ordersLoading, 'Error:', ordersError);
-  console.log('Orders raw data:', ordersRaw);
-  console.log('Orders is null?', ordersRaw === null);
-  console.log('Orders is undefined?', ordersRaw === undefined);
-  console.log('Orders count:', orders.length);
-  console.log('=====================================');
-  
-  // Check for authentication issues
-  useEffect(() => {
-    if (!logsLoading && fulfillmentLogsRaw === null) {
-      console.error('Authentication issue detected - fulfillment logs returned null');
-      console.log('Attempting to refetch logs...');
-      setTimeout(() => {
-        refetchLogs?.();
-      }, 1000);
-    }
-    if (!ordersLoading && ordersRaw === null) {
-      console.error('Authentication issue detected - orders returned null');
-      console.log('Attempting to refetch orders...');
-      setTimeout(() => {
-        refetchOrders?.();
-      }, 1000);
-    }
-  }, [logsLoading, ordersLoading, fulfillmentLogsRaw, ordersRaw]);
-
-  // Log raw data to check what's being received
-  if (!logsLoading && !ordersLoading) {
-    console.log('Data loaded - Logs:', fulfillmentLogs?.length, 'Orders:', orders?.length);
-    if (fulfillmentLogs?.length > 0) {
-      console.log('Sample log:', fulfillmentLogs[0]);
-    }
-    if (orders?.length > 0) {
-      console.log('Sample order:', orders[0]);
-    }
-  }
-  
-  // Log sample of orders to check structure
-  if (orders.length > 0 && !ordersLoading) {
-    console.log('Sample order structure:', orders[0]);
-    console.log('Orders with items:', orders.filter(o => o.items && o.items.length > 0).length);
-  }
-
-  // Fetch orders containing the selected SKU
-  const { data: skuOrders = [], isLoading: skuOrdersLoading } = useQuery({
-    queryKey: ["/api/orders/by-sku", selectedSku, dateRange],
-    queryFn: async () => {
-      if (!selectedSku) return [];
-      
-      const { start, end } = getDateRangeBounds(dateRange);
-      
-      // First, get the most recent log for each order (regardless of status)
-      const latestLogsByOrder = fulfillmentLogs.reduce((acc, log) => {
-        const existingLogIndex = acc.findIndex(item => item.orderId === log.orderId);
-        if (existingLogIndex === -1) {
-          acc.push(log);
-        } else if (new Date(log.timestamp) > new Date(acc[existingLogIndex].timestamp)) {
-          acc[existingLogIndex] = log;
-        }
-        return acc;
-      }, [] as FulfillmentLog[]);
-
-      // Filter to only include orders where the most recent log is 'partial' or 'incomplete'
-      // AND the order falls within the date range
-      const latestPartialLogs = latestLogsByOrder.filter(log => {
-        // Only include orders with 'partial' or 'incomplete' as their most recent status
-        if (log.status !== 'partial' && log.status !== 'incomplete' && log.status !== 'new') return false;
-        
-        // Use order creation date for date range filtering, not log timestamp
-        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-        const orderDate = orderData?.createdAt ? new Date(orderData.createdAt) : new Date(log.timestamp);
-        if (orderDate < start || orderDate > end) return false;
-        
-        // Exclude cancelled orders (orders with empty/null orderStatus)
-        if (!orderData?.orderStatus || orderData.orderStatus.trim() === '') {
-          return false;
-        }
-        
-        return true;
-      });
-
-      // Find orders that contain the selected SKU with consistent string matching
-      const ordersWithSku = latestPartialLogs.filter(log => {
-        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-        if (!orderData || !orderData.items) return false;
-        
-        return orderData.items.some((item: any) => item.sku === selectedSku);
-      });
-
-      // Get order details with SKU information
-      const orderDetails = ordersWithSku.map(log => {
-        const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-        if (!orderData) return null;
-
-        const orderItems = orderData.items.map((item: any) => {
-          const expectedQty = item.quantity;
-          
-          // Find how much was already fulfilled from the log
-          let fulfilledQty = 0;
-          let manualOrderFlag = null;
-          if (log.items && Array.isArray(log.items)) {
-            const logItem = log.items.find((logItem: any) => logItem.sku === item.sku);
-            if (logItem) {
-              fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
-              manualOrderFlag = logItem.manualOrderFlag || null;
-            }
-          }
-
-          const remainingQty = Math.max(0, expectedQty - fulfilledQty);
-          
-          return {
-            ...item,
-            expectedQty,
-            fulfilledQty,
-            remainingQty,
-            progress: expectedQty > 0 ? (fulfilledQty / expectedQty) * 100 : 0,
-            manualOrderFlag
-          };
-        });
-
-        return {
-          orderId: log.orderId,
-          logId: log.id, // Include the fulfillment log ID for API calls
-          timestamp: log.timestamp,
-          items: orderItems,
-          customerName: orderData.customerName || 'Unknown Customer',
-          totalItems: orderItems.length,
-          completedItems: orderItems.filter(item => item.remainingQty === 0).length
-        };
-      }).filter(Boolean);
-
-      return orderDetails;
-    },
-    enabled: !!selectedSku && fulfillmentLogs.length > 0 && orders.length > 0,
   });
 
   // Get date range bounds
@@ -423,444 +215,99 @@ export default function PartialSkuSummary() {
     }
   };
 
+  const { start: dateStart, end: dateEnd } = getDateRangeBounds(dateRange);
 
-
-  // Calculate SKU summary from partial orders
-  const skuSummary = useMemo((): SkuSummaryResult => {
-    console.log('=== RECALCULATING SKU SUMMARY ===');
-    const { start, end } = getDateRangeBounds(dateRange);
-    
-    console.log(`Date range: ${start.toISOString()} to ${end.toISOString()}`);
-    console.log(`Total fulfillment logs: ${fulfillmentLogs.length}`);
-    console.log(`Total orders: ${orders.length}`);
-    
-    if (fulfillmentLogs.length === 0 || orders.length === 0) {
-      console.log('No data available yet');
-      return { items: [], orderCount: 0 };
-    }
-    
-    console.log('Starting SKU calculation - data is available');
-    
-    // First, get the most recent log for each order regardless of date
-    const mostRecentLogs = fulfillmentLogs.reduce((acc, log) => {
-      const existingLog = acc[log.orderId];
-      if (!existingLog || new Date(log.timestamp) > new Date(existingLog.timestamp)) {
-        acc[log.orderId] = log;
-      }
-      return acc;
-    }, {} as Record<string, FulfillmentLog>);
-
-    const isGeat2Go = (method: string) => /geat.?2.?go/i.test(method || '');
-
-    // Filter for orders that are CURRENTLY partial or incomplete (exclude refunded orders)
-    const currentPartialOrders = Object.values(mostRecentLogs).filter(log => {
-      if (log.status !== 'partial' && log.status !== 'incomplete' && log.status !== 'new') return false;
-
-      // Belt-and-suspenders: exclude geat2go orders that BC has already marked as Shipped
-      const orderData = orders.find(o => String(o.bigcommerceOrderId) === String(log.orderId));
-      if (orderData && isGeat2Go(orderData.shippingMethod || '') &&
-          orderData.orderStatus?.toLowerCase() === 'shipped') {
-        return false;
-      }
-
-      return true;
-    });
-
-    console.log(`Total orders currently partial/incomplete/new: ${currentPartialOrders.length}`);
-
-    // Filter by order creation date (not by log timestamp) for accuracy
-    const latestPartialLogs = currentPartialOrders.filter(log => {
-      // Ensure consistent string comparison for order matching
-      const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-      
-      // Only include orders that have valid creation dates within range
-      if (!orderData?.createdAt) {
-        console.log(`Warning: No creation date for order ${log.orderId}, excluding from results`);
-        return false;
-      }
-      
-      // Exclude cancelled orders (orders with empty/null orderStatus typically means cancelled)
-      if (!orderData.orderStatus || orderData.orderStatus.trim() === '') {
-        console.log(`Excluding order ${log.orderId} - no order status (likely cancelled)`);
-        return false;
-      }
-      
-      const orderDate = new Date(orderData.createdAt);
-      return orderDate >= start && orderDate <= end;
-    });
-
-    console.log(`Partial orders in date range: ${latestPartialLogs.length}`);
-    
-    // Track unique orders that will have items displayed
-    const ordersWithItems = new Set<string>();
-
-    // Aggregate quantities by SKU
-    const skuMap = new Map<string, SkuSummaryItem>();
-    let totalMissingItems = 0;
-    let ordersWithMissingItems = 0;
-
-    // Debug: Log total orders to process
-    console.log(`Processing ${latestPartialLogs.length} partial orders for SKU summary`);
-    console.log('Sample partial logs:', latestPartialLogs.slice(0, 3));
-    console.log('Sample orders:', orders.slice(0, 3));
-    
-    // Check how many orders have order data with consistent matching
-    const ordersWithData = latestPartialLogs.filter(log => {
-      const orderData = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-      return orderData && orderData.items;
-    });
-    console.log(`Orders with data: ${ordersWithData.length}`);
-    
-    // Sample some order IDs for debugging
-    const sampleOrderIds = latestPartialLogs.slice(0, 5).map(log => log.orderId);
-    console.log(`Sample order IDs:`, sampleOrderIds);
-    
-    // Check if orders are stored as strings vs numbers
-    if (latestPartialLogs.length > 0 && orders.length > 0) {
-      const firstLogOrderId = latestPartialLogs[0].orderId;
-      const firstOrderBigCommerceId = orders[0].bigcommerceOrderId;
-      console.log(`First log orderId type: ${typeof firstLogOrderId}, value: ${firstLogOrderId}`);
-      console.log(`First order bigcommerceOrderId type: ${typeof firstOrderBigCommerceId}, value: ${firstOrderBigCommerceId}`);
-      
-      // Try finding with type conversion
-      const foundWithString = orders.find(o => o.bigcommerceOrderId === String(firstLogOrderId));
-      const foundWithNumber = orders.find(o => Number(o.bigcommerceOrderId) === Number(firstLogOrderId));
-      console.log(`Found with string match: ${foundWithString ? 'YES' : 'NO'}`);
-      console.log(`Found with number match: ${foundWithNumber ? 'YES' : 'NO'}`);
-    }
-    
-    latestPartialLogs.forEach((log, index) => {
-      // Ensure consistent string comparison for order IDs
-      const orderData = orders.find(order => 
-        String(order.bigcommerceOrderId) === String(log.orderId)
-      );
-      
-      if (!orderData || !orderData.items) {
-        if (index < 5) {
-          console.log(`No order data found for order ${log.orderId} (type: ${typeof log.orderId})`);
-          const orderExists = orders.some(o => 
-            String(o.bigcommerceOrderId) === String(log.orderId)
-          );
-          console.log(`Order ${log.orderId} exists in orders: ${orderExists}`);
-        }
-        return;
-      }
-
-      // Log first few orders for debugging
-      if (index < 3) {
-        console.log(`Processing order ${log.orderId}:`, {
-          status: log.status,
-          itemCount: orderData.items.length,
-          logItems: log.items ? log.items.length : 0,
-          firstItem: orderData.items[0]
-        });
-      }
-
-      let orderHasMissingItems = false;
-
-      // Calculate what's still needed for this order
-      orderData.items.forEach((orderItem: any) => {
-        const sku = orderItem.sku;
-        const expectedQty = orderItem.quantity;
-        
-        // Find how much was already fulfilled from the log
-        let fulfilledQty = 0;
-        let manualOrderFlag = null; // Initialize here
-        
-        // For partial/incomplete orders, if log.items exists, check it
-        // If an item is not in log.items at all, it means it hasn't been scanned
-        if (log.items && Array.isArray(log.items)) {
-          const logItem = log.items.find((item: any) => item.sku === sku);
-          if (logItem) {
-            fulfilledQty = (logItem.scanned || 0) + (logItem.manual || 0);
-            // Get the manual order flag from the log item
-            manualOrderFlag = logItem.manualOrderFlag || null;
-          }
-          // If the item is not in the log at all, fulfilledQty remains 0
-        }
-        
-        // For incomplete orders without items array, nothing has been fulfilled
-        const remainingQty = Math.max(0, expectedQty - fulfilledQty);
-        
-        // Log details for first few items and flag updates
-        if (index < 3 && orderData.items.indexOf(orderItem) < 2) {
-          console.log(`  Item ${sku}: expected=${expectedQty}, fulfilled=${fulfilledQty}, remaining=${remainingQty}, manualOrderFlag=${manualOrderFlag}`);
-        }
-        
-        // Debug flag updates for specific SKUs and orders
-        if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-          console.log(`DEBUG - ${sku} in order ${log.orderId}: manualOrderFlag=${manualOrderFlag}, logItem:`, log.items?.find((item: any) => item.sku === sku));
-        }
-        
-        if (remainingQty > 0) {
-          orderHasMissingItems = true;
-          totalMissingItems += remainingQty;
-          const existing = skuMap.get(sku);
-          
-          if (existing) {
-            existing.quantity += remainingQty;
-            // Use Set to prevent duplicate order IDs
-            if (!existing.orderIds.includes(log.orderId)) {
-              existing.orderIds.push(log.orderId);
-            }
-            
-            // Aggregate BC statuses
-            {
-              const orderDataForBc = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-              const bcStatus = orderDataForBc?.orderStatus;
-              if (bcStatus && !existing.bcStatuses) {
-                existing.bcStatuses = [bcStatus];
-              } else if (bcStatus && existing.bcStatuses && !existing.bcStatuses.includes(bcStatus)) {
-                existing.bcStatuses.push(bcStatus);
-              }
-            }
-            
-            // Track flag counts for proper aggregation - only count each order once per SKU
-            if (!existing.flagCounts) {
-              existing.flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
-            }
-            if (!existing.processedOrderFlags) {
-              existing.processedOrderFlags = new Map();
-            }
-            
-            // Only count this order's flag if we haven't already processed it for this SKU
-            if (!existing.processedOrderFlags.has(log.orderId)) {
-              // Debug flag tracking for specific SKUs and orders
-              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-                console.log(`AGGREGATION DEBUG - Adding ${sku} from order ${log.orderId}: flag=${manualOrderFlag}, existing counts:`, existing.flagCounts);
-              }
-              
-              if (manualOrderFlag === 'needs-ordering') {
-                existing.flagCounts['needs-ordering']++;
-              } else if (manualOrderFlag === 'ordered') {
-                existing.flagCounts['ordered']++;
-              } else if (manualOrderFlag === 'dropship') {
-                existing.flagCounts['dropship']++;
-                // Debug unexpected dropship flags
-                console.log(`🚨 DROPSHIP FLAG FOUND - SKU: ${sku}, Order: ${log.orderId}, ManualOrderFlag: ${manualOrderFlag}`);
-              } else {
-                existing.flagCounts['none']++;
-              }
-              
-              // Mark this order as processed for this SKU
-              existing.processedOrderFlags.set(log.orderId, manualOrderFlag);
-              
-              // Debug updated counts
-              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-                console.log(`AGGREGATION DEBUG - Updated counts for ${sku}:`, existing.flagCounts);
-              }
-            } else {
-              // Debug for specific SKUs when skipping already processed orders
-              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-                console.log(`AGGREGATION DEBUG - Skipping already processed order ${log.orderId} for ${sku}`);
-              }
-            }
-            
-            // Determine the aggregated flag status
-            if (existing.flagCounts) {
-              const totalFlags = existing.flagCounts['needs-ordering'] + existing.flagCounts['ordered'] + existing.flagCounts['dropship'] + existing.flagCounts['none'];
-              
-              // Debug aggregation logic
-              if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-                console.log(`AGGREGATION LOGIC - ${sku}: counts=`, existing.flagCounts, `orderId=${log.orderId}`);
-              }
-              
-              // Check for mixed flags (multiple different flag types)
-              const flagTypes = ['needs-ordering', 'ordered', 'dropship'] as const;
-              const activeFlagTypes = flagTypes.filter(type => existing.flagCounts![type] > 0);
-              
-              if (activeFlagTypes.length > 1) {
-                existing.manualOrderFlag = 'mixed';
-                existing.hasManualOrderFlag = true;
-              } else if (existing.flagCounts['needs-ordering'] > 0) {
-                existing.manualOrderFlag = 'needs-ordering';
-                existing.hasManualOrderFlag = true;
-              } else if (existing.flagCounts['ordered'] > 0) {
-                existing.manualOrderFlag = 'ordered';
-                existing.hasManualOrderFlag = true;
-              } else if (existing.flagCounts['dropship'] > 0) {
-                existing.manualOrderFlag = 'dropship';
-                existing.hasManualOrderFlag = true;
-                // Debug when dropship status is assigned
-                if (log.orderId === '477990' || log.orderId === '476363') {
-                  console.log(`🚨 ASSIGNING DROPSHIP STATUS - SKU: ${sku}, Order: ${log.orderId}, DropshipCount: ${existing.flagCounts['dropship']}`);
-                }
-              } else {
-                existing.manualOrderFlag = null;
-                existing.hasManualOrderFlag = false;
-              }
-            }
-            
-            // Debug final result
-            if (sku === 'RM-6085-GN' || sku === '78052-15' || log.orderId === '477990' || log.orderId === '476363') {
-              console.log(`AGGREGATION RESULT - ${sku}: final flag=${existing.manualOrderFlag}, hasFlag=${existing.hasManualOrderFlag}, orderId=${log.orderId}`);
-            }
-          } else {
-            const flagCounts = { 'needs-ordering': 0, 'ordered': 0, 'dropship': 0, 'none': 0 };
-            const processedOrderFlags = new Map();
-            
-            if (manualOrderFlag === 'needs-ordering') {
-              flagCounts['needs-ordering'] = 1;
-            } else if (manualOrderFlag === 'ordered') {
-              flagCounts['ordered'] = 1;
-            } else if (manualOrderFlag === 'dropship') {
-              flagCounts['dropship'] = 1;
-              // Debug unexpected dropship flags
-              console.log(`🚨 DROPSHIP FLAG FOUND (NEW SKU) - SKU: ${sku}, Order: ${log.orderId}, ManualOrderFlag: ${manualOrderFlag}`);
-            } else {
-              flagCounts['none'] = 1;
-            }
-            
-            processedOrderFlags.set(log.orderId, manualOrderFlag);
-            
-            // Get BC status for this order
-            const orderData2 = orders.find(order => String(order.bigcommerceOrderId) === String(log.orderId));
-            const orderBcStatus = orderData2?.orderStatus || null;
-            const initialBcStatuses: string[] = orderBcStatus ? [orderBcStatus] : [];
-
-          skuMap.set(sku, {
-              sku,
-              productName: orderItem.name || `Unknown Product (${sku})`,
-              quantity: remainingQty,
-              orderIds: [log.orderId],
-              manualOrderFlag: manualOrderFlag,
-              hasManualOrderFlag: !!manualOrderFlag,
-              flagCounts,
-              processedOrderFlags,
-              bcStatuses: initialBcStatuses
-            });
-          }
-        }
+  // Server-side SKU summary — includes date range in query key so filter changes trigger re-fetch
+  const { data: serverSkuRows = [], isLoading } = useQuery<SkuSummaryItem[]>({
+    queryKey: ["/api/partial-orders/sku-summary", dateStart.toISOString(), dateEnd.toISOString()],
+    queryFn: async () => {
+      const params = new URLSearchParams({
+        dateStart: dateStart.toISOString(),
+        dateEnd: dateEnd.toISOString(),
       });
-      
-      if (orderHasMissingItems) {
-        ordersWithMissingItems++;
-        ordersWithItems.add(log.orderId); // Track this order has items to display
-      }
-    });
+      const response = await fetch(`/api/partial-orders/sku-summary?${params}`, { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch SKU summary');
+      return response.json();
+    },
+    staleTime: 30_000,
+  });
 
-    console.log(`Orders with missing items: ${ordersWithMissingItems}`);
-    console.log(`Total missing items: ${totalMissingItems}`);
-    console.log(`Unique SKUs missing: ${skuMap.size}`);
+  // Fetch orders containing the selected SKU (for the orders modal)
+  const { data: skuOrders = [], isLoading: skuOrdersLoading } = useQuery({
+    queryKey: ["/api/partial-orders/sku-orders", selectedSku, dateStart.toISOString(), dateEnd.toISOString()],
+    queryFn: async () => {
+      if (!selectedSku) return [];
+      const params = new URLSearchParams({
+        dateStart: dateStart.toISOString(),
+        dateEnd: dateEnd.toISOString(),
+      });
+      const response = await fetch(`/api/partial-orders/sku-orders/${encodeURIComponent(selectedSku)}?${params}`, { credentials: 'include' });
+      if (!response.ok) throw new Error('Failed to fetch SKU order details');
+      return response.json();
+    },
+    enabled: !!selectedSku && showOrdersModal,
+  });
 
-    // Convert to array, filter by search term, and sort
-    let summaryArray = Array.from(skuMap.values());
-    
-    // Apply search filter
+  // Apply client-side filters and sorting to server-provided data
+  const skuSummary: SkuSummaryResult = useMemo(() => {
+    let items = [...serverSkuRows];
+
+    // Search filter
     if (searchTerm.trim()) {
-      const searchLower = searchTerm.toLowerCase().trim();
-      summaryArray = summaryArray.filter(item => {
-        // Safely check SKU with null protection
-        if (item.sku && typeof item.sku === 'string' && item.sku.toLowerCase().includes(searchLower)) return true;
-        
-        // Safely check product name with null protection
-        if (item.productName && typeof item.productName === 'string' && item.productName.toLowerCase().includes(searchLower)) return true;
-        
-        return false;
-      });
+      const q = searchTerm.toLowerCase().trim();
+      items = items.filter(item =>
+        (item.sku && item.sku.toLowerCase().includes(q)) ||
+        (item.productName && item.productName.toLowerCase().includes(q))
+      );
     }
-    
-    // Apply manual order filter - with debug logging
+
+    // Manual order flag filter
     if (manualOrderFilter !== 'all') {
-      console.log(`Applying manual order filter: ${manualOrderFilter}`);
-      
-      summaryArray = summaryArray.filter(item => {
+      items = items.filter(item => {
         switch (manualOrderFilter) {
-          case 'needs-ordering':
-            return item.manualOrderFlag === 'needs-ordering' || item.manualOrderFlag === 'mixed';
-          case 'ordered':
-            return item.manualOrderFlag === 'ordered' || item.manualOrderFlag === 'mixed';
-          case 'dropship':
-            return item.manualOrderFlag === 'dropship' || item.manualOrderFlag === 'mixed';
-          case 'no-flag':
-            return !item.hasManualOrderFlag;
-          default:
-            return true;
+          case 'needs-ordering': return item.manualOrderFlag === 'needs-ordering' || item.manualOrderFlag === 'mixed';
+          case 'ordered': return item.manualOrderFlag === 'ordered' || item.manualOrderFlag === 'mixed';
+          case 'dropship': return item.manualOrderFlag === 'dropship' || item.manualOrderFlag === 'mixed';
+          case 'no-flag': return !item.hasManualOrderFlag;
+          default: return true;
         }
       });
-      
-      console.log(`Items after manual filter: ${summaryArray.length} items`);
     }
-    
-    // Note: BC Status filter is applied in filteredItems (below) to keep options stable
-    
-    // Sort the filtered results
-    summaryArray = summaryArray.sort((a, b) => {
+
+    // Sort
+    items = items.sort((a, b) => {
       let aValue: any, bValue: any;
-
       switch (sortField) {
-        case 'sku':
-          aValue = a.sku;
-          bValue = b.sku;
-          break;
-        case 'productName':
-          aValue = a.productName;
-          bValue = b.productName;
-          break;
-        case 'quantity':
-          aValue = a.quantity;
-          bValue = b.quantity;
-          break;
-        case 'orderCount':
-          aValue = a.orderIds.length;
-          bValue = b.orderIds.length;
-          break;
-        default:
-          aValue = a.quantity; // Default to quantity sort
-          bValue = b.quantity;
+        case 'sku': aValue = a.sku; bValue = b.sku; break;
+        case 'productName': aValue = a.productName; bValue = b.productName; break;
+        case 'quantity': aValue = a.quantity; bValue = b.quantity; break;
+        case 'orderCount': aValue = a.orderIds.length; bValue = b.orderIds.length; break;
+        default: aValue = a.quantity; bValue = b.quantity;
       }
-
-      if (sortDirection === 'asc') {
-        return aValue < bValue ? -1 : aValue > bValue ? 1 : 0;
-      } else {
-        return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
-      }
+      if (sortDirection === 'asc') return aValue < bValue ? -1 : aValue > bValue ? 1 : 0;
+      return aValue < bValue ? 1 : aValue > bValue ? -1 : 0;
     });
 
-    // Get unique order count for displayed items
-    // Only count orders that are currently partial/incomplete (not shipped or refunded)
-    const uniqueOrderIds = new Set<string>();
-    summaryArray.forEach(item => {
-      item.orderIds.forEach(orderId => {
-        // Verify this order is still partial/incomplete
-        const latestLog = mostRecentLogs[orderId];
-        if (latestLog && (latestLog.status === 'partial' || latestLog.status === 'incomplete' || latestLog.status === 'new')) {
-          uniqueOrderIds.add(orderId);
-        }
-      });
-    });
-    
-    console.log(`Unique partial/incomplete orders with displayed items: ${uniqueOrderIds.size}`);
-    
-    const result = {
-      items: summaryArray,
-      orderCount: uniqueOrderIds.size
-    };
-    
-    console.log(`FINAL RESULT: ${result.items.length} SKUs, ${result.orderCount} orders, ${result.items.reduce((sum, item) => sum + item.quantity, 0)} total items`);
-    
-    console.log('=== SKU SUMMARY RESULT ===');
-    console.log('Items count:', result.items.length);
-    console.log('Order count:', result.orderCount);
-    console.log('Result structure:', result);
-    console.log('===========================');
-    
-    // Force a value to test display
-    if (!result || typeof result.orderCount === 'undefined') {
-      console.error('Result is invalid!', result);
-      return { items: [], orderCount: 0 };
-    }
-    
-    return result;
-  }, [fulfillmentLogs, orders, dateRange, sortField, sortDirection, searchTerm, manualOrderFilter, refreshTrigger]);
-  
-  const isLoading = logsLoading || ordersLoading;
+    const orderCount = new Set(items.flatMap(item => item.orderIds)).size;
+    return { items, orderCount };
+  }, [serverSkuRows, searchTerm, manualOrderFilter, sortField, sortDirection]);
 
-  // Apply supplier, bin picking, and BC status filters (these run after main useMemo to keep option lists stable)
+  // Build bin picking number lookup from server data (bin_picking_number is included in the server response)
+  useEffect(() => {
+    if (serverSkuRows.length === 0) return;
+    const binNums: Record<string, string> = {};
+    serverSkuRows.forEach((item: any) => {
+      if (item.binPickingNumber && typeof item.binPickingNumber === 'string') {
+        binNums[item.sku] = item.binPickingNumber;
+      }
+    });
+    setBinPickingNumbers(binNums);
+  }, [serverSkuRows]);
+
+  // Apply secondary filters (supplier, bin picking, BC status) — kept client-side to keep option lists stable
   const filteredItems = useMemo(() => {
     let items = skuSummary?.items || [];
 
-    // BC Status filter applied here so availableBcStatuses options don't collapse
     if (bcStatusFilter !== 'all') {
       items = items.filter(item =>
         item.bcStatuses && item.bcStatuses.includes(bcStatusFilter)
@@ -886,7 +333,6 @@ export default function PartialSkuSummary() {
     return items;
   }, [skuSummary?.items, binPickingNumbers, binPickingFilter, supplierFilter, bcStatusFilter]);
 
-  // Derive available supplier options from all (unfiltered by supplier/bin) items
   const availableSuppliers = useMemo(() => {
     const supplierSet = new Set<string>();
     (skuSummary?.items || []).forEach(item => {
@@ -897,145 +343,26 @@ export default function PartialSkuSummary() {
     return Array.from(supplierSet).sort();
   }, [skuSummary?.items, binPickingNumbers]);
 
-  // Derive available BC status options from unfiltered items (all items for the date range)
   const availableBcStatuses = useMemo(() => {
-    const allItems = skuSummary?.items || [];
     const statusSet = new Set<string>();
-    allItems.forEach(item => {
-      (item.bcStatuses || []).forEach(s => {
-        if (s) statusSet.add(s);
-      });
+    (skuSummary?.items || []).forEach(item => {
+      (item.bcStatuses || []).forEach(s => { if (s) statusSet.add(s); });
     });
     return Array.from(statusSet).sort();
   }, [skuSummary?.items]);
 
-  // Summary stat card values (from filteredItems)
   const statCards = useMemo(() => {
     const items = filteredItems;
-    const totalSkus = items.length;
-    const totalUnits = items.reduce((sum, item) => sum + item.quantity, 0);
-    const needsOrdering = items.filter(item => item.manualOrderFlag === 'needs-ordering').length;
-    const ordered = items.filter(item => item.manualOrderFlag === 'ordered').length;
-    const dropship = items.filter(item => item.manualOrderFlag === 'dropship').length;
-    const noFlag = items.filter(item => !item.hasManualOrderFlag).length;
-    const filteredOrderCount = new Set(items.flatMap(item => item.orderIds)).size;
-    return { totalSkus, totalUnits, needsOrdering, ordered, dropship, noFlag, filteredOrderCount };
-  }, [filteredItems]);
-  
-  // Debug logging for skuSummary
-  console.log('SKU Summary object:', skuSummary);
-  console.log('SKU Summary items:', skuSummary?.items?.length);
-  console.log('SKU Summary orderCount:', skuSummary?.orderCount);
-  console.log('Current bin picking numbers state:', binPickingNumbers);
-  console.log('Bin picking numbers count:', Object.keys(binPickingNumbers).length);
-  console.log('Sample test SKUs in binPickingNumbers:', {
-    '1485': binPickingNumbers['1485'],
-    '430163': binPickingNumbers['430163'], 
-    '16903': binPickingNumbers['16903']
-  });
-  
-  // Test bin picking numbers functionality and provide sample data when no partial orders exist
-  useEffect(() => {
-    if (!isLoading && skuSummary?.items?.length === 0) {
-      console.log('=== NO PARTIAL ORDERS - DEMONSTRATING BIN PICKING FUNCTIONALITY ===');
-      console.log('Since no partial orders exist, showing sample data to verify bin picking works');
-      
-      const testSkus = ['1485', '16903', '430163', '11048', '19934'];
-      
-      fetch('/api/products/batch-lookup', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        credentials: 'include',
-        body: JSON.stringify({ skus: testSkus })
-      }).then(response => response.json())
-        .then(data => {
-          console.log('✅ Batch lookup working - sample results:', data);
-          const testBinNumbers: Record<string, string> = {};
-          Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
-            if (product?.binPickingNumber) {
-              testBinNumbers[sku] = product.binPickingNumber;
-            }
-          });
-          console.log('✅ Bin numbers extracted successfully:', testBinNumbers);
-          setBinPickingNumbers(testBinNumbers);
-          console.log('🎯 System Status: 100% bin picking number coverage achieved - functionality verified');
-        })
-        .catch(error => console.error('❌ Test batch lookup failed:', error));
-    }
-  }, [isLoading, skuSummary]);
-
-  // Fetch bin picking numbers when SKU summary changes
-  useEffect(() => {
-    const fetchBinPickingNumbers = async () => {
-      if (!skuSummary?.items || skuSummary.items.length === 0) return;
-      
-      // Filter out any null/undefined SKUs and ensure we have valid SKUs
-      const validSkus = skuSummary.items
-        .map(item => item.sku)
-        .filter(sku => sku && typeof sku === 'string' && sku.trim() !== '');
-      
-      if (validSkus.length === 0) return;
-      
-      // Process all SKUs in batches to ensure complete coverage
-      const batchSize = 100; // Increase batch size from 50 to 100
-      const allBinNumbers: Record<string, string> = {};
-      
-      console.log(`Fetching bin picking numbers for ALL ${validSkus.length} SKUs in batches of ${batchSize}`);
-      
-      for (let i = 0; i < validSkus.length; i += batchSize) {
-        const batch = validSkus.slice(i, i + batchSize);
-        console.log(`Processing batch ${Math.floor(i/batchSize) + 1}/${Math.ceil(validSkus.length/batchSize)}: ${batch.length} SKUs`);
-        
-        try {
-          const response = await fetch('/api/products/batch-lookup', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'Cache-Control': 'no-cache'
-            },
-            credentials: 'include',
-            body: JSON.stringify({ skus: batch })
-          });
-          
-          console.log(`Batch ${Math.floor(i/batchSize) + 1} response status:`, response.status, response.statusText);
-          
-          if (response.ok) {
-            const data = await response.json();
-            console.log(`Batch ${Math.floor(i/batchSize) + 1} API response:`, Object.keys(data).length, 'products');
-            
-            // Merge batch results into main object
-            Object.entries(data || {}).forEach(([sku, product]: [string, any]) => {
-              if (product?.binPickingNumber && typeof product.binPickingNumber === 'string') {
-                allBinNumbers[sku] = product.binPickingNumber;
-              }
-            });
-          } else {
-            console.error(`Batch ${Math.floor(i/batchSize) + 1} failed:`, response.status, response.statusText);
-            const errorText = await response.text();
-            console.error('Error response body:', errorText);
-          }
-        } catch (error) {
-          console.error(`Error fetching batch ${Math.floor(i/batchSize) + 1}:`, error);
-        }
-        
-        // Small delay between batches to avoid overwhelming the server
-        if (i + batchSize < validSkus.length) {
-          await new Promise(resolve => setTimeout(resolve, 100));
-        }
-      }
-      
-      console.log('Final aggregated bin picking numbers:', allBinNumbers);
-      console.log('Total bin picking numbers fetched:', Object.keys(allBinNumbers).length);
-      console.log('Coverage:', `${Object.keys(allBinNumbers).length}/${validSkus.length} SKUs`);
-      
-      setBinPickingNumbers(allBinNumbers);
-      console.log('State updated with ALL bin picking numbers');
+    return {
+      totalSkus: items.length,
+      totalUnits: items.reduce((sum, item) => sum + item.quantity, 0),
+      needsOrdering: items.filter(item => item.manualOrderFlag === 'needs-ordering').length,
+      ordered: items.filter(item => item.manualOrderFlag === 'ordered').length,
+      dropship: items.filter(item => item.manualOrderFlag === 'dropship').length,
+      noFlag: items.filter(item => !item.hasManualOrderFlag).length,
+      filteredOrderCount: new Set(items.flatMap(item => item.orderIds)).size,
     };
-    
-    fetchBinPickingNumbers();
-  }, [skuSummary]);
+  }, [filteredItems]);
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
