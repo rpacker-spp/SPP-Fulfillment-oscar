@@ -11379,6 +11379,48 @@ Date Calculation Details:
         });
       }
 
+      // Async resolver: strips "Variant {SKU}" auto-names and looks up the real parent
+      // product name from (1) local DB, (2) BC variant→product API.
+      const resolveProductName = async (sku: string, name: string): Promise<string> => {
+        const isAutoName = (n: string) => /^Variant\s+\S+$/i.test((n || '').trim());
+        if (!isAutoName(name)) return name || '';
+        // Local DB: the real parent product may already be synced with its proper name
+        try {
+          const dbRows = await storage.getProductsBySku([sku]);
+          const real = dbRows.find(r => !isAutoName(r.name));
+          if (real?.name) {
+            console.log(`[resolveProductName] Using local DB name "${real.name}" for SKU ${sku}`);
+            return real.name;
+          }
+        } catch (_) {}
+        // BC fallback: catalog/variants?sku → product_id → catalog/products/{id}
+        try {
+          const vRes = await fetch(
+            `${apiPath}catalog/variants?sku=${encodeURIComponent(sku)}`,
+            { headers: { 'X-Auth-Client': clientId!, 'X-Auth-Token': accessToken!, 'Content-Type': 'application/json', 'Accept': 'application/json' } }
+          );
+          if (vRes.ok) {
+            const vData = await vRes.json();
+            const productId = vData.data?.[0]?.product_id;
+            if (productId) {
+              const pRes = await fetch(
+                `${apiPath}catalog/products/${productId}`,
+                { headers: { 'X-Auth-Client': clientId!, 'X-Auth-Token': accessToken!, 'Content-Type': 'application/json', 'Accept': 'application/json' } }
+              );
+              if (pRes.ok) {
+                const pData = await pRes.json();
+                const parentName = pData.data?.name || '';
+                if (parentName && !isAutoName(parentName)) {
+                  console.log(`[resolveProductName] BC variant lookup found "${parentName}" for SKU ${sku}`);
+                  return parentName;
+                }
+              }
+            }
+          }
+        } catch (_) {}
+        return '';
+      };
+
       let foundProducts: any[] = [];
       let matchType = ''; // Track how products were found
 
@@ -11824,7 +11866,7 @@ Date Calculation Details:
                       productId: product.id.toString(),
                       variantId: variant.id.toString(),
                       sku: variant.sku || product.sku,
-                      productName: sanitizeProductName(product.name),
+                      productName: await resolveProductName(variant.sku || product.sku, product.name),
                       calculated_price: variantB2bPrice || 0,
                       price_source: variantPriceSource,
                       cost_price: variant.cost_price || product.cost_price || 0,
@@ -11903,7 +11945,7 @@ Date Calculation Details:
                     productId: product.id.toString(),
                     variantId: variants[0]?.id?.toString() || product.id.toString(),
                     sku: variants[0]?.sku || product.sku,
-                    productName: sanitizeProductName(product.name),
+                    productName: await resolveProductName(variants[0]?.sku || product.sku, product.name),
                     calculated_price: singleVariantPrice || 0,
                     price_source: singleVariantPriceSource,
                     cost_price: variants[0]?.cost_price || product.cost_price || 0,
@@ -11930,7 +11972,7 @@ Date Calculation Details:
                   productId: product.id.toString(),
                   variantId: product.id.toString(),
                   sku: product.sku,
-                  productName: sanitizeProductName(product.name),
+                  productName: await resolveProductName(product.sku, product.name),
                   calculated_price: b2bPrice || 0,
                   price_source: priceSource,
                   cost_price: product.cost_price || 0,
@@ -11959,7 +12001,7 @@ Date Calculation Details:
                 productId: product.id.toString(),
                 variantId: product.id.toString(),
                 sku: product.sku,
-                productName: sanitizeProductName(product.name),
+                productName: await resolveProductName(product.sku, product.name),
                 calculated_price: b2bPrice || 0,
                 price_source: priceSource,
                 cost_price: product.cost_price || 0,
@@ -11985,7 +12027,7 @@ Date Calculation Details:
               productId: product.id.toString(),
               variantId: product.id.toString(),
               sku: product.sku,
-              productName: sanitizeProductName(product.name),
+              productName: await resolveProductName(product.sku, product.name),
               calculated_price: outerFallbackPrice,
               price_source: (outerSalePrice > 0 && outerSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
               cost_price: product.cost_price || 0,
@@ -12065,7 +12107,7 @@ Date Calculation Details:
             productId: product.id.toString(),
             variantId: product.id.toString(),
             sku: product.sku,
-            productName: sanitizeProductName(product.name),
+            productName: await resolveProductName(product.sku, product.name),
             calculated_price: noB2bFinalPrice,
             price_source: (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
             cost_price: product.cost_price || 0,
