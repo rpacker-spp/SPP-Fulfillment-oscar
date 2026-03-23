@@ -11380,7 +11380,7 @@ Date Calculation Details:
       }
 
       // Async resolver: strips "Variant {SKU}" auto-names and looks up the real parent
-      // product name from (1) local DB, (2) BC variant→product API.
+      // product name from (1) local DB, (2) BC variant→product API, (3) SKU fallback.
       const resolveProductName = async (sku: string, name: string): Promise<string> => {
         const isAutoName = (n: string) => /^Variant\s+\S+$/i.test((n || '').trim());
         if (!isAutoName(name)) return name || '';
@@ -11418,7 +11418,9 @@ Date Calculation Details:
             }
           }
         } catch (_) {}
-        return '';
+        // Last resort: use the SKU itself so the card is never blank
+        console.log(`[resolveProductName] No real name found for SKU ${sku} — displaying SKU`);
+        return sku;
       };
 
       let foundProducts: any[] = [];
