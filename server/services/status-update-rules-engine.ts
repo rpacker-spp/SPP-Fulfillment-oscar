@@ -421,6 +421,16 @@ async function evaluateScheduledRule(rule: StatusUpdateRule): Promise<void> {
         continue;
       }
 
+      // Never overwrite a refunded or partially refunded order via automation
+      const currentStatusId = parseInt(order.status_id, 10);
+      if (currentStatusId === 4 || currentStatusId === 14) {
+        skipped++;
+        const refundReason = currentStatusId === 4 ? 'Refunded' : 'Partially Refunded';
+        skipReasons[`Order is ${refundReason} in BigCommerce — skipping rule`] = (skipReasons[`Order is ${refundReason} in BigCommerce — skipping rule`] || 0) + 1;
+        console.log(`⚠️ [Status Rules] Skipping order ${orderId}: currently "${refundReason}" in BC — rule "${rule.name}" will not be applied`);
+        continue;
+      }
+
       const targetStatusId = BC_STATUS_MAP[rule.targetStatus];
       if (targetStatusId === undefined) {
         console.error(`❌ [Status Rules] Unknown target status: ${rule.targetStatus}`);
@@ -540,6 +550,15 @@ export async function evaluateWebhookRules(orderId: string): Promise<void> {
           continue;
         }
         processingWebhookOrders.add(inFlightKey);
+
+        // Never overwrite a refunded or partially refunded order via automation
+        const currentStatusId = parseInt(order.status_id, 10);
+        if (currentStatusId === 4 || currentStatusId === 14) {
+          const refundReason = currentStatusId === 4 ? 'Refunded' : 'Partially Refunded';
+          console.warn(`⚠️ [Status Rules] Webhook: skipping order ${orderId} — currently "${refundReason}" in BC, rule "${rule.name}" will not be applied`);
+          processingWebhookOrders.delete(inFlightKey);
+          continue;
+        }
 
         const targetStatusId = BC_STATUS_MAP[rule.targetStatus];
         if (targetStatusId === undefined) {
