@@ -1,0 +1,117 @@
+Create a new feature for my existing Node + Express fulfilment app that exposes a secure webhook for CloudTalk under “Admin Tools” → “CloudTalk integration settings → Voice Agent info”.
+
+Requirements:
+
+Tech stack and file structure
+
+The app is a Node.js + Express server.
+
+Add the code to index.js (or the main server file) and keep everything consistent with the existing style.
+
+Use express.json() to parse JSON bodies if not already enabled.
+
+Purpose of the endpoint
+
+Add a POST endpoint at:
+POST /cloudtalk/order-status
+
+This endpoint will be called by CloudTalk’s VoiceAgent Tool whenever a caller provides an order number and email address and asks about order status, shipping, or delivery.
+
+Request format from CloudTalk
+
+CloudTalk will send application/json with this shape:
+
+json
+{
+  "order_number": "100245",
+  "email": "customer@example.com"
+}
+Validate that both order_number and email are present; if either is missing, return HTTP 400 with:
+
+json
+{ "found": false, "error": "Missing order_number or email" }
+BigCommerce integration
+
+Use the BigCommerce Orders V2 API to look up the order by ID.
+
+Store configuration in environment variables:
+
+BC_STORE_HASH – BigCommerce store hash.
+
+BC_ACCESS_TOKEN – BigCommerce API access token with Orders read scope.
+
+Build the BigCommerce URL as:
+https://api.bigcommerce.com/stores/${BC_STORE_HASH}/v2/orders/${order_number}
+
+Call it with GET, headers:
+
+X-Auth-Token: BC_ACCESS_TOKEN
+
+Accept: application/json
+
+If BigCommerce responds with a non‑2xx status, return HTTP 502 with:
+
+json
+{ "found": false, "error": "Unable to retrieve order from BigCommerce" }
+Email verification
+
+From the BigCommerce order response, read the billing email (e.g. order.billing_address.email).
+
+If the billing email is missing or does not case‑insensitively match the email value sent by CloudTalk, return:
+
+json
+{ "found": false, "error": "Order not found for that email and order number" }
+Response format for CloudTalk
+
+On success, return a simple JSON summary that the Voice Agent can easily read back, for example:
+
+json
+{
+  "found": true,
+  "order_number": "100245",
+  "status": "Shipped",
+  "shipping_suburb": "East Ipswich",
+  "shipping_state": "QLD",
+  "shipping_country": "Australia",
+  "tracking_numbers": ["ABC123456789"],
+  "date_created": "2026-03-20T10:00:00+10:00",
+  "date_shipped": "2026-03-21T14:30:00+10:00"
+}
+status should come from order.status (e.g. “Awaiting Fulfillment”, “Shipped”, etc.).
+
+shipping_suburb, shipping_state, shipping_country, and tracking_numbers should be taken from the first shipping address in order.shipping_addresses[0] if available.
+
+Error handling
+
+Wrap the BigCommerce call in try/catch.
+
+On unexpected errors, log the error to the console and return:
+
+json
+{ "found": false, "error": "Internal error while checking order" }
+with HTTP 500.
+
+Health check
+
+Ensure there is a simple GET endpoint:
+
+GET / → returns a short text like "SuperPharmacyPlus CloudTalk webhook running" so I can quickly test the Replit URL in a browser.
+
+Instructions for CloudTalk configuration (comment block)
+
+At the top or bottom of the file, add a brief comment block explaining:
+
+CloudTalk Tool should be configured as:
+
+Method: POST
+
+URL: https://<replit-app-url>/cloudtalk/order-status
+
+Headers: Content-Type: application/json (+ any auth header if we add one later)
+
+Body parameters: order_number and email mapped from the VoiceAgent’s extracted fields.
+
+The Voice Agent prompt should say:
+“When the caller provides both an order number and an email address and asks about order status, tracking, or delivery, call the check_order_status tool, then explain the status and shipping details in simple language.”
+
+Generate the complete updated index.js (or relevant server file) with this new endpoint, ready to run on Replit.
