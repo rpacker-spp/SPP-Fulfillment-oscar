@@ -6,8 +6,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import { apiRequest, queryClient } from "@/lib/queryClient";
-import { Phone, Key, Webhook, Save, Eye, EyeOff } from "lucide-react";
+import { Phone, Key, Webhook, Save, Eye, EyeOff, Bot, Copy } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Textarea } from "@/components/ui/textarea";
 
 interface CloudTalkSettings {
   id?: number;
@@ -80,6 +81,25 @@ export default function CloudTalkSettings() {
   };
 
   const webhookUrl = `${window.location.origin}/api/cloudtalk/webhook`;
+  const voiceAgentUrl = `${window.location.origin}/cloudtalk/order-status`;
+  const voiceAgentPrompt = `When the caller provides both an order number and an email address and asks about order status, tracking, or delivery, call the check_order_status tool, then explain the status and tracking details in simple language.`;
+  const voiceAgentToolConfig = `Method: POST
+URL: ${voiceAgentUrl}
+Headers:
+  Content-Type: application/json
+  X-Webhook-Secret: <value of CLOUDTALK_WEBHOOK_SECRET secret>
+Body parameters:
+  order_number  — extracted order number from the caller
+  email         — extracted email address from the caller
+
+Example response:
+{
+  "found": true,
+  "order_number": "123456",
+  "status": "Shipped",
+  "tracking_numbers": ["ABC123456789"],
+  "carrier": "Australia Post"
+}`;
 
   return (
     <div className="container max-w-4xl py-8">
@@ -252,6 +272,127 @@ export default function CloudTalkSettings() {
             {saveMutation.isPending ? "Saving..." : "Save Settings"}
           </Button>
         </div>
+
+        {/* Voice Agent Configuration */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Bot className="h-5 w-5" />
+              Voice Agent Configuration
+            </CardTitle>
+            <CardDescription>
+              Setup details for the CloudTalk VoiceAgent Tool that lets callers check order status by phone
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            <Alert>
+              <Key className="h-4 w-4" />
+              <AlertDescription>
+                Before configuring CloudTalk, add <code className="bg-muted px-1 py-0.5 rounded">CLOUDTALK_WEBHOOK_SECRET</code> to your Replit Secrets. Set it to a long random string, then use that same value in the CloudTalk Tool header below.
+              </AlertDescription>
+            </Alert>
+
+            <div className="space-y-2">
+              <Label>Webhook URL</Label>
+              <div className="flex gap-2">
+                <Input
+                  value={voiceAgentUrl}
+                  readOnly
+                  className="font-mono text-sm"
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    navigator.clipboard.writeText(voiceAgentUrl);
+                    toast({ title: "Copied", description: "Webhook URL copied to clipboard" });
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Use this as the Tool URL in CloudTalk VoiceAgent Tool settings (method: POST)
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <Label>Required Auth Header</Label>
+              <div className="flex gap-2">
+                <Input
+                  value="X-Webhook-Secret: <your CLOUDTALK_WEBHOOK_SECRET value>"
+                  readOnly
+                  className="font-mono text-sm"
+                />
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={() => {
+                    navigator.clipboard.writeText("X-Webhook-Secret");
+                    toast({ title: "Copied", description: "Header name copied to clipboard" });
+                  }}
+                >
+                  <Copy className="h-4 w-4" />
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Add this as a custom header in the CloudTalk Tool. The value must match <code className="bg-muted px-1 py-0.5 rounded">CLOUDTALK_WEBHOOK_SECRET</code>.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Tool Configuration Template</Label>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(voiceAgentToolConfig);
+                    toast({ title: "Copied", description: "Tool config copied to clipboard" });
+                  }}
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  Copy
+                </Button>
+              </div>
+              <Textarea
+                value={voiceAgentToolConfig}
+                readOnly
+                className="font-mono text-xs min-h-[160px] resize-none"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label>Suggested VoiceAgent Prompt</Label>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    navigator.clipboard.writeText(voiceAgentPrompt);
+                    toast({ title: "Copied", description: "Prompt copied to clipboard" });
+                  }}
+                >
+                  <Copy className="h-4 w-4 mr-2" />
+                  Copy
+                </Button>
+              </div>
+              <Textarea
+                value={voiceAgentPrompt}
+                readOnly
+                className="text-sm min-h-[80px] resize-none"
+              />
+            </div>
+
+            <div className="rounded-md border p-4 bg-muted/40 space-y-1 text-sm">
+              <p className="font-medium">Body parameters CloudTalk should map:</p>
+              <ul className="list-disc list-inside text-muted-foreground space-y-0.5">
+                <li><code className="bg-muted px-1 py-0.5 rounded">order_number</code> — the order number extracted from the caller</li>
+                <li><code className="bg-muted px-1 py-0.5 rounded">email</code> — the email address extracted from the caller</li>
+              </ul>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </div>
   );

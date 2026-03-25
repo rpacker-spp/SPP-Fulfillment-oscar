@@ -93,6 +93,13 @@ export default function AdminTools() {
       color: "text-teal-600"
     },
     {
+      title: "CloudTalk Integration Settings",
+      description: "Configure CloudTalk API credentials, webhook settings, and VoiceAgent order-status tool configuration",
+      icon: Settings,
+      href: "/admin/cloudtalk-settings",
+      color: "text-sky-600"
+    },
+    {
       title: "Status Update Rules",
       description: "Automated order status management with configurable rules for dispatch timing, express post handling, and purchase order confirmation",
       icon: Clock,

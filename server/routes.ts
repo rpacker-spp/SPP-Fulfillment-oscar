@@ -17585,6 +17585,104 @@ ${urls}`
   });
 
   // ========================================
+  // CloudTalk VoiceAgent Webhook (public, secret-protected)
+  // ========================================
+  //
+  // CloudTalk Tool configuration:
+  //   Method:  POST
+  //   URL:     https://<your-replit-domain>/cloudtalk/order-status
+  //   Headers: Content-Type: application/json
+  //            X-Webhook-Secret: <value of CLOUDTALK_WEBHOOK_SECRET env var>
+  //   Body:    { "order_number": "<extracted>", "email": "<extracted>" }
+  //
+  // Suggested VoiceAgent prompt:
+  //   "When the caller provides both an order number and an email address and
+  //    asks about order status, tracking, or delivery, call the
+  //    check_order_status tool, then explain the status and tracking details
+  //    in simple language."
+
+  app.post('/cloudtalk/order-status', async (req, res) => {
+    try {
+      // --- Auth: shared secret header ---
+      const webhookSecret = process.env.CLOUDTALK_WEBHOOK_SECRET;
+      const providedSecret = req.headers['x-webhook-secret'];
+      if (!webhookSecret || !providedSecret || providedSecret !== webhookSecret) {
+        return res.status(401).json({ found: false, error: 'Unauthorized' });
+      }
+
+      // --- Validate body ---
+      const { order_number, email } = req.body || {};
+      if (!order_number || !email) {
+        return res.status(400).json({ found: false, error: 'Missing order_number or email' });
+      }
+
+      // --- BC credentials ---
+      const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
+      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      if (!storeHash || !accessToken) {
+        console.error('[CloudTalk VoiceAgent] BigCommerce credentials not configured');
+        return res.status(502).json({ found: false, error: 'Unable to retrieve order from BigCommerce' });
+      }
+
+      const bcBase = `https://api.bigcommerce.com/stores/${storeHash}/v2`;
+      const bcHeaders = {
+        'X-Auth-Token': accessToken,
+        'Accept': 'application/json',
+        'Content-Type': 'application/json',
+      };
+
+      // --- Fetch order ---
+      let order: any;
+      try {
+        const orderRes = await fetch(`${bcBase}/orders/${order_number}`, { headers: bcHeaders });
+        if (!orderRes.ok) {
+          console.warn(`[CloudTalk VoiceAgent] BC returned ${orderRes.status} for order ${order_number}`);
+          return res.status(502).json({ found: false, error: 'Unable to retrieve order from BigCommerce' });
+        }
+        order = await orderRes.json();
+      } catch (fetchErr: any) {
+        console.error('[CloudTalk VoiceAgent] Failed to fetch order from BC:', fetchErr.message);
+        return res.status(502).json({ found: false, error: 'Unable to retrieve order from BigCommerce' });
+      }
+
+      // --- Email verification ---
+      const billingEmail: string = order?.billing_address?.email || '';
+      if (!billingEmail || billingEmail.toLowerCase() !== String(email).toLowerCase()) {
+        return res.status(200).json({ found: false, error: 'Order not found for that email and order number' });
+      }
+
+      // --- Fetch shipments for tracking + carrier ---
+      let trackingNumbers: string[] = [];
+      let carrier = '';
+      try {
+        const shipmentsRes = await fetch(`${bcBase}/orders/${order_number}/shipments`, { headers: bcHeaders });
+        if (shipmentsRes.ok) {
+          const shipments: any[] = await shipmentsRes.json();
+          if (Array.isArray(shipments) && shipments.length > 0) {
+            trackingNumbers = shipments
+              .map((s: any) => s.tracking_number)
+              .filter((t: any) => t && String(t).trim() !== '');
+            carrier = shipments[0]?.shipping_provider || shipments[0]?.tracking_carrier || '';
+          }
+        }
+      } catch (shipErr: any) {
+        console.warn('[CloudTalk VoiceAgent] Could not fetch shipments:', shipErr.message);
+      }
+
+      return res.status(200).json({
+        found: true,
+        order_number: String(order_number),
+        status: order.status || '',
+        tracking_numbers: trackingNumbers,
+        carrier,
+      });
+    } catch (err: any) {
+      console.error('[CloudTalk VoiceAgent] Unexpected error:', err.message);
+      return res.status(500).json({ found: false, error: 'Internal error while checking order' });
+    }
+  });
+
+  // ========================================
   // CloudTalk Integration Routes
   // ========================================
   
