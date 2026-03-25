@@ -45,7 +45,7 @@ Preferred communication style: Simple, everyday language.
 - **Fast Movers Analytics**: Sales volume tracking and product ranking system.
 - **Refund System**: Individual item and full order refund processing.
 - **CloudTalk Integration**: Telephony integration with automatic contact sync, click-to-call, SMS messaging, communication history tracking, and webhook-based interaction logging. Includes retry-with-backoff for API resilience and input sanitization for contact creation.
-- **Status Update Rules**: Automated order status management engine with configurable rules, AEST timezone support, business day calculations, and a scheduled background processor. Uses BigCommerce custom label mapping (Order Confirmed=11, Pending Dispatch=9). Supports array-based and substring payment method matching.
+- **Status Update Rules**: Automated order status management engine with configurable rules, AEST timezone support, business day calculations, and a scheduled background processor. Uses BigCommerce custom label mapping (Order Confirmed=11, Pending Dispatch=9). Supports array-based and substring payment method matching. **Always uses `BIGCOMMERCE_SHIPPING_ACCESS_TOKEN` (first in the fallback chain) for all BigCommerce order status write operations** — this is the token with Orders: Modify scope. Do NOT change this to `BIGCOMMERCE_ACCESS_TOKEN` as that token is read-only and returns 403. Token priority in `status-update-rules-engine.ts`: `BIGCOMMERCE_SHIPPING_ACCESS_TOKEN` → `BIGCOMMERCE_ACCESS_TOKEN` → `BC_ACCESS_TOKEN`.
 - **Click & Collect**: In-store pickup management system with automatic order detection. Features include a dual-view interface (Management + Kiosk), order search, status tracking, canvas-based signature capture, immediate SMS notification via SMSGlobal, automated SMS reminders, activity/audit logging, and automated overdue detection. Includes configurable automation rules for syncing status with BigCommerce. Uses BIGCOMMERCE_SHIPPING_ACCESS_TOKEN for shipment creation and order status updates (creates shipment via POST /v2/orders/{id}/shipments before updating status to Shipped).
 - **Observability**: Endpoints for application version, health checks (database, PDF service, deployment, workers, webhooks), and a webhook testing tool.
 - **B2B Admin**: Full B2B invoice management dashboard powered by the BigCommerce B2B Edition API (`https://api-b2b.bigcommerce.com/api/v3/io/ip`). Features: outstanding invoice listing grouped by company, overdue detection, offline payment recording (single or bulk multi-invoice with per-invoice amount override), automatic BigCommerce order status update from "Awaiting Payment" (status_id=7) to "Awaiting Fulfillment" (status_id=11) on full payment, invoice resend via email (individual or bulk, with custom message support). Analytics: Orders Over Time chart, Top Companies by Spend table. B2B orders are flagged with badges and banners on the Search Orders, Partial Orders, and Order Fulfillment pages using a shared `GET /api/b2b-admin/b2b-order-ids` endpoint (5-minute in-memory cache). Backend services: `server/services/bigcommerceB2BInvoices.ts`, `server/services/bigcommerceOrders.ts`, `server/routes/b2bAdmin.ts`. Frontend: `client/src/pages/b2b-admin.tsx`, `client/src/components/B2BAdmin/PaymentModal.tsx`, `client/src/components/B2BAdmin/ResendInvoiceModal.tsx`.
@@ -58,6 +58,16 @@ Preferred communication style: Simple, everyday language.
 - **Scalability**: PostgreSQL for growing data volumes.
 - **Reserved VM Optimizations**: Database connection pooling, environment-aware cookie security, increased timeouts, and static imports for background services. Uses Neon HTTP driver for production database connections.
 - **Permission-Based UI Visibility**: Dashboard button visibility controlled by granular permissions, supporting a kiosk-only mode.
+
+## BigCommerce API Token Reference
+
+| Environment Variable | Purpose | Scopes |
+|---|---|---|
+| `BIGCOMMERCE_SHIPPING_ACCESS_TOKEN` | **Order status writes, shipment creation, all write operations in the status rules engine** | Orders: Modify, Shipping: Modify |
+| `BIGCOMMERCE_ACCESS_TOKEN` | General read operations (orders, products, catalog sync, invoice generation) | Orders: Read Only, Products: Read Only |
+| `BC_ACCESS_TOKEN` | Legacy fallback — rarely used directly | Varies |
+
+**Critical rule**: Any code that writes/updates order status via the BC v2 API (`PUT /v2/orders/{id}`) **must** try `BIGCOMMERCE_SHIPPING_ACCESS_TOKEN` first. Using `BIGCOMMERCE_ACCESS_TOKEN` for writes returns a 403 — it is read-only. This applies to `status-update-rules-engine.ts` and anywhere else order status is programmatically changed.
 
 ## External Dependencies
 - **BigCommerce API**: REST API v2, B2B V3 Access Token.
