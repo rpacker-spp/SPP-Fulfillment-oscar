@@ -93,7 +93,11 @@ export default function ProductTable({
   // Component to display product image (uses passed data instead of individual API calls)
   const ProductImage = ({ sku, name, productDetails }: { sku: string; name: string; productDetails?: Record<string, any> }) => {
     const product = productDetails?.[sku];
-    const imageUrl = product?.images?.[0]?.thumbnail_url || product?.images?.[0]?.image_url;
+    const images: any[] = product?.images || [];
+    const thumbnailImage = images.find((img: any) => img.is_thumbnail) ||
+      images.slice().sort((a: any, b: any) => (a.sort_order ?? Infinity) - (b.sort_order ?? Infinity))[0] ||
+      images[0];
+    const imageUrl = thumbnailImage?.thumbnail_url || thumbnailImage?.image_url;
 
     return (
       <div 

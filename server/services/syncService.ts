@@ -867,9 +867,64 @@ class SyncService {
         const bcProducts = response || [];
         
         if (bcProducts.length === 0) {
-          console.log(`No product found for SKU: ${sku}`);
-          failed++;
-          errors.push(`Product not found for SKU: ${sku}`);
+          // V2 products?sku=... only matches parent SKUs. Try V3 catalog/variants?sku=... for variant SKUs.
+          console.log(`No parent product found for SKU: ${sku}, trying V3 variants API...`);
+          
+          const variantResponse = await this.fetchFromBigCommerce(`catalog/variants?sku=${encodeURIComponent(sku)}`, 0, true);
+          const variants = variantResponse?.data || [];
+          
+          if (variants.length === 0) {
+            console.log(`No variant found for SKU: ${sku}`);
+            failed++;
+            errors.push(`Product not found for SKU: ${sku}`);
+            continue;
+          }
+          
+          const variant = variants[0];
+          console.log(`Found variant for SKU: ${sku}, product_id: ${variant.product_id}`);
+          
+          // Fetch the parent product to get name, images, and bin_picking_number
+          const parentResponse = await this.fetchFromBigCommerce(`catalog/products/${variant.product_id}?include=images`, 0, true);
+          const parentProduct = parentResponse?.data || parentResponse;
+          
+          if (!parentProduct || !parentProduct.id) {
+            console.log(`Could not fetch parent product for variant SKU: ${sku}`);
+            failed++;
+            errors.push(`Parent product not found for variant SKU: ${sku}`);
+            continue;
+          }
+          
+          const variantBinPickingNumber = variant.bin_picking_number || parentProduct.bin_picking_number || null;
+          const variantName = `${parentProduct.name} (${variant.option_values?.map((ov: any) => ov.label || ov.option_display_name).join(', ') || 'Variant'})`;
+          
+          console.log(`Found variant ${sku}: parent="${parentProduct.name}", bin="${variantBinPickingNumber}"`);
+          
+          const variantProductData: InsertProduct = {
+            bigcommerceId: variant.id,
+            name: variantName,
+            sku: variant.sku,
+            description: parentProduct.description || '',
+            price: (variant.price ?? parentProduct.price)?.toString() || '0',
+            salePrice: (variant.sale_price ?? parentProduct.sale_price)?.toString(),
+            inventoryLevel: variant.inventory_level ?? parentProduct.inventory_level ?? 0,
+            upc: variant.upc || parentProduct.upc || null,
+            gtin: variant.gtin || parentProduct.gtin || null,
+            binPickingNumber: variantBinPickingNumber,
+            images: parentProduct.images || [],
+            customUrl: parentProduct.custom_url || null,
+            variantOptions: variant.option_values || [],
+            lastSyncedAt: new Date(),
+            bigcommerceModifiedAt: parentProduct.date_modified ? new Date(parentProduct.date_modified) : null,
+            isActive: parentProduct.is_visible
+          };
+          
+          await storage.upsertProduct(variantProductData);
+          success++;
+          
+          console.log(`Successfully synced variant ${sku}${variantBinPickingNumber ? ` with bin: ${variantBinPickingNumber}` : ''}`);
+          
+          // Small delay to avoid rate limiting
+          await new Promise(resolve => setTimeout(resolve, 200));
           continue;
         }
         

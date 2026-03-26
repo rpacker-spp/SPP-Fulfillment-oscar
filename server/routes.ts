@@ -3255,32 +3255,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       const productMap: Record<string, any> = {};
       
-      // ULTRA-FAST: Skip BigCommerce API entirely, use only local database
-      // This reduces response time from 60+ seconds to under 100ms
+      // Fast path: query local DB first
       console.log('Using fast local-only lookup mode...');
+
+      const buildProductEntry = (product: any) => ({
+        id: product.id,
+        name: product.name,
+        sku: product.sku,
+        binPickingNumber: product.binPickingNumber || '',
+        price: product.price?.toString() || '0',
+        images: product.images || []
+      });
+
+      // Helper: prefer entry with images over entry without images (dedup fix)
+      const mergeIntoMap = (product: any) => {
+        if (!product.sku) return;
+        const existing = productMap[product.sku];
+        const incoming = buildProductEntry(product);
+        if (!existing) {
+          productMap[product.sku] = incoming;
+        } else {
+          // Prefer whichever has images
+          const existingHasImages = existing.images && existing.images.length > 0;
+          const incomingHasImages = incoming.images && incoming.images.length > 0;
+          if (!existingHasImages && incomingHasImages) {
+            productMap[product.sku] = incoming;
+          }
+          // If both or neither have images, keep existing (first wins)
+        }
+      };
       
       try {
         // Single database query for ALL SKUs - dramatically faster
-        // Use Drizzle's inArray for proper type safety
         const localProducts = await db.select().from(products).where(
           inArray(products.sku, skus)
         );
         
-        // Process results instantly
         for (const product of localProducts) {
-          if (product.sku) {
-            productMap[product.sku] = {
-              id: product.id,
-              name: product.name,
-              sku: product.sku,
-              binPickingNumber: product.binPickingNumber || '',
-              price: product.price?.toString() || '0',
-              images: product.images || []
-            };
-          }
+          mergeIntoMap(product);
         }
         
         console.log(`Fast lookup: Found ${Object.keys(productMap).length}/${skus.length} products in local DB`);
+        
+        // For any SKUs not found in DB, try syncing from BigCommerce (variant fallback)
+        const missingSKUs = skus.filter(sku => !productMap[sku]);
+        if (missingSKUs.length > 0) {
+          console.log(`Attempting on-demand sync for ${missingSKUs.length} missing SKUs: ${missingSKUs.slice(0, 5).join(', ')}`);
+          try {
+            const { syncService } = await import('./services/syncService');
+            await syncService.syncProductsBySku(missingSKUs);
+            
+            // Re-query DB for just the missing SKUs
+            const newlyFound = await db.select().from(products).where(
+              inArray(products.sku, missingSKUs)
+            );
+            for (const product of newlyFound) {
+              mergeIntoMap(product);
+            }
+            console.log(`After on-demand sync: found ${Object.keys(productMap).length}/${skus.length} products total`);
+          } catch (syncErr) {
+            console.warn('On-demand variant sync failed, continuing with partial results:', syncErr);
+          }
+        }
         
       } catch (error) {
         console.error('Error in fast bulk lookup, falling back to individual queries:', error);
@@ -3289,14 +3325,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           try {
             const product = await storage.getProductBySku(sku);
             if (product) {
-              productMap[sku] = {
-                id: product.id,
-                name: product.name,
-                sku: product.sku,
-                binPickingNumber: product.binPickingNumber || '',
-                price: product.price?.toString() || '0',
-                images: product.images || []
-              };
+              mergeIntoMap(product);
             }
           } catch (err) {
             // Silent fail for performance
@@ -3304,14 +3333,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
       
-      console.log('=== Fast Batch Lookup Results ===');
+      console.log('=== Batch Lookup Results ===');
       console.log(`Found ${Object.keys(productMap).length}/${skus.length} products`);
       const sampleProducts = Object.entries(productMap).slice(0, 5);
       sampleProducts.forEach(([sku, product]) => {
-        console.log(`${sku}: binPickingNumber="${product.binPickingNumber}"`);
+        console.log(`${sku}: binPickingNumber="${(product as any).binPickingNumber}"`);
       });
-      console.log(`Performance: Local DB only, no BigCommerce API calls`);
-      console.log('==================================');
+      console.log('============================');
 
       res.json(productMap);
 
