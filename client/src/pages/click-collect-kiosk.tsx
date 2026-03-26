@@ -78,6 +78,8 @@ export default function ClickCollectKiosk() {
 
   const { data: orders = [] } = useQuery<ClickCollectOrder[]>({
     queryKey: ['/api/click-collect/orders'],
+    staleTime: 0,
+    refetchInterval: 60000,
   });
 
 
@@ -103,7 +105,7 @@ export default function ClickCollectKiosk() {
 
   const searchMutation = useMutation({
     mutationFn: async (query: string) => {
-      const response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`);
+      const response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`, { cache: 'no-store' });
       if (!response.ok) {
         throw new Error('Search failed');
       }
@@ -425,8 +427,8 @@ export default function ClickCollectKiosk() {
                     data-testid={`card-order-${order.id}`}
                   >
                     <CardContent className="p-6">
-                      <div className="flex items-start justify-between">
-                        <div className="flex-1">
+                      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+                        <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-3 mb-3">
                             <h3 className="font-bold text-2xl">Order #{order.orderNumber}</h3>
                             <Badge className={`${statusColors[order.status]} text-white`}>
@@ -489,7 +491,7 @@ export default function ClickCollectKiosk() {
                         {!isCollected && (
                           <Button
                             size="lg"
-                            className="ml-4"
+                            className="sm:ml-4 shrink-0"
                             disabled={!canCollect}
                             onClick={(e) => {
                               if (canCollect) {
