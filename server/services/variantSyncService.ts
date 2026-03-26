@@ -323,6 +323,7 @@ class VariantSyncService {
                   variant_options, inventory_level, gtin
                 ) VALUES (${variant.id}, ${variant.sku || `VAR-${variant.id}`}, ${variantName}, ${variant.price || 0}, ${variant.upc || null}, ${binNumber}, ${JSON.stringify(optionValues)}, ${variant.inventory_level || 0}, ${variant.gtin || null})
                 ON CONFLICT (bigcommerce_id) DO UPDATE SET
+                  sku = EXCLUDED.sku,
                   name = EXCLUDED.name,
                   price = EXCLUDED.price,
                   upc = COALESCE(EXCLUDED.upc, products.upc),
@@ -452,6 +453,33 @@ class VariantSyncService {
   async isSyncComplete(): Promise<boolean> {
     const progress = await this.getSyncProgress();
     return progress.lastPage >= progress.totalPages && progress.totalPages > 0;
+  }
+
+  // Reset the page counter so the next scheduled run starts a fresh cycle
+  async resetSyncProgress(): Promise<void> {
+    try {
+      await db.execute(sql`
+        UPDATE sync_status
+        SET sync_details = sync_details || '{"lastSyncedPage": 0}'::jsonb,
+            status = 'partial'
+        WHERE sync_type = 'variants_gradual'
+          AND status IN ('running', 'completed', 'partial')
+          AND sync_details IS NOT NULL
+          AND sync_details->>'lastSyncedPage' IS NOT NULL
+          AND id = (
+            SELECT id FROM sync_status
+            WHERE sync_type = 'variants_gradual'
+              AND status IN ('running', 'completed', 'partial')
+              AND sync_details IS NOT NULL
+              AND sync_details->>'lastSyncedPage' IS NOT NULL
+            ORDER BY started_at DESC
+            LIMIT 1
+          )
+      `);
+      console.log('[Variant Sync] Page counter reset to 0 for next cycle');
+    } catch (error) {
+      console.error('[Variant Sync] Failed to reset sync progress:', error);
+    }
   }
 
   // Get sync statistics

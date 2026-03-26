@@ -138,14 +138,15 @@ class SyncService {
             page: page.toString()
           });
           
+          let deltaFilter = '';
           if (modifiedSince) {
-            // BigCommerce expects date_modified:min in ISO format
-            // But let's skip it for now to debug the 400 error
-            // params.append('date_modified:min', modifiedSince.toISOString());
+            // Append date_modified:min directly to the URL string to avoid URLSearchParams
+            // percent-encoding the colon to %3A, which BigCommerce rejects with a 400.
+            deltaFilter = `&date_modified:min=${encodeURIComponent(modifiedSince.toISOString())}`;
           }
 
           // Fetch products from BigCommerce using V3 Catalog API for better data structure and images
-          const response = await this.fetchFromBigCommerce(`catalog/products?include=images,variants&${params}`, 0, true);
+          const response = await this.fetchFromBigCommerce(`catalog/products?include=images,variants&${params}${deltaFilter}`, 0, true);
           const bcProducts = response?.data || []; // V3 API returns {data: [...], meta: {...}}
           
           if (!Array.isArray(bcProducts) || bcProducts.length === 0) {

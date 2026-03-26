@@ -153,8 +153,8 @@ async function initializeBackgroundSync(): Promise<void> {
     try {
       const isComplete = await variantSyncService.isSyncComplete();
       if (isComplete) {
-        console.log('[Variant Sync] All variants already synced, skipping scheduled sync');
-        return;
+        console.log('[Variant Sync] Full cycle complete — resetting page counter for next cycle');
+        await variantSyncService.resetSyncProgress();
       }
       
       console.log('[Variant Sync] Running scheduled gradual variant sync...');
