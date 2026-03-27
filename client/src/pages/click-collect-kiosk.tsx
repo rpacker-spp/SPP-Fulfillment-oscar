@@ -39,6 +39,7 @@ import {
   DollarSign,
   FileText,
   CreditCard,
+  WifiOff,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import {
@@ -75,6 +76,7 @@ export default function ClickCollectKiosk() {
   const [showCompletedOrders, setShowCompletedOrders] = useState(false);
   const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
   const [showLogsDialog, setShowLogsDialog] = useState(false);
+  const [searchNetworkError, setSearchNetworkError] = useState(false);
 
   const { data: orders = [] } = useQuery<ClickCollectOrder[]>({
     queryKey: ['/api/click-collect/orders'],
@@ -105,13 +107,26 @@ export default function ClickCollectKiosk() {
 
   const searchMutation = useMutation({
     mutationFn: async (query: string) => {
-      const response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`, { cache: 'no-store' });
+      let response: Response;
+      try {
+        response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`, { cache: 'no-store' });
+      } catch (e) {
+        const err = new Error('Connection issue — please try again');
+        (err as any).isNetworkError = true;
+        throw err;
+      }
       if (!response.ok) {
+        if (response.status === 503) {
+          const err = new Error('Connection issue — please try again');
+          (err as any).isNetworkError = true;
+          throw err;
+        }
         throw new Error('Search failed');
       }
       return response.json() as Promise<ClickCollectOrder[]>;
     },
     onSuccess: (data: ClickCollectOrder[]) => {
+      setSearchNetworkError(false);
       setSearchResults(data);
       if (data.length === 0) {
         toast({
@@ -122,11 +137,15 @@ export default function ClickCollectKiosk() {
       }
     },
     onError: (error: any) => {
-      toast({
-        title: 'Search failed',
-        description: error.message,
-        variant: 'destructive',
-      });
+      if (error.isNetworkError) {
+        setSearchNetworkError(true);
+      } else {
+        toast({
+          title: 'Search failed',
+          description: error.message,
+          variant: 'destructive',
+        });
+      }
     },
   });
 
@@ -233,6 +252,7 @@ export default function ClickCollectKiosk() {
       });
       return;
     }
+    setSearchNetworkError(false);
     searchMutation.mutate(searchTerm);
   };
 
@@ -404,6 +424,32 @@ export default function ClickCollectKiosk() {
           </div>
         </CardContent>
       </Card>
+
+      {/* Network error retry banner */}
+      {searchNetworkError && searchResults.length === 0 && (
+        <Card className="mb-6 border-orange-300 bg-orange-50 dark:bg-orange-950 dark:border-orange-700">
+          <CardContent className="pt-6 pb-6">
+            <div className="flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3 text-orange-700 dark:text-orange-300">
+                <WifiOff className="h-5 w-5 flex-shrink-0" />
+                <span className="font-medium">Connection issue — tap Retry to search again</span>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setSearchNetworkError(false);
+                  searchMutation.mutate(searchTerm);
+                }}
+                disabled={searchMutation.isPending}
+                className="border-orange-300 text-orange-700 hover:bg-orange-100 dark:border-orange-700 dark:text-orange-300 dark:hover:bg-orange-900 flex-shrink-0"
+              >
+                <RefreshCw className={`h-4 w-4 mr-2 ${searchMutation.isPending ? 'animate-spin' : ''}`} />
+                Retry
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Search Results */}
       {searchResults.length > 0 && (

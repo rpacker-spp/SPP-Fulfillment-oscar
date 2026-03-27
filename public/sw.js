@@ -1,6 +1,6 @@
 // Service Worker for Enhanced PWA Functionality
 // Stable version-based caching (no volatile BUILD_ID)
-const APP_VERSION = '1.1.5';
+const APP_VERSION = '1.1.6';
 const CACHE_NAME = `oscar-v${APP_VERSION}`;
 const STATIC_CACHE = `oscar-static-v${APP_VERSION}`;
 const DYNAMIC_CACHE = `oscar-dynamic-v${APP_VERSION}`;
@@ -194,8 +194,16 @@ async function handleApiRequest(request) {
         headers: { 'Content-Type': 'application/json' }
       });
     }
-    
-    throw error;
+
+    // For all other API endpoints with no cache fallback, return a structured
+    // 503 response so the client can handle it gracefully instead of crashing
+    return new Response(JSON.stringify({
+      error: 'network_error',
+      message: 'Connection issue — please try again'
+    }), {
+      status: 503,
+      headers: { 'Content-Type': 'application/json' }
+    });
   }
 }
 
