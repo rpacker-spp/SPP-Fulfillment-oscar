@@ -84,6 +84,7 @@ export default function ClickCollectKiosk() {
   const [viewingLogsOrderId, setViewingLogsOrderId] = useState<number | null>(null);
   const [showLogsDialog, setShowLogsDialog] = useState(false);
   const [searchNetworkError, setSearchNetworkError] = useState(false);
+  const [lastFailedQuery, setLastFailedQuery] = useState('');
 
   const { data: orders = [] } = useQuery<ClickCollectOrder[]>({
     queryKey: ['/api/click-collect/orders'],
@@ -142,8 +143,9 @@ export default function ClickCollectKiosk() {
         });
       }
     },
-    onError: (error: unknown) => {
+    onError: (error: unknown, query: string) => {
       if (error instanceof NetworkError) {
+        setLastFailedQuery(query);
         setSearchNetworkError(true);
       } else {
         toast({
@@ -441,7 +443,7 @@ export default function ClickCollectKiosk() {
               </div>
               <Button
                 variant="outline"
-                onClick={() => searchMutation.mutate(searchTerm)}
+                onClick={() => searchMutation.mutate(lastFailedQuery)}
                 disabled={searchMutation.isPending}
                 className="border-orange-300 text-orange-700 hover:bg-orange-100 dark:border-orange-700 dark:text-orange-300 dark:hover:bg-orange-900 flex-shrink-0"
               >
