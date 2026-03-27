@@ -545,19 +545,16 @@ export default function ClickCollectManagement() {
                       {/* Mobile product card list */}
                       <div className="sm:hidden space-y-2">
                         {orderDetails.products.map((product) => (
-                          <div key={product.id} className="flex items-start justify-between gap-2 py-2 border-b last:border-b-0">
-                            <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-gray-900 leading-snug">{product.name}</p>
-                              <p className="text-xs text-gray-500 mt-0.5">{product.sku}</p>
-                            </div>
-                            <div className="text-right shrink-0">
-                              <p className="text-sm font-semibold text-gray-900">
+                          <div key={product.id} className="py-2 border-b last:border-b-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <p className="text-sm font-medium text-gray-900 leading-snug truncate min-w-0">{product.name}</p>
+                              <p className="text-sm font-semibold text-gray-900 shrink-0">
                                 ${parseFloat(product.total_inc_tax).toFixed(2)}
                               </p>
-                              <p className="text-xs text-gray-500">
-                                {product.quantity} × ${parseFloat(product.base_price).toFixed(2)}
-                              </p>
                             </div>
+                            <p className="text-xs text-gray-500 mt-0.5">
+                              {product.sku} &nbsp;·&nbsp; {product.quantity} × ${parseFloat(product.base_price).toFixed(2)} = ${parseFloat(product.total_inc_tax).toFixed(2)}
+                            </p>
                           </div>
                         ))}
                         <div className="flex justify-between items-center pt-1 font-bold text-sm">
