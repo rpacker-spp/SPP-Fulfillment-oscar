@@ -38,7 +38,7 @@ export class FredApiClient {
   private config: FredApiConfig;
   private defaultOptions: FredRequestOptions = {
     maxRetries: 3,
-    pollInterval: 2000, // 2 seconds
+    pollInterval: 30000, // 30 seconds
     maxPollTime: 120000, // 2 minutes
   };
 
@@ -497,7 +497,7 @@ export class FredApiClient {
   async healthCheck(): Promise<boolean> {
     try {
       // Try a simple async request with minimal data
-      await this.makeAsyncRequest('/fred-office/tenders-async', undefined, { maxPollTime: 300000, pollInterval: 5000 });
+      await this.makeAsyncRequest('/fred-office/tenders-async', undefined, { maxPollTime: 300000 });
       return true;
     } catch (error) {
       console.error('Fred API health check failed:', error);

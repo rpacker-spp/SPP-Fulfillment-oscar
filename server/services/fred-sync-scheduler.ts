@@ -14,8 +14,10 @@ interface SyncTask {
 export class FredSyncScheduler {
   private tasks: Map<string, SyncTask> = new Map();
   private schedulerHandle: NodeJS.Timeout | null = null;
+  private frequentSyncHandle: NodeJS.Timeout | null = null;
   private isRunning = false;
   private lastScheduledRunDate: string | null = null;
+  private lastFrequentSyncAt: Date | null = null;
 
   constructor() {
     console.log('⏰ Fred Sync Scheduler initialized');
@@ -75,6 +77,22 @@ export class FredSyncScheduler {
     return `${aest.getFullYear()}-${(aest.getMonth() + 1).toString().padStart(2, '0')}-${aest.getDate().toString().padStart(2, '0')}`;
   }
 
+  private async isInAfterHoursWindow(): Promise<boolean> {
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) return false;
+
+    const aest = this.getAESTDate();
+    const currentHour = aest.getHours();
+
+    const startHour = settings.autoSyncStartHour ?? 20;
+    const endHour = settings.autoSyncEndHour ?? 7;
+
+    if (startHour > endHour) {
+      return currentHour >= startHour || currentHour < endHour;
+    }
+    return currentHour >= startHour && currentHour < endHour;
+  }
+
   async start(): Promise<void> {
     if (this.isRunning) {
       console.log('⚠️ Fred Sync Scheduler is already running');
@@ -98,6 +116,10 @@ export class FredSyncScheduler {
 
     this.schedulerHandle = setInterval(async () => {
       await this.checkAndRunScheduledSync();
+    }, 60000);
+
+    this.frequentSyncHandle = setInterval(async () => {
+      await this.checkAndRunFrequentSync();
     }, 60000);
 
     console.log('✅ Fred Sync Scheduler started - checking every minute for scheduled syncs');
@@ -126,10 +148,18 @@ export class FredSyncScheduler {
 
       if (frequency === 'weekly' && currentDay !== scheduledDay) return;
 
+      const inWindow = await this.isInAfterHoursWindow();
+      if (!inWindow) {
+        console.log(`⏭️ Scheduled sync skipped — not in after-hours window (AEST ${this.getAESTTimeString()})`);
+        return;
+      }
+
       console.log(`⏰ Scheduled sync triggered at ${scheduledTime} AEST (${frequency})`);
       this.lastScheduledRunDate = currentDate;
 
-      const fields: string[] = (settings as any).scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices'];
+      const rawFields: string[] = (settings as any).scheduledSyncFields || ['items', 'suppliers', 'categories', 'invoices'];
+      const TIER1_FIELDS = new Set(['stock', 'price']);
+      const fields = rawFields.filter(f => !TIER1_FIELDS.has(f));
 
       await this.runPartialSync(fields);
 
@@ -143,6 +173,30 @@ export class FredSyncScheduler {
     }
   }
 
+  private async checkAndRunFrequentSync(): Promise<void> {
+    try {
+      const settings = await storage.getFredSyncSettings();
+      if (!settings || !settings.enabled) return;
+
+      const inWindow = await this.isInAfterHoursWindow();
+      if (!inWindow) return;
+
+      const intervalHours = settings.frequentSyncIntervalHours ?? 6;
+      const minIntervalMs = intervalHours * 60 * 60 * 1000;
+
+      const now = Date.now();
+      if (this.lastFrequentSyncAt && now - this.lastFrequentSyncAt.getTime() < minIntervalMs) return;
+
+      this.lastFrequentSyncAt = new Date();
+      console.log(`⏰ Frequent SOH+Price sync triggered at AEST ${this.getAESTTimeString()} (interval: ${intervalHours}h)`);
+
+      await this.runPartialSync(['stock', 'price']);
+
+    } catch (error) {
+      console.error('❌ Error in frequent sync check:', error);
+    }
+  }
+
   async stop(): Promise<void> {
     if (!this.isRunning) return;
 
@@ -153,6 +207,11 @@ export class FredSyncScheduler {
     if (this.schedulerHandle) {
       clearInterval(this.schedulerHandle);
       this.schedulerHandle = null;
+    }
+
+    if (this.frequentSyncHandle) {
+      clearInterval(this.frequentSyncHandle);
+      this.frequentSyncHandle = null;
     }
 
     this.isRunning = false;

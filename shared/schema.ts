@@ -1527,8 +1527,11 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   scheduledSyncFrequency: text("scheduled_sync_frequency").default("off"), // 'off', 'daily', 'weekly'
   scheduledSyncTime: text("scheduled_sync_time").default("02:00"), // HH:MM in AEST
   scheduledSyncDay: integer("scheduled_sync_day").default(1), // Day of week for weekly (0=Sun, 1=Mon, etc.)
-  scheduledSyncFields: text("scheduled_sync_fields").array().default(sql`ARRAY['items', 'stock', 'suppliers', 'categories', 'invoices']`), // Which fields to include in scheduled sync
+  scheduledSyncFields: text("scheduled_sync_fields").array().default(sql`ARRAY['items', 'suppliers', 'categories', 'invoices']`), // Tier 2 full catalogue sync fields (stock/price handled separately by Tier 1 frequent sync)
   lastScheduledSyncAt: timestamp("last_scheduled_sync_at"),
+
+  // Frequent SOH + Price sync (Tier 1)
+  frequentSyncIntervalHours: integer("frequent_sync_interval_hours").default(6), // Run SOH+price sync this many hours apart (max 4x/day)
   
   createdAt: timestamp("created_at").defaultNow().notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull()

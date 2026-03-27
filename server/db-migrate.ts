@@ -87,6 +87,13 @@ async function runMigration() {
     `);
     console.log("✓ Created indexes for sync_status table");
 
+    // Add frequent_sync_interval_hours to fred_sync_settings (Task #24: Tier 1 SOH+Price sync)
+    await db.execute(sql`
+      ALTER TABLE fred_sync_settings
+      ADD COLUMN IF NOT EXISTS frequent_sync_interval_hours INTEGER DEFAULT 6
+    `);
+    console.log("✓ Added frequent_sync_interval_hours to fred_sync_settings");
+
     console.log("\n✅ Database migration completed successfully!");
 
   } catch (error) {

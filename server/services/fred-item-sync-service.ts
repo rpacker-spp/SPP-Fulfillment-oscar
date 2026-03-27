@@ -69,7 +69,7 @@ export class FredItemSyncService {
       // Persist the responseId before polling so we can resume after a restart
       const response = await this.apiClient.getItemsAsync(
         { lastUpdated },
-        isFullSync ? { maxPollTime: 600000, pollInterval: 5000 } : { maxPollTime: 300000, pollInterval: 5000 },
+        isFullSync ? { maxPollTime: 600000 } : { maxPollTime: 300000 },
         async (responseId) => {
           await storage.updateFredSyncStatus('items', { pendingResponseId: responseId });
           console.log(`💾 Persisted Fred items responseId: ${responseId}`);
@@ -251,7 +251,7 @@ export class FredItemSyncService {
       const response = await this.apiClient.pollForResponseById(
         responseId,
         '/fred-office/items-async',
-        { maxPollTime: 600000, pollInterval: 5000 }
+        { maxPollTime: 600000 }
       );
 
       if (!response.data || !Array.isArray(response.data)) {
@@ -390,7 +390,7 @@ export class FredItemSyncService {
 
       console.log('💰 Fetching Fred items for price-only sync...');
 
-      const response = await this.apiClient.getItemsAsync({}, { maxPollTime: 600000, pollInterval: 5000 });
+      const response = await this.apiClient.getItemsAsync({}, { maxPollTime: 600000 });
 
       if (!response.data || !Array.isArray(response.data)) {
         throw new Error('Invalid response from Fred API');
