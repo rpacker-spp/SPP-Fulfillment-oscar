@@ -688,6 +688,8 @@ export const b2bQuotes = pgTable("b2b_quotes", {
   // BigCommerce Cart Integration - Links B2B quote to BigCommerce cart for shipping calculations
   bigcommerceCartId: text("bigcommerce_cart_id"),
   bigcommerceQuoteId: text("bigcommerce_quote_id"),
+  // UUID v4 for BC B2B API compliance (required from April 2026)
+  uuid: text("uuid"),
 });
 
 export const b2bQuoteItems = pgTable("b2b_quote_items", {

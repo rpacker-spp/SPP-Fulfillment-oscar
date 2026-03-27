@@ -8215,7 +8215,6 @@ Date Calculation Details:
     const alternativeEndpoints = [
       `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/shipping-rates`,
       `https://api-b2b.bigcommerce.com/api/v3/io/quotes/${quoteId}/shipping-methods`,
-      `https://api-b2b.bigcommerce.com/api/v2/rfq/${quoteId}/shipping-rates`,
       `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/shipping-rates`,
       `https://api-b2b.bigcommerce.com/api/v3/io/rfq/quote/${quoteId}/rates`,
       `https://api-b2b.bigcommerce.com/api/v3/io/rfq/${quoteId}/rates`,
@@ -10452,7 +10451,8 @@ Date Calculation Details:
   });
 
   // Shared helper: builds the complete B2B quote payload for both POST and PUT handlers
-  async function buildB2bQuotePayload(body: any, logPrefix: string = '[Quote]'): Promise<any> {
+  // existingUuid: when provided (PUT path), the same UUID from quote creation is preserved
+  async function buildB2bQuotePayload(body: any, logPrefix: string = '[Quote]', existingUuid?: string): Promise<any> {
     const products = body.products || [];
 
     console.log(`${logPrefix} Processing ${products.length} products for quote`);
@@ -10700,7 +10700,10 @@ Date Calculation Details:
 
     const processedQuoteData = await QuoteRulesEngine.applyRules(initialQuoteData, allRules);
 
+    const generatedUuid = existingUuid || crypto.randomUUID();
+
     const quoteData: any = {
+      uuid: generatedUuid,
       grandTotal,
       totalAmount,
       discount,
@@ -10900,10 +10903,24 @@ Date Calculation Details:
         }
       }
       
-      // Return the response with quote number included
+      // Store uuid in local DB record if one exists for this quote
+      if (createdQuoteId) {
+        try {
+          const localQuote = await storage.getB2bQuoteByBigcommerceId(createdQuoteId.toString());
+          if (localQuote) {
+            await storage.updateB2bQuote(localQuote.id, { uuid: quoteData.uuid });
+            console.log(`[POST] Stored uuid ${quoteData.uuid} in local DB for quote ${createdQuoteId}`);
+          }
+        } catch (localDbErr) {
+          console.warn('[POST] Could not update local DB with uuid:', localDbErr);
+        }
+      }
+
+      // Return the response with quote number and uuid included
       const responseData = {
         ...(data.data || data),
-        quoteNumber: quoteNumber
+        quoteNumber: quoteNumber,
+        uuid: quoteData.uuid
       };
       
       res.json(responseData);
@@ -10972,7 +10989,19 @@ Date Calculation Details:
         return res.status(500).json({ message: "BigCommerce B2B configuration missing." });
       }
 
-      const quoteData = await buildB2bQuotePayload(req.body, '[PUT]');
+      // Check if local quote record has an existing uuid to pass through
+      let existingUuid: string | undefined;
+      try {
+        const localQuoteForUuid = await storage.getB2bQuoteByBigcommerceId(id);
+        if (localQuoteForUuid?.uuid) {
+          existingUuid = localQuoteForUuid.uuid;
+          console.log(`[PUT] Using existing uuid from local DB: ${existingUuid}`);
+        }
+      } catch (uuidLookupErr) {
+        console.warn('[PUT] Could not look up existing uuid from local DB:', uuidLookupErr);
+      }
+
+      const quoteData = await buildB2bQuotePayload(req.body, '[PUT]', existingUuid);
       
       // Strip creation-only fields that the B2B PUT endpoint rejects
       // Per BigCommerce B2B API docs: channelId sets the storefront at creation and cannot be changed on update (422 Invalid channelId)
@@ -11016,7 +11045,8 @@ Date Calculation Details:
       if (localQuote) {
         await storage.updateB2bQuote(localQuote.id, {
           extractedData: req.body,
-          status: 'updated'
+          status: 'updated',
+          ...(quoteData.uuid && !localQuote.uuid ? { uuid: quoteData.uuid } : {})
         });
         console.log("Updated local database record for quote:", id);
       }
