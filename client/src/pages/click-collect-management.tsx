@@ -460,35 +460,6 @@ export default function ClickCollectManagement() {
                           No Phone
                         </Badge>
                       )}
-                      {/* Extra detail badges — visible on desktop only */}
-                      {orderDetails && (
-                        <span className="hidden sm:flex items-center gap-2 text-xs text-gray-600 flex-wrap">
-                          <span className="flex items-center gap-1">
-                            <FileText className="h-3 w-3" />
-                            BC: {orderDetails.status}
-                          </span>
-                          <span>•</span>
-                          <span className="flex items-center gap-1">
-                            <CreditCard className="h-3 w-3" />
-                            {orderDetails.payment_method}
-                          </span>
-                          <span>•</span>
-                          <span className="flex items-center gap-1">
-                            <Phone className="h-3 w-3" />
-                            {order.customerPhone || 'N/A'}
-                          </span>
-                          <span>•</span>
-                          <span className="flex items-center gap-1">
-                            <Mail className="h-3 w-3" />
-                            {order.customerEmail || 'N/A'}
-                          </span>
-                          <span>•</span>
-                          <span className="flex items-center gap-1 font-semibold text-green-600">
-                            <DollarSign className="h-3 w-3" />
-                            {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
-                          </span>
-                        </span>
-                      )}
                     </div>
                   </div>
                 </div>
@@ -497,9 +468,9 @@ export default function ClickCollectManagement() {
               <AccordionContent>
                 <div className="space-y-3 pt-2">
 
-                  {/* Mobile-only customer detail row (visible on phones, hidden on sm+) */}
+                  {/* Customer detail row — always shown in expanded body */}
                   {orderDetails && (
-                    <div className="sm:hidden flex flex-col gap-1 text-xs text-gray-600 bg-gray-50 rounded-md p-3 border">
+                    <div className="flex flex-col gap-1 text-xs text-gray-600 bg-gray-50 rounded-md p-3 border">
                       <div className="flex items-center gap-1.5">
                         <DollarSign className="h-3.5 w-3.5 text-green-600" />
                         <span className="font-semibold text-green-600 text-sm">
@@ -709,7 +680,7 @@ export default function ClickCollectManagement() {
     <div className="container mx-auto p-4 sm:p-6">
       {/* ── Page Header ── */}
       <div className="mb-5 sm:mb-6">
-        <div className="flex items-start justify-between gap-3 sm:items-center">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <h1 className="text-xl sm:text-3xl font-bold flex items-center gap-2">
               <Package className="h-6 w-6 sm:h-8 sm:w-8 text-blue-600 shrink-0" />
@@ -857,7 +828,7 @@ export default function ClickCollectManagement() {
               </CardTitle>
               <CardDescription className="hidden sm:block">Orders confirmed and waiting to be picked</CardDescription>
             </div>
-            <Badge className="bg-blue-600 text-white text-sm sm:text-lg sm:px-4 sm:py-2 shrink-0">
+            <Badge className="bg-blue-600 text-white text-lg px-4 py-2 shrink-0">
               {ordersToFulfill.length}
             </Badge>
           </div>
@@ -880,10 +851,10 @@ export default function ClickCollectManagement() {
               <CardDescription className="hidden sm:block">Orders ready to be collected by customers</CardDescription>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge className="bg-green-600 text-white text-xs sm:text-sm">
+              <Badge className="bg-green-600 text-white">
                 {readyOrders.filter(o => o.status === 'ready_for_collection').length} Ready
               </Badge>
-              <Badge className="bg-red-600 text-white text-xs sm:text-sm">
+              <Badge className="bg-red-600 text-white">
                 {readyOrders.filter(o => o.status === 'overdue').length} Overdue
               </Badge>
             </div>
@@ -906,7 +877,7 @@ export default function ClickCollectManagement() {
               </CardTitle>
               <CardDescription className="hidden sm:block">Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
             </div>
-            <Badge className="bg-gray-600 text-white text-sm sm:text-lg sm:px-4 sm:py-2 shrink-0">
+            <Badge className="bg-gray-600 text-white text-lg px-4 py-2 shrink-0">
               {completedOrders.length}
             </Badge>
           </div>
