@@ -43,12 +43,10 @@ import {
   Mail,
   MapPin,
   Calendar,
-  User,
   RefreshCw,
   Monitor,
   Settings,
   DollarSign,
-  ShoppingCart,
   AlertCircle,
   Search,
   CreditCard,
@@ -101,12 +99,10 @@ export default function ClickCollectManagement() {
   const [smsOrderId, setSmsOrderId] = useState<number | null>(null);
   const [customSmsMessage, setCustomSmsMessage] = useState('');
 
-  // Fetch all Click & Collect orders
   const { data: orders = [], isLoading, refetch } = useQuery<ClickCollectOrder[]>({
     queryKey: ['/api/click-collect/orders'],
   });
 
-  // Fetch order details from BigCommerce
   const { data: orderDetailsMap = {}, isLoading: isLoadingDetails } = useQuery<Record<string, OrderDetails>>({
     queryKey: ['/api/click-collect/order-details'],
     enabled: orders.length > 0,
@@ -114,7 +110,6 @@ export default function ClickCollectManagement() {
     retry: 2,
   });
 
-  // Fetch activity logs for selected order
   const { data: activities = [] } = useQuery<Activity[]>({
     queryKey: ['/api/click-collect/activities', viewingLogsOrderId],
     queryFn: async ({ signal }) => {
@@ -125,7 +120,6 @@ export default function ClickCollectManagement() {
     enabled: viewingLogsOrderId !== null,
   });
 
-  // Fetch SMS logs for selected order
   const { data: smsLogs = [] } = useQuery<SmsLog[]>({
     queryKey: ['/api/click-collect/sms-logs-order', viewingLogsOrderId],
     queryFn: async ({ signal }) => {
@@ -136,7 +130,6 @@ export default function ClickCollectManagement() {
     enabled: viewingLogsOrderId !== null,
   });
 
-  // Bulk update mutation
   const bulkUpdateMutation = useMutation({
     mutationFn: async ({ orderIds, updates }: { orderIds: number[]; updates: any }) => {
       const res = await apiRequest('POST', '/api/click-collect/orders/bulk-update', { orderIds, updates });
@@ -160,7 +153,6 @@ export default function ClickCollectManagement() {
     },
   });
 
-  // Update order mutation
   const updateOrderMutation = useMutation({
     mutationFn: async ({ orderId, data }: { orderId: number; data: any }) => {
       return apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, data);
@@ -178,7 +170,6 @@ export default function ClickCollectManagement() {
     },
   });
 
-  // Toggle downstairs flag mutation
   const toggleDownstairsMutation = useMutation({
     mutationFn: async ({ orderId, isDownstairs }: { orderId: number; isDownstairs: boolean }) => {
       return apiRequest('PATCH', `/api/click-collect/orders/${orderId}`, { isDownstairs });
@@ -189,7 +180,6 @@ export default function ClickCollectManagement() {
     },
   });
 
-  // Send SMS mutation
   const sendSmsMutation = useMutation({
     mutationFn: async ({ orderId, message }: { orderId: number; message: string }) => {
       return apiRequest('POST', '/api/click-collect/send-sms', { orderId, message });
@@ -348,6 +338,59 @@ export default function ClickCollectManagement() {
     sendSmsMutation.mutate({ orderId: smsOrderId, message: messageWithSuffix });
   };
 
+  const renderSearchBar = (
+    searchTerm: string,
+    setSearchTerm: (v: string) => void,
+    orderList: ClickCollectOrder[],
+    testIdPrefix: string,
+    showRefresh?: boolean
+  ) => (
+    <div className="space-y-2 mb-4">
+      <div className="relative">
+        <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
+        <Input
+          placeholder="Search by order number, name, or phone..."
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          className="pl-10 w-full"
+          data-testid={`input-search-${testIdPrefix}`}
+        />
+      </div>
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1 sm:flex-none"
+          onClick={() => selectAllInSection(orderList)}
+          data-testid={`button-select-all-${testIdPrefix}`}
+        >
+          Select All
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="flex-1 sm:flex-none"
+          onClick={() => deselectAllInSection(orderList)}
+          data-testid={`button-deselect-all-${testIdPrefix}`}
+        >
+          Deselect All
+        </Button>
+        {showRefresh && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex-1 sm:flex-none"
+            onClick={() => refetch()}
+            data-testid="button-refresh"
+          >
+            <RefreshCw className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Refresh</span>
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+
   const renderOrderAccordion = (orderList: ClickCollectOrder[], sectionId: string) => {
     if (orderList.length === 0) {
       return (
@@ -365,88 +408,129 @@ export default function ClickCollectManagement() {
           const isSelected = selectedOrders.has(order.id);
           
           return (
-            <AccordionItem key={order.id} value={`${sectionId}-${order.id}`} className="border rounded-lg mb-3 px-4">
-              <AccordionTrigger className="hover:no-underline py-4">
-                <div className="flex items-center justify-between w-full pr-4">
-                  <div className="flex items-center gap-3">
-                    <Checkbox
-                      checked={isSelected}
-                      onCheckedChange={() => toggleSelectOrder(order.id)}
-                      onClick={(e) => e.stopPropagation()}
-                      data-testid={`checkbox-order-${order.id}`}
-                    />
-                    <div className="text-left space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span 
-                          className="font-bold text-base cursor-pointer hover:text-blue-600 transition-colors"
-                          title="Click to copy order number"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            navigator.clipboard.writeText(order.orderNumber);
-                            toast({ title: `Order #${order.orderNumber} copied` });
-                          }}
-                        >#{order.orderNumber}</span>
-                        <span className="text-gray-400">-</span>
-                        <span className="font-medium text-gray-700">{formatCustomerName(order, orderDetails)}</span>
-                        <span className="text-gray-400 hidden sm:inline">|</span>
-                        <span className="text-xs text-gray-500 flex items-center gap-1">
-                          <Calendar className="h-3 w-3" />
-                          {format(new Date(order.createdAt), 'dd/MM/yyyy')}
+            <AccordionItem key={order.id} value={`${sectionId}-${order.id}`} className="border rounded-lg mb-3 px-3 sm:px-4">
+              <AccordionTrigger className="hover:no-underline py-3 sm:py-4">
+                <div className="flex items-center w-full pr-2 sm:pr-4 gap-2 sm:gap-3 min-w-0">
+                  <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={() => toggleSelectOrder(order.id)}
+                    onClick={(e) => e.stopPropagation()}
+                    data-testid={`checkbox-order-${order.id}`}
+                    className="shrink-0"
+                  />
+                  <div className="flex-1 text-left min-w-0 space-y-0.5">
+                    {/* Row 1: order number + customer name */}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className="font-bold text-sm sm:text-base shrink-0 cursor-pointer hover:text-blue-600 transition-colors"
+                        title="Click to copy order number"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigator.clipboard.writeText(order.orderNumber);
+                          toast({ title: `Order #${order.orderNumber} copied` });
+                        }}
+                      >
+                        #{order.orderNumber}
+                      </span>
+                      <span className="text-gray-400 shrink-0">–</span>
+                      <span className="font-medium text-gray-700 text-sm truncate min-w-0">
+                        {formatCustomerName(order, orderDetails)}
+                      </span>
+                    </div>
+                    {/* Row 2: date + badges */}
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="text-xs text-gray-500 flex items-center gap-1 shrink-0">
+                        <Calendar className="h-3 w-3" />
+                        {format(new Date(order.createdAt), 'dd/MM/yy')}
+                      </span>
+                      {['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status) && (
+                        <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white text-xs`}>
+                          {statusLabels[order.status] || order.status}
+                        </Badge>
+                      )}
+                      {order.isDownstairs && (
+                        <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
+                          <MapPin className="h-3 w-3 mr-1" />
+                          Downstairs
+                        </Badge>
+                      )}
+                      {!order.customerPhone && (
+                        <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 text-xs" title="No phone number — SMS cannot be sent">
+                          <PhoneOff className="h-3 w-3 mr-1" />
+                          No Phone
+                        </Badge>
+                      )}
+                      {/* Extra detail badges — visible on desktop only */}
+                      {orderDetails && (
+                        <span className="hidden sm:flex items-center gap-2 text-xs text-gray-600 flex-wrap">
+                          <span className="flex items-center gap-1">
+                            <FileText className="h-3 w-3" />
+                            BC: {orderDetails.status}
+                          </span>
+                          <span>•</span>
+                          <span className="flex items-center gap-1">
+                            <CreditCard className="h-3 w-3" />
+                            {orderDetails.payment_method}
+                          </span>
+                          <span>•</span>
+                          <span className="flex items-center gap-1">
+                            <Phone className="h-3 w-3" />
+                            {order.customerPhone || 'N/A'}
+                          </span>
+                          <span>•</span>
+                          <span className="flex items-center gap-1">
+                            <Mail className="h-3 w-3" />
+                            {order.customerEmail || 'N/A'}
+                          </span>
+                          <span>•</span>
+                          <span className="flex items-center gap-1 font-semibold text-green-600">
+                            <DollarSign className="h-3 w-3" />
+                            {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                          </span>
                         </span>
-                        {['collected', 'refunded', 'cancelled', 'shipped'].includes(order.status) && (
-                          <Badge className={`${statusColors[order.status] || 'bg-gray-500'} text-white text-xs`}>
-                            {statusLabels[order.status] || order.status}
-                          </Badge>
-                        )}
-                        {order.isDownstairs && (
-                          <Badge variant="outline" className="bg-purple-50 text-purple-700 border-purple-200 text-xs">
-                            <MapPin className="h-3 w-3 mr-1" />
-                            Downstairs
-                          </Badge>
-                        )}
-                        {!order.customerPhone && (
-                          <Badge variant="outline" className="bg-red-50 text-red-600 border-red-200 text-xs" title="No phone number — SMS cannot be sent">
-                            <PhoneOff className="h-3 w-3 mr-1" />
-                            No Phone
-                          </Badge>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2 flex-wrap text-xs text-gray-600">
-                        {orderDetails && (
-                          <>
-                            <span className="flex items-center gap-1">
-                              <FileText className="h-3 w-3" />
-                              BC: {orderDetails.status}
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1">
-                              <CreditCard className="h-3 w-3" />
-                              {orderDetails.payment_method}
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1">
-                              <Phone className="h-3 w-3" />
-                              {order.customerPhone || 'N/A'}
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1">
-                              <Mail className="h-3 w-3" />
-                              {order.customerEmail || 'N/A'}
-                            </span>
-                            <span>•</span>
-                            <span className="flex items-center gap-1 font-semibold text-green-600">
-                              <DollarSign className="h-3 w-3" />
-                              {parseFloat(orderDetails.total_inc_tax).toFixed(2)}
-                            </span>
-                          </>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
                 </div>
               </AccordionTrigger>
+
               <AccordionContent>
-                <div className="space-y-2 pt-2">
+                <div className="space-y-3 pt-2">
+
+                  {/* Mobile-only customer detail row (visible on phones, hidden on sm+) */}
+                  {orderDetails && (
+                    <div className="sm:hidden flex flex-col gap-1 text-xs text-gray-600 bg-gray-50 rounded-md p-3 border">
+                      <div className="flex items-center gap-1.5">
+                        <DollarSign className="h-3.5 w-3.5 text-green-600" />
+                        <span className="font-semibold text-green-600 text-sm">
+                          ${parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <FileText className="h-3.5 w-3.5" />
+                        <span>BC Status: {orderDetails.status}</span>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <CreditCard className="h-3.5 w-3.5" />
+                        <span>{orderDetails.payment_method}</span>
+                      </div>
+                      {order.customerPhone && (
+                        <div className="flex items-center gap-1.5">
+                          <Phone className="h-3.5 w-3.5" />
+                          <a href={`tel:${order.customerPhone}`} className="text-blue-600 underline">
+                            {order.customerPhone}
+                          </a>
+                        </div>
+                      )}
+                      {order.customerEmail && (
+                        <div className="flex items-center gap-1.5">
+                          <Mail className="h-3.5 w-3.5" />
+                          <span className="truncate">{order.customerEmail}</span>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   {/* Order Items */}
                   {isLoadingDetails ? (
                     <div className="flex items-center justify-center py-8 text-gray-500">
@@ -455,34 +539,63 @@ export default function ClickCollectManagement() {
                     </div>
                   ) : orderDetails && orderDetails.products ? (
                     <div>
-                      <Table>
-                        <TableHeader>
-                          <TableRow>
-                            <TableHead>Product</TableHead>
-                            <TableHead>SKU</TableHead>
-                            <TableHead className="text-right">Qty</TableHead>
-                            <TableHead className="text-right">Price</TableHead>
-                            <TableHead className="text-right">Total</TableHead>
-                          </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                          {orderDetails.products.map((product) => (
-                            <TableRow key={product.id}>
-                              <TableCell className="font-medium">{product.name}</TableCell>
-                              <TableCell className="text-sm text-gray-600">{product.sku}</TableCell>
-                              <TableCell className="text-right">{product.quantity}</TableCell>
-                              <TableCell className="text-right">${parseFloat(product.base_price).toFixed(2)}</TableCell>
-                              <TableCell className="text-right font-semibold">${parseFloat(product.total_inc_tax).toFixed(2)}</TableCell>
+                      {/* Desktop table */}
+                      <div className="hidden sm:block">
+                        <Table>
+                          <TableHeader>
+                            <TableRow>
+                              <TableHead>Product</TableHead>
+                              <TableHead>SKU</TableHead>
+                              <TableHead className="text-right">Qty</TableHead>
+                              <TableHead className="text-right">Price</TableHead>
+                              <TableHead className="text-right">Total</TableHead>
                             </TableRow>
-                          ))}
-                          <TableRow>
-                            <TableCell colSpan={4} className="text-right font-bold">Total:</TableCell>
-                            <TableCell className="text-right font-bold text-lg text-green-600">
-                              ${parseFloat(orderDetails.total_inc_tax).toFixed(2)}
-                            </TableCell>
-                          </TableRow>
-                        </TableBody>
-                      </Table>
+                          </TableHeader>
+                          <TableBody>
+                            {orderDetails.products.map((product) => (
+                              <TableRow key={product.id}>
+                                <TableCell className="font-medium">{product.name}</TableCell>
+                                <TableCell className="text-sm text-gray-600">{product.sku}</TableCell>
+                                <TableCell className="text-right">{product.quantity}</TableCell>
+                                <TableCell className="text-right">${parseFloat(product.base_price).toFixed(2)}</TableCell>
+                                <TableCell className="text-right font-semibold">${parseFloat(product.total_inc_tax).toFixed(2)}</TableCell>
+                              </TableRow>
+                            ))}
+                            <TableRow>
+                              <TableCell colSpan={4} className="text-right font-bold">Total:</TableCell>
+                              <TableCell className="text-right font-bold text-lg text-green-600">
+                                ${parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                              </TableCell>
+                            </TableRow>
+                          </TableBody>
+                        </Table>
+                      </div>
+
+                      {/* Mobile product card list */}
+                      <div className="sm:hidden space-y-2">
+                        {orderDetails.products.map((product) => (
+                          <div key={product.id} className="flex items-start justify-between gap-2 py-2 border-b last:border-b-0">
+                            <div className="flex-1 min-w-0">
+                              <p className="text-sm font-medium text-gray-900 leading-snug">{product.name}</p>
+                              <p className="text-xs text-gray-500 mt-0.5">{product.sku}</p>
+                            </div>
+                            <div className="text-right shrink-0">
+                              <p className="text-sm font-semibold text-gray-900">
+                                ${parseFloat(product.total_inc_tax).toFixed(2)}
+                              </p>
+                              <p className="text-xs text-gray-500">
+                                {product.quantity} × ${parseFloat(product.base_price).toFixed(2)}
+                              </p>
+                            </div>
+                          </div>
+                        ))}
+                        <div className="flex justify-between items-center pt-1 font-bold text-sm">
+                          <span>Order Total</span>
+                          <span className="text-green-600 text-base">
+                            ${parseFloat(orderDetails.total_inc_tax).toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
                     </div>
                   ) : (
                     <div className="text-sm text-gray-500 py-4">
@@ -492,13 +605,14 @@ export default function ClickCollectManagement() {
 
                   {/* Actions */}
                   <div className="space-y-2 pt-2 border-t">
-                    <div className="flex gap-2 flex-wrap">
+                    {/* Primary status actions */}
+                    <div className="grid grid-cols-1 sm:flex sm:flex-wrap gap-2">
                       {order.status === 'order_confirmed' && (
                         <Button
                           variant="default"
                           size="sm"
                           onClick={() => handleUpdateStatus(order, 'ready_for_collection')}
-                          className="bg-green-600 hover:bg-green-700"
+                          className="bg-green-600 hover:bg-green-700 w-full sm:w-auto"
                           data-testid={`button-mark-ready-${order.id}`}
                         >
                           <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -510,7 +624,7 @@ export default function ClickCollectManagement() {
                           variant="default"
                           size="sm"
                           onClick={() => handleUpdateStatus(order, 'collected')}
-                          className="bg-gray-600 hover:bg-gray-700"
+                          className="bg-gray-600 hover:bg-gray-700 w-full sm:w-auto"
                           data-testid={`button-mark-collected-${order.id}`}
                         >
                           <CheckCircle2 className="h-4 w-4 mr-2" />
@@ -526,6 +640,7 @@ export default function ClickCollectManagement() {
                             isDownstairs: !order.isDownstairs,
                           });
                         }}
+                        className="w-full sm:w-auto"
                         data-testid={`button-toggle-downstairs-${order.id}`}
                       >
                         <MapPin className="h-4 w-4 mr-2" />
@@ -535,35 +650,38 @@ export default function ClickCollectManagement() {
                         variant="outline"
                         size="sm"
                         onClick={() => openLogsDialog(order.id)}
+                        className="w-full sm:w-auto"
                         data-testid={`button-view-logs-${order.id}`}
                       >
                         <History className="h-4 w-4 mr-2" />
                         View Logs
                       </Button>
                     </div>
+
+                    {/* SMS actions */}
                     {order.status !== 'collected' && (
-                      <div className="flex gap-2">
+                      <div className="grid grid-cols-2 sm:flex gap-2">
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => handleSendDelayedSms(order)}
                           disabled={!order.customerPhone || sendSmsMutation.isPending}
-                          className="bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-700"
+                          className="bg-orange-50 hover:bg-orange-100 border-orange-300 text-orange-700 w-full sm:w-auto"
                           data-testid={`button-sms-delayed-${order.id}`}
                         >
-                          <MessageSquare className="h-4 w-4 mr-2" />
-                          SMS Delayed
+                          <MessageSquare className="h-4 w-4 mr-1 sm:mr-2" />
+                          <span className="text-xs sm:text-sm">SMS Delayed</span>
                         </Button>
                         <Button
                           variant="outline"
                           size="sm"
                           onClick={() => openCustomSmsDialog(order)}
                           disabled={!order.customerPhone}
-                          className="bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-700"
+                          className="bg-blue-50 hover:bg-blue-100 border-blue-300 text-blue-700 w-full sm:w-auto"
                           data-testid={`button-custom-sms-${order.id}`}
                         >
-                          <MessageSquare className="h-4 w-4 mr-2" />
-                          Custom SMS
+                          <MessageSquare className="h-4 w-4 mr-1 sm:mr-2" />
+                          <span className="text-xs sm:text-sm">Custom SMS</span>
                         </Button>
                       </div>
                     )}
@@ -579,7 +697,7 @@ export default function ClickCollectManagement() {
 
   if (isLoading) {
     return (
-      <div className="container mx-auto p-6">
+      <div className="container mx-auto p-4 sm:p-6">
         <div className="flex items-center justify-center h-64">
           <RefreshCw className="h-8 w-8 animate-spin text-blue-500" />
         </div>
@@ -588,71 +706,112 @@ export default function ClickCollectManagement() {
   }
 
   return (
-    <div className="container mx-auto p-6">
-      <div className="mb-6 flex items-start justify-between">
-        <div>
-          <h1 className="text-3xl font-bold flex items-center gap-2">
-            <Package className="h-8 w-8 text-blue-600" />
-            Click & Collect Management
-          </h1>
-          <p className="text-gray-600 mt-2">Manage in-store pickup orders</p>
-        </div>
-        <div className="flex gap-2">
-          <Link href="/click-collect-kiosk">
-            <Button variant="outline" data-testid="button-view-kiosk">
-              <Monitor className="h-4 w-4 mr-2" />
-              View Kiosk Mode
-            </Button>
-          </Link>
-          <Link href="/click-collect-settings">
-            <Button variant="outline" data-testid="button-settings">
-              <Settings className="h-4 w-4 mr-2" />
-              Settings
-            </Button>
-          </Link>
-          <Button 
-            variant="outline" 
-            data-testid="button-export-csv"
-            onClick={async () => {
-              try {
-                const statuses = 'ready_for_collection,order_confirmed';
-                const response = await fetch(`/api/click-collect/export?statuses=${statuses}`, {
-                  credentials: 'include'
-                });
-                if (!response.ok) {
-                  throw new Error('Export failed');
+    <div className="container mx-auto p-4 sm:p-6">
+      {/* ── Page Header ── */}
+      <div className="mb-5 sm:mb-6">
+        <div className="flex items-start justify-between gap-3 sm:items-center">
+          <div>
+            <h1 className="text-xl sm:text-3xl font-bold flex items-center gap-2">
+              <Package className="h-6 w-6 sm:h-8 sm:w-8 text-blue-600 shrink-0" />
+              Click &amp; Collect Management
+            </h1>
+            <p className="text-gray-600 mt-1 text-sm hidden sm:block">Manage in-store pickup orders</p>
+          </div>
+
+          {/* Desktop: full-label buttons */}
+          <div className="hidden sm:flex gap-2 shrink-0">
+            <Link href="/click-collect-kiosk">
+              <Button variant="outline" data-testid="button-view-kiosk">
+                <Monitor className="h-4 w-4 mr-2" />
+                View Kiosk Mode
+              </Button>
+            </Link>
+            <Link href="/click-collect-settings">
+              <Button variant="outline" data-testid="button-settings">
+                <Settings className="h-4 w-4 mr-2" />
+                Settings
+              </Button>
+            </Link>
+            <Button
+              variant="outline"
+              data-testid="button-export-csv"
+              onClick={async () => {
+                try {
+                  const statuses = 'ready_for_collection,order_confirmed';
+                  const response = await fetch(`/api/click-collect/export?statuses=${statuses}`, { credentials: 'include' });
+                  if (!response.ok) throw new Error('Export failed');
+                  const blob = await response.blob();
+                  const url = window.URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `click-collect-export-${new Date().toISOString().split('T')[0]}.csv`;
+                  document.body.appendChild(a);
+                  a.click();
+                  window.URL.revokeObjectURL(url);
+                  document.body.removeChild(a);
+                } catch (error) {
+                  console.error('Export failed:', error);
                 }
-                const blob = await response.blob();
-                const url = window.URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `click-collect-export-${new Date().toISOString().split('T')[0]}.csv`;
-                document.body.appendChild(a);
-                a.click();
-                window.URL.revokeObjectURL(url);
-                document.body.removeChild(a);
-              } catch (error) {
-                console.error('Export failed:', error);
-              }
-            }}
-          >
-            <Download className="h-4 w-4 mr-2" />
-            Export CSV
-          </Button>
+              }}
+            >
+              <Download className="h-4 w-4 mr-2" />
+              Export CSV
+            </Button>
+          </div>
+
+          {/* Mobile: icon-only buttons */}
+          <div className="flex sm:hidden gap-1.5 shrink-0">
+            <Link href="/click-collect-kiosk">
+              <Button variant="outline" size="icon" title="View Kiosk Mode" data-testid="button-view-kiosk-mobile">
+                <Monitor className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Link href="/click-collect-settings">
+              <Button variant="outline" size="icon" title="Settings" data-testid="button-settings-mobile">
+                <Settings className="h-4 w-4" />
+              </Button>
+            </Link>
+            <Button
+              variant="outline"
+              size="icon"
+              title="Export CSV"
+              data-testid="button-export-csv-mobile"
+              onClick={async () => {
+                try {
+                  const statuses = 'ready_for_collection,order_confirmed';
+                  const response = await fetch(`/api/click-collect/export?statuses=${statuses}`, { credentials: 'include' });
+                  if (!response.ok) throw new Error('Export failed');
+                  const blob = await response.blob();
+                  const url = window.URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `click-collect-export-${new Date().toISOString().split('T')[0]}.csv`;
+                  document.body.appendChild(a);
+                  a.click();
+                  window.URL.revokeObjectURL(url);
+                  document.body.removeChild(a);
+                } catch (error) {
+                  console.error('Export failed:', error);
+                }
+              }}
+            >
+              <Download className="h-4 w-4" />
+            </Button>
+          </div>
         </div>
       </div>
 
-      {/* Bulk Actions Bar */}
+      {/* ── Bulk Actions Bar ── */}
       {selectedOrders.size > 0 && (
-        <Card className="mb-6 bg-blue-50 dark:bg-blue-950 border-blue-200">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <span className="font-semibold text-blue-700 dark:text-blue-300">
+        <Card className="mb-5 sm:mb-6 bg-blue-50 dark:bg-blue-950 border-blue-200">
+          <CardContent className="p-3 sm:p-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                <span className="font-semibold text-blue-700 dark:text-blue-300 text-sm">
                   {selectedOrders.size} order(s) selected
                 </span>
                 <Select value={bulkAction} onValueChange={setBulkAction}>
-                  <SelectTrigger className="w-64" data-testid="select-bulk-action">
+                  <SelectTrigger className="w-full sm:w-64" data-testid="select-bulk-action">
                     <SelectValue placeholder="Select bulk action..." />
                   </SelectTrigger>
                   <SelectContent>
@@ -668,6 +827,7 @@ export default function ClickCollectManagement() {
                 <Button
                   onClick={handleBulkAction}
                   disabled={bulkUpdateMutation.isPending || !bulkAction}
+                  className="w-full sm:w-auto"
                   data-testid="button-apply-bulk-action"
                 >
                   {bulkUpdateMutation.isPending ? 'Updating...' : 'Apply'}
@@ -676,6 +836,7 @@ export default function ClickCollectManagement() {
               <Button
                 variant="outline"
                 onClick={() => setSelectedOrders(new Set())}
+                className="w-full sm:w-auto"
                 data-testid="button-clear-selection"
               >
                 Clear Selection
@@ -685,161 +846,73 @@ export default function ClickCollectManagement() {
         </Card>
       )}
 
-      {/* Section 1: Orders to Fulfill (order_confirmed status) */}
-      <Card className="mb-6">
-        <CardHeader className="bg-blue-50 dark:bg-blue-950">
-          <div className="flex items-center justify-between">
+      {/* ── Section 1: Orders to Fulfill ── */}
+      <Card className="mb-5 sm:mb-6">
+        <CardHeader className="bg-blue-50 dark:bg-blue-950 pb-3 sm:pb-6">
+          <div className="flex items-start sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-xl flex items-center gap-2">
-                <AlertCircle className="h-5 w-5 text-blue-600" />
+              <CardTitle className="text-lg sm:text-xl flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-blue-600 shrink-0" />
                 Orders Awaiting Fulfillment
               </CardTitle>
-              <CardDescription>Orders confirmed and waiting to be picked</CardDescription>
+              <CardDescription className="hidden sm:block">Orders confirmed and waiting to be picked</CardDescription>
             </div>
-            <Badge className="bg-blue-600 text-white text-lg px-4 py-2">
-              {ordersToFulfill.length} orders
+            <Badge className="bg-blue-600 text-white text-sm sm:text-lg sm:px-4 sm:py-2 shrink-0">
+              {ordersToFulfill.length}
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
-          {/* Search and Bulk Select */}
-          <div className="flex gap-2 mb-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search by order number, name, or phone..."
-                value={searchTerm1}
-                onChange={(e) => setSearchTerm1(e.target.value)}
-                className="pl-10"
-                data-testid="input-search-section1"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => selectAllInSection(filteredOrdersToFulfill)}
-              data-testid="button-select-all-section1"
-            >
-              Select All
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => deselectAllInSection(filteredOrdersToFulfill)}
-              data-testid="button-deselect-all-section1"
-            >
-              Deselect All
-            </Button>
-          </div>
+        <CardContent className="pt-4 sm:pt-6">
+          {renderSearchBar(searchTerm1, setSearchTerm1, filteredOrdersToFulfill, 'section1')}
           {renderOrderAccordion(filteredOrdersToFulfill, 'section1')}
         </CardContent>
       </Card>
 
-      {/* Section 2: Ready/Overdue Orders */}
-      <Card className="mb-6">
-        <CardHeader className="bg-green-50 dark:bg-green-950">
-          <div className="flex items-center justify-between">
+      {/* ── Section 2: Ready / Overdue ── */}
+      <Card className="mb-5 sm:mb-6">
+        <CardHeader className="bg-green-50 dark:bg-green-950 pb-3 sm:pb-6">
+          <div className="flex items-start sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-xl flex items-center gap-2">
-                <CheckCircle2 className="h-5 w-5 text-green-600" />
-                Ready for Collection & Overdue
+              <CardTitle className="text-lg sm:text-xl flex items-center gap-2">
+                <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+                Ready for Collection &amp; Overdue
               </CardTitle>
-              <CardDescription>Orders ready to be collected by customers</CardDescription>
+              <CardDescription className="hidden sm:block">Orders ready to be collected by customers</CardDescription>
             </div>
-            <div className="flex items-center gap-4">
-              <Badge className="bg-green-600 text-white">
+            <div className="flex items-center gap-2 shrink-0">
+              <Badge className="bg-green-600 text-white text-xs sm:text-sm">
                 {readyOrders.filter(o => o.status === 'ready_for_collection').length} Ready
               </Badge>
-              <Badge className="bg-red-600 text-white">
+              <Badge className="bg-red-600 text-white text-xs sm:text-sm">
                 {readyOrders.filter(o => o.status === 'overdue').length} Overdue
               </Badge>
             </div>
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
-          {/* Search and Bulk Select */}
-          <div className="flex gap-2 mb-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search by order number, name, or phone..."
-                value={searchTerm2}
-                onChange={(e) => setSearchTerm2(e.target.value)}
-                className="pl-10"
-                data-testid="input-search-section2"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => selectAllInSection(filteredReadyOrders)}
-              data-testid="button-select-all-section2"
-            >
-              Select All
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => deselectAllInSection(filteredReadyOrders)}
-              data-testid="button-deselect-all-section2"
-            >
-              Deselect All
-            </Button>
-          </div>
+        <CardContent className="pt-4 sm:pt-6">
+          {renderSearchBar(searchTerm2, setSearchTerm2, filteredReadyOrders, 'section2')}
           {renderOrderAccordion(filteredReadyOrders, 'section2')}
         </CardContent>
       </Card>
 
-      {/* Section 3: Completed Orders */}
+      {/* ── Section 3: Completed Orders ── */}
       <Card>
-        <CardHeader className="bg-gray-50 dark:bg-gray-950">
-          <div className="flex items-center justify-between">
+        <CardHeader className="bg-gray-50 dark:bg-gray-950 pb-3 sm:pb-6">
+          <div className="flex items-start sm:items-center justify-between gap-2">
             <div>
-              <CardTitle className="text-xl flex items-center gap-2">
-                <Package className="h-5 w-5 text-gray-600" />
+              <CardTitle className="text-lg sm:text-xl flex items-center gap-2">
+                <Package className="h-5 w-5 text-gray-600 shrink-0" />
                 Completed Orders
               </CardTitle>
-              <CardDescription>Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
+              <CardDescription className="hidden sm:block">Orders that have been collected, refunded, cancelled, or shipped</CardDescription>
             </div>
-            <Badge className="bg-gray-600 text-white text-lg px-4 py-2">
-              {completedOrders.length} orders
+            <Badge className="bg-gray-600 text-white text-sm sm:text-lg sm:px-4 sm:py-2 shrink-0">
+              {completedOrders.length}
             </Badge>
           </div>
         </CardHeader>
-        <CardContent className="pt-6">
-          {/* Search and Bulk Select */}
-          <div className="flex gap-2 mb-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-3 h-4 w-4 text-gray-400" />
-              <Input
-                placeholder="Search by order number, name, or phone..."
-                value={searchTerm3}
-                onChange={(e) => setSearchTerm3(e.target.value)}
-                className="pl-10"
-                data-testid="input-search-section3"
-              />
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => selectAllInSection(filteredCompletedOrders)}
-              data-testid="button-select-all-section3"
-            >
-              Select All
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => deselectAllInSection(filteredCompletedOrders)}
-              data-testid="button-deselect-all-section3"
-            >
-              Deselect All
-            </Button>
-            <Button variant="outline" onClick={() => refetch()} data-testid="button-refresh">
-              <RefreshCw className="h-4 w-4 mr-2" />
-              Refresh
-            </Button>
-          </div>
+        <CardContent className="pt-4 sm:pt-6">
+          {renderSearchBar(searchTerm3, setSearchTerm3, filteredCompletedOrders, 'section3', true)}
           {renderOrderAccordion(filteredCompletedOrders, 'section3')}
         </CardContent>
       </Card>
@@ -853,7 +926,7 @@ export default function ClickCollectManagement() {
 
       {/* Custom SMS Dialog */}
       <Dialog open={showCustomSmsDialog} onOpenChange={setShowCustomSmsDialog}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-w-lg mx-4 sm:mx-auto">
           <DialogHeader>
             <DialogTitle>Send Custom SMS</DialogTitle>
             <DialogDescription>
@@ -875,10 +948,11 @@ export default function ClickCollectManagement() {
                 Preview: {customSmsMessage.trim() || '[Your message]'} - SuperPharmacyPlus NOREPLY
               </p>
             </div>
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-col sm:flex-row justify-end gap-2">
               <Button
                 variant="outline"
                 onClick={() => setShowCustomSmsDialog(false)}
+                className="w-full sm:w-auto"
                 data-testid="button-cancel-custom-sms"
               >
                 Cancel
@@ -886,6 +960,7 @@ export default function ClickCollectManagement() {
               <Button
                 onClick={handleSendCustomSms}
                 disabled={sendSmsMutation.isPending || !customSmsMessage.trim()}
+                className="w-full sm:w-auto"
                 data-testid="button-send-custom-sms"
               >
                 {sendSmsMutation.isPending ? (
