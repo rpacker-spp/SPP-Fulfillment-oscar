@@ -57,6 +57,13 @@ interface SignatureData {
   signatureBase64: string;
 }
 
+class NetworkError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NetworkError';
+  }
+}
+
 export default function ClickCollectKiosk() {
   const { toast } = useToast();
   const [searchTerm, setSearchTerm] = useState('');
@@ -111,22 +118,21 @@ export default function ClickCollectKiosk() {
       try {
         response = await fetch(`/api/click-collect/search?q=${encodeURIComponent(query)}`, { cache: 'no-store' });
       } catch (e) {
-        const err = new Error('Connection issue — please try again');
-        (err as any).isNetworkError = true;
-        throw err;
+        throw new NetworkError('Connection issue — please try again');
       }
       if (!response.ok) {
         if (response.status === 503) {
-          const err = new Error('Connection issue — please try again');
-          (err as any).isNetworkError = true;
-          throw err;
+          throw new NetworkError('Connection issue — please try again');
         }
         throw new Error('Search failed');
       }
       return response.json() as Promise<ClickCollectOrder[]>;
     },
-    onSuccess: (data: ClickCollectOrder[]) => {
+    onMutate: () => {
+      setSearchResults([]);
       setSearchNetworkError(false);
+    },
+    onSuccess: (data: ClickCollectOrder[]) => {
       setSearchResults(data);
       if (data.length === 0) {
         toast({
@@ -136,13 +142,13 @@ export default function ClickCollectKiosk() {
         });
       }
     },
-    onError: (error: any) => {
-      if (error.isNetworkError) {
+    onError: (error: unknown) => {
+      if (error instanceof NetworkError) {
         setSearchNetworkError(true);
       } else {
         toast({
           title: 'Search failed',
-          description: error.message,
+          description: error instanceof Error ? error.message : 'An unexpected error occurred',
           variant: 'destructive',
         });
       }
@@ -252,7 +258,6 @@ export default function ClickCollectKiosk() {
       });
       return;
     }
-    setSearchNetworkError(false);
     searchMutation.mutate(searchTerm);
   };
 
@@ -425,8 +430,8 @@ export default function ClickCollectKiosk() {
         </CardContent>
       </Card>
 
-      {/* Network error retry banner */}
-      {searchNetworkError && searchResults.length === 0 && (
+      {/* Network error retry banner — always shown when search fails due to connectivity */}
+      {searchNetworkError && (
         <Card className="mb-6 border-orange-300 bg-orange-50 dark:bg-orange-950 dark:border-orange-700">
           <CardContent className="pt-6 pb-6">
             <div className="flex items-center justify-between gap-4">
@@ -436,10 +441,7 @@ export default function ClickCollectKiosk() {
               </div>
               <Button
                 variant="outline"
-                onClick={() => {
-                  setSearchNetworkError(false);
-                  searchMutation.mutate(searchTerm);
-                }}
+                onClick={() => searchMutation.mutate(searchTerm)}
                 disabled={searchMutation.isPending}
                 className="border-orange-300 text-orange-700 hover:bg-orange-100 dark:border-orange-700 dark:text-orange-300 dark:hover:bg-orange-900 flex-shrink-0"
               >
