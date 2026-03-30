@@ -627,17 +627,64 @@ export class FredApiClient {
   }
 
   /**
-   * Health check
+   * Health check — fires the initiation step only (no polling).
+   * Receiving a responseId proves auth + connectivity; we don't need the job result.
    */
   async healthCheck(): Promise<boolean> {
     try {
-      // Quick connectivity check — short 15 s poll so the UI doesn't hang
-      await this.makeAsyncRequest('/fred-office/tenders-async', undefined, { maxPollTime: 15000 });
+      const responseId = await this.pingAsync('/fred-office/tenders-async');
+      console.log(`✅ Fred API health check passed (responseId: ${responseId})`);
       return true;
     } catch (error) {
       console.error('Fred API health check failed:', error);
       return false;
     }
+  }
+
+  /**
+   * One-shot connectivity ping: initiates an async request and returns the responseId.
+   * Does NOT poll for the result. Up to 3 retries with exponential back-off (cap 5 s).
+   */
+  private async pingAsync(endpoint: string): Promise<string> {
+    const url = `${this.config.apiUrl}${endpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json; charset=utf-8',
+    };
+    if (this.config.subscriptionKey) {
+      headers['Ocp-Apim-Subscription-Key'] = this.config.subscriptionKey;
+    }
+    if (this.config.apiKey) {
+      headers['FredApiKey'] = this.config.apiKey;
+    }
+
+    const maxRetries = 3;
+    let lastError: Error | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        const response = await fetch(url, { method: 'GET', headers });
+        if (!response.ok) {
+          const errorText = await response.text().catch(() => '');
+          throw new Error(`Fred API Error ${response.status}: ${errorText || response.statusText}`);
+        }
+        const text = await response.text();
+        let responseId: string;
+        try {
+          const json = JSON.parse(text);
+          responseId = json.responseId || text.trim();
+        } catch {
+          responseId = text.trim();
+        }
+        if (!responseId) throw new Error('Empty responseId received from Fred API');
+        return responseId;
+      } catch (error) {
+        lastError = error as Error;
+        if (attempt < maxRetries) {
+          await this.sleep(Math.min(1000 * Math.pow(2, attempt), 5000));
+        }
+      }
+    }
+    throw lastError || new Error('No responseId received from Fred API');
   }
 
   /**
