@@ -83,11 +83,25 @@ export class FredItemSyncService {
       }
 
       let items = response.data;
-      console.log(`📊 Received ${items.length} items from Fred`);
+      const syncLabel = isFullSync ? 'full sync' : '24h delta';
+      console.log(`📦 [Items] Received ${items.length} items (${syncLabel})`);
 
       if (items.length > 0) {
-        console.log(`🔍 Sample Fred item keys: ${JSON.stringify(Object.keys(items[0]))}`);
-        console.log(`🔍 Sample Fred item data: ${JSON.stringify(items[0])}`);
+        // Field gap warnings
+        const nullSOH = items.filter((i: any) => (i.Inventory?.SOHQuantity ?? i.SOHQuantity) == null).length;
+        const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length;
+        const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
+        if (nullSOH || nullRetailPrice || nullBarcode) {
+          console.log(`⚠️ [Items] Field gaps: ${nullSOH}/${items.length} missing SOHQuantity, ${nullRetailPrice}/${items.length} missing RetailPrice, ${nullBarcode}/${items.length} missing barcode`);
+        }
+        // Sample first 3
+        const sample = items.slice(0, 3).map((i: any) => ({
+          ItemId: i.itemId || i.ItemId,
+          Description: i.name || i.Description,
+          SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
+          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice
+        }));
+        console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
       }
 
       if (limit && limit > 0 && items.length > limit) {
@@ -184,7 +198,7 @@ export class FredItemSyncService {
 
         processedCount += batch.length;
         
-        console.log(`✅ Processed ${processedCount}/${items.length} items`);
+        console.log(`✅ [Items] Upserted ${processedCount}/${items.length} items`);
       }
 
       // Update sync status — clear the pending responseId on success
@@ -199,7 +213,7 @@ export class FredItemSyncService {
       });
 
       this.lastSyncTime = new Date();
-      console.log(`✅ Fred item sync completed: ${processedCount} items in ${duration}ms`);
+      console.log(`✅ [Items] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
 
       return { 
         success: true, 
@@ -208,7 +222,7 @@ export class FredItemSyncService {
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('❌ Fred item sync failed:', errorMessage);
+      console.error('[Items] ERROR:', error instanceof Error ? error.stack : error);
 
       // Update sync status with error
       await storage.updateFredSyncStatus('items', {

@@ -266,9 +266,10 @@ export class FredOrderSyncService {
         };
       }
 
-      // Send to Fred API
-      console.log(`📤 Sending order ${orderId} to Fred POS...`);
+      // Send to Fred API — log full request payload (no PII beyond order ID)
+      console.log(`📤 [OrderSync] Sending order ${orderId} to Fred POS. Payload: ${JSON.stringify(saleData)}`);
       const response = await this.apiClient.createPosSale(saleData);
+      console.log(`📥 [OrderSync] Fred response for order ${orderId}: ${JSON.stringify(response)}`);
 
       if (Array.isArray(response) && response.length > 0) {
         const normalised = response.map((line: any) => ({
@@ -318,7 +319,7 @@ export class FredOrderSyncService {
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`❌ Failed to sync order ${orderId}:`, errorMessage);
+      console.error(`[OrderSync] ERROR syncing order ${orderId}:`, error instanceof Error ? error.stack : error);
 
       // Log the error
       await storage.createFredOrderSyncLog({

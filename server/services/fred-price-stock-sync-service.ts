@@ -63,7 +63,22 @@ export class FredPriceStockSyncService {
 
       const records = await this.apiClient.getProductInventoryPricing({ sohModifiedDateTimeUTC });
 
-      console.log(`💹 Received ${records.length} price/stock records from Fred`);
+      console.log(`📦 [PriceStock] Received ${records.length} records (24h delta)`);
+
+      if (records.length > 0) {
+        const nullSOH = records.filter((r: any) => r.SOHQuantity == null).length;
+        const nullRetailPrice = records.filter((r: any) => r.RetailPrice == null).length;
+        if (nullSOH || nullRetailPrice) {
+          console.log(`⚠️ [PriceStock] Field gaps: ${nullSOH}/${records.length} missing SOHQuantity, ${nullRetailPrice}/${records.length} missing RetailPrice`);
+        }
+        const sample = records.slice(0, 3).map((r: any) => ({
+          ItemId: r.ItemId,
+          Description: r.Description,
+          SOHQuantity: r.SOHQuantity,
+          RetailPrice: r.RetailPrice
+        }));
+        console.log(`📋 [PriceStock] Sample: ${JSON.stringify(sample)}`);
+      }
 
       if (records.length === 0) {
         const duration = Date.now() - startTime;
@@ -97,7 +112,7 @@ export class FredPriceStockSyncService {
 
         await storage.upsertFredItems(itemUpdates);
         processedCount += batch.length;
-        console.log(`💹 Updated price/stock for ${processedCount}/${records.length} items`);
+        console.log(`✅ [PriceStock] Upserted ${processedCount}/${records.length} items`);
       }
 
       const duration = Date.now() - startTime;
@@ -109,12 +124,12 @@ export class FredPriceStockSyncService {
         lastError: null
       });
 
-      console.log(`✅ Fred price/stock sync completed: ${processedCount} items in ${duration}ms`);
+      console.log(`✅ [PriceStock] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
       return { success: true, itemsProcessed: processedCount };
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('❌ Fred price/stock sync failed:', errorMessage);
+      console.error('[PriceStock] ERROR:', error instanceof Error ? error.stack : error);
 
       await storage.updateFredSyncStatus('priceStock', {
         syncStatus: 'failed',

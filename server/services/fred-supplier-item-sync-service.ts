@@ -72,7 +72,20 @@ export class FredSupplierItemSyncService {
       }
 
       const records = response.data;
-      console.log(`🔖 Received ${records.length} supplier item records from Fred`);
+      console.log(`📦 [SupplierItems] Received ${records.length} records (${forceFullSync ? 'full sync' : '24h delta'})`);
+
+      if (records.length > 0) {
+        const sample = records.slice(0, 3).map((r: any) => {
+          const supplierItems: any[] = r.supplierItems || r.SupplierItems || [];
+          const primary = supplierItems.find((si: any) => si.isPrimarySupplier || si.IsPrimarySupplier) || supplierItems[0];
+          return {
+            itemId: r.itemId || r.ItemId,
+            reorderNumber: primary?.reorderNumber || primary?.ReorderNumber,
+            supplierName: primary?.supplierName || primary?.SupplierName
+          };
+        });
+        console.log(`📋 [SupplierItems] Sample mappings: ${JSON.stringify(sample)}`);
+      }
 
       // Response: data[] → each record has itemId + supplierItems[] with reorderNumber fields.
       // We pick the primary supplier's reorderNumber for each item.
@@ -103,7 +116,7 @@ export class FredSupplierItemSyncService {
         }
 
         processedCount += batch.length;
-        console.log(`🔖 Processed ${processedCount}/${records.length} supplier item records`);
+        console.log(`✅ [SupplierItems] Upserted ${processedCount}/${records.length} records`);
       }
 
       const duration = Date.now() - startTime;
@@ -115,12 +128,12 @@ export class FredSupplierItemSyncService {
         lastError: null
       });
 
-      console.log(`✅ Fred supplier item sync completed: ${processedCount} records in ${duration}ms`);
+      console.log(`✅ [SupplierItems] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
       return { success: true, itemsProcessed: processedCount };
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('❌ Fred supplier item sync failed:', errorMessage);
+      console.error('[SupplierItems] ERROR:', error instanceof Error ? error.stack : error);
 
       await storage.updateFredSyncStatus('supplierItems', {
         syncStatus: 'failed',

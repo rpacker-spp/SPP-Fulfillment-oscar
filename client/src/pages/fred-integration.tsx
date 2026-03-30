@@ -82,6 +82,7 @@ interface FredSettings {
   scheduledSyncDay?: number;
   scheduledSyncFields?: string[];
   lastScheduledSyncAt?: string;
+  resolvedApiUrl?: string | null;
 }
 
 interface SyncStatus {
@@ -122,6 +123,20 @@ export default function FredIntegration() {
   const [editingItem, setEditingItem] = useState<any | null>(null);
   const [editItemForm, setEditItemForm] = useState({ hqId: "", barcode: "" });
   const [newBarcodeInput, setNewBarcodeInput] = useState("");
+
+  // Test Suite state
+  const [testItemLimit, setTestItemLimit] = useState(50);
+  const [testItemForceFullSync, setTestItemForceFullSync] = useState(true);
+  const [testItemResult, setTestItemResult] = useState<any | null>(null);
+  const [testItemRunning, setTestItemRunning] = useState(false);
+  const [testSupplierLimit, setTestSupplierLimit] = useState(50);
+  const [testSupplierResult, setTestSupplierResult] = useState<any | null>(null);
+  const [testSupplierRunning, setTestSupplierRunning] = useState(false);
+  const [testOrderId, setTestOrderId] = useState("");
+  const [testOrderResult, setTestOrderResult] = useState<any | null>(null);
+  const [testOrderRunning, setTestOrderRunning] = useState(false);
+  const [testReverseResult, setTestReverseResult] = useState<any | null>(null);
+  const [testReverseRunning, setTestReverseRunning] = useState(false);
 
   // Fetch Fred settings
   const { data: fredSettings, isLoading: settingsLoading } = useQuery({
@@ -784,6 +799,46 @@ export default function FredIntegration() {
               {/* Environment Settings */}
               <div className="space-y-4">
                 <h3 className="text-lg font-semibold">Environment</h3>
+
+                {/* Environment status bar */}
+                <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border bg-muted/30">
+                  {fredSettings?.environment === 'prod' ? (
+                    <Badge className="bg-green-600 text-white text-sm px-3 py-1">LIVE</Badge>
+                  ) : (
+                    <Badge className="bg-orange-500 text-white text-sm px-3 py-1">DEV</Badge>
+                  )}
+                  {fredSettings?.dryRunMode && (
+                    <Badge className="bg-red-600 text-white text-sm px-3 py-1">DRY RUN</Badge>
+                  )}
+                  {fredSettings?.resolvedApiUrl && (
+                    <span className="text-xs text-muted-foreground font-mono truncate max-w-xs" title={fredSettings.resolvedApiUrl}>
+                      {fredSettings.resolvedApiUrl}
+                    </span>
+                  )}
+                  <div className="ml-auto">
+                    {fredSettings?.environment === 'prod' ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => updateSettingsMutation.mutate({ environment: 'dev' })}
+                        disabled={updateSettingsMutation.isPending}
+                      >
+                        Switch to DEV
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-green-600 text-green-700 hover:bg-green-50 dark:hover:bg-green-950"
+                        onClick={() => updateSettingsMutation.mutate({ environment: 'prod' })}
+                        disabled={updateSettingsMutation.isPending}
+                      >
+                        Switch to LIVE
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
                 <div>
                   <Label htmlFor="environment">Environment</Label>
                   <Select
@@ -1147,6 +1202,305 @@ export default function FredIntegration() {
                 >
                   Save Settings
                 </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Test Suite Card */}
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Activity className="w-5 h-5" />
+                Test Suite
+              </CardTitle>
+              <CardDescription>
+                Run individual sync steps against the <strong>{fredSettings?.environment === 'prod' ? 'LIVE' : 'DEV'}</strong> environment with configurable limits. Results are returned synchronously.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-6">
+              {/* Connection Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h4 className="font-semibold text-sm">Connection</h4>
+                <Button
+                  size="sm"
+                  onClick={() => testConnectionMutation.mutate()}
+                  disabled={testConnectionMutation.isPending}
+                >
+                  {testConnectionMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Activity className="w-4 h-4 mr-2" />}
+                  Test Connection
+                </Button>
+                {connectionStatus && (
+                  <div className={`text-sm p-2 rounded ${connectionStatus.connected ? 'bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300' : 'bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300'}`}>
+                    {connectionStatus.connected ? '✅ Connection successful' : '❌ Connection failed'}
+                  </div>
+                )}
+              </div>
+
+              {/* Item Sync Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h4 className="font-semibold text-sm">Item Sync</h4>
+                <div className="flex flex-wrap gap-3 items-end">
+                  <div>
+                    <Label className="text-xs">Limit (1–500)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={testItemLimit}
+                      onChange={(e) => setTestItemLimit(Math.min(500, Math.max(1, parseInt(e.target.value) || 50)))}
+                      className="w-24 mt-1"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      id="testItemForceFullSync"
+                      checked={testItemForceFullSync}
+                      onChange={(e) => setTestItemForceFullSync(e.target.checked)}
+                    />
+                    <Label htmlFor="testItemForceFullSync" className="text-xs">Force full sync</Label>
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={testItemRunning}
+                    onClick={async () => {
+                      setTestItemRunning(true);
+                      setTestItemResult(null);
+                      try {
+                        const resp = await fetch('/api/admin/fred/run-test/items', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include',
+                          body: JSON.stringify({ limit: testItemLimit, forceFullSync: testItemForceFullSync })
+                        });
+                        const data = await resp.json();
+                        setTestItemResult(data);
+                      } catch (e: any) {
+                        setTestItemResult({ success: false, error: e.message });
+                      } finally {
+                        setTestItemRunning(false);
+                      }
+                    }}
+                  >
+                    {testItemRunning ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
+                    Run Item Test
+                  </Button>
+                </div>
+                {testItemResult && (
+                  <div className={`p-3 rounded text-sm space-y-2 ${testItemResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    {testItemResult.success ? (
+                      <>
+                        <p><strong>Items processed:</strong> {testItemResult.itemsProcessed} (of {testItemResult.totalAvailable} available) in {testItemResult.durationMs}ms</p>
+                        {testItemResult.fieldStats && (
+                          <p className="text-xs text-muted-foreground">
+                            Field gaps — SOH: {testItemResult.fieldStats.nullSOH}/{testItemResult.fieldStats.total} | RetailPrice: {testItemResult.fieldStats.nullRetailPrice}/{testItemResult.fieldStats.total} | Barcode: {testItemResult.fieldStats.nullBarcode}/{testItemResult.fieldStats.total}
+                          </p>
+                        )}
+                        {testItemResult.sampleItems && testItemResult.sampleItems.length > 0 && (
+                          <div className="overflow-x-auto">
+                            <table className="text-xs w-full mt-1">
+                              <thead>
+                                <tr className="border-b">
+                                  <th className="text-left py-1 pr-3">ItemId</th>
+                                  <th className="text-left py-1 pr-3">Description</th>
+                                  <th className="text-left py-1 pr-3">SOH</th>
+                                  <th className="text-left py-1">RetailPrice</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {testItemResult.sampleItems.map((item: any, idx: number) => (
+                                  <tr key={idx} className="border-b last:border-0">
+                                    <td className="py-1 pr-3 font-mono">{item.ItemId}</td>
+                                    <td className="py-1 pr-3 truncate max-w-[160px]">{item.Description}</td>
+                                    <td className="py-1 pr-3">{item.SOHQuantity ?? '—'}</td>
+                                    <td className="py-1">{item.RetailPrice ?? '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-red-700 dark:text-red-300">❌ {testItemResult.error}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Supplier Items Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h4 className="font-semibold text-sm">Supplier Items</h4>
+                <div className="flex flex-wrap gap-3 items-end">
+                  <div>
+                    <Label className="text-xs">Limit (1–500)</Label>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={500}
+                      value={testSupplierLimit}
+                      onChange={(e) => setTestSupplierLimit(Math.min(500, Math.max(1, parseInt(e.target.value) || 50)))}
+                      className="w-24 mt-1"
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={testSupplierRunning}
+                    onClick={async () => {
+                      setTestSupplierRunning(true);
+                      setTestSupplierResult(null);
+                      try {
+                        const resp = await fetch('/api/admin/fred/run-test/supplier-items', {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include',
+                          body: JSON.stringify({ limit: testSupplierLimit })
+                        });
+                        const data = await resp.json();
+                        setTestSupplierResult(data);
+                      } catch (e: any) {
+                        setTestSupplierResult({ success: false, error: e.message });
+                      } finally {
+                        setTestSupplierRunning(false);
+                      }
+                    }}
+                  >
+                    {testSupplierRunning ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
+                    Run Supplier Test
+                  </Button>
+                </div>
+                {testSupplierResult && (
+                  <div className={`p-3 rounded text-sm space-y-2 ${testSupplierResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    {testSupplierResult.success ? (
+                      <>
+                        <p><strong>Items processed:</strong> {testSupplierResult.itemsProcessed} (of {testSupplierResult.totalAvailable} available) in {testSupplierResult.durationMs}ms</p>
+                        {testSupplierResult.sampleMappings && testSupplierResult.sampleMappings.length > 0 && (
+                          <div className="overflow-x-auto">
+                            <table className="text-xs w-full mt-1">
+                              <thead>
+                                <tr className="border-b">
+                                  <th className="text-left py-1 pr-3">ItemId</th>
+                                  <th className="text-left py-1 pr-3">Reorder #</th>
+                                  <th className="text-left py-1">Supplier</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {testSupplierResult.sampleMappings.map((m: any, idx: number) => (
+                                  <tr key={idx} className="border-b last:border-0">
+                                    <td className="py-1 pr-3 font-mono">{m.itemId}</td>
+                                    <td className="py-1 pr-3">{m.reorderNumber ?? '—'}</td>
+                                    <td className="py-1">{m.supplierName ?? '—'}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-red-700 dark:text-red-300">❌ {testSupplierResult.error}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Order Sync Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h4 className="font-semibold text-sm">Order Sync</h4>
+                <div className="flex gap-3 items-end">
+                  <div className="flex-1">
+                    <Label className="text-xs">Order ID</Label>
+                    <Input
+                      placeholder="e.g. 524610"
+                      value={testOrderId}
+                      onChange={(e) => setTestOrderId(e.target.value)}
+                      className="mt-1"
+                    />
+                  </div>
+                  <Button
+                    size="sm"
+                    disabled={testOrderRunning || !testOrderId}
+                    onClick={async () => {
+                      setTestOrderRunning(true);
+                      setTestOrderResult(null);
+                      try {
+                        const resp = await fetch(`/api/admin/fred/run-test/order/${testOrderId}`, {
+                          method: 'POST',
+                          headers: { 'Content-Type': 'application/json' },
+                          credentials: 'include'
+                        });
+                        const data = await resp.json();
+                        setTestOrderResult(data);
+                      } catch (e: any) {
+                        setTestOrderResult({ success: false, error: e.message });
+                      } finally {
+                        setTestOrderRunning(false);
+                      }
+                    }}
+                  >
+                    {testOrderRunning ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+                    Sync to Fred
+                  </Button>
+                </div>
+                {testOrderResult && (
+                  <div className={`p-3 rounded text-sm space-y-2 ${testOrderResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    <p><strong>Order {testOrderResult.orderId}:</strong> {testOrderResult.success ? '✅ Synced' : `❌ ${testOrderResult.error}`} — {testOrderResult.durationMs}ms</p>
+                    {testOrderResult.requestPayload && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Request Payload</summary>
+                        <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testOrderResult.requestPayload, null, 2)}</pre>
+                      </details>
+                    )}
+                    {testOrderResult.fredResponse && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Fred Response</summary>
+                        <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testOrderResult.fredResponse, null, 2)}</pre>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Order Reversal Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <h4 className="font-semibold text-sm">Order Reversal</h4>
+                <p className="text-xs text-muted-foreground">Uses the same Order ID from the field above.</p>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  disabled={testReverseRunning || !testOrderId}
+                  onClick={async () => {
+                    setTestReverseRunning(true);
+                    setTestReverseResult(null);
+                    try {
+                      const resp = await fetch(`/api/admin/fred/run-test/reverse-order/${testOrderId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include'
+                      });
+                      const data = await resp.json();
+                      setTestReverseResult(data);
+                    } catch (e: any) {
+                      setTestReverseResult({ success: false, error: e.message });
+                    } finally {
+                      setTestReverseRunning(false);
+                    }
+                  }}
+                >
+                  {testReverseRunning ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+                  Reverse in Fred
+                </Button>
+                {testReverseResult && (
+                  <div className={`p-3 rounded text-sm space-y-2 ${testReverseResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    <p><strong>Order {testOrderId}:</strong> {testReverseResult.success ? '✅ Reversed' : `❌ ${testReverseResult.error}`} — {testReverseResult.durationMs}ms</p>
+                    {testReverseResult.fredResponse && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Fred Response</summary>
+                        <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testReverseResult.fredResponse, null, 2)}</pre>
+                      </details>
+                    )}
+                  </div>
+                )}
               </div>
             </CardContent>
           </Card>

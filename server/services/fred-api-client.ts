@@ -55,24 +55,31 @@ export class FredApiClient {
    * 2. FRED_API_KEY only - Will be used for both headers if subscription key not provided
    */
   static fromSettings(settings: FredSyncSettings): FredApiClient | null {
-    // Keys MUST come from Replit Secrets (environment variables) — never from the database
-    const subscriptionKey = process.env.FRED_SUBSCRIPTION_KEY;
-    const apiKey = process.env.FRED_API_KEY;
-    const apiUrl = process.env.FRED_API_URL || settings.fredApiUrl || 'https://api-qat.fred.com.au/apis/v1.2';
-    
+    const env = (settings.environment || 'dev') as 'dev' | 'prod';
+    const suffix = env === 'prod' ? '_LIVE' : '_DEV';
+
+    // Env-specific secret takes priority; generic secret (existing dev keys) is the fallback
+    const subscriptionKey =
+      process.env[`FRED_SUBSCRIPTION_KEY${suffix}`] || process.env.FRED_SUBSCRIPTION_KEY;
+    const apiKey =
+      process.env[`FRED_API_KEY${suffix}`] || process.env.FRED_API_KEY;
+    const apiUrl =
+      process.env[`FRED_API_URL${suffix}`] ||
+      process.env.FRED_API_URL ||
+      settings.fredApiUrl ||
+      'https://api-qat.fred.com.au/apis/v1.2';
+
     if (!apiKey && !subscriptionKey) {
-      console.error('❌ Fred API: FRED_API_KEY (or FRED_SUBSCRIPTION_KEY) must be set in Replit Secrets — storing API keys in the database is not permitted');
+      console.error(
+        `❌ Fred API [${env}]: No credentials found. ` +
+        `Set FRED_API_KEY${suffix} in Replit Secrets (or the generic FRED_API_KEY as fallback).`
+      );
       return null;
     }
 
-    // Log authentication setup
-    if (subscriptionKey && apiKey) {
-      console.log('🔐 Fred API: Using both Subscription Key (Ocp-Apim) and API Key (FredApiKey) from Replit Secrets');
-    } else if (subscriptionKey) {
-      console.log('🔐 Fred API: Using Subscription Key from Replit Secrets (will use for both headers)');
-    } else {
-      console.log('🔐 Fred API: Using API key from Replit Secrets (will use for both headers)');
-    }
+    // Mask any secret embedded in the URL path before logging
+    const maskedUrl = apiUrl.replace(/(\/secret\/)[^/]+/, '$1***');
+    console.log(`🔐 Fred API [${env.toUpperCase()}]: ${maskedUrl}`);
 
     // Use the subscription key if available, otherwise fall back to apiKey for both headers
     const finalSubscriptionKey = subscriptionKey || apiKey;
@@ -82,8 +89,15 @@ export class FredApiClient {
       apiKey: finalApiKey!,
       subscriptionKey: finalSubscriptionKey || undefined,
       apiUrl,
-      environment: settings.environment as 'dev' | 'prod'
+      environment: env
     });
+  }
+
+  /**
+   * Return the masked resolved API URL for display in the admin UI
+   */
+  getResolvedApiUrl(): string {
+    return this.config.apiUrl.replace(/(\/secret\/)[^/]+/, '$1***');
   }
 
   /**

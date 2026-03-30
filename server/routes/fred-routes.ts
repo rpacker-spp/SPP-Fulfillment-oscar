@@ -83,6 +83,210 @@ router.get('/admin/fred/test-item/:itemId', async (req, res) => {
   }
 });
 
+// ─── Synchronous Test Endpoints (blocking, return full results immediately) ───
+
+// POST /admin/fred/run-test/items — test item sync with configurable limit
+router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  try {
+    const rawLimit = req.body?.limit ?? 50;
+    const limit = Math.min(Math.max(1, parseInt(String(rawLimit), 10) || 50), 500);
+    const forceFullSync = req.body?.forceFullSync !== false; // default true for testing
+
+    console.log(`🧪 [Test/Items] Starting blocking item test: limit=${limit} forceFullSync=${forceFullSync}`);
+
+    await fredItemSyncService.initialize();
+
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
+
+    const client = FredApiClient.fromSettings(settings);
+    if (!client) return res.status(500).json({ error: 'Fred API client not initialized — check credentials in Replit Secrets' });
+
+    let lastUpdated: string | undefined;
+    if (!forceFullSync) {
+      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      lastUpdated = oneDayAgo.toISOString();
+    }
+
+    const response = await client.getItemsAsync({ lastUpdated }, { maxPollTime: 300000 });
+
+    if (!response.data || !Array.isArray(response.data)) {
+      return res.status(500).json({ error: 'Invalid response from Fred API' });
+    }
+
+    const allItems = response.data;
+    const items = allItems.slice(0, limit);
+
+    const fieldStats = {
+      total: items.length,
+      nullSOH: items.filter((i: any) => (i.Inventory?.SOHQuantity ?? i.SOHQuantity) == null).length,
+      nullRetailPrice: items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length,
+      nullBarcode: items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length
+    };
+
+    const sampleItems = items.slice(0, 5).map((i: any) => ({
+      ItemId: i.itemId || i.ItemId,
+      Description: i.name || i.Description,
+      SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
+      RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice
+    }));
+
+    const durationMs = Date.now() - startTime;
+    console.log(`✅ [Test/Items] Completed: ${items.length} items in ${durationMs}ms`);
+
+    return res.json({
+      success: true,
+      itemsProcessed: items.length,
+      totalAvailable: allItems.length,
+      durationMs,
+      fieldStats,
+      sampleItems
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error('[Test/Items] ERROR:', error instanceof Error ? error.stack : error);
+    return res.status(500).json({ success: false, error: errorMessage, durationMs: Date.now() - startTime });
+  }
+});
+
+// POST /admin/fred/run-test/supplier-items — test supplier items sync with configurable limit
+router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  try {
+    const rawLimit = req.body?.limit ?? 50;
+    const limit = Math.min(Math.max(1, parseInt(String(rawLimit), 10) || 50), 500);
+    const forceFullSync = req.body?.forceFullSync !== false;
+
+    console.log(`🧪 [Test/SupplierItems] Starting blocking supplier items test: limit=${limit} forceFullSync=${forceFullSync}`);
+
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
+
+    const client = FredApiClient.fromSettings(settings);
+    if (!client) return res.status(500).json({ error: 'Fred API client not initialized — check credentials in Replit Secrets' });
+
+    let lastUpdated: string | undefined;
+    if (!forceFullSync) {
+      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      lastUpdated = oneDayAgo.toISOString();
+    }
+
+    const response = await client.getSupplierItemsAsync({ lastUpdated });
+
+    if (!response.data || !Array.isArray(response.data)) {
+      return res.status(500).json({ error: 'Invalid response from Fred supplierItems-async API' });
+    }
+
+    const allRecords = response.data;
+    const records = allRecords.slice(0, limit);
+
+    const sampleMappings = records.slice(0, 5).map((r: any) => {
+      const supplierItems: any[] = r.supplierItems || r.SupplierItems || [];
+      const primary = supplierItems.find((si: any) => si.isPrimarySupplier || si.IsPrimarySupplier) || supplierItems[0];
+      return {
+        itemId: r.itemId || r.ItemId,
+        reorderNumber: primary?.reorderNumber || primary?.ReorderNumber,
+        supplierName: primary?.supplierName || primary?.SupplierName
+      };
+    });
+
+    const durationMs = Date.now() - startTime;
+    console.log(`✅ [Test/SupplierItems] Completed: ${records.length} records in ${durationMs}ms`);
+
+    return res.json({
+      success: true,
+      itemsProcessed: records.length,
+      totalAvailable: allRecords.length,
+      durationMs,
+      sampleMappings
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error('[Test/SupplierItems] ERROR:', error instanceof Error ? error.stack : error);
+    return res.status(500).json({ success: false, error: errorMessage, durationMs: Date.now() - startTime });
+  }
+});
+
+// POST /admin/fred/run-test/order/:orderId — sync one order to Fred (blocking)
+router.post('/admin/fred/run-test/order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  const { orderId } = req.params;
+  try {
+    console.log(`🧪 [Test/Order] Syncing order ${orderId} to Fred (blocking)`);
+
+    const payloadResult = await fredOrderSyncService.generateFredPayload(orderId, false);
+    const requestPayload = payloadResult.payload || null;
+
+    if (!payloadResult.success) {
+      return res.json({
+        success: false,
+        orderId,
+        requestPayload,
+        fredResponse: null,
+        durationMs: Date.now() - startTime,
+        error: payloadResult.error || 'Failed to generate payload'
+      });
+    }
+
+    const syncResult = await fredOrderSyncService.syncOrder(orderId, false);
+    const durationMs = Date.now() - startTime;
+
+    // Retrieve the sync log to get the stored fred response
+    const syncLog = await storage.getFredOrderSyncLogByOrderId(orderId).catch(() => null);
+    const fredResponse = (syncLog as any)?.responsePayload || null;
+
+    console.log(`✅ [Test/Order] Order ${orderId} sync result: ${JSON.stringify(syncResult)} in ${durationMs}ms`);
+
+    return res.json({
+      success: syncResult.success,
+      orderId,
+      requestPayload,
+      fredResponse,
+      durationMs,
+      error: syncResult.success ? null : (syncResult.error || null)
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(`[Test/Order] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
+    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, durationMs: Date.now() - startTime, error: errorMessage });
+  }
+});
+
+// POST /admin/fred/run-test/reverse-order/:orderId — reverse one order in Fred (blocking)
+router.post('/admin/fred/run-test/reverse-order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  const { orderId } = req.params;
+  try {
+    console.log(`🧪 [Test/ReverseOrder] Reversing order ${orderId} in Fred (blocking)`);
+    const result = await fredOrderSyncService.reverseOrder(orderId);
+    const durationMs = Date.now() - startTime;
+
+    // Retrieve stored reversal log for response payload
+    const logs = await storage.getFredOrderSyncLogs(5, undefined).catch(() => []);
+    const reversalLog = (logs as any[]).find((l: any) => l.bigcommerceOrderId === orderId && l.syncStatus === 'reversed');
+    const fredResponse = reversalLog?.responsePayload || null;
+    const requestPayload = reversalLog?.requestPayload || null;
+
+    console.log(`✅ [Test/ReverseOrder] Order ${orderId} reversal result: ${JSON.stringify(result)} in ${durationMs}ms`);
+
+    return res.json({
+      success: result.success,
+      orderId,
+      requestPayload,
+      fredResponse,
+      durationMs,
+      error: result.success ? null : (result.error || null)
+    });
+  } catch (error) {
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(`[Test/ReverseOrder] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
+    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, durationMs: Date.now() - startTime, error: errorMessage });
+  }
+});
+
+// ─── End Synchronous Test Endpoints ──────────────────────────────────────────
+
 // Get Fred settings
 router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
@@ -107,21 +311,25 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
         dryRunMode: false
       });
       const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+      const client = FredApiClient.fromSettings(defaultSettings);
       return res.json({
         ...defaultSettings,
         usingSecrets: !!process.env.FRED_API_KEY,
         apiKeyConfigured,
-        fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
+        fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
+        resolvedApiUrl: client ? client.getResolvedApiUrl() : null
       });
     }
     
     // Return settings with security info — never expose the raw key
     const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+    const client = FredApiClient.fromSettings(settings);
     res.json({
       ...settings,
       usingSecrets: !!process.env.FRED_API_KEY,
       apiKeyConfigured,
-      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
+      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
+      resolvedApiUrl: client ? client.getResolvedApiUrl() : null
     });
   } catch (error) {
     console.error('Error fetching Fred settings:', error);
@@ -162,11 +370,13 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
     
     // Return settings with security info — never expose the raw key
     const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+    const updatedClient = FredApiClient.fromSettings(updatedSettings);
     res.json({
       ...updatedSettings,
       usingSecrets: !!process.env.FRED_API_KEY,
       apiKeyConfigured,
-      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null
+      fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
+      resolvedApiUrl: updatedClient ? updatedClient.getResolvedApiUrl() : null
     });
   } catch (error) {
     console.error('Error updating Fred settings:', error);
