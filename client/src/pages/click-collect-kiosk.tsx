@@ -1,5 +1,6 @@
 import { useState, useRef, useMemo } from 'react';
 import { useQuery, useMutation } from '@tanstack/react-query';
+import { useLocation } from 'wouter';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
@@ -64,8 +65,16 @@ class NetworkError extends Error {
   }
 }
 
+class SessionExpiredError extends Error {
+  constructor() {
+    super('Session expired — please log in again');
+    this.name = 'SessionExpiredError';
+  }
+}
+
 export default function ClickCollectKiosk() {
   const { toast } = useToast();
+  const [, navigate] = useLocation();
   const [searchTerm, setSearchTerm] = useState('');
   const [searchResults, setSearchResults] = useState<ClickCollectOrder[]>([]);
   const [selectedOrder, setSelectedOrder] = useState<ClickCollectOrder | null>(null);
@@ -122,6 +131,9 @@ export default function ClickCollectKiosk() {
         throw new NetworkError('Connection issue — please try again');
       }
       if (!response.ok) {
+        if (response.status === 401) {
+          throw new SessionExpiredError();
+        }
         if (response.status === 503) {
           throw new NetworkError('Connection issue — please try again');
         }
@@ -144,7 +156,23 @@ export default function ClickCollectKiosk() {
       }
     },
     onError: (error: unknown, query: string) => {
-      if (error instanceof NetworkError) {
+      if (error instanceof SessionExpiredError) {
+        toast({
+          title: 'Session expired',
+          description: (
+            <span>
+              Your session has expired.{' '}
+              <button
+                onClick={() => navigate('/login')}
+                className="underline font-semibold"
+              >
+                Log in again
+              </button>
+            </span>
+          ),
+          variant: 'destructive',
+        });
+      } else if (error instanceof NetworkError) {
         setLastFailedQuery(query);
         setSearchNetworkError(true);
       } else {

@@ -792,7 +792,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (err) {
           return res.status(500).json({ message: 'Login error' });
         }
-        return res.json({ message: 'Login successful', user: { email: user.email, name: user.name } });
+        if (user.email && user.email.toLowerCase().startsWith('cnc@')) {
+          const kiosk48h = 48 * 60 * 60 * 1000;
+          req.session.cookie.maxAge = kiosk48h;
+          req.session.save((saveErr) => {
+            if (saveErr) {
+              console.error('🔐 SESSION SAVE ERROR (cnc@ 48h):', saveErr);
+              return res.status(500).json({ message: 'Login error' });
+            }
+            return res.json({ message: 'Login successful', user: { email: user.email, name: user.name } });
+          });
+        } else {
+          return res.json({ message: 'Login successful', user: { email: user.email, name: user.name } });
+        }
       });
     })(req, res, next);
   });
