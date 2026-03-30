@@ -334,6 +334,38 @@ export class FredApiClient {
     return this.makeAsyncRequest('/fred-office/items-async', params);
   }
 
+  // Price, Stock and Promotions — lightweight REST endpoint (no async polling).
+  // Path is /Products/ProductInventoryPricing relative to the v1.2 base URL.
+  // Supports sohModifiedDateTimeUTC delta filter (per OpenAPI spec).
+  // Returns flat ProductInventoryPricing records.
+  async getProductInventoryPricing(params?: {
+    sohModifiedDateTimeUTC?: string;
+  }): Promise<any[]> {
+    const queryParams = new URLSearchParams();
+    if (params?.sohModifiedDateTimeUTC) {
+      queryParams.append('sohModifiedDateTimeUTC', params.sohModifiedDateTimeUTC);
+    }
+    const endpoint = queryParams.toString()
+      ? `/Products/ProductInventoryPricing?${queryParams.toString()}`
+      : '/Products/ProductInventoryPricing';
+    const result = await this.makeRequest<any>('GET', endpoint);
+    // OpenAPI spec: response is { StoreNumber, Products: [...] } (TPI.Integration.Api.Models.ProductSubset)
+    // Also handle plain array or { data: [...] } for forward compatibility
+    if (Array.isArray(result)) return result;
+    if (result && Array.isArray(result.Products)) return result.Products;
+    if (result && Array.isArray(result.data)) return result.data;
+    return [];
+  }
+
+  // Supplier Items — async endpoint for reorder codes per item/supplier.
+  // Path from OpenAPI spec: /fred-office/suppliers/items-async
+  // Response: { data: [{ itemId, appCatHqId, itemName, supplierItems: [{ reorderNumber, supplierId, isPrimarySupplier, ... }] }] }
+  async getSupplierItemsAsync(params?: {
+    lastUpdated?: string;
+  }): Promise<FredSyncResponse<any>> {
+    return this.makeAsyncRequest('/fred-office/suppliers/items-async', params);
+  }
+
   // Suppliers
   async getSuppliersAsync(params?: {
     supplierId?: number;

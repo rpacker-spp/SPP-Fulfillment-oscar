@@ -546,20 +546,21 @@ export default function FredIntegration() {
               <CardHeader>
                 <CardTitle className="flex items-center">
                   <TrendingUp className="w-5 h-5 mr-2" />
-                  Stock Levels
+                  Price &amp; Stock (Frequent)
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="space-y-2">
-                  {syncStatuses?.find((s: SyncStatus) => s.dataType === "stock") ? (
+                  {syncStatuses?.find((s: SyncStatus) => s.dataType === "priceStock") ? (
                     <>
-                      {getSyncStatusBadge(syncStatuses.find((s: SyncStatus) => s.dataType === "stock")?.syncStatus || "idle")}
+                      {getSyncStatusBadge(syncStatuses.find((s: SyncStatus) => s.dataType === "priceStock")?.syncStatus || "idle")}
                       <p className="text-sm text-muted-foreground">
-                        Last sync: {formatDate(syncStatuses.find((s: SyncStatus) => s.dataType === "stock")?.lastSyncedAt)}
+                        Last sync: {formatDate(syncStatuses.find((s: SyncStatus) => s.dataType === "priceStock")?.lastSyncedAt)}
                       </p>
                       <p className="text-sm">
-                        Updates: {syncStatuses.find((s: SyncStatus) => s.dataType === "stock")?.recordCount || 0}
+                        Updates: {syncStatuses.find((s: SyncStatus) => s.dataType === "priceStock")?.recordCount || 0}
                       </p>
+                      <p className="text-xs text-muted-foreground">Via ProductInventoryPricing (1-day delta)</p>
                     </>
                   ) : (
                     <p className="text-sm text-muted-foreground">Not synced yet</p>
@@ -567,7 +568,7 @@ export default function FredIntegration() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={() => manualSyncMutation.mutate("stock")}
+                    onClick={() => manualSyncMutation.mutate("priceStock")}
                     disabled={manualSyncMutation.isPending}
                   >
                     <RefreshCw className="w-4 h-4 mr-1" />
@@ -618,6 +619,42 @@ export default function FredIntegration() {
                       View Suppliers
                     </Button>
                   </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center">
+                  <Package className="w-5 h-5 mr-2" />
+                  Supplier Reorder Codes
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-2">
+                  {syncStatuses?.find((s: SyncStatus) => s.dataType === "supplierItems") ? (
+                    <>
+                      {getSyncStatusBadge(syncStatuses.find((s: SyncStatus) => s.dataType === "supplierItems")?.syncStatus || "idle")}
+                      <p className="text-sm text-muted-foreground">
+                        Last sync: {formatDate(syncStatuses.find((s: SyncStatus) => s.dataType === "supplierItems")?.lastSyncedAt)}
+                      </p>
+                      <p className="text-sm">
+                        Records: {syncStatuses.find((s: SyncStatus) => s.dataType === "supplierItems")?.recordCount || 0}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Via supplierItems-async (1-day delta)</p>
+                    </>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">Not synced yet</p>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => manualSyncMutation.mutate("supplierItems")}
+                    disabled={manualSyncMutation.isPending}
+                  >
+                    <RefreshCw className="w-4 h-4 mr-1" />
+                    Manual Sync
+                  </Button>
                 </div>
               </CardContent>
             </Card>
@@ -1014,7 +1051,7 @@ export default function FredIntegration() {
                       <div className="grid grid-cols-3 gap-3">
                         {[
                           { id: 'items', label: 'Items/Products' },
-                          { id: 'stock', label: 'Stock (SOH)' },
+                          { id: 'supplierItems', label: 'Reorder Codes' },
                           { id: 'suppliers', label: 'Suppliers' },
                           { id: 'categories', label: 'Categories' },
                           { id: 'invoices', label: 'Invoices' }
@@ -1023,9 +1060,9 @@ export default function FredIntegration() {
                             <input
                               type="checkbox"
                               id={`sched-${field.id}`}
-                              checked={(settings.scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices']).includes(field.id)}
+                              checked={(settings.scheduledSyncFields || ['items', 'supplierItems', 'suppliers', 'categories', 'invoices']).includes(field.id)}
                               onChange={(e) => {
-                                const current = settings.scheduledSyncFields || ['items', 'stock', 'suppliers', 'categories', 'invoices'];
+                                const current = settings.scheduledSyncFields || ['items', 'supplierItems', 'suppliers', 'categories', 'invoices'];
                                 if (e.target.checked) {
                                   setSettings({ ...settings, scheduledSyncFields: [...current, field.id] });
                                 } else {

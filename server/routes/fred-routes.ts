@@ -190,8 +190,10 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
   const { dataType, limit } = req.body;
   const itemLimit = limit ? parseInt(limit, 10) : undefined;
 
-  const validTypes = ['items', 'stock', 'suppliers', 'invoices', 'categories', 'all'];
-  if (!dataType || !validTypes.includes(dataType.toLowerCase())) {
+  // stock and price are legacy aliases for priceStock (now served via ProductInventoryPricing endpoint)
+  const validTypes = ['items', 'stock', 'suppliers', 'supplierItems', 'invoices', 'categories', 'priceStock', 'price', 'all'];
+  const dataTypeLower = dataType?.toLowerCase();
+  if (!dataType || !validTypes.some(t => t.toLowerCase() === dataTypeLower)) {
     return res.status(400).json({ error: `Unknown sync type: ${dataType}` });
   }
 
@@ -200,12 +202,18 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
 
   setImmediate(async () => {
     try {
-      switch (dataType.toLowerCase()) {
+      switch (dataTypeLower) {
         case 'items':
           await fredItemSyncService.syncItems(true, itemLimit);
           break;
         case 'stock':
-          await fredStockSyncService.syncStockLevels(true);
+        case 'price':
+        case 'pricestock':
+          // All price/stock requests go through the lightweight ProductInventoryPricing endpoint
+          await fredSyncScheduler.runManualSync('priceStock');
+          break;
+        case 'supplieritems':
+          await fredSyncScheduler.runManualSync('supplierItems');
           break;
         case 'suppliers':
           await fredSupplierSyncService.syncSuppliers(true);
@@ -235,8 +243,8 @@ router.post('/admin/fred/sync/partial', requirePermission('admin:manage_integrat
       return res.status(400).json({ error: 'Please specify at least one field type to sync' });
     }
 
-    const validFields = ['items', 'stock', 'price', 'suppliers', 'categories', 'invoices'];
-    const invalidFields = fields.filter((f: string) => !validFields.includes(f));
+    const validFields = ['items', 'stock', 'price', 'priceStock', 'suppliers', 'supplierItems', 'categories', 'invoices'];
+    const invalidFields = fields.filter((f: string) => !validFields.map(v => v.toLowerCase()).includes(f.toLowerCase()));
     if (invalidFields.length > 0) {
       return res.status(400).json({ error: `Invalid field types: ${invalidFields.join(', ')}. Valid types: ${validFields.join(', ')}` });
     }
@@ -245,15 +253,18 @@ router.post('/admin/fred/sync/partial', requirePermission('admin:manage_integrat
     
     for (const field of fields) {
       try {
-        switch (field) {
+        switch (field.toLowerCase()) {
           case 'items':
             results[field] = await fredItemSyncService.syncItems(true);
             break;
           case 'stock':
-            results[field] = await fredStockSyncService.syncStockLevels(true);
-            break;
           case 'price':
-            results[field] = await fredItemSyncService.syncPricesOnly();
+          case 'pricestock':
+            // Redirect legacy stock/price to the lightweight ProductInventoryPricing endpoint
+            results[field] = await fredSyncScheduler.runManualSync('priceStock');
+            break;
+          case 'supplieritems':
+            results[field] = await fredSyncScheduler.runManualSync('supplierItems');
             break;
           case 'suppliers':
             results[field] = await fredSupplierSyncService.syncSuppliers(true);

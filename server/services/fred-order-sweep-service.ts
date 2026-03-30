@@ -1,6 +1,5 @@
 import { storage } from '../storage';
 import { fredOrderSyncService } from './fred-order-sync-service';
-import { toZonedTime, format } from 'date-fns-tz';
 
 /**
  * Fred Order Sweep Service
@@ -11,7 +10,6 @@ import { toZonedTime, format } from 'date-fns-tz';
 export class FredOrderSweepService {
   private isRunning = false;
   private sweepInterval: NodeJS.Timeout | null = null;
-  private readonly AEST_TIMEZONE = 'Australia/Sydney';
 
   /**
    * Start the sweep service with configured interval
@@ -102,15 +100,7 @@ export class FredOrderSweepService {
       results.checked = eligibleOrders.length;
       console.log(`📋 Fred Order Sweep: Found ${eligibleOrders.length} eligible orders`);
 
-      // Check if we're in the sync window (AEST timezone)
-      const inSyncWindow = await this.isInSyncWindow();
-      const aestTime = this.getAESTTime();
-      
-      if (!inSyncWindow) {
-        console.log(`⏰ Fred Order Sweep: Outside sync window (AEST: ${aestTime}) - marking orders as pending`);
-      }
-
-      // Check each order's sync status
+      // Check each order's sync status — orders are synced immediately regardless of time of day
       for (const order of eligibleOrders) {
         try {
           // Check if already synced successfully
@@ -121,22 +111,7 @@ export class FredOrderSweepService {
             continue;
           }
 
-          // If outside sync window, mark as pending instead of syncing
-          if (!inSyncWindow) {
-            // Create or update sync log as pending
-            if (!syncLog || syncLog.syncStatus !== 'pending') {
-              await storage.createFredOrderSyncLog({
-                bigcommerceOrderId: order.bigcommerceOrderId,
-                syncStatus: 'pending',
-                errorMessage: `Pending sync - outside sync window (AEST: ${aestTime})`
-              });
-              console.log(`⏸️  Order ${order.bigcommerceOrderId} marked as pending (outside sync window)`);
-            }
-            results.skipped++;
-            continue;
-          }
-
-          // Attempt to sync the order (within sync window)
+          // Attempt to sync the order immediately
           console.log(`📋 Fred Order Sweep: Syncing order ${order.bigcommerceOrderId}`);
           const syncResult = await fredOrderSyncService.syncOrder(order.bigcommerceOrderId);
 
@@ -181,37 +156,6 @@ export class FredOrderSweepService {
     }
 
     return results;
-  }
-
-  /**
-   * Check if current AEST time is within sync window
-   */
-  private async isInSyncWindow(): Promise<boolean> {
-    const settings = await storage.getFredSyncSettings();
-    if (!settings) return false;
-
-    const now = new Date();
-    const aestTime = toZonedTime(now, this.AEST_TIMEZONE);
-    const currentHour = aestTime.getHours();
-
-    const startHour = settings.autoSyncStartHour || 20; // 8pm
-    const endHour = settings.autoSyncEndHour || 7; // 7am
-
-    // Handle overnight window (e.g., 8pm to 7am)
-    if (startHour > endHour) {
-      return currentHour >= startHour || currentHour < endHour;
-    }
-    // Handle same-day window (e.g., 9am to 5pm)
-    return currentHour >= startHour && currentHour < endHour;
-  }
-
-  /**
-   * Get current AEST time formatted
-   */
-  private getAESTTime(): string {
-    const now = new Date();
-    const aestTime = toZonedTime(now, this.AEST_TIMEZONE);
-    return format(aestTime, 'yyyy-MM-dd HH:mm:ss zzz', { timeZone: this.AEST_TIMEZONE });
   }
 
   /**

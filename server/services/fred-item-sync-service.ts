@@ -50,10 +50,12 @@ export class FredItemSyncService {
       // Get the last sync status
       const syncStatus = await storage.getFredSyncStatus('items');
       
-      // Determine if we should do incremental or full sync
+      // Always apply a 1-day modifiedDateTime delta so items-async only returns
+      // recently changed items. forceFullSync bypasses this to pull everything.
       let lastUpdated: string | undefined;
-      if (!forceFullSync && syncStatus?.lastSuccessfulSync) {
-        lastUpdated = FredApiClient.formatDate(syncStatus.lastSuccessfulSync);
+      if (!forceFullSync) {
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        lastUpdated = oneDayAgo.toISOString();
       }
 
       // Update sync status to "syncing"
@@ -63,7 +65,7 @@ export class FredItemSyncService {
       });
 
       const isFullSync = !lastUpdated;
-      console.log(`📦 Fetching Fred items${lastUpdated ? ` updated since ${lastUpdated}` : ' (full sync)'}`);
+      console.log(`📦 Fetching Fred items${lastUpdated ? ` modified in last 24h (delta)` : ' (full sync)'}`);
 
       // Fetch items from Fred API (use longer timeout for full syncs)
       // Persist the responseId before polling so we can resume after a restart
@@ -132,7 +134,7 @@ export class FredItemSyncService {
             primaryVendorId: primaryVendor?.Id,
             primaryVendorName: primaryVendor?.Name,
             primaryVendorCode: primaryVendor?.Code,
-            primaryVendorExternalId: primaryVendor?.ExternalItemId,
+            // primaryVendorExternalId intentionally omitted — sourced exclusively via supplier-items sync
 
             stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
             minimumStock: item.reorderPoint?.toString(),
@@ -293,7 +295,7 @@ export class FredItemSyncService {
             primaryVendorId: primaryVendor?.Id,
             primaryVendorName: primaryVendor?.Name,
             primaryVendorCode: primaryVendor?.Code,
-            primaryVendorExternalId: primaryVendor?.ExternalItemId,
+            // primaryVendorExternalId intentionally omitted — sourced exclusively via supplier-items sync
             stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
             minimumStock: item.reorderPoint?.toString(),
             maximumStock: item.restockLevel?.toString(),

@@ -1,5 +1,7 @@
 import { fredItemSyncService } from './fred-item-sync-service';
 import { fredSupplierSyncService } from './fred-supplier-sync-service';
+import { fredSupplierItemSyncService } from './fred-supplier-item-sync-service';
+import { fredPriceStockSyncService } from './fred-price-stock-sync-service';
 import { fredStockSyncService } from './fred-stock-sync-service';
 import { fredInvoiceSyncService } from './fred-invoice-sync-service';
 import { fredCategorySyncService } from './fred-category-sync-service';
@@ -30,14 +32,20 @@ export class FredSyncScheduler {
       syncFunction: () => fredItemSyncService.syncItems()
     });
 
+    // 'stock' is a legacy alias — redirects to priceStock (ProductInventoryPricing endpoint)
     this.tasks.set('stock', {
-      name: 'Fred Stock Sync',
-      syncFunction: () => fredStockSyncService.syncStockLevels()
+      name: 'Fred Price & Stock Sync (ProductInventoryPricing) [via legacy stock alias]',
+      syncFunction: () => fredPriceStockSyncService.syncPriceAndStock()
     });
 
     this.tasks.set('suppliers', {
       name: 'Fred Suppliers Sync',
       syncFunction: () => fredSupplierSyncService.syncSuppliers()
+    });
+
+    this.tasks.set('supplierItems', {
+      name: 'Fred Supplier Items Sync (Reorder Codes)',
+      syncFunction: () => fredSupplierItemSyncService.syncSupplierItems()
     });
 
     this.tasks.set('invoices', {
@@ -50,9 +58,16 @@ export class FredSyncScheduler {
       syncFunction: () => fredCategorySyncService.syncCategoriesAndDepartments()
     });
 
+    // 'price' is a legacy alias — redirects to priceStock (ProductInventoryPricing endpoint)
     this.tasks.set('price', {
-      name: 'Fred Price Sync',
-      syncFunction: () => fredItemSyncService.syncPricesOnly()
+      name: 'Fred Price & Stock Sync (ProductInventoryPricing) [via legacy price alias]',
+      syncFunction: () => fredPriceStockSyncService.syncPriceAndStock()
+    });
+
+    // Primary frequent sync: lightweight REST endpoint (no async polling)
+    this.tasks.set('priceStock', {
+      name: 'Fred Price & Stock Sync (ProductInventoryPricing)',
+      syncFunction: () => fredPriceStockSyncService.syncPriceAndStock()
     });
   }
 
@@ -157,9 +172,11 @@ export class FredSyncScheduler {
       console.log(`⏰ Scheduled sync triggered at ${scheduledTime} AEST (${frequency})`);
       this.lastScheduledRunDate = currentDate;
 
-      const rawFields: string[] = (settings as any).scheduledSyncFields || ['items', 'suppliers', 'categories', 'invoices'];
-      const TIER1_FIELDS = new Set(['stock', 'price']);
-      const fields = rawFields.filter(f => !TIER1_FIELDS.has(f));
+      // Daily scheduled sync runs items (delta) + supplierItems + categories + invoices + suppliers
+      // priceStock is excluded (runs on its own frequent interval)
+      const rawFields: string[] = (settings as any).scheduledSyncFields || ['items', 'supplierItems', 'suppliers', 'categories', 'invoices'];
+      const FREQUENT_SYNC_FIELDS = new Set(['stock', 'price', 'priceStock']);
+      const fields = rawFields.filter(f => !FREQUENT_SYNC_FIELDS.has(f));
 
       await this.runPartialSync(fields);
 
@@ -190,7 +207,7 @@ export class FredSyncScheduler {
       this.lastFrequentSyncAt = new Date();
       console.log(`⏰ Frequent SOH+Price sync triggered at AEST ${this.getAESTTimeString()} (interval: ${intervalHours}h)`);
 
-      await this.runPartialSync(['stock', 'price']);
+      await this.runPartialSync(['priceStock']);
 
     } catch (error) {
       console.error('❌ Error in frequent sync check:', error);
@@ -219,9 +236,19 @@ export class FredSyncScheduler {
   }
 
   async runManualSync(dataType: string): Promise<any> {
-    const taskName = dataType.toLowerCase();
-    const task = this.tasks.get(taskName);
-    
+    // Task keys are stored with their original casing (e.g. 'priceStock', 'supplierItems').
+    // Try exact match first, then fall back to a case-insensitive search.
+    let task = this.tasks.get(dataType);
+    if (!task) {
+      const lower = dataType.toLowerCase();
+      for (const [key, t] of this.tasks.entries()) {
+        if (key.toLowerCase() === lower) {
+          task = t;
+          break;
+        }
+      }
+    }
+
     if (!task) {
       throw new Error(`Unknown sync type: ${dataType}`);
     }
@@ -235,7 +262,14 @@ export class FredSyncScheduler {
     const results: Record<string, any> = {};
 
     for (const field of fields) {
-      const task = this.tasks.get(field);
+      // Try exact match first, then case-insensitive fallback (handles camelCase keys from persisted settings)
+      let task = this.tasks.get(field);
+      if (!task) {
+        const lower = field.toLowerCase();
+        for (const [key, t] of this.tasks.entries()) {
+          if (key.toLowerCase() === lower) { task = t; break; }
+        }
+      }
       if (task) {
         try {
           console.log(`🔄 Syncing ${task.name}...`);
