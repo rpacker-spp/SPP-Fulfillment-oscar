@@ -47,11 +47,20 @@ interface SkuSummaryResult {
 }
 
 // Simple CSV export function for all table data
-const exportToCSV = (items: SkuSummaryItem[], binPickingNumbers: Record<string, string>) => {
+const exportToCSV = (items: SkuSummaryItem[], binPickingNumbers: Record<string, string>, meta?: { dateRange: string; logStatuses: string[] }) => {
   if (!items || items.length === 0) {
     alert('No data to export');
     return;
   }
+
+  const metaRows = meta ? [
+    `"# Partial SKU Summary"`,
+    `"Date Range","${meta.dateRange}"`,
+    `"Fulfilment Status","${meta.logStatuses.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')}"`,
+    `"Total SKUs","${items.length}"`,
+    `"Total Units","${items.reduce((sum, i) => sum + i.quantity, 0)}"`,
+    ``,
+  ] : [];
 
   // Define CSV headers matching the table columns
   const headers = [
@@ -84,8 +93,8 @@ const exportToCSV = (items: SkuSummaryItem[], binPickingNumbers: Record<string, 
     ].join(',');
   });
 
-  // Combine headers and rows
-  const csvContent = [headers.join(','), ...csvRows].join('\n');
+  // Combine meta, headers and rows
+  const csvContent = [...metaRows, headers.join(','), ...csvRows].join('\n');
 
   // Create and download the CSV file
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -716,6 +725,7 @@ export default function PartialSkuSummary() {
                   setBinPickingFilter('');
                   setBcStatusFilter('all');
                   setManualOrderFilter('all');
+                  setLogStatusFilter(new Set(['partial', 'incomplete', 'new']));
                 }} variant="outline" size="sm">
                   <i className="fas fa-times mr-2"></i>Clear Filters
                 </Button>
@@ -804,7 +814,10 @@ export default function PartialSkuSummary() {
           <Button 
             onClick={() => {
               if (filteredItems.length > 0) {
-                exportToCSV(filteredItems, binPickingNumbers);
+                exportToCSV(filteredItems, binPickingNumbers, {
+                  dateRange: getDateRangeLabel(dateRange),
+                  logStatuses: Array.from(logStatusFilter),
+                });
               }
             }} 
             variant="outline"
@@ -1162,6 +1175,7 @@ export default function PartialSkuSummary() {
                 setBinPickingFilter('');
                 setBcStatusFilter('all');
                 setManualOrderFilter('all');
+                setLogStatusFilter(new Set(['partial', 'incomplete', 'new']));
               }} variant="outline">
                 <i className="fas fa-times mr-2"></i>Clear Filters
               </Button>
