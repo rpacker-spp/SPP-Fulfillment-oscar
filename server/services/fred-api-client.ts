@@ -628,22 +628,20 @@ export class FredApiClient {
 
   /**
    * Health check — fires the initiation step only (no polling).
-   * Receiving a responseId proves auth + connectivity; we don't need the job result.
+   * Throws on failure (including auth errors) so callers can surface the reason.
+   * Returns true on success.
    */
   async healthCheck(): Promise<boolean> {
-    try {
-      const responseId = await this.pingAsync('/fred-office/tenders-async');
-      console.log(`✅ Fred API health check passed (responseId: ${responseId})`);
-      return true;
-    } catch (error) {
-      console.error('Fred API health check failed:', error);
-      return false;
-    }
+    const responseId = await this.pingAsync('/fred-office/tenders-async');
+    console.log(`✅ Fred API health check passed (responseId: ${responseId})`);
+    return true;
   }
 
   /**
    * One-shot connectivity ping: initiates an async request and returns the responseId.
-   * Does NOT poll for the result. Up to 3 retries with exponential back-off (cap 5 s).
+   * Does NOT poll for the result.
+   * - 4xx responses (auth errors, bad request, etc.) fail immediately — no retry.
+   * - 5xx / network errors retry up to 3 times with exponential back-off (cap 5 s).
    */
   private async pingAsync(endpoint: string): Promise<string> {
     const url = `${this.config.apiUrl}${endpoint}`;
@@ -665,7 +663,15 @@ export class FredApiClient {
         const response = await fetch(url, { method: 'GET', headers });
         if (!response.ok) {
           const errorText = await response.text().catch(() => '');
-          throw new Error(`Fred API Error ${response.status}: ${errorText || response.statusText}`);
+          const err = new FredApiError(
+            `Fred API Error ${response.status}: ${errorText || response.statusText}`,
+            response.status
+          );
+          // 4xx = client error (bad credentials, not found, etc.) — don't retry
+          if (response.status >= 400 && response.status < 500) {
+            throw err;
+          }
+          throw err; // 5xx falls through to retry logic below
         }
         const text = await response.text();
         let responseId: string;
@@ -679,6 +685,11 @@ export class FredApiClient {
         return responseId;
       } catch (error) {
         lastError = error as Error;
+        // Don't retry client errors (4xx)
+        const isFredError = error instanceof FredApiError;
+        if (isFredError && (error as FredApiError).statusCode >= 400 && (error as FredApiError).statusCode < 500) {
+          throw error;
+        }
         if (attempt < maxRetries) {
           await this.sleep(Math.min(1000 * Math.pow(2, attempt), 5000));
         }

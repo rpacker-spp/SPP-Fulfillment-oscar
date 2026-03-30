@@ -625,18 +625,30 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
     if (!client) {
       return res.status(400).json({ error: 'Failed to initialize Fred API client' });
     }
-    
-    const isConnected = await client.healthCheck();
-    
-    if (isConnected) {
+
+    try {
+      await client.healthCheck();
       res.json({ 
         success: true, 
         message: 'Connection successful',
         environment: envConn,
         usingSecrets: !!(process.env[`FRED_API_KEY${suffixConn}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixConn}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY)
       });
-    } else {
-      res.status(400).json({ error: 'Connection failed', environment: envConn });
+    } catch (healthError) {
+      console.error('Fred API health check failed:', healthError);
+      // Surface auth errors with their HTTP status so the UI can show the real reason
+      if (healthError instanceof FredApiError) {
+        const statusCode = healthError.statusCode === 401 ? 401 : 400;
+        return res.status(statusCode).json({
+          error: `Connection failed: ${healthError.message}`,
+          environment: envConn,
+          fredStatus: healthError.statusCode
+        });
+      }
+      return res.status(400).json({
+        error: `Connection failed: ${(healthError as Error).message}`,
+        environment: envConn
+      });
     }
   } catch (error) {
     console.error('Error testing Fred connection:', error);
