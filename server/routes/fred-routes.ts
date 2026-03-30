@@ -1231,6 +1231,26 @@ router.post('/admin/fred/bulk-sync', requirePermission('admin:manage_integration
   }
 });
 
+router.get('/admin/fred/catalogue-counts', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const counts = await storage.getFredCatalogueCounts();
+    res.json(counts);
+  } catch (error) {
+    console.error('Error fetching Fred catalogue counts:', error);
+    res.status(500).json({ error: 'Failed to fetch Fred catalogue counts' });
+  }
+});
+
+router.delete('/admin/fred/reset-catalogue', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const counts = await storage.resetFredCatalogue();
+    res.json({ success: true, deleted: counts });
+  } catch (error) {
+    console.error('Error resetting Fred catalogue:', error);
+    res.status(500).json({ error: 'Failed to reset Fred catalogue data' });
+  }
+});
+
 // Get Fred SOH for specific SKUs (used by Fast Movers page)
 router.post('/admin/fred/stock/by-skus', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

@@ -548,6 +548,10 @@ export interface IStorage {
   getFredManualReviewByOrderId(orderId: string): Promise<FredManualReviewQueue | undefined>;
   resolveFredManualReviewItem(id: number, resolvedBy: string, notes?: string): Promise<void>;
   
+  // Fred catalogue reset
+  getFredCatalogueCounts(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
+  resetFredCatalogue(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
+
   // Fred purchase orders
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
   getFredPurchaseOrderById(purchaseOrderId: number): Promise<FredPurchaseOrder | undefined>;
@@ -3690,6 +3694,49 @@ export class DatabaseStorage implements IStorage {
       .where(eq(fredManualReviewQueue.id, id));
   }
   
+  // Fred catalogue reset
+  async getFredCatalogueCounts(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }> {
+    const [itemCount] = await db.select({ count: sql<number>`count(*)::int` }).from(fredItems);
+    const [supplierCount] = await db.select({ count: sql<number>`count(*)::int` }).from(fredSuppliers);
+    const [barcodeCount] = await db.select({ count: sql<number>`count(*)::int` }).from(fredItemBarcodes);
+    const [stockCount] = await db.select({ count: sql<number>`count(*)::int` }).from(fredStockLevels);
+    const [skuCount] = await db.select({ count: sql<number>`count(*)::int` }).from(fredSkuMappings);
+    return {
+      fredItems: itemCount.count,
+      fredSuppliers: supplierCount.count,
+      fredItemBarcodes: barcodeCount.count,
+      fredStockLevels: stockCount.count,
+      fredSkuMappings: skuCount.count,
+    };
+  }
+
+  async resetFredCatalogue(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }> {
+    return await db.transaction(async (tx) => {
+      const [itemCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredItems);
+      const [supplierCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredSuppliers);
+      const [barcodeCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredItemBarcodes);
+      const [stockCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredStockLevels);
+      const [skuCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredSkuMappings);
+
+      await tx.execute(sql`TRUNCATE TABLE fred_item_barcodes, fred_stock_levels, fred_sku_mappings, fred_items, fred_suppliers`);
+
+      // Reset record counts in sync status so the UI reflects 0 immediately
+      for (const dataType of ['items', 'suppliers', 'stock']) {
+        await tx.update(fredSyncStatus)
+          .set({ recordCount: 0 })
+          .where(eq(fredSyncStatus.dataType, dataType));
+      }
+
+      return {
+        fredItems: itemCount.count,
+        fredSuppliers: supplierCount.count,
+        fredItemBarcodes: barcodeCount.count,
+        fredStockLevels: stockCount.count,
+        fredSkuMappings: skuCount.count,
+      };
+    });
+  }
+
   // Fred purchase orders methods
   async upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void> {
     if (orders.length === 0) return;

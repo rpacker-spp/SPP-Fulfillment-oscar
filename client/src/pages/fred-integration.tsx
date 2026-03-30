@@ -125,6 +125,21 @@ export default function FredIntegration() {
   const [editItemForm, setEditItemForm] = useState({ hqId: "", barcode: "" });
   const [newBarcodeInput, setNewBarcodeInput] = useState("");
 
+  const [resetCatalogueOpen, setResetCatalogueOpen] = useState(false);
+
+  const { data: catalogueCounts, isLoading: catalogueCountsLoading } = useQuery<{
+    fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number;
+  }>({
+    queryKey: ["/api/admin/fred/catalogue-counts"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/fred/catalogue-counts", { credentials: "include" });
+      if (!response.ok) throw new Error("Failed to fetch counts");
+      return response.json();
+    },
+    enabled: resetCatalogueOpen,
+    staleTime: 0,
+  });
+
   // Test Suite state
   const [testSuiteOpen, setTestSuiteOpen] = useState(false);
   const [testEnvironment, setTestEnvironment] = useState<'dev' | 'prod'>('dev');
@@ -414,6 +429,30 @@ export default function FredIntegration() {
       queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items/barcodes", vars.itemId] });
     },
     onError: (error: Error) => toast({ title: "Error", description: error.message, variant: "destructive" })
+  });
+
+  // Reset catalogue mutation
+  const resetCatalogueMutation = useMutation({
+    mutationFn: () => apiRequest("DELETE", "/api/admin/fred/reset-catalogue"),
+    onSuccess: () => {
+      setResetCatalogueOpen(false);
+      toast({
+        title: "Catalogue Reset",
+        description: "Fred catalogue data has been cleared successfully. Re-sync to repopulate."
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/suppliers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/sync-status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/sku-mappings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/catalogue-counts"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Reset Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
   });
 
   // Retry order sync mutation
@@ -1580,6 +1619,108 @@ export default function FredIntegration() {
             </CollapsibleContent>
           </Card>
           </Collapsible>
+
+          {/* Danger Zone */}
+          <Card className="border-destructive/50">
+            <CardHeader>
+              <CardTitle className="text-destructive flex items-center gap-2">
+                <AlertTriangle className="h-5 w-5" />
+                Danger Zone
+              </CardTitle>
+              <CardDescription>
+                Irreversible actions that affect all Fred catalogue data
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+                <div>
+                  <p className="font-medium text-sm">Reset Catalogue Data</p>
+                  <p className="text-sm text-muted-foreground">
+                    Permanently deletes all Fred items, suppliers, barcodes, stock levels, and SKU mappings.
+                    Sync settings and order logs are preserved.
+                  </p>
+                </div>
+                <Button
+                  variant="destructive"
+                  size="sm"
+                  onClick={() => setResetCatalogueOpen(true)}
+                  className="ml-4 shrink-0"
+                >
+                  <AlertTriangle className="h-4 w-4 mr-2" />
+                  Reset Catalogue Data
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Reset Catalogue Confirmation Dialog */}
+          <AlertDialog open={resetCatalogueOpen} onOpenChange={setResetCatalogueOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+                  <AlertTriangle className="h-5 w-5" />
+                  Reset Fred Catalogue Data?
+                </AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-3">
+                    <p>This will permanently delete the following data from the database:</p>
+                    {catalogueCountsLoading ? (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading row counts...
+                      </div>
+                    ) : (
+                    <ul className="space-y-1 text-sm">
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Items:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredItems?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Suppliers:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredSuppliers?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Item Barcodes:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredItemBarcodes?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Stock Levels:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredStockLevels?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred SKU Mappings:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredSkuMappings?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                    </ul>
+                    )}
+                    <p className="text-sm font-medium">
+                      Sync settings, sync status records, and order sync logs will NOT be affected.
+                    </p>
+                    <p className="text-sm font-semibold text-destructive">
+                      This action is irreversible. A full re-sync from Fred will be required to repopulate the data.
+                    </p>
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={resetCatalogueMutation.isPending}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault();
+                    resetCatalogueMutation.mutate();
+                  }}
+                  disabled={resetCatalogueMutation.isPending}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {resetCatalogueMutation.isPending ? (
+                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Resetting...</>
+                  ) : (
+                    <>Yes, Reset All Catalogue Data</>
+                  )}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </TabsContent>
 
         <TabsContent value="items" className="mt-6">
