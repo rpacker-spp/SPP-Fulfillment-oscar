@@ -291,8 +291,8 @@ export default function FredIntegration() {
   });
 
   const testConnectionMutation = useMutation({
-    mutationFn: () =>
-      apiRequest("POST", "/api/admin/fred/test-connection", {}),
+    mutationFn: (env?: 'dev' | 'prod') =>
+      apiRequest("POST", "/api/admin/fred/test-connection", { environment: env }),
     onSuccess: () => {
       toast({
         title: "Connection Successful",
@@ -1281,7 +1281,7 @@ export default function FredIntegration() {
                 <h4 className="font-semibold text-sm">Connection</h4>
                 <Button
                   size="sm"
-                  onClick={() => testConnectionMutation.mutate()}
+                  onClick={() => testConnectionMutation.mutate(testEnvironment)}
                   disabled={testConnectionMutation.isPending}
                 >
                   {testConnectionMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Activity className="w-4 h-4 mr-2" />}

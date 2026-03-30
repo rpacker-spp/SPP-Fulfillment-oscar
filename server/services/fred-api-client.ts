@@ -626,8 +626,8 @@ export class FredApiClient {
    */
   async healthCheck(): Promise<boolean> {
     try {
-      // Try a simple async request with minimal data
-      await this.makeAsyncRequest('/fred-office/tenders-async', undefined, { maxPollTime: 300000 });
+      // Quick connectivity check — short 15 s poll so the UI doesn't hang
+      await this.makeAsyncRequest('/fred-office/tenders-async', undefined, { maxPollTime: 15000 });
       return true;
     } catch (error) {
       console.error('Fred API health check failed:', error);

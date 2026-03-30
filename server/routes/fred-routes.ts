@@ -600,8 +600,9 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
   try {
     const settings = await storage.getFredSyncSettings();
     
-    // API key must be in Replit Secrets — database storage is not permitted
-    const envConn = (settings?.environment || 'dev') as 'dev' | 'prod';
+    // Allow per-request environment override (same pattern as items/supplier-items test endpoints)
+    const envOverride = req.body?.environment as 'dev' | 'prod' | undefined;
+    const envConn = (envOverride || settings?.environment || 'dev') as 'dev' | 'prod';
     const suffixConn = envConn === 'prod' ? '_LIVE' : '_DEV';
     const hasKey = !!(
       process.env[`FRED_API_KEY${suffixConn}`] ||
@@ -615,10 +616,11 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
       });
     }
     
-    const client = FredApiClient.fromSettings(settings || {
-      environment: 'dev',
-      enabled: false
-    } as any);
+    const effectiveSettings = envOverride
+      ? { ...(settings || {}), environment: envOverride } as any
+      : settings || { environment: 'dev', enabled: false } as any;
+
+    const client = FredApiClient.fromSettings(effectiveSettings);
     
     if (!client) {
       return res.status(400).json({ error: 'Failed to initialize Fred API client' });
@@ -630,10 +632,11 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
       res.json({ 
         success: true, 
         message: 'Connection successful',
+        environment: envConn,
         usingSecrets: !!(process.env[`FRED_API_KEY${suffixConn}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixConn}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY)
       });
     } else {
-      res.status(400).json({ error: 'Connection failed' });
+      res.status(400).json({ error: 'Connection failed', environment: envConn });
     }
   } catch (error) {
     console.error('Error testing Fred connection:', error);
