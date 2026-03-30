@@ -4568,7 +4568,7 @@ export class DatabaseStorage implements IStorage {
         s.flag_none,
         p.bin_picking_number
       FROM sku_agg s
-      LEFT JOIN products p ON p.sku = s.sku
+      LEFT JOIN (SELECT DISTINCT ON (sku) sku, bin_picking_number FROM products ORDER BY sku, id) p ON p.sku = s.sku
       ORDER BY s.quantity DESC
     `;
 
