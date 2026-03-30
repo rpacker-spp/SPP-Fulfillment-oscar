@@ -310,11 +310,18 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
         syncOrderStatuses: ['Shipped', 'Complete'],
         dryRunMode: false
       });
-      const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+      const envDef = (defaultSettings.environment || 'dev') as 'dev' | 'prod';
+      const suffixDef = envDef === 'prod' ? '_LIVE' : '_DEV';
+      const apiKeyConfigured = !!(
+        process.env[`FRED_API_KEY${suffixDef}`] ||
+        process.env[`FRED_SUBSCRIPTION_KEY${suffixDef}`] ||
+        process.env.FRED_API_KEY ||
+        process.env.FRED_SUBSCRIPTION_KEY
+      );
       const client = FredApiClient.fromSettings(defaultSettings);
       return res.json({
         ...defaultSettings,
-        usingSecrets: !!process.env.FRED_API_KEY,
+        usingSecrets: !!(process.env[`FRED_API_KEY${suffixDef}`] || process.env.FRED_API_KEY),
         apiKeyConfigured,
         fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
         resolvedApiUrl: client ? client.getResolvedApiUrl() : null
@@ -322,11 +329,18 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
     }
     
     // Return settings with security info — never expose the raw key
-    const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+    const envGet = (settings.environment || 'dev') as 'dev' | 'prod';
+    const suffixGet = envGet === 'prod' ? '_LIVE' : '_DEV';
+    const apiKeyConfigured = !!(
+      process.env[`FRED_API_KEY${suffixGet}`] ||
+      process.env[`FRED_SUBSCRIPTION_KEY${suffixGet}`] ||
+      process.env.FRED_API_KEY ||
+      process.env.FRED_SUBSCRIPTION_KEY
+    );
     const client = FredApiClient.fromSettings(settings);
     res.json({
       ...settings,
-      usingSecrets: !!process.env.FRED_API_KEY,
+      usingSecrets: !!(process.env[`FRED_API_KEY${suffixGet}`] || process.env.FRED_API_KEY),
       apiKeyConfigured,
       fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
       resolvedApiUrl: client ? client.getResolvedApiUrl() : null
@@ -369,11 +383,18 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
     await fredSyncScheduler.updateSettings();
     
     // Return settings with security info — never expose the raw key
-    const apiKeyConfigured = !!(process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY);
+    const envPut = (updatedSettings.environment || 'dev') as 'dev' | 'prod';
+    const suffixPut = envPut === 'prod' ? '_LIVE' : '_DEV';
+    const apiKeyConfigured = !!(
+      process.env[`FRED_API_KEY${suffixPut}`] ||
+      process.env[`FRED_SUBSCRIPTION_KEY${suffixPut}`] ||
+      process.env.FRED_API_KEY ||
+      process.env.FRED_SUBSCRIPTION_KEY
+    );
     const updatedClient = FredApiClient.fromSettings(updatedSettings);
     res.json({
       ...updatedSettings,
-      usingSecrets: !!process.env.FRED_API_KEY,
+      usingSecrets: !!(process.env[`FRED_API_KEY${suffixPut}`] || process.env.FRED_API_KEY),
       apiKeyConfigured,
       fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
       resolvedApiUrl: updatedClient ? updatedClient.getResolvedApiUrl() : null
@@ -504,9 +525,17 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
     const settings = await storage.getFredSyncSettings();
     
     // API key must be in Replit Secrets — database storage is not permitted
-    if (!process.env.FRED_API_KEY && !process.env.FRED_SUBSCRIPTION_KEY) {
+    const envConn = (settings?.environment || 'dev') as 'dev' | 'prod';
+    const suffixConn = envConn === 'prod' ? '_LIVE' : '_DEV';
+    const hasKey = !!(
+      process.env[`FRED_API_KEY${suffixConn}`] ||
+      process.env[`FRED_SUBSCRIPTION_KEY${suffixConn}`] ||
+      process.env.FRED_API_KEY ||
+      process.env.FRED_SUBSCRIPTION_KEY
+    );
+    if (!hasKey) {
       return res.status(400).json({ 
-        error: 'Fred API key not configured. Please set FRED_API_KEY in Replit Secrets.' 
+        error: `No Fred credentials configured for [${envConn.toUpperCase()}]. Set FRED_API_KEY${suffixConn} in Replit Secrets.`
       });
     }
     
