@@ -13863,7 +13863,7 @@ ${urls}`
       const { orderId } = req.params;
 
       const storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH;
-      const accessToken = process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
+      const accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN;
 
       if (!storeHash || !accessToken) {
         return res.status(500).json({ message: "BigCommerce credentials not configured" });
