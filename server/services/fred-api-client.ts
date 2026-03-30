@@ -91,11 +91,16 @@ export class FredApiClient {
         ? 'https://api.fred.com.au/integrations/v1.2'
         : 'https://api-qat.fred.com.au/apis/v1.2';
 
-    const apiUrl =
+    const rawApiUrl =
       process.env[`FRED_API_URL${suffix}`] ||   // FRED_API_URL_LIVE or FRED_API_URL_DEV (primary)
       process.env.FRED_API_URL ||                // Generic FRED_API_URL fallback
       settings.fredApiUrl ||                     // DB-stored value fallback
       defaultApiUrl;                             // Per-env code default (last resort)
+
+    // Normalise: add https:// if no protocol present, then strip any trailing slash
+    const apiUrl = rawApiUrl
+      .replace(/^(?!https?:\/\/)/, 'https://')
+      .replace(/\/$/, '');
 
     if (!apiKey && !subscriptionKey) {
       console.error(
