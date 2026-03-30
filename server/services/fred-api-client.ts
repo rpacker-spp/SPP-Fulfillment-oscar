@@ -63,22 +63,21 @@ export class FredApiClient {
       process.env[`FRED_SUBSCRIPTION_KEY${suffix}`] || process.env.FRED_SUBSCRIPTION_KEY;
     const apiKey =
       process.env[`FRED_API_KEY${suffix}`] || process.env.FRED_API_KEY;
+    const defaultApiUrl =
+      env === 'prod'
+        ? 'https://api.fred.com.au/integrations/v1.2'
+        : 'https://api-qat.fred.com.au/apis/v1.2';
+
     const apiUrl =
       process.env[`FRED_API_URL${suffix}`] ||   // FRED_API_URL_LIVE or FRED_API_URL_DEV (primary)
-      process.env.FRED_API_URL;                  // Generic FRED_API_URL as last-resort fallback
+      process.env.FRED_API_URL ||                // Generic FRED_API_URL fallback
+      settings.fredApiUrl ||                     // DB-stored value fallback
+      defaultApiUrl;                             // Per-env code default (last resort)
 
     if (!apiKey && !subscriptionKey) {
       console.error(
         `❌ Fred API [${env}]: No credentials found. ` +
         `Set FRED_API_KEY${suffix} in Replit Secrets (or the generic FRED_API_KEY as fallback).`
-      );
-      return null;
-    }
-
-    if (!apiUrl) {
-      console.error(
-        `❌ Fred API [${env}]: No API URL found. ` +
-        `Set FRED_API_URL${suffix} in Replit Secrets.`
       );
       return null;
     }
