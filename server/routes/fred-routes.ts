@@ -98,13 +98,16 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
     const rawLimit = req.body?.limit ?? 50;
     const limit = Math.min(Math.max(1, parseInt(String(rawLimit), 10) || 50), 500);
     const forceFullSync = req.body?.forceFullSync !== false; // default true for testing
+    const envOverride = req.body?.environment as 'dev' | 'prod' | undefined;
 
-    console.log(`🧪 [Test/Items] Starting blocking item test: limit=${limit} forceFullSync=${forceFullSync}`);
+    console.log(`🧪 [Test/Items] Starting blocking item test: limit=${limit} forceFullSync=${forceFullSync} env=${envOverride || 'from-settings'}`);
 
     const settings = await storage.getFredSyncSettings();
     if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
 
-    const client = FredApiClient.fromSettings(settings);
+    // Allow per-request environment override so live can be tested without changing global setting
+    const effectiveSettings = envOverride ? { ...settings, environment: envOverride } : settings;
+    const client = FredApiClient.fromSettings(effectiveSettings);
     if (!client) return res.status(500).json({ error: 'Fred API client not initialized — check credentials in Replit Secrets' });
 
     let lastUpdated: string | undefined;
@@ -174,6 +177,7 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
 
     return res.json({
       success: true,
+      environment: effectiveSettings.environment,
       itemsProcessed: transformedItems.length,
       totalAvailable: allItems.length,
       durationMs,
@@ -201,13 +205,16 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
     const rawLimit = req.body?.limit ?? 50;
     const limit = Math.min(Math.max(1, parseInt(String(rawLimit), 10) || 50), 500);
     const forceFullSync = req.body?.forceFullSync !== false;
+    const envOverride = req.body?.environment as 'dev' | 'prod' | undefined;
 
-    console.log(`🧪 [Test/SupplierItems] Starting blocking supplier items test: limit=${limit} forceFullSync=${forceFullSync}`);
+    console.log(`🧪 [Test/SupplierItems] Starting blocking supplier items test: limit=${limit} forceFullSync=${forceFullSync} env=${envOverride || 'from-settings'}`);
 
     const settings = await storage.getFredSyncSettings();
     if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
 
-    const client = FredApiClient.fromSettings(settings);
+    // Allow per-request environment override so live can be tested without changing global setting
+    const effectiveSettings = envOverride ? { ...settings, environment: envOverride } : settings;
+    const client = FredApiClient.fromSettings(effectiveSettings);
     if (!client) return res.status(500).json({ error: 'Fred API client not initialized — check credentials in Replit Secrets' });
 
     let lastUpdated: string | undefined;
@@ -257,6 +264,7 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
 
     return res.json({
       success: true,
+      environment: effectiveSettings.environment,
       itemsProcessed: records.length,
       totalAvailable: allRecords.length,
       durationMs,

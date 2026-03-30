@@ -127,6 +127,7 @@ export default function FredIntegration() {
 
   // Test Suite state
   const [testSuiteOpen, setTestSuiteOpen] = useState(false);
+  const [testEnvironment, setTestEnvironment] = useState<'dev' | 'prod'>('dev');
   const [testItemLimit, setTestItemLimit] = useState(50);
   const [testItemForceFullSync, setTestItemForceFullSync] = useState(true);
   const [testItemResult, setTestItemResult] = useState<any | null>(null);
@@ -1246,11 +1247,35 @@ export default function FredIntegration() {
                 </div>
               </CollapsibleTrigger>
               <CardDescription>
-                Run individual sync steps against the <strong>{fredSettings?.environment === 'prod' ? 'LIVE' : 'DEV'}</strong> environment with configurable limits. Results are returned synchronously.
+                Run individual sync steps with configurable limits. Use the DEV / LIVE toggle below to target either environment independently of the global setting. Results are returned synchronously.
               </CardDescription>
             </CardHeader>
             <CollapsibleContent>
             <CardContent className="space-y-6">
+              {/* Environment override for test suite */}
+              <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50 border">
+                <span className="text-sm font-medium">Test against:</span>
+                <div className="flex rounded-md overflow-hidden border">
+                  <button
+                    className={`px-4 py-1.5 text-sm font-medium transition-colors ${testEnvironment === 'dev' ? 'bg-orange-500 text-white' : 'bg-background text-muted-foreground hover:bg-muted'}`}
+                    onClick={() => setTestEnvironment('dev')}
+                  >
+                    DEV
+                  </button>
+                  <button
+                    className={`px-4 py-1.5 text-sm font-medium transition-colors ${testEnvironment === 'prod' ? 'bg-green-600 text-white' : 'bg-background text-muted-foreground hover:bg-muted'}`}
+                    onClick={() => setTestEnvironment('prod')}
+                  >
+                    LIVE
+                  </button>
+                </div>
+                <span className="text-xs text-muted-foreground">
+                  {testEnvironment === 'prod'
+                    ? 'Uses FRED_API_KEY_LIVE / FRED_SUBSCRIPTION_KEY_LIVE / FRED_API_URL_LIVE'
+                    : 'Uses FRED_API_KEY_DEV / FRED_SUBSCRIPTION_KEY_DEV (or generic fallback)'}
+                </span>
+              </div>
+
               {/* Connection Test */}
               <div className="border rounded-lg p-4 space-y-3">
                 <h4 className="font-semibold text-sm">Connection</h4>
@@ -1304,7 +1329,7 @@ export default function FredIntegration() {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           credentials: 'include',
-                          body: JSON.stringify({ limit: testItemLimit, forceFullSync: testItemForceFullSync })
+                          body: JSON.stringify({ limit: testItemLimit, forceFullSync: testItemForceFullSync, environment: testEnvironment })
                         });
                         const data = await resp.json();
                         setTestItemResult(data);
@@ -1321,6 +1346,11 @@ export default function FredIntegration() {
                 </div>
                 {testItemResult && (
                   <div className={`p-3 rounded text-sm space-y-2 ${testItemResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    {testItemResult.environment && (
+                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${testItemResult.environment === 'prod' ? 'bg-green-600 text-white' : 'bg-orange-500 text-white'}`}>
+                        {testItemResult.environment === 'prod' ? 'LIVE' : 'DEV'}
+                      </span>
+                    )}
                     {testItemResult.success ? (
                       <>
                         <p><strong>Items processed:</strong> {testItemResult.itemsProcessed} (of {testItemResult.totalAvailable} available) in {testItemResult.durationMs}ms</p>
@@ -1387,7 +1417,7 @@ export default function FredIntegration() {
                           method: 'POST',
                           headers: { 'Content-Type': 'application/json' },
                           credentials: 'include',
-                          body: JSON.stringify({ limit: testSupplierLimit })
+                          body: JSON.stringify({ limit: testSupplierLimit, environment: testEnvironment })
                         });
                         const data = await resp.json();
                         setTestSupplierResult(data);
@@ -1404,6 +1434,11 @@ export default function FredIntegration() {
                 </div>
                 {testSupplierResult && (
                   <div className={`p-3 rounded text-sm space-y-2 ${testSupplierResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    {testSupplierResult.environment && (
+                      <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${testSupplierResult.environment === 'prod' ? 'bg-green-600 text-white' : 'bg-orange-500 text-white'}`}>
+                        {testSupplierResult.environment === 'prod' ? 'LIVE' : 'DEV'}
+                      </span>
+                    )}
                     {testSupplierResult.success ? (
                       <>
                         <p><strong>Items processed:</strong> {testSupplierResult.itemsProcessed} (of {testSupplierResult.totalAvailable} available) in {testSupplierResult.durationMs}ms</p>
@@ -1439,7 +1474,10 @@ export default function FredIntegration() {
 
               {/* Order Sync Test */}
               <div className="border rounded-lg p-4 space-y-3">
-                <h4 className="font-semibold text-sm">Order Sync</h4>
+                <div className="flex items-center gap-2">
+                  <h4 className="font-semibold text-sm">Order Sync</h4>
+                  <span className="text-xs text-muted-foreground">(uses global environment setting — not affected by the toggle above)</span>
+                </div>
                 <div className="flex gap-3 items-end">
                   <div className="flex-1">
                     <Label className="text-xs">Order ID</Label>
@@ -1496,7 +1534,10 @@ export default function FredIntegration() {
 
               {/* Order Reversal Test */}
               <div className="border rounded-lg p-4 space-y-3">
-                <h4 className="font-semibold text-sm">Order Reversal</h4>
+                <div className="flex items-center gap-2">
+                  <h4 className="font-semibold text-sm">Order Reversal</h4>
+                  <span className="text-xs text-muted-foreground">(uses global environment setting)</span>
+                </div>
                 <p className="text-xs text-muted-foreground">Uses the same Order ID from the field above.</p>
                 <Button
                   size="sm"
