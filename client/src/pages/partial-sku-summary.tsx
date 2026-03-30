@@ -124,6 +124,7 @@ export default function PartialSkuSummary() {
   const [supplierFilter, setSupplierFilter] = useState<string>('all');
   const [binPickingFilter, setBinPickingFilter] = useState<string>('');
   const [bcStatusFilter, setBcStatusFilter] = useState<string>('all');
+  const [logStatusFilter, setLogStatusFilter] = useState<Set<string>>(new Set(['partial', 'incomplete', 'new']));
 
   // Bulk manual order flag update mutation
   const bulkUpdateMutation = useMutation({
@@ -217,13 +218,16 @@ export default function PartialSkuSummary() {
 
   const { start: dateStart, end: dateEnd } = getDateRangeBounds(dateRange);
 
-  // Server-side SKU summary — includes date range in query key so filter changes trigger re-fetch
+  const logStatusesKey = Array.from(logStatusFilter).sort().join(',');
+
+  // Server-side SKU summary — includes date range and log statuses in query key so filter changes trigger re-fetch
   const { data: serverSkuRows = [], isLoading } = useQuery<SkuSummaryItem[]>({
-    queryKey: ["/api/partial-orders/sku-summary", dateStart.toISOString(), dateEnd.toISOString()],
+    queryKey: ["/api/partial-orders/sku-summary", dateStart.toISOString(), dateEnd.toISOString(), logStatusesKey],
     queryFn: async () => {
       const params = new URLSearchParams({
         dateStart: dateStart.toISOString(),
         dateEnd: dateEnd.toISOString(),
+        logStatuses: logStatusesKey || 'partial,incomplete,new',
       });
       const response = await fetch(`/api/partial-orders/sku-summary?${params}`, { credentials: 'include' });
       if (!response.ok) throw new Error('Failed to fetch SKU summary');
@@ -471,6 +475,7 @@ export default function PartialSkuSummary() {
           <div class="summary">
             <div class="summary-left">
               <p><strong>Date Range:</strong> ${getDateRangeLabel(dateRange)}</p>
+              <p><strong>Fulfilment Status:</strong> ${Array.from(logStatusFilter).map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')}</p>
               <p><strong>Total Items:</strong> ${filteredItems.length} unique SKUs</p>
             </div>
             <div class="summary-right">
@@ -595,6 +600,39 @@ export default function PartialSkuSummary() {
                 ))}
               </SelectContent>
             </Select>
+
+            {/* Log Status filter — server-side, triggers re-fetch */}
+            <div className="space-y-1">
+              <div className="text-xs text-gray-500 font-medium uppercase tracking-wide">Fulfilment Status</div>
+              <div className="flex gap-2">
+                {(['partial', 'incomplete', 'new'] as const).map(status => {
+                  const checked = logStatusFilter.has(status);
+                  const label = status.charAt(0).toUpperCase() + status.slice(1);
+                  const colourClass = status === 'partial'
+                    ? checked ? 'bg-orange-100 border-orange-400 text-orange-700' : 'border-gray-300 text-gray-400'
+                    : status === 'incomplete'
+                    ? checked ? 'bg-red-100 border-red-400 text-red-700' : 'border-gray-300 text-gray-400'
+                    : checked ? 'bg-blue-100 border-blue-400 text-blue-700' : 'border-gray-300 text-gray-400';
+                  return (
+                    <button
+                      key={status}
+                      onClick={() => {
+                        const next = new Set(logStatusFilter);
+                        if (next.has(status)) {
+                          if (next.size > 1) next.delete(status);
+                        } else {
+                          next.add(status);
+                        }
+                        setLogStatusFilter(next);
+                      }}
+                      className={`flex-1 text-xs font-medium py-1.5 px-2 rounded border transition-colors ${colourClass}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
             <Select value={supplierFilter} onValueChange={setSupplierFilter}>
               <SelectTrigger>
@@ -909,6 +947,39 @@ export default function PartialSkuSummary() {
                 </SelectContent>
               </Select>
             </div>
+
+            {/* Log Status toggles — server-side filter, triggers re-fetch */}
+            <div>
+              <label className="block text-xs font-medium text-gray-500 mb-1">Fulfilment Status</label>
+              <div className="flex gap-1.5 h-9 items-center">
+                {(['partial', 'incomplete', 'new'] as const).map(status => {
+                  const checked = logStatusFilter.has(status);
+                  const label = status.charAt(0).toUpperCase() + status.slice(1);
+                  const colourClass = status === 'partial'
+                    ? checked ? 'bg-orange-100 border-orange-400 text-orange-700 hover:bg-orange-200' : 'border-gray-300 text-gray-400 hover:border-gray-400'
+                    : status === 'incomplete'
+                    ? checked ? 'bg-red-100 border-red-400 text-red-700 hover:bg-red-200' : 'border-gray-300 text-gray-400 hover:border-gray-400'
+                    : checked ? 'bg-blue-100 border-blue-400 text-blue-700 hover:bg-blue-200' : 'border-gray-300 text-gray-400 hover:border-gray-400';
+                  return (
+                    <button
+                      key={status}
+                      onClick={() => {
+                        const next = new Set(logStatusFilter);
+                        if (next.has(status)) {
+                          if (next.size > 1) next.delete(status);
+                        } else {
+                          next.add(status);
+                        }
+                        setLogStatusFilter(next);
+                      }}
+                      className={`text-xs font-medium py-1 px-2.5 rounded border transition-colors whitespace-nowrap ${colourClass}`}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
 
           {/* Row 2: Supplier + Bin Picking + Sort + Clear */}
@@ -970,6 +1041,7 @@ export default function PartialSkuSummary() {
                 setBinPickingFilter('');
                 setBcStatusFilter('all');
                 setManualOrderFilter('all');
+                setLogStatusFilter(new Set(['partial', 'incomplete', 'new']));
               }}
               variant="outline"
               size="sm"
@@ -983,6 +1055,11 @@ export default function PartialSkuSummary() {
           <div className="mt-3 flex items-center justify-between text-sm text-gray-500 border-t pt-3">
             <span>
               <span className="font-semibold text-gray-700">{filteredItems.length}</span> SKU{filteredItems.length !== 1 ? 's' : ''} &middot; <span className="font-semibold text-gray-700">{statCards.totalUnits}</span> units &middot; from <span className="font-semibold text-gray-700">{statCards.filteredOrderCount}</span> orders &middot; <span className="font-medium">{getDateRangeLabel(dateRange)}</span>
+              {logStatusFilter.size < 3 && (
+                <span className="ml-1 text-xs text-gray-400">
+                  &middot; {Array.from(logStatusFilter).map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')} only
+                </span>
+              )}
             </span>
             <span className="text-xs text-gray-400">
               Sorted by {sortField === 'sku' ? 'SKU' : sortField === 'productName' ? 'Product Name' : sortField === 'quantity' ? 'Quantity' : 'Order Count'} ({sortDirection === 'asc' ? 'asc' : 'desc'})

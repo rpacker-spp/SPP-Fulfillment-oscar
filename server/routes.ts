@@ -2103,7 +2103,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Server-side SKU aggregation for Partial SKU Summary page
   app.get("/api/partial-orders/sku-summary", isAuthenticated, async (req, res) => {
     try {
-      const { dateStart, dateEnd } = req.query as Record<string, string>;
+      const { dateStart, dateEnd, logStatuses: logStatusesParam } = req.query as Record<string, string>;
 
       const today = new Date();
       const thirtyDaysAgo = new Date(today);
@@ -2116,9 +2116,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ message: "Invalid dateStart or dateEnd parameter" });
       }
 
+      const allowed = new Set(['partial', 'incomplete', 'new']);
+      const logStatuses = logStatusesParam
+        ? logStatusesParam.split(',').map(s => s.trim()).filter(s => allowed.has(s))
+        : ['partial', 'incomplete', 'new'];
+
       const rows = await storage.getSkuSummary({
         dateStart: parsedDateStart,
         dateEnd: parsedDateEnd,
+        logStatuses: logStatuses.length > 0 ? logStatuses : ['partial', 'incomplete', 'new'],
       });
 
       res.json(rows);

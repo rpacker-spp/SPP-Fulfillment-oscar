@@ -4454,10 +4454,16 @@ export class DatabaseStorage implements IStorage {
   async getSkuSummary(params: {
     dateStart: Date;
     dateEnd: Date;
+    logStatuses?: string[];
   }): Promise<SkuSummaryRow[]> {
-    const { dateStart, dateEnd } = params;
+    const { dateStart, dateEnd, logStatuses = ['partial', 'incomplete', 'new'] } = params;
 
-    // Query: for each order whose latest fulfillment log is partial/incomplete/new,
+    // Validate statuses to prevent SQL injection (only allow known values)
+    const allowed = new Set(['partial', 'incomplete', 'new']);
+    const safeStatuses = logStatuses.filter(s => allowed.has(s));
+    const statusList = safeStatuses.length > 0 ? safeStatuses : ['partial', 'incomplete', 'new'];
+
+    // Query: for each order whose latest fulfillment log is in the requested statuses,
     // explode the order items and the log items to compute remaining quantity per SKU.
     // Only include orders created within the date range with a valid order status.
     const query = sql`
@@ -4478,7 +4484,7 @@ export class DatabaseStorage implements IStorage {
           o.items         AS order_items
         FROM latest_logs ll
         JOIN orders o ON o.bigcommerce_order_id = ll.order_id
-        WHERE ll.status IN ('partial', 'incomplete', 'new')
+        WHERE ll.status = ANY(${statusList})
           AND o.created_at >= ${dateStart}
           AND o.created_at <= ${dateEnd}
           AND o.order_status IS NOT NULL
@@ -4500,8 +4506,13 @@ export class DatabaseStorage implements IStorage {
               SELECT
                 COALESCE((li->>'scanned')::numeric, 0)
                 + COALESCE((li->>'manual')::numeric, 0)
-              FROM jsonb_array_elements(ao.log_items::jsonb) li
-              WHERE li->>'sku' = oi->>'sku'
+              FROM jsonb_array_elements(
+                CASE
+                  WHEN jsonb_typeof(ao.log_items::jsonb) = 'array' THEN ao.log_items::jsonb
+                  ELSE '[]'::jsonb
+                END
+              ) li
+              WHERE LOWER(li->>'sku') = LOWER(oi->>'sku')
               LIMIT 1
             ),
             0
@@ -4509,8 +4520,13 @@ export class DatabaseStorage implements IStorage {
           COALESCE(
             (
               SELECT li->>'manualOrderFlag'
-              FROM jsonb_array_elements(ao.log_items::jsonb) li
-              WHERE li->>'sku' = oi->>'sku'
+              FROM jsonb_array_elements(
+                CASE
+                  WHEN jsonb_typeof(ao.log_items::jsonb) = 'array' THEN ao.log_items::jsonb
+                  ELSE '[]'::jsonb
+                END
+              ) li
+              WHERE LOWER(li->>'sku') = LOWER(oi->>'sku')
               LIMIT 1
             ),
             NULL
