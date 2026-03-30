@@ -321,7 +321,7 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
       const client = FredApiClient.fromSettings(defaultSettings);
       return res.json({
         ...defaultSettings,
-        usingSecrets: !!(process.env[`FRED_API_KEY${suffixDef}`] || process.env.FRED_API_KEY),
+        usingSecrets: !!(process.env[`FRED_API_KEY${suffixDef}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixDef}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY),
         apiKeyConfigured,
         fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
         resolvedApiUrl: client ? client.getResolvedApiUrl() : null
@@ -340,7 +340,7 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
     const client = FredApiClient.fromSettings(settings);
     res.json({
       ...settings,
-      usingSecrets: !!(process.env[`FRED_API_KEY${suffixGet}`] || process.env.FRED_API_KEY),
+      usingSecrets: !!(process.env[`FRED_API_KEY${suffixGet}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixGet}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY),
       apiKeyConfigured,
       fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
       resolvedApiUrl: client ? client.getResolvedApiUrl() : null
@@ -394,7 +394,7 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
     const updatedClient = FredApiClient.fromSettings(updatedSettings);
     res.json({
       ...updatedSettings,
-      usingSecrets: !!(process.env[`FRED_API_KEY${suffixPut}`] || process.env.FRED_API_KEY),
+      usingSecrets: !!(process.env[`FRED_API_KEY${suffixPut}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixPut}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY),
       apiKeyConfigured,
       fredApiKey: apiKeyConfigured ? '***STORED_IN_SECRETS***' : null,
       resolvedApiUrl: updatedClient ? updatedClient.getResolvedApiUrl() : null
@@ -554,7 +554,7 @@ router.post('/admin/fred/test-connection', requirePermission('admin:manage_integ
       res.json({ 
         success: true, 
         message: 'Connection successful',
-        usingSecrets: !!process.env.FRED_API_KEY
+        usingSecrets: !!(process.env[`FRED_API_KEY${suffixConn}`] || process.env[`FRED_SUBSCRIPTION_KEY${suffixConn}`] || process.env.FRED_API_KEY || process.env.FRED_SUBSCRIPTION_KEY)
       });
     } else {
       res.status(400).json({ error: 'Connection failed' });
