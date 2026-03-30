@@ -35,9 +35,8 @@ export class ShippingConsignmentsService {
 
   constructor() {
     this.storeHash = process.env.BIGCOMMERCE_STORE_HASH || process.env.BC_STORE_HASH || '';
-    // Use B2B V3 access token - it's unified and works for both Store API and B2B API endpoints
-    // Fallback to regular Store API token if B2B token not available
-    this.accessToken = process.env.BIGCOMMERCE_V3_B2B_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN || '';
+    // Use shipping access token for cart/consignment/checkout endpoints
+    this.accessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || process.env.BC_ACCESS_TOKEN || '';
     this.clientId = process.env.BIGCOMMERCE_CLIENT_ID || process.env.BC_CLIENT_ID || '';
   }
 

@@ -8351,12 +8351,13 @@ Date Calculation Details:
             email: shippingAddress?.email || billingAddress?.email || "customer@example.com"
           };
           
-          // Get line items from the cart using B2B V3 access token
+          // Get line items from the cart using the shipping access token
+          const shippingAccessToken = process.env.BIGCOMMERCE_SHIPPING_ACCESS_TOKEN || process.env.BIGCOMMERCE_ACCESS_TOKEN || '';
           const cartDetailResponse = await fetch(
             `https://api.bigcommerce.com/stores/${storeHash}/v3/carts/${cartId}`,
             {
               headers: {
-                'X-Auth-Token': b2bAccessToken,
+                'X-Auth-Token': shippingAccessToken,
                 'Accept': 'application/json',
                 'Content-Type': 'application/json'
               }
