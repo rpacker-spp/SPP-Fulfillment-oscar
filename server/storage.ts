@@ -4484,7 +4484,7 @@ export class DatabaseStorage implements IStorage {
           o.items         AS order_items
         FROM latest_logs ll
         JOIN orders o ON o.bigcommerce_order_id = ll.order_id
-        WHERE ll.status = ANY(${statusList})
+        WHERE ll.status IN (${sql.join(statusList.map(s => sql`${s}`), sql`, `)})
           AND o.created_at >= ${dateStart}
           AND o.created_at <= ${dateEnd}
           AND o.order_status IS NOT NULL
