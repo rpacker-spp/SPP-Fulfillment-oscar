@@ -72,7 +72,13 @@ export class FredSupplierItemSyncService {
       }
 
       const records = response.data;
-      console.log(`📦 [SupplierItems] Received ${records.length} records (${forceFullSync ? 'full sync' : '24h delta'})`);
+      const withReorderNumber = records.filter((r: any) => {
+        const supplierItems: any[] = r.supplierItems || r.SupplierItems || [];
+        const primary = supplierItems.find((si: any) => si.isPrimarySupplier || si.IsPrimarySupplier) || supplierItems[0];
+        return !!(primary?.reorderNumber || primary?.ReorderNumber);
+      }).length;
+      const nullReorderNumber = records.length - withReorderNumber;
+      console.log(`🔖 [SupplierItems] ${records.length} records received; ${withReorderNumber} have reorderNumber, ${nullReorderNumber} are null`);
 
       if (records.length > 0) {
         const sample = records.slice(0, 3).map((r: any) => {
@@ -128,7 +134,7 @@ export class FredSupplierItemSyncService {
         lastError: null
       });
 
-      console.log(`✅ [SupplierItems] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
+      console.log(`✅ [SupplierItems] Updated ${processedCount} fred_items with reorder codes — ${duration}ms`);
       return { success: true, itemsProcessed: processedCount };
 
     } catch (error) {

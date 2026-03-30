@@ -63,13 +63,13 @@ export class FredPriceStockSyncService {
 
       const records = await this.apiClient.getProductInventoryPricing({ sohModifiedDateTimeUTC });
 
-      console.log(`📦 [PriceStock] Received ${records.length} records (24h delta)`);
+      console.log(`💹 [PriceStock] ${records.length} items from ProductInventoryPricing (delta: last 24h)`);
 
       if (records.length > 0) {
         const nullSOH = records.filter((r: any) => r.SOHQuantity == null).length;
         const nullRetailPrice = records.filter((r: any) => r.RetailPrice == null).length;
         if (nullSOH || nullRetailPrice) {
-          console.log(`⚠️ [PriceStock] Field gaps: ${nullSOH}/${records.length} missing SOHQuantity, ${nullRetailPrice}/${records.length} missing RetailPrice`);
+          console.log(`⚠️ [PriceStock] ${nullSOH} items had null SOHQuantity; ${nullRetailPrice} had null RetailPrice`);
         }
         const sample = records.slice(0, 3).map((r: any) => ({
           ItemId: r.ItemId,
@@ -92,14 +92,19 @@ export class FredPriceStockSyncService {
         return { success: true, itemsProcessed: 0 };
       }
 
-      // Process in batches
+      // Process in batches; track records skipped due to missing ItemId
       const batchSize = 100;
       let processedCount = 0;
+      let skippedCount = 0;
 
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
 
-        const itemUpdates: Partial<FredItem>[] = batch.map((record: any) => ({
+        // Filter out records missing ItemId — these cannot be matched to a fred_item row
+        const validBatch = batch.filter((record: any) => record.ItemId != null);
+        skippedCount += batch.length - validBatch.length;
+
+        const itemUpdates: Partial<FredItem>[] = validBatch.map((record: any) => ({
           itemId: record.ItemId,
           stockOnHand: record.SOHQuantity?.toString() ?? undefined,
           availableStock: record.SOHQuantity?.toString() ?? undefined,
@@ -110,8 +115,10 @@ export class FredPriceStockSyncService {
           syncedAt: new Date()
         }));
 
-        await storage.upsertFredItems(itemUpdates);
-        processedCount += batch.length;
+        if (itemUpdates.length > 0) {
+          await storage.upsertFredItems(itemUpdates);
+        }
+        processedCount += validBatch.length;
         console.log(`✅ [PriceStock] Upserted ${processedCount}/${records.length} items`);
       }
 
@@ -124,7 +131,7 @@ export class FredPriceStockSyncService {
         lastError: null
       });
 
-      console.log(`✅ [PriceStock] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
+      console.log(`✅ [PriceStock] Updated ${processedCount}, skipped ${skippedCount} (no ItemId) — ${duration}ms`);
       return { success: true, itemsProcessed: processedCount };
 
     } catch (error) {

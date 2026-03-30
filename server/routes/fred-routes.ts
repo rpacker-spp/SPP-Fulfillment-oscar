@@ -9,7 +9,8 @@ import { fredInvoiceSyncService } from '../services/fred-invoice-sync-service';
 import { fredOrderSyncService } from '../services/fred-order-sync-service';
 import { fredCategorySyncService } from '../services/fred-category-sync-service';
 import { fredMatchingService } from '../services/fred-matching-service';
-import { FredApiClient } from '../services/fred-api-client';
+import { FredApiClient, FredApiError } from '../services/fred-api-client';
+import type { FredItem } from '@shared/schema';
 
 const router = Router();
 
@@ -84,8 +85,13 @@ router.get('/admin/fred/test-item/:itemId', async (req, res) => {
 });
 
 // ─── Synchronous Test Endpoints (blocking, return full results immediately) ───
+// All endpoints require admin:manage_integrations permission.
+// Results include timing, field statistics, and sample data for immediate inspection.
+// Environment is determined by fred_sync_settings.environment (dev → _DEV keys, prod → _LIVE keys).
 
 // POST /admin/fred/run-test/items — test item sync with configurable limit
+// Fetches from Fred, slices to N, upserts those items to DB, returns per-run fieldStats + samples.
+// Single API call: stats are computed on the fetched slice, not from DB, so they reflect this run.
 router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integrations'), async (req, res) => {
   const startTime = Date.now();
   try {
@@ -94,8 +100,6 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
     const forceFullSync = req.body?.forceFullSync !== false; // default true for testing
 
     console.log(`🧪 [Test/Items] Starting blocking item test: limit=${limit} forceFullSync=${forceFullSync}`);
-
-    await fredItemSyncService.initialize();
 
     const settings = await storage.getFredSyncSettings();
     if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
@@ -109,15 +113,17 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
       lastUpdated = oneDayAgo.toISOString();
     }
 
+    // Single fetch from Fred — full page, then cap at limit before upsert
     const response = await client.getItemsAsync({ lastUpdated }, { maxPollTime: 300000 });
 
     if (!response.data || !Array.isArray(response.data)) {
-      return res.status(500).json({ error: 'Invalid response from Fred API' });
+      return res.status(500).json({ error: 'Invalid response from Fred API', success: false });
     }
 
     const allItems = response.data;
     const items = allItems.slice(0, limit);
 
+    // Compute per-run field stats on the actual fetched slice
     const fieldStats = {
       total: items.length,
       nullSOH: items.filter((i: any) => (i.Inventory?.SOHQuantity ?? i.SOHQuantity) == null).length,
@@ -129,28 +135,66 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
       ItemId: i.itemId || i.ItemId,
       Description: i.name || i.Description,
       SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
-      RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice
+      RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice,
+      barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
     }));
 
+    // Transform and upsert the limited slice to the DB (same shape as fredItemSyncService)
+    const transformedItems: Partial<FredItem>[] = items.map((item: any) => {
+      const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+      return {
+        itemId: item.itemId || item.ItemId,
+        hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+        code: item.code || item.ItemId,
+        barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+        sku: item.code || item.ItemId,
+        itemName: item.name || item.Description,
+        description: item.name || item.Description,
+        retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+        retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+        recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.rrp)?.toString(),
+        costPrice: (item.Prices?.Cost ?? item.cost)?.toString(),
+        uom: item.UOM,
+        brand: item.Extension?.Brand,
+        primaryVendorId: primaryVendor?.Id,
+        primaryVendorName: primaryVendor?.Name,
+        primaryVendorCode: primaryVendor?.Code,
+        stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || '0',
+        isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+        syncedAt: new Date()
+      };
+    }).filter((i: Partial<FredItem>) => i.itemId != null);
+
+    if (transformedItems.length > 0) {
+      await storage.upsertFredItems(transformedItems);
+    }
+
     const durationMs = Date.now() - startTime;
-    console.log(`✅ [Test/Items] Completed: ${items.length} items in ${durationMs}ms`);
+    console.log(`✅ [Test/Items] Completed: ${transformedItems.length}/${allItems.length} items upserted in ${durationMs}ms`);
 
     return res.json({
       success: true,
-      itemsProcessed: items.length,
+      itemsProcessed: transformedItems.length,
       totalAvailable: allItems.length,
       durationMs,
       fieldStats,
       sampleItems
     });
   } catch (error) {
+    const isFredError = error instanceof FredApiError;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error('[Test/Items] ERROR:', error instanceof Error ? error.stack : error);
-    return res.status(500).json({ success: false, error: errorMessage, durationMs: Date.now() - startTime });
+    return res.status(500).json({
+      success: false,
+      error: errorMessage,
+      fredErrorBody: isFredError ? error.fredErrorBody : null,
+      durationMs: Date.now() - startTime
+    });
   }
 });
 
 // POST /admin/fred/run-test/supplier-items — test supplier items sync with configurable limit
+// Single Fred API call: fetches supplier items, slices to N, upserts reorder codes to DB, returns sample mappings.
 router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:manage_integrations'), async (req, res) => {
   const startTime = Date.now();
   try {
@@ -172,6 +216,7 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
       lastUpdated = oneDayAgo.toISOString();
     }
 
+    // Single fetch from Fred
     const response = await client.getSupplierItemsAsync({ lastUpdated });
 
     if (!response.data || !Array.isArray(response.data)) {
@@ -179,6 +224,7 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
     }
 
     const allRecords = response.data;
+    // Slice to limit — only these N records will be processed and stored
     const records = allRecords.slice(0, limit);
 
     const sampleMappings = records.slice(0, 5).map((r: any) => {
@@ -191,8 +237,23 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
       };
     });
 
+    // Upsert reorder codes for the limited slice to the DB
+    const itemUpdates: Partial<FredItem>[] = records
+      .filter((record: any) => record.itemId || record.ItemId)
+      .map((record: any) => {
+        const itemId = record.itemId || record.ItemId;
+        const supplierItems: any[] = record.supplierItems || record.SupplierItems || [];
+        const primarySupplier = supplierItems.find((si: any) => si.isPrimarySupplier || si.IsPrimarySupplier) || supplierItems[0];
+        const reorderNumber = primarySupplier?.reorderNumber || primarySupplier?.ReorderNumber || undefined;
+        return { itemId, primaryVendorExternalId: reorderNumber, syncedAt: new Date() };
+      });
+
+    if (itemUpdates.length > 0) {
+      await storage.upsertFredItems(itemUpdates);
+    }
+
     const durationMs = Date.now() - startTime;
-    console.log(`✅ [Test/SupplierItems] Completed: ${records.length} records in ${durationMs}ms`);
+    console.log(`✅ [Test/SupplierItems] Completed: ${records.length} reorder codes upserted in ${durationMs}ms`);
 
     return res.json({
       success: true,
@@ -202,9 +263,15 @@ router.post('/admin/fred/run-test/supplier-items', requirePermission('admin:mana
       sampleMappings
     });
   } catch (error) {
+    const isFredError = error instanceof FredApiError;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error('[Test/SupplierItems] ERROR:', error instanceof Error ? error.stack : error);
-    return res.status(500).json({ success: false, error: errorMessage, durationMs: Date.now() - startTime });
+    return res.status(500).json({
+      success: false,
+      error: errorMessage,
+      fredErrorBody: isFredError ? error.fredErrorBody : null,
+      durationMs: Date.now() - startTime
+    });
   }
 });
 
@@ -247,9 +314,10 @@ router.post('/admin/fred/run-test/order/:orderId', requirePermission('admin:mana
       error: syncResult.success ? null : (syncResult.error || null)
     });
   } catch (error) {
+    const isFredError = error instanceof FredApiError;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Test/Order] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
-    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, durationMs: Date.now() - startTime, error: errorMessage });
+    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, fredErrorBody: isFredError ? error.fredErrorBody : null, durationMs: Date.now() - startTime, error: errorMessage });
   }
 });
 
@@ -262,11 +330,10 @@ router.post('/admin/fred/run-test/reverse-order/:orderId', requirePermission('ad
     const result = await fredOrderSyncService.reverseOrder(orderId);
     const durationMs = Date.now() - startTime;
 
-    // Retrieve stored reversal log for response payload
-    const logs = await storage.getFredOrderSyncLogs(5, undefined).catch(() => []);
-    const reversalLog = (logs as any[]).find((l: any) => l.bigcommerceOrderId === orderId && l.syncStatus === 'reversed');
-    const fredResponse = reversalLog?.responsePayload || null;
-    const requestPayload = reversalLog?.requestPayload || null;
+    // Retrieve stored reversal log for response payload — query by orderId for deterministic lookup
+    const reversalLog = await storage.getFredOrderSyncLogByOrderId(orderId).catch(() => null);
+    const fredResponse = (reversalLog?.syncStatus === 'reversed' ? reversalLog?.responsePayload : null) || null;
+    const requestPayload = (reversalLog?.syncStatus === 'reversed' ? reversalLog?.requestPayload : null) || null;
 
     console.log(`✅ [Test/ReverseOrder] Order ${orderId} reversal result: ${JSON.stringify(result)} in ${durationMs}ms`);
 
@@ -279,9 +346,10 @@ router.post('/admin/fred/run-test/reverse-order/:orderId', requirePermission('ad
       error: result.success ? null : (result.error || null)
     });
   } catch (error) {
+    const isFredError = error instanceof FredApiError;
     const errorMessage = error instanceof Error ? error.message : String(error);
     console.error(`[Test/ReverseOrder] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
-    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, durationMs: Date.now() - startTime, error: errorMessage });
+    return res.status(500).json({ success: false, orderId, requestPayload: null, fredResponse: null, fredErrorBody: isFredError ? error.fredErrorBody : null, durationMs: Date.now() - startTime, error: errorMessage });
   }
 });
 

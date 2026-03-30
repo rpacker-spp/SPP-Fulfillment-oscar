@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -125,6 +126,7 @@ export default function FredIntegration() {
   const [newBarcodeInput, setNewBarcodeInput] = useState("");
 
   // Test Suite state
+  const [testSuiteOpen, setTestSuiteOpen] = useState(false);
   const [testItemLimit, setTestItemLimit] = useState(50);
   const [testItemForceFullSync, setTestItemForceFullSync] = useState(true);
   const [testItemResult, setTestItemResult] = useState<any | null>(null);
@@ -471,9 +473,28 @@ export default function FredIntegration() {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Fred POS Integration</h1>
-          <p className="text-muted-foreground mt-1">
-            Manage bi-directional sync between BigCommerce and Fred POS
-          </p>
+          <div className="flex items-center gap-2 mt-1">
+            <p className="text-muted-foreground">
+              Manage bi-directional sync between BigCommerce and Fred POS
+            </p>
+            {fredSettings && (
+              <>
+                {fredSettings.environment === 'prod' ? (
+                  <Badge className="bg-green-600 text-white text-xs px-2 py-0.5">LIVE</Badge>
+                ) : (
+                  <Badge className="bg-orange-500 text-white text-xs px-2 py-0.5">DEV</Badge>
+                )}
+                {fredSettings.dryRunMode && (
+                  <Badge className="bg-red-600 text-white text-xs px-2 py-0.5">DRY RUN</Badge>
+                )}
+                {fredSettings.resolvedApiUrl && (
+                  <span className="text-xs text-muted-foreground font-mono truncate max-w-xs hidden lg:inline" title={fredSettings.resolvedApiUrl}>
+                    {fredSettings.resolvedApiUrl}
+                  </span>
+                )}
+              </>
+            )}
+          </div>
         </div>
         <div className="flex gap-2">
           <Button
@@ -781,8 +802,10 @@ export default function FredIntegration() {
                   <CheckCircle2 className="h-4 w-4 text-green-600" />
                   <AlertTitle>Secure Credential Storage</AlertTitle>
                   <AlertDescription>
-                    Fred API key is securely stored in Replit Secrets (FRED_API_KEY). 
-                    To update the API key, go to Replit Secrets in your project settings.
+                    Fred API key is securely stored in Replit Secrets.
+                    Keys are resolved by environment: DEV uses <strong>FRED_API_KEY_DEV</strong>,
+                    LIVE uses <strong>FRED_API_KEY_LIVE</strong>, with <strong>FRED_API_KEY</strong> as fallback.
+                    To update keys, go to Replit Secrets in your project settings.
                   </AlertDescription>
                 </Alert>
               ) : (
@@ -790,7 +813,10 @@ export default function FredIntegration() {
                   <AlertCircle className="h-4 w-4 text-red-600" />
                   <AlertTitle>API Key Not Configured</AlertTitle>
                   <AlertDescription>
-                    No Fred API key is set. You must add <strong>FRED_API_KEY</strong> to Replit Secrets before Fred integration will work. 
+                    No Fred API key is set. Add credentials to Replit Secrets before Fred integration will work.
+                    For DEV: <strong>FRED_API_KEY_DEV</strong> + <strong>FRED_SUBSCRIPTION_KEY_DEV</strong>.
+                    For LIVE: <strong>FRED_API_KEY_LIVE</strong> + <strong>FRED_SUBSCRIPTION_KEY_LIVE</strong>.
+                    Fallback (both envs): <strong>FRED_API_KEY</strong> + <strong>FRED_SUBSCRIPTION_KEY</strong>.
                     API keys cannot be saved in settings — they must be stored in Replit Secrets only.
                   </AlertDescription>
                 </Alert>
@@ -1206,17 +1232,24 @@ export default function FredIntegration() {
             </CardContent>
           </Card>
 
-          {/* Test Suite Card */}
+          {/* Test Suite Card — collapsible */}
+          <Collapsible open={testSuiteOpen} onOpenChange={setTestSuiteOpen}>
           <Card className="mt-6">
             <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Activity className="w-5 h-5" />
-                Test Suite
-              </CardTitle>
+              <CollapsibleTrigger asChild>
+                <div className="flex items-center justify-between cursor-pointer select-none">
+                  <CardTitle className="flex items-center gap-2">
+                    <Activity className="w-5 h-5" />
+                    Test Suite
+                  </CardTitle>
+                  <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${testSuiteOpen ? 'rotate-180' : ''}`} />
+                </div>
+              </CollapsibleTrigger>
               <CardDescription>
                 Run individual sync steps against the <strong>{fredSettings?.environment === 'prod' ? 'LIVE' : 'DEV'}</strong> environment with configurable limits. Results are returned synchronously.
               </CardDescription>
             </CardHeader>
+            <CollapsibleContent>
             <CardContent className="space-y-6">
               {/* Connection Test */}
               <div className="border rounded-lg p-4 space-y-3">
@@ -1503,7 +1536,9 @@ export default function FredIntegration() {
                 )}
               </div>
             </CardContent>
+            </CollapsibleContent>
           </Card>
+          </Collapsible>
         </TabsContent>
 
         <TabsContent value="items" className="mt-6">

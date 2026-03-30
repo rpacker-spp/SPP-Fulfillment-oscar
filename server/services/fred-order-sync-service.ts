@@ -267,9 +267,11 @@ export class FredOrderSyncService {
       }
 
       // Send to Fred API — log full request payload (no PII beyond order ID)
-      console.log(`📤 [OrderSync] Sending order ${orderId} to Fred POS. Payload: ${JSON.stringify(saleData)}`);
-      const response = await this.apiClient.createPosSale(saleData);
-      console.log(`📥 [OrderSync] Fred response for order ${orderId}: ${JSON.stringify(response)}`);
+      console.log(`📤 [OrderSync] Sending order #${orderId} to Fred — payload: ${JSON.stringify(saleData)}`);
+      const { statusCode: fredStatusCode, data: fredResponseBody } = await this.apiClient.createPosSale(saleData);
+      console.log(`📥 [OrderSync] Fred response for #${orderId}: HTTP ${fredStatusCode} — ${JSON.stringify(fredResponseBody)}`);
+
+      const response = fredResponseBody;
 
       if (Array.isArray(response) && response.length > 0) {
         const normalised = response.map((line: any) => ({
@@ -609,7 +611,7 @@ export class FredOrderSyncService {
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error(`❌ Failed to reverse Fred POS sale for order ${orderId}:`, errorMessage);
+      console.error(`[OrderSync/Reverse] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
 
       const successSync = await storage.getFredSuccessSyncLogByOrderId(orderId).catch(() => null);
       const failedTxnNum = successSync?.fredTransactionNumber

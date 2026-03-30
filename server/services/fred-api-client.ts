@@ -1,5 +1,21 @@
 import { FredSyncSettings } from '@shared/schema';
 
+/**
+ * Custom error class that carries the parsed Fred API error body.
+ * Callers can check `error.fredErrorBody` to surface raw error details to the user.
+ */
+export class FredApiError extends Error {
+  readonly statusCode: number;
+  readonly fredErrorBody: Record<string, any> | null;
+
+  constructor(message: string, statusCode: number, errorBody: Record<string, any> | null = null) {
+    super(message);
+    this.name = 'FredApiError';
+    this.statusCode = statusCode;
+    this.fredErrorBody = errorBody;
+  }
+}
+
 // Fred API configuration
 interface FredApiConfig {
   apiKey: string;
@@ -47,12 +63,19 @@ export class FredApiClient {
   }
 
   /**
-   * Static factory method to create client from settings
-   * Prioritizes environment variables (Replit Secrets) over database storage for security
-   * 
+   * Static factory method to create client from settings.
+   * Resolves credentials from Replit Secrets using the active environment (dev/prod).
+   *
+   * Multi-env credential resolution order:
+   *   dev  → FRED_API_KEY_DEV, FRED_SUBSCRIPTION_KEY_DEV, FRED_API_URL_DEV
+   *   prod → FRED_API_KEY_LIVE, FRED_SUBSCRIPTION_KEY_LIVE, FRED_API_URL_LIVE
+   *   fallback (both envs) → FRED_API_KEY, FRED_SUBSCRIPTION_KEY, FRED_API_URL
+   *
    * Supports two authentication patterns:
-   * 1. FRED_SUBSCRIPTION_KEY (Ocp-Apim-Subscription-Key) + FRED_API_KEY (FredApiKey) - Both headers
-   * 2. FRED_API_KEY only - Will be used for both headers if subscription key not provided
+   * 1. FRED_SUBSCRIPTION_KEY (Ocp-Apim-Subscription-Key) + FRED_API_KEY (FredApiKey) — both headers
+   * 2. FRED_API_KEY only — used for both headers when no subscription key is provided
+   *
+   * Key values are NEVER logged. Only the masked API URL is printed.
    */
   static fromSettings(settings: FredSyncSettings): FredApiClient | null {
     const env = (settings.environment || 'dev') as 'dev' | 'prod';
@@ -155,7 +178,12 @@ export class FredApiClient {
               .join('; ');
             message = `${errorData.title || 'Validation error'} — ${fieldErrors}`;
           }
-          const err = new Error(`Fred API Error ${response.status}: ${message}`);
+          // Attach parsed body to error so callers can surface it (e.g. test endpoint fredErrorBody)
+          const err = new FredApiError(
+            `Fred API Error ${response.status}: ${message}`,
+            response.status,
+            Object.keys(errorData).length > 0 ? errorData : { raw: errorText }
+          );
 
           // Client errors (4xx) are not retryable — throw immediately
           if (response.status >= 400 && response.status < 500) {
@@ -481,6 +509,7 @@ export class FredApiClient {
 
   /**
    * Create a POS Sale (synchronous endpoint)
+   * Returns { statusCode, data } so callers can log the HTTP status alongside the response body.
    */
   async createPosSale(saleData: {
     referenceNumber: string;
@@ -497,12 +526,62 @@ export class FredApiClient {
       tender: string;
       value: number;
     }>;
-  }): Promise<any> {
-    return this.makeRequest(
+  }): Promise<{ statusCode: number; data: any }> {
+    return this.makeRequestWithStatus(
       'POST',
       '/fred-office/sales/ecommerce/possale',
       saleData
     );
+  }
+
+  /**
+   * Like makeRequest but also returns the HTTP status code alongside the parsed body.
+   * Used for endpoints where the status code is meaningful to log (e.g. POS Sale, Reverse).
+   */
+  async makeRequestWithStatus<T>(
+    method: string,
+    endpoint: string,
+    body?: any,
+    options?: FredRequestOptions
+  ): Promise<{ statusCode: number; data: T }> {
+    const url = `${this.config.apiUrl}${endpoint}`;
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Accept': 'application/json',
+    };
+    if (this.config.subscriptionKey) headers['Ocp-Apim-Subscription-Key'] = this.config.subscriptionKey;
+    if (this.config.apiKey) headers['FredApiKey'] = this.config.apiKey;
+
+    const requestOptions: RequestInit = {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    };
+
+    const httpResponse = await fetch(url, requestOptions);
+    const statusCode = httpResponse.status;
+
+    if (!httpResponse.ok) {
+      const errorText = await httpResponse.text().catch(() => '');
+      let errorData: FredErrorResponse & { errors?: Record<string, string[]> } = {};
+      try { errorData = JSON.parse(errorText); } catch {}
+      console.error(`Fred API ${statusCode} response body:`, errorText);
+      let message = errorData.detail || errorData.title || httpResponse.statusText;
+      if (errorData.errors && Object.keys(errorData.errors).length > 0) {
+        const fieldErrors = Object.entries(errorData.errors)
+          .map(([field, msgs]) => `${field}: ${msgs.join(', ')}`)
+          .join('; ');
+        message = `${errorData.title || 'Validation error'} — ${fieldErrors}`;
+      }
+      throw new FredApiError(
+        `Fred API Error ${statusCode}: ${message}`,
+        statusCode,
+        Object.keys(errorData).length > 0 ? errorData : { raw: errorText }
+      );
+    }
+
+    const data = await httpResponse.json();
+    return { statusCode, data };
   }
 
   /**

@@ -92,14 +92,15 @@ export class FredItemSyncService {
         const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length;
         const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
         if (nullSOH || nullRetailPrice || nullBarcode) {
-          console.log(`⚠️ [Items] Field gaps: ${nullSOH}/${items.length} missing SOHQuantity, ${nullRetailPrice}/${items.length} missing RetailPrice, ${nullBarcode}/${items.length} missing barcode`);
+          console.log(`⚠️ [Items] ${nullSOH}/${items.length} items missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
         }
         // Sample first 3
         const sample = items.slice(0, 3).map((i: any) => ({
           ItemId: i.itemId || i.ItemId,
           Description: i.name || i.Description,
           SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
-          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice
+          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice,
+          barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
         }));
         console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
       }
@@ -369,7 +370,7 @@ export class FredItemSyncService {
       console.log(`✅ [Resume] Fred item sync completed: ${processedCount} items in ${duration}ms`);
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('❌ [Resume] Fred item sync failed:', errorMessage);
+      console.error('[Items/Resume] ERROR:', error instanceof Error ? error.stack : error);
       await storage.updateFredSyncStatus('items', {
         syncStatus: 'failed',
         lastFailedSync: new Date(),
@@ -444,7 +445,7 @@ export class FredItemSyncService {
       return { success: true, itemsProcessed: processedCount };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      console.error('❌ Fred price sync failed:', errorMessage);
+      console.error('[Items/PriceSync] ERROR:', error instanceof Error ? error.stack : error);
       return { success: false, itemsProcessed: 0, error: errorMessage };
     } finally {
       this.isRunning = false;
