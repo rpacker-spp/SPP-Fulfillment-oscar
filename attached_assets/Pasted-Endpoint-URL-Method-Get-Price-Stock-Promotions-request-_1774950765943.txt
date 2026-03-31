@@ -1,0 +1,60 @@
+Endpoint
+URL
+Method
+Get Price, Stock & Promotions (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items/get-price-stock-async
+POST
+Get Price, Stock & Promotions (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items/get-price-stock-response?responseId=
+GET
+Get Items (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items-async
+GET
+Get Items (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items-response?responseId=
+GET
+Get Item Groups (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items/groups-async
+GET
+Get Item Groups (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/items/groups-response?responseId=
+GET
+Get Orders (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/orders-async
+GET
+Get Orders (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/orders-response?responseId=
+GET
+Get Suppliers (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/suppliers-async
+GET
+Get Suppliers (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/suppliers-response?responseId=
+GET
+Get Supplier Items (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/suppliers/items-async
+GET
+Get Supplier Items (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/suppliers/items-response?responseId=
+GET
+Get Departments (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/departments-async
+GET
+Get Departments (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/departments-response?responseId=
+GET
+Get PO & Invoices Received (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/invoicesReceived-async
+GET
+Get PO & Invoices Received (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/invoicesReceived-response?responseId=
+GET
+Get Store
+ https://api.fred.com.au/integrations/v1.2/fred-office/store
+GET
+Get Tenders (request)
+ https://api.fred.com.au/integrations/v1.2/fred-office/tenders-async
+GET
+Get Tenders (response)
+ https://api.fred.com.au/integrations/v1.2/fred-office/tenders-response?responseId=
+GET
