@@ -85,6 +85,134 @@ router.get('/admin/fred/test-item/:itemId', async (req, res) => {
   }
 });
 
+// POST /api/admin/fred/sync-item — refresh a single item from Fred by barcode, SKU, or itemId
+// Accessible to all admin users with manage_integrations permission.
+router.post('/admin/fred/sync-item', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  try {
+    const { barcode, sku, itemId: itemIdRaw } = req.body || {};
+
+    if (!barcode && !sku && itemIdRaw == null) {
+      return res.status(400).json({ error: 'Provide at least one of: barcode, sku, or itemId' });
+    }
+
+    // Resolve Fred itemId from local DB if not provided directly
+    let resolvedItemId: number | undefined = itemIdRaw != null ? parseInt(String(itemIdRaw), 10) : undefined;
+
+    if (!resolvedItemId && barcode) {
+      const existing = await storage.getFredItemByAnyBarcode(String(barcode));
+      if (existing) resolvedItemId = existing.itemId ?? undefined;
+    }
+
+    if (!resolvedItemId && sku) {
+      const existing = await storage.getFredItemBySku(String(sku));
+      if (existing) resolvedItemId = existing.itemId ?? undefined;
+    }
+
+    if (!resolvedItemId) {
+      return res.status(404).json({ error: 'Item not found in local database. Run a full sync first, or provide a valid itemId.' });
+    }
+
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) return res.status(500).json({ error: 'No Fred settings found' });
+
+    const client = FredApiClient.fromSettings(settings);
+    if (!client) return res.status(500).json({ error: 'Fred API client not initialized — check credentials' });
+
+    console.log(`🔄 [SingleItemSync] Fetching itemId=${resolvedItemId} from Fred...`);
+    const response = await client.getItemsAsync({ itemId: resolvedItemId }, { maxPollTime: 120000 });
+
+    if (!response.data || !Array.isArray(response.data) || response.data.length === 0) {
+      return res.status(404).json({ error: `Item ${resolvedItemId} not found in Fred API response` });
+    }
+
+    const rawItem = response.data[0];
+    const primaryVendor = rawItem.Vendors?.find((v: any) => v.IsPrimaryVendor) || rawItem.Vendors?.[0];
+
+    const transformed: Partial<FredItem> = {
+      itemId: rawItem.itemId || rawItem.ItemId,
+      hqId: rawItem.appCatHqId ?? (rawItem.APPCatItemId ? parseInt(rawItem.APPCatItemId) : undefined),
+      code: rawItem.code || rawItem.ItemId,
+      barcode: rawItem.Barcodes?.[0]?.Barcode ?? rawItem.barcode,
+      sku: rawItem.code || rawItem.ItemId,
+      itemName: rawItem.name || rawItem.Description,
+      description: rawItem.name || rawItem.Description,
+      categoryId: rawItem.categoryId,
+      departmentId: rawItem.departmentId,
+      supplierId: rawItem.primarySupplierId,
+      retailPrice: (rawItem.Prices?.RetailPrice ?? rawItem.RetailPrice ?? rawItem.price)?.toString(),
+      retailPriceExGst: (rawItem.Prices?.RetailPriceExGST ?? rawItem.RetailPriceExGST)?.toString(),
+      recommendedRetailPrice: (rawItem.Prices?.RecommendedRetailPrice ?? rawItem.RecommendedRetailPrice ?? rawItem.rrp)?.toString(),
+      costPrice: (rawItem.Prices?.Cost ?? rawItem.CostPrice ?? rawItem.cost)?.toString(),
+      averageCost: (rawItem.Prices?.AverageCost ?? rawItem.AverageCostPrice)?.toString(),
+      rrp: (rawItem.Prices?.RecommendedRetailPrice ?? rawItem.RecommendedRetailPrice ?? rawItem.rrp)?.toString(),
+      salePrice: rawItem.salePrice?.toString(),
+      taxType: rawItem.taxType,
+      uom: rawItem.UOM,
+      packSize: rawItem.PackSize?.toString(),
+      brand: rawItem.Extension?.Brand,
+      primaryVendorId: primaryVendor?.Id,
+      primaryVendorName: primaryVendor?.Name,
+      primaryVendorCode: primaryVendor?.Code,
+      stockOnHand: (rawItem.Inventory?.SOHQuantity ?? rawItem.SOHQuantity ?? rawItem.stock)?.toString() || '0',
+      minimumStock: rawItem.reorderPoint?.toString(),
+      maximumStock: rawItem.restockLevel?.toString(),
+      quantityCommitted: rawItem.quantityCommitted?.toString(),
+      quantityOnOrder: rawItem.quantityOnOrder?.toString(),
+      isActive: rawItem.Status ? rawItem.Status === 'Active' : !rawItem.inActive,
+      doNotOrder: rawItem.doNotOrder || false,
+      managedProduct: rawItem.managedProduct || false,
+      isScript: false,
+      scriptNumber: null,
+      lastReceived: rawItem.lastReceived && rawItem.lastReceived !== '1800-01-01T00:00:00' ? new Date(rawItem.lastReceived) : undefined,
+      fredCreatedDate: (rawItem.createdDate || rawItem.CreatedDateTime) ? new Date(rawItem.createdDate || rawItem.CreatedDateTime) : undefined,
+      fredModifiedDate: (rawItem.modifiedDate || rawItem.ModifiedDateTime) ? new Date(rawItem.modifiedDate || rawItem.ModifiedDateTime) : undefined,
+      syncedAt: new Date()
+    };
+
+    if (!transformed.itemId) {
+      return res.status(500).json({ error: 'Fred returned an item with no itemId' });
+    }
+
+    await storage.upsertFredItems([transformed]);
+
+    // Upsert barcodes
+    let barcodes: Array<{ barcode: string; barcodeSetupId?: string; isActive: boolean; isPrimary: boolean }> = [];
+    if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+      barcodes = rawItem.Barcodes
+        .filter((b: any) => b.Barcode)
+        .map((b: any, idx: number) => ({
+          barcode: b.Barcode as string,
+          barcodeSetupId: b.BarcodeSetupId != null ? String(b.BarcodeSetupId) : undefined,
+          isActive: b.Active !== 'N',
+          isPrimary: idx === 0
+        }));
+    } else if (rawItem.barcode) {
+      barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+    }
+    if (barcodes.length > 0) {
+      await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
+    }
+
+    const refreshed = await storage.getFredItemById(transformed.itemId as number);
+    const durationMs = Date.now() - startTime;
+
+    console.log(`✅ [SingleItemSync] itemId=${resolvedItemId} refreshed in ${durationMs}ms`);
+    return res.json({ success: true, item: refreshed, durationMs });
+
+  } catch (error) {
+    const isFredError = error instanceof FredApiError;
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error('[SingleItemSync] ERROR:', error instanceof Error ? error.stack : error);
+    return res.status(500).json({
+      success: false,
+      error: errorMessage,
+      fredErrorBody: isFredError ? error.fredErrorBody : null,
+      durationMs: Date.now() - startTime
+    });
+  }
+});
+
 // ─── Synchronous Test Endpoints (blocking, return full results immediately) ───
 // All endpoints require admin:manage_integrations permission.
 // Results include timing, field statistics, and sample data for immediate inspection.

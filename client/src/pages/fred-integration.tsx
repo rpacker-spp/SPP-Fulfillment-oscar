@@ -478,6 +478,22 @@ export default function FredIntegration() {
     }
   });
 
+  // Single item refresh mutation
+  const [refreshingItemId, setRefreshingItemId] = useState<number | null>(null);
+  const refreshItemMutation = useMutation({
+    mutationFn: (itemId: number) =>
+      apiRequest("POST", "/api/admin/fred/sync-item", { itemId }),
+    onSuccess: (_, itemId) => {
+      toast({ title: "Item refreshed", description: `Item #${itemId} updated from Fred` });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+      setRefreshingItemId(null);
+    },
+    onError: (error: Error) => {
+      toast({ title: "Refresh failed", description: error.message, variant: "destructive" });
+      setRefreshingItemId(null);
+    }
+  });
+
   // Retry order sync mutation
   const retryOrderSyncMutation = useMutation({
     mutationFn: (orderId: string) =>
@@ -1948,6 +1964,22 @@ export default function FredIntegration() {
                             </td>
                             <td className="px-4 py-2 text-sm">
                               <div className="flex gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  title="Refresh from Fred"
+                                  disabled={refreshingItemId === item.itemId}
+                                  onClick={() => {
+                                    setRefreshingItemId(item.itemId);
+                                    refreshItemMutation.mutate(item.itemId);
+                                  }}
+                                >
+                                  {refreshingItemId === item.itemId ? (
+                                    <Loader2 className="w-4 h-4 animate-spin" />
+                                  ) : (
+                                    <RefreshCw className="w-4 h-4" />
+                                  )}
+                                </Button>
                                 <Button
                                   size="sm"
                                   variant="ghost"
