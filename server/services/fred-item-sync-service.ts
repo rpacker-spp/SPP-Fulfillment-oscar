@@ -200,7 +200,9 @@ export class FredItemSyncService {
         const validItems = transformedItems.filter((item) => item.itemId != null);
         skippedNullId += transformedItems.length - validItems.length;
 
-        // Detect duplicate itemIds (across all batches)
+        // Detect duplicate itemIds (across all batches).
+        // Policy: first-seen-wins — the first occurrence in the API response is kept.
+        // Fred typically returns each itemId once per sync; duplicates are rare data anomalies.
         const uniqueItems = validItems.filter((item) => {
           const id = item.itemId as number;
           if (seenItemIds.has(id)) {
