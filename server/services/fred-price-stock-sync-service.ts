@@ -30,9 +30,11 @@ export class FredPriceStockSyncService {
 
   /**
    * Sync price and stock using the lightweight ProductInventoryPricing endpoint.
-   * Always uses a 1-day modifiedDateTime delta — no full-catalogue pull.
+   * By default uses a 1-day modifiedDateTime delta.
+   * Pass forceFullSync=true to omit the date filter and fetch ALL items' SOH/price —
+   * required after a catalogue reset when there is no recent history to delta against.
    */
-  async syncPriceAndStock(): Promise<{
+  async syncPriceAndStock(forceFullSync = false): Promise<{
     success: boolean;
     itemsProcessed: number;
     error?: string;
@@ -50,20 +52,26 @@ export class FredPriceStockSyncService {
         throw new Error('Fred API client not initialized - missing API key');
       }
 
-      // Build 1-day delta filter (ISO 8601 UTC — param name per OpenAPI spec)
-      const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-      const sohModifiedDateTimeUTC = oneDayAgo.toISOString();
-
       await storage.updateFredSyncStatus('priceStock', {
         syncStatus: 'syncing',
         lastSyncedAt: new Date()
       });
 
-      console.log(`💹 Fetching ProductInventoryPricing delta since ${sohModifiedDateTimeUTC}`);
+      let params: { sohModifiedDateTimeUTC?: string } | undefined;
+      if (forceFullSync) {
+        console.log(`💹 Fetching ProductInventoryPricing FULL sync (no date filter)`);
+        params = undefined;
+      } else {
+        // Build 1-day delta filter (ISO 8601 UTC — param name per OpenAPI spec)
+        const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
+        const sohModifiedDateTimeUTC = oneDayAgo.toISOString();
+        console.log(`💹 Fetching ProductInventoryPricing delta since ${sohModifiedDateTimeUTC}`);
+        params = { sohModifiedDateTimeUTC };
+      }
 
-      const records = await this.apiClient.getProductInventoryPricing({ sohModifiedDateTimeUTC });
+      const records = await this.apiClient.getProductInventoryPricing(params);
 
-      console.log(`💹 [PriceStock] ${records.length} items from ProductInventoryPricing (delta: last 24h)`);
+      console.log(`💹 [PriceStock] ${records.length} items from ProductInventoryPricing (${forceFullSync ? 'full sync' : 'delta: last 24h'})`);
 
       if (records.length > 0) {
         const nullSOH = records.filter((r: any) => r.SOHQuantity == null).length;

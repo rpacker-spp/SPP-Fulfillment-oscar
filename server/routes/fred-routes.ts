@@ -8,6 +8,7 @@ import { fredStockSyncService } from '../services/fred-stock-sync-service';
 import { fredInvoiceSyncService } from '../services/fred-invoice-sync-service';
 import { fredOrderSyncService } from '../services/fred-order-sync-service';
 import { fredCategorySyncService } from '../services/fred-category-sync-service';
+import { fredPriceStockSyncService } from '../services/fred-price-stock-sync-service';
 import { fredMatchingService } from '../services/fred-matching-service';
 import { FredApiClient, FredApiError } from '../services/fred-api-client';
 import type { FredItem } from '@shared/schema';
@@ -494,8 +495,9 @@ router.get('/admin/fred/sync-status', requirePermission('admin:manage_integratio
 
 // Manual sync trigger
 router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrations'), async (req, res) => {
-  const { dataType, limit } = req.body;
+  const { dataType, limit, forceFullSync } = req.body;
   const itemLimit = limit ? parseInt(limit, 10) : undefined;
+  const fullSync = forceFullSync === true;
 
   // stock and price are legacy aliases for priceStock (now served via ProductInventoryPricing endpoint)
   const validTypes = ['items', 'stock', 'suppliers', 'supplierItems', 'invoices', 'categories', 'priceStock', 'price', 'all'];
@@ -505,7 +507,7 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
   }
 
   // Respond immediately — sync runs in background to avoid HTTP timeouts
-  res.json({ success: true, message: `${dataType} sync started in background` });
+  res.json({ success: true, message: `${dataType} sync started in background${fullSync ? ' (full sync)' : ''}` });
 
   setImmediate(async () => {
     try {
@@ -517,7 +519,8 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
         case 'price':
         case 'pricestock':
           // All price/stock requests go through the lightweight ProductInventoryPricing endpoint
-          await fredSyncScheduler.runManualSync('priceStock');
+          // forceFullSync=true omits the date filter to fetch ALL items' SOH (needed after a catalogue reset)
+          await fredPriceStockSyncService.syncPriceAndStock(fullSync);
           break;
         case 'supplieritems':
           await fredSyncScheduler.runManualSync('supplierItems');
@@ -1245,6 +1248,18 @@ router.delete('/admin/fred/reset-catalogue', requirePermission('admin:manage_int
   try {
     const counts = await storage.resetFredCatalogue();
     res.json({ success: true, deleted: counts });
+
+    // After a catalogue reset, SOH is 0 for all items — trigger a full price/stock sync
+    // in the background so real SOH values populate without needing a manual step.
+    setImmediate(async () => {
+      try {
+        console.log('🔄 [Reset] Auto-triggering full price/stock sync to repopulate SOH after catalogue reset...');
+        await fredPriceStockSyncService.syncPriceAndStock(true);
+        console.log('✅ [Reset] Full price/stock sync complete after catalogue reset');
+      } catch (err) {
+        console.error('[Reset] Full price/stock sync after reset failed:', err);
+      }
+    });
   } catch (error) {
     console.error('Error resetting Fred catalogue:', error);
     res.status(500).json({ error: 'Failed to reset Fred catalogue data' });
