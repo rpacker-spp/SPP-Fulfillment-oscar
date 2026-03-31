@@ -126,6 +126,7 @@ export default function FredIntegration() {
   const [newBarcodeInput, setNewBarcodeInput] = useState("");
 
   const [resetCatalogueOpen, setResetCatalogueOpen] = useState(false);
+  const [resetItemsOpen, setResetItemsOpen] = useState(false);
 
   const { data: catalogueCounts, isLoading: catalogueCountsLoading } = useQuery<{
     fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number;
@@ -136,7 +137,7 @@ export default function FredIntegration() {
       if (!response.ok) throw new Error("Failed to fetch counts");
       return response.json();
     },
-    enabled: resetCatalogueOpen,
+    enabled: resetCatalogueOpen || resetItemsOpen,
     staleTime: 0,
   });
 
@@ -449,6 +450,28 @@ export default function FredIntegration() {
     onError: (error: Error) => {
       toast({
         title: "Reset Failed",
+        description: error.message,
+        variant: "destructive"
+      });
+    }
+  });
+
+  // Clear items only mutation (items + barcodes, leaves suppliers/SKU mappings intact)
+  const resetItemsMutation = useMutation({
+    mutationFn: () => apiRequest("DELETE", "/api/admin/fred/reset-items"),
+    onSuccess: () => {
+      setResetItemsOpen(false);
+      toast({
+        title: "Items Cleared",
+        description: "Fred items and barcodes have been cleared. Suppliers and SKU mappings are intact. Re-sync items to repopulate."
+      });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/items"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/sync-status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/catalogue-counts"] });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Clear Failed",
         description: error.message,
         variant: "destructive"
       });
@@ -1406,16 +1429,20 @@ export default function FredIntegration() {
                                   <th className="text-left py-1 pr-3">ItemId</th>
                                   <th className="text-left py-1 pr-3">Description</th>
                                   <th className="text-left py-1 pr-3">SOH</th>
-                                  <th className="text-left py-1">RetailPrice</th>
+                                  <th className="text-left py-1 pr-3">RetailPrice</th>
+                                  <th className="text-left py-1 pr-3">inActive</th>
+                                  <th className="text-left py-1">isActive</th>
                                 </tr>
                               </thead>
                               <tbody>
                                 {testItemResult.sampleItems.map((item: any, idx: number) => (
                                   <tr key={idx} className="border-b last:border-0">
                                     <td className="py-1 pr-3 font-mono">{item.ItemId}</td>
-                                    <td className="py-1 pr-3 truncate max-w-[160px]">{item.Description}</td>
+                                    <td className="py-1 pr-3 truncate max-w-[120px]">{item.Description}</td>
                                     <td className="py-1 pr-3">{item.SOHQuantity ?? '—'}</td>
-                                    <td className="py-1">{item.RetailPrice ?? '—'}</td>
+                                    <td className="py-1 pr-3">{item.RetailPrice ?? '—'}</td>
+                                    <td className="py-1 pr-3 font-mono text-xs">{item.inActive === undefined ? '—' : String(item.inActive)}</td>
+                                    <td className="py-1 font-mono text-xs">{item.isActive_resolved === undefined ? '—' : (item.isActive_resolved ? <span className="text-green-600">true</span> : <span className="text-red-500">false</span>)}</td>
                                   </tr>
                                 ))}
                               </tbody>
@@ -1632,26 +1659,103 @@ export default function FredIntegration() {
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
-                <div>
-                  <p className="font-medium text-sm">Reset Catalogue Data</p>
-                  <p className="text-sm text-muted-foreground">
-                    Permanently deletes all Fred items, suppliers, barcodes, stock levels, and SKU mappings.
-                    Sync settings and order logs are preserved.
-                  </p>
+              <div className="space-y-3">
+                <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+                  <div>
+                    <p className="font-medium text-sm">Clear Items Only</p>
+                    <p className="text-sm text-muted-foreground">
+                      Deletes only Fred items and barcodes. Suppliers and SKU mappings are preserved.
+                      Use this to re-sync items without losing supplier data.
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setResetItemsOpen(true)}
+                    className="ml-4 shrink-0 border-destructive/50 text-destructive hover:bg-destructive/10"
+                  >
+                    <AlertTriangle className="h-4 w-4 mr-2" />
+                    Clear Items Only
+                  </Button>
                 </div>
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => setResetCatalogueOpen(true)}
-                  className="ml-4 shrink-0"
-                >
-                  <AlertTriangle className="h-4 w-4 mr-2" />
-                  Reset Catalogue Data
-                </Button>
+                <div className="flex items-center justify-between p-4 border border-destructive/30 rounded-lg bg-destructive/5">
+                  <div>
+                    <p className="font-medium text-sm">Reset Catalogue Data</p>
+                    <p className="text-sm text-muted-foreground">
+                      Permanently deletes all Fred items, suppliers, barcodes, stock levels, and SKU mappings.
+                      Sync settings and order logs are preserved.
+                    </p>
+                  </div>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    onClick={() => setResetCatalogueOpen(true)}
+                    className="ml-4 shrink-0"
+                  >
+                    <AlertTriangle className="h-4 w-4 mr-2" />
+                    Reset Catalogue Data
+                  </Button>
+                </div>
               </div>
             </CardContent>
           </Card>
+
+          {/* Clear Items Only Confirmation Dialog */}
+          <AlertDialog open={resetItemsOpen} onOpenChange={setResetItemsOpen}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2 text-destructive">
+                  <AlertTriangle className="h-5 w-5" />
+                  Clear Fred Items &amp; Barcodes?
+                </AlertDialogTitle>
+                <AlertDialogDescription asChild>
+                  <div className="space-y-3">
+                    <p>This will permanently delete Fred items and barcodes from the database:</p>
+                    {catalogueCountsLoading ? (
+                      <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Loading row counts...
+                      </div>
+                    ) : (
+                    <ul className="space-y-1 text-sm">
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Items:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredItems?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                      <li className="flex items-center gap-2">
+                        <span className="font-medium w-36">Fred Item Barcodes:</span>
+                        <span className="font-mono text-destructive">{catalogueCounts?.fredItemBarcodes?.toLocaleString() ?? '—'} rows</span>
+                      </li>
+                    </ul>
+                    )}
+                    <p className="text-sm font-medium text-green-700 dark:text-green-400">
+                      Suppliers, stock levels, SKU mappings, sync settings, and order logs will NOT be affected.
+                    </p>
+                    <p className="text-sm font-semibold text-destructive">
+                      This action is irreversible. Run an item sync from Fred to repopulate.
+                    </p>
+                  </div>
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel disabled={resetItemsMutation.isPending}>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={(e) => {
+                    e.preventDefault();
+                    resetItemsMutation.mutate();
+                  }}
+                  disabled={resetItemsMutation.isPending}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {resetItemsMutation.isPending ? (
+                    <><Loader2 className="h-4 w-4 mr-2 animate-spin" />Clearing...</>
+                  ) : (
+                    <>Yes, Clear Items &amp; Barcodes</>
+                  )}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           {/* Reset Catalogue Confirmation Dialog */}
           <AlertDialog open={resetCatalogueOpen} onOpenChange={setResetCatalogueOpen}>

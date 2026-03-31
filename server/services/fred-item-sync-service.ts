@@ -84,7 +84,13 @@ export class FredItemSyncService {
 
       let items = response.data;
       const syncLabel = isFullSync ? 'full sync' : '24h delta';
-      console.log(`📦 [Items] Received ${items.length} items (${syncLabel})`);
+      const receivedCount = items.length;
+      console.log(`📦 [Items] Received ${receivedCount} items from Fred API (${syncLabel})`);
+
+      // Warn if API appears to have capped the response at exactly 5,000 on a full sync
+      if (isFullSync && receivedCount === 5000) {
+        console.warn(`⚠️ [Items] Received exactly 5,000 items on a full sync — the Fred API may be capping results. If LIVE has more items, a server-side page limit may apply.`);
+      }
 
       if (items.length > 0) {
         // Field gap warnings — check nested (QAT), flat PascalCase, and flat camelCase (LIVE)
@@ -94,14 +100,28 @@ export class FredItemSyncService {
         const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length;
         const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
         if (nullSOH || nullRetailPrice || nullBarcode) {
-          console.log(`⚠️ [Items] ${nullSOH}/${items.length} items missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
+          console.log(`⚠️ [Items] ${nullSOH}/${items.length} missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
         }
+
+        // Log raw active-status fields for the first 10 items to diagnose is_active issues
+        const activeStatusSample = items.slice(0, 10).map((i: any) => ({
+          itemId: i.itemId || i.ItemId,
+          inActive: i.inActive,
+          Status: i.Status,
+          isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
+        }));
+        console.log(`🔍 [Items] Active-status raw fields (first 10): ${JSON.stringify(activeStatusSample)}`);
+        const allInactive = activeStatusSample.every((i: any) => !i.isActive_resolved);
+        if (allInactive && activeStatusSample.length > 0) {
+          console.warn(`⚠️ [Items] ALL sampled items resolve to isActive=false. inActive values: [${activeStatusSample.map((i: any) => i.inActive).join(', ')}]. Status values: [${activeStatusSample.map((i: any) => i.Status ?? 'undefined').join(', ')}]. This may be a genuine Fred data state (all items marked inactive) or a field-name mismatch.`);
+        }
+
         // Sample first 3
         const sample = items.slice(0, 3).map((i: any) => ({
           ItemId: i.itemId || i.ItemId,
           Description: i.name || i.Description,
-          SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
-          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice,
+          SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stock,
+          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price,
           barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
         }));
         console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
@@ -115,6 +135,10 @@ export class FredItemSyncService {
       // Process items in batches to avoid memory issues
       const batchSize = 100;
       let processedCount = 0;
+      let skippedNullId = 0;
+      // Track unique itemIds to detect duplicates across batches
+      const seenItemIds = new Set<number>();
+      let collapsedDuplicates = 0;
 
       for (let i = 0; i < items.length; i += batchSize) {
         const batch = items.slice(i, i + batchSize);
@@ -172,8 +196,28 @@ export class FredItemSyncService {
           };
         });
 
-        // Upsert items to database
-        await storage.upsertFredItems(transformedItems);
+        // Filter items with null itemId and count them as skipped
+        const validItems = transformedItems.filter((item) => item.itemId != null);
+        skippedNullId += transformedItems.length - validItems.length;
+
+        // Detect duplicate itemIds (across all batches)
+        const uniqueItems = validItems.filter((item) => {
+          const id = item.itemId as number;
+          if (seenItemIds.has(id)) {
+            collapsedDuplicates++;
+            return false;
+          }
+          seenItemIds.add(id);
+          return true;
+        });
+
+        // Upsert items to database (only valid, unique items)
+        if (uniqueItems.length > 0) {
+          await storage.upsertFredItems(uniqueItems);
+        }
+
+        // Build a set of itemIds that were upserted in this batch (for barcode processing)
+        const upsertedItemIds = new Set(uniqueItems.map((u) => u.itemId as number));
 
         // Persist all barcodes for each item into fred_item_barcodes
         // Supports both nested Barcodes array (new API) and flat barcode string (old API)
@@ -181,6 +225,7 @@ export class FredItemSyncService {
           const rawItem = batch[j];
           const transformed = transformedItems[j];
           if (!transformed.itemId) continue;
+          if (!upsertedItemIds.has(transformed.itemId as number)) continue; // skip duplicates/nulls
           let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
           if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
             barcodes = rawItem.Barcodes
@@ -199,9 +244,9 @@ export class FredItemSyncService {
           }
         }
 
-        processedCount += batch.length;
-        
-        console.log(`✅ [Items] Upserted ${processedCount}/${items.length} items`);
+        processedCount += uniqueItems.length;
+
+        console.log(`✅ [Items] Batch ${Math.ceil((i + batchSize) / batchSize)}: upserted ${processedCount}/${items.length} (skipped null=${skippedNullId} dupes=${collapsedDuplicates})`);
       }
 
       // Update sync status — clear the pending responseId on success
@@ -216,7 +261,7 @@ export class FredItemSyncService {
       });
 
       this.lastSyncTime = new Date();
-      console.log(`✅ [Items] Upserted ${processedCount} items, skipped 0, failed 0 — ${duration}ms`);
+      console.log(`✅ [Items] Sync complete: received=${receivedCount} upserted=${processedCount} skipped_null=${skippedNullId} collapsed_dupes=${collapsedDuplicates} — ${duration}ms`);
 
       return { 
         success: true, 

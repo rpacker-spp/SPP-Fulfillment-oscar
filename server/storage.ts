@@ -551,6 +551,7 @@ export interface IStorage {
   // Fred catalogue reset
   getFredCatalogueCounts(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
   resetFredCatalogue(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
+  resetFredItems(): Promise<{ fredItems: number; fredItemBarcodes: number }>;
 
   // Fred purchase orders
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
@@ -3733,6 +3734,24 @@ export class DatabaseStorage implements IStorage {
         fredItemBarcodes: barcodeCount.count,
         fredStockLevels: stockCount.count,
         fredSkuMappings: skuCount.count,
+      };
+    });
+  }
+
+  async resetFredItems(): Promise<{ fredItems: number; fredItemBarcodes: number }> {
+    return await db.transaction(async (tx) => {
+      const [itemCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredItems);
+      const [barcodeCount] = await tx.select({ count: sql<number>`count(*)::int` }).from(fredItemBarcodes);
+
+      await tx.execute(sql`TRUNCATE TABLE fred_item_barcodes, fred_items`);
+
+      await tx.update(fredSyncStatus)
+        .set({ recordCount: 0 })
+        .where(eq(fredSyncStatus.dataType, 'items'));
+
+      return {
+        fredItems: itemCount.count,
+        fredItemBarcodes: barcodeCount.count,
       };
     });
   }

@@ -135,12 +135,31 @@ router.post('/admin/fred/run-test/items', requirePermission('admin:manage_integr
       nullBarcode: items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length
     };
 
+    // Log raw active-status fields for the first 10 items so we can diagnose is_active issues
+    const activeStatusSample = items.slice(0, 10).map((i: any) => ({
+      itemId: i.itemId || i.ItemId,
+      inActive: i.inActive,
+      Status: i.Status,
+      active: i.active,
+      isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
+    }));
+    console.log(`🔍 [Test/Items] Active-status raw fields (first 10): ${JSON.stringify(activeStatusSample)}`);
+
+    // Check if all resolved isActive values are false — warn if so
+    const allInactive = activeStatusSample.every((i: any) => !i.isActive_resolved);
+    if (allInactive && activeStatusSample.length > 0) {
+      console.warn(`⚠️ [Test/Items] ALL sampled items resolved to isActive=false. inActive field values: ${activeStatusSample.map((i: any) => i.inActive).join(', ')}. Status field values: ${activeStatusSample.map((i: any) => i.Status ?? 'undefined').join(', ')}`);
+    }
+
     const sampleItems = items.slice(0, 5).map((i: any) => ({
       ItemId: i.itemId || i.ItemId,
       Description: i.name || i.Description,
-      SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity,
-      RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice,
-      barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
+      SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stock,
+      RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price,
+      barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null,
+      inActive: i.inActive,
+      Status: i.Status,
+      isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
     }));
 
     // Transform and upsert the limited slice to the DB (same shape as fredItemSyncService)
@@ -1263,6 +1282,16 @@ router.delete('/admin/fred/reset-catalogue', requirePermission('admin:manage_int
   } catch (error) {
     console.error('Error resetting Fred catalogue:', error);
     res.status(500).json({ error: 'Failed to reset Fred catalogue data' });
+  }
+});
+
+router.delete('/admin/fred/reset-items', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const counts = await storage.resetFredItems();
+    res.json({ success: true, deleted: counts });
+  } catch (error) {
+    console.error('Error resetting Fred items:', error);
+    res.status(500).json({ error: 'Failed to reset Fred items data' });
   }
 });
 
