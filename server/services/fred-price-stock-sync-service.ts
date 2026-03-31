@@ -5,13 +5,17 @@ import type { FredItem } from '@shared/schema';
 /**
  * FredPriceStockSyncService
  *
- * Uses the lightweight REST endpoint GET /v1.2/Products/ProductInventoryPricing
- * with a 1-day modifiedDateTime delta filter. No async polling required.
+ * Uses the LIVE async endpoint POST /fred-office/items/get-price-stock-async
+ * with polling on GET /fred-office/items/get-price-stock-response.
  *
- * This replaces the heavy items-async path for frequent SOH + price updates.
- * The flat response model (ProductInventoryPricing) contains:
- *   ItemId, Description, SOHQuantity, RetailPrice, RetailPriceExGST,
- *   CostPrice, AverageCostPrice, SOHModifiedDateTimeUTC
+ * For delta syncs a lastUpdated date is passed in the POST body.
+ * Full syncs omit it (forceFullSync=true).
+ *
+ * The response shape is confirmed at runtime by logging the first-item field keys.
+ * Known candidate fields (may vary by LIVE version):
+ *   itemId / ItemId, stockOnHand / SOHQuantity / stock,
+ *   retailPrice / RetailPrice, retailPriceExGST / RetailPriceExGST,
+ *   costPrice / CostPrice, averageCostPrice / AverageCostPrice
  */
 export class FredPriceStockSyncService {
   private apiClient: FredApiClient | null = null;
@@ -29,10 +33,8 @@ export class FredPriceStockSyncService {
   }
 
   /**
-   * Sync price and stock using the lightweight ProductInventoryPricing endpoint.
-   * By default uses a 1-day modifiedDateTime delta.
-   * Pass forceFullSync=true to omit the date filter and fetch ALL items' SOH/price —
-   * required after a catalogue reset when there is no recent history to delta against.
+   * Sync price and stock using the LIVE get-price-stock-async endpoint.
+   * Pass forceFullSync=true to omit the date filter and fetch ALL items.
    */
   async syncPriceAndStock(forceFullSync = false): Promise<{
     success: boolean;
@@ -57,33 +59,46 @@ export class FredPriceStockSyncService {
         lastSyncedAt: new Date()
       });
 
-      let params: { sohModifiedDateTimeUTC?: string } | undefined;
+      let lastUpdated: string | undefined;
       if (forceFullSync) {
-        console.log(`💹 Fetching ProductInventoryPricing FULL sync (no date filter)`);
-        params = undefined;
+        console.log(`💹 [PriceStock] Initiating get-price-stock-async FULL sync (no date filter)`);
       } else {
-        // Build 1-day delta filter (ISO 8601 UTC — param name per OpenAPI spec)
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
-        const sohModifiedDateTimeUTC = oneDayAgo.toISOString();
-        console.log(`💹 Fetching ProductInventoryPricing delta since ${sohModifiedDateTimeUTC}`);
-        params = { sohModifiedDateTimeUTC };
+        lastUpdated = oneDayAgo.toISOString();
+        console.log(`💹 [PriceStock] Initiating get-price-stock-async delta since ${lastUpdated}`);
       }
 
-      const records = await this.apiClient.getProductInventoryPricing(params);
+      const response = await this.apiClient.getPriceStockAsync(
+        lastUpdated ? { lastUpdated } : undefined,
+        forceFullSync ? { maxPollTime: 600000 } : { maxPollTime: 300000 }
+      );
 
-      console.log(`💹 [PriceStock] ${records.length} items from ProductInventoryPricing (${forceFullSync ? 'full sync' : 'delta: last 24h'})`);
+      // Normalise: response may use { data: [...] } or be an array directly
+      const records: any[] = Array.isArray(response)
+        ? response
+        : Array.isArray(response.data)
+          ? response.data
+          : [];
+
+      console.log(`💹 [PriceStock] ${records.length} items received (${forceFullSync ? 'full sync' : 'delta: last 24h'})`);
 
       if (records.length > 0) {
-        const nullSOH = records.filter((r: any) => r.SOHQuantity == null).length;
-        const nullRetailPrice = records.filter((r: any) => r.RetailPrice == null).length;
+        // Helper: resolve a field from multiple casing/naming variants
+        const sohOf = (r: any) =>
+          r.stockOnHand ?? r.SOHQuantity ?? r.stock ?? r.soh ?? null;
+        const priceOf = (r: any) =>
+          r.retailPrice ?? r.RetailPrice ?? null;
+
+        const nullSOH = records.filter((r: any) => sohOf(r) == null).length;
+        const nullRetailPrice = records.filter((r: any) => priceOf(r) == null).length;
         if (nullSOH || nullRetailPrice) {
-          console.log(`⚠️ [PriceStock] ${nullSOH} items had null SOHQuantity; ${nullRetailPrice} had null RetailPrice`);
+          console.log(`⚠️ [PriceStock] ${nullSOH} items had null SOH; ${nullRetailPrice} had null RetailPrice`);
         }
         const sample = records.slice(0, 3).map((r: any) => ({
-          ItemId: r.ItemId,
-          Description: r.Description,
-          SOHQuantity: r.SOHQuantity,
-          RetailPrice: r.RetailPrice
+          itemId: r.itemId ?? r.ItemId,
+          description: r.name ?? r.Description,
+          soh: sohOf(r),
+          retailPrice: priceOf(r)
         }));
         console.log(`📋 [PriceStock] Sample: ${JSON.stringify(sample)}`);
       }
@@ -100,7 +115,7 @@ export class FredPriceStockSyncService {
         return { success: true, itemsProcessed: 0 };
       }
 
-      // Process in batches; track records skipped due to missing ItemId
+      // Process in batches; track records skipped due to missing itemId
       const batchSize = 100;
       let processedCount = 0;
       let skippedCount = 0;
@@ -108,20 +123,45 @@ export class FredPriceStockSyncService {
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
 
-        // Filter out records missing ItemId — these cannot be matched to a fred_item row
-        const validBatch = batch.filter((record: any) => record.ItemId != null);
+        const validBatch = batch.filter((record: any) =>
+          (record.itemId ?? record.ItemId) != null
+        );
         skippedCount += batch.length - validBatch.length;
 
-        const itemUpdates: Partial<FredItem>[] = validBatch.map((record: any) => ({
-          itemId: record.ItemId,
-          stockOnHand: record.SOHQuantity?.toString() ?? undefined,
-          availableStock: record.SOHQuantity?.toString() ?? undefined,
-          retailPrice: record.RetailPrice?.toString() ?? undefined,
-          retailPriceExGst: record.RetailPriceExGST?.toString() ?? undefined,
-          costPrice: record.CostPrice?.toString() ?? undefined,
-          averageCost: record.AverageCostPrice?.toString() ?? undefined,
-          syncedAt: new Date()
-        }));
+        const itemUpdates: Partial<FredItem>[] = validBatch.map((record: any) => {
+          // Support both camelCase (LIVE flat format) and PascalCase (legacy format)
+          const itemId = record.itemId ?? record.ItemId;
+          const soh = record.stockOnHand ?? record.SOHQuantity ?? record.stock ?? record.soh;
+          const retailPrice = record.retailPrice ?? record.RetailPrice;
+          const retailPriceExGst = record.retailPriceExGST ?? record.RetailPriceExGST;
+          const costPrice = record.costPrice ?? record.CostPrice;
+          const averageCost = record.averageCostPrice ?? record.AverageCostPrice;
+
+          // Promotion / sale price — check common field name variants returned by LIVE.
+          // promotionPrice / PromotionPrice: explicit promo price field
+          // salePrice / SalePrice: generic sale price
+          // promotions[0].price / Promotions[0].Price: array of promotion objects
+          const promotions: any[] = record.promotions ?? record.Promotions ?? [];
+          const promoPrice =
+            record.promotionPrice ?? record.PromotionPrice ??
+            record.salePrice ?? record.SalePrice ??
+            (promotions.length > 0
+              ? (promotions[0].price ?? promotions[0].Price ?? null)
+              : null);
+
+          return {
+            itemId,
+            stockOnHand: soh?.toString() ?? undefined,
+            availableStock: soh?.toString() ?? undefined,
+            retailPrice: retailPrice?.toString() ?? undefined,
+            retailPriceExGst: retailPriceExGst?.toString() ?? undefined,
+            costPrice: costPrice?.toString() ?? undefined,
+            averageCost: averageCost?.toString() ?? undefined,
+            // Map promotion price to salePrice column (null clears any existing promo)
+            salePrice: promoPrice != null ? promoPrice.toString() : undefined,
+            syncedAt: new Date()
+          };
+        });
 
         if (itemUpdates.length > 0) {
           await storage.upsertFredItems(itemUpdates);
@@ -139,7 +179,7 @@ export class FredPriceStockSyncService {
         lastError: null
       });
 
-      console.log(`✅ [PriceStock] Updated ${processedCount}, skipped ${skippedCount} (no ItemId) — ${duration}ms`);
+      console.log(`✅ [PriceStock] Updated ${processedCount}, skipped ${skippedCount} (no itemId) — ${duration}ms`);
       return { success: true, itemsProcessed: processedCount };
 
     } catch (error) {

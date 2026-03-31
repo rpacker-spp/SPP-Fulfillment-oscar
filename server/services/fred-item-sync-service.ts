@@ -87,8 +87,10 @@ export class FredItemSyncService {
       console.log(`📦 [Items] Received ${items.length} items (${syncLabel})`);
 
       if (items.length > 0) {
-        // Field gap warnings
-        const nullSOH = items.filter((i: any) => (i.Inventory?.SOHQuantity ?? i.SOHQuantity) == null).length;
+        // Field gap warnings — check nested (QAT), flat PascalCase, and flat camelCase (LIVE)
+        const nullSOH = items.filter((i: any) =>
+          (i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stockOnHand ?? i.stock) == null
+        ).length;
         const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length;
         const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
         if (nullSOH || nullRetailPrice || nullBarcode) {

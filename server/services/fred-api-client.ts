@@ -226,24 +226,10 @@ export class FredApiClient {
     endpoint: string,
     params?: Record<string, any>,
     options?: FredRequestOptions,
-    onResponseId?: (responseId: string) => Promise<void>
+    onResponseId?: (responseId: string) => Promise<void>,
+    initiateMethod: 'GET' | 'POST' = 'GET',
+    postBody?: Record<string, any>
   ): Promise<FredSyncResponse<T>> {
-    // Build query string
-    const queryParams = new URLSearchParams();
-    if (params) {
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== null) {
-          queryParams.append(key, String(value));
-        }
-      });
-    }
-
-    const fullEndpoint = queryParams.toString() 
-      ? `${endpoint}?${queryParams.toString()}`
-      : endpoint;
-
-    // Step 1: Initiate async request (returns plain text responseId, not JSON)
-    const url = `${this.config.apiUrl}${fullEndpoint}`;
     const headers: Record<string, string> = {
       'Content-Type': 'application/json; charset=utf-8',
     };
@@ -254,13 +240,41 @@ export class FredApiClient {
       headers['FredApiKey'] = this.config.apiKey;
     }
 
+    let initiateUrl: string;
+    let fetchInit: RequestInit;
+
+    if (initiateMethod === 'POST') {
+      // POST async: params go in the JSON body; no query string on initiation
+      initiateUrl = `${this.config.apiUrl}${endpoint}`;
+      fetchInit = {
+        method: 'POST',
+        headers,
+        body: JSON.stringify(postBody ?? params ?? {}),
+      };
+    } else {
+      // GET async: params go in the query string (existing behaviour)
+      const queryParams = new URLSearchParams();
+      if (params) {
+        Object.entries(params).forEach(([key, value]) => {
+          if (value !== undefined && value !== null) {
+            queryParams.append(key, String(value));
+          }
+        });
+      }
+      const fullEndpoint = queryParams.toString()
+        ? `${endpoint}?${queryParams.toString()}`
+        : endpoint;
+      initiateUrl = `${this.config.apiUrl}${fullEndpoint}`;
+      fetchInit = { method: 'GET', headers };
+    }
+
     const maxRetries = options?.maxRetries || this.defaultOptions.maxRetries!;
     let responseId: string | null = null;
     let lastError: Error | null = null;
 
     for (let attempt = 0; attempt <= maxRetries; attempt++) {
       try {
-        const response = await fetch(url, { method: 'GET', headers });
+        const response = await fetch(initiateUrl, fetchInit);
         if (!response.ok) {
           const errorText = await response.text().catch(() => '');
           throw new Error(`Fred API Error ${response.status}: ${errorText || response.statusText}`);
@@ -390,6 +404,7 @@ export class FredApiClient {
   // Path is /Products/ProductInventoryPricing relative to the v1.2 base URL.
   // Supports sohModifiedDateTimeUTC delta filter (per OpenAPI spec).
   // Returns flat ProductInventoryPricing records.
+  // NOTE: Returns 404 on LIVE — use getPriceStockAsync instead.
   async getProductInventoryPricing(params?: {
     sohModifiedDateTimeUTC?: string;
   }): Promise<any[]> {
@@ -407,6 +422,34 @@ export class FredApiClient {
     if (result && Array.isArray(result.Products)) return result.Products;
     if (result && Array.isArray(result.data)) return result.data;
     return [];
+  }
+
+  // Price, Stock and Promotions — LIVE async endpoint.
+  // Initiates: POST /fred-office/items/get-price-stock-async (body: { lastUpdated? })
+  // Polls:     GET  /fred-office/items/get-price-stock-response?responseId=
+  // Logs a raw sample on first response so field names are visible.
+  async getPriceStockAsync(params?: {
+    lastUpdated?: string;
+  }, options?: FredRequestOptions): Promise<FredSyncResponse<any>> {
+    const body: Record<string, any> = {};
+    if (params?.lastUpdated) {
+      body.lastUpdated = params.lastUpdated;
+    }
+    const result = await this.makeAsyncRequest<any>(
+      '/fred-office/items/get-price-stock-async',
+      undefined,
+      options,
+      undefined,
+      'POST',
+      body
+    );
+    // Log a raw sample so field names are visible on first run
+    const items = result.data ?? [];
+    if (items.length > 0) {
+      console.log(`📋 [getPriceStockAsync] Raw sample (first item keys): ${JSON.stringify(Object.keys(items[0]))}`);
+      console.log(`📋 [getPriceStockAsync] Raw sample (first 3 items): ${JSON.stringify(items.slice(0, 3))}`);
+    }
+    return result;
   }
 
   // Supplier Items — async endpoint for reorder codes per item/supplier.
