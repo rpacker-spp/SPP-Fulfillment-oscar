@@ -70,27 +70,13 @@ export class FredOrderSyncService {
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        const shippingMapping = await storage.getFredSkuMapping('SHIPPING');
-        const shippingFredItem = shippingMapping?.fredItemId 
-          ? await storage.getFredItemById(shippingMapping.fredItemId) 
-          : null;
-
-        const shipBarcode = shippingMapping?.fredBarcode || shippingFredItem?.barcode || 'webshipping2';
-        const shipHqId = shippingFredItem?.hqId || shippingMapping?.fredHqId || undefined;
-
-        if (!shippingMapping || (!shipBarcode && !shipHqId)) {
-          unmappedSkus.push('SHIPPING');
-        } else {
-          const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
-          
-          transformedLines.push({
-            hqId: shipHqId || undefined,
-            barcode: shipBarcode,
-            qty: 1,
-            price: Math.round(shippingCostIncTax * 100) / 100,
-            tax: shippingGST
-          });
-        }
+        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
+        transformedLines.push({
+          barcode: 'webshipping',
+          qty: 1,
+          price: Math.round(shippingCostIncTax * 100) / 100,
+          tax: shippingGST
+        });
       }
 
       if (unmappedSkus.length > 0 && !testMode) {
@@ -183,27 +169,13 @@ export class FredOrderSyncService {
       const shippingCostIncTax = parseFloat(order.shippingCostIncTax?.toString() || '0');
       
       if (shippingCostIncTax > 0) {
-        const shippingMapping = await storage.getFredSkuMapping('SHIPPING');
-        const shippingFredItem = shippingMapping?.fredItemId 
-          ? await storage.getFredItemById(shippingMapping.fredItemId) 
-          : null;
-
-        const shipBarcode = shippingMapping?.fredBarcode || shippingFredItem?.barcode || 'webshipping2';
-        const shipHqId = shippingFredItem?.hqId || shippingMapping?.fredHqId || undefined;
-
-        if (!shippingMapping || (!shipBarcode && !shipHqId)) {
-          unmappedSkus.push('SHIPPING');
-        } else {
-          const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
-          
-          transformedLines.push({
-            hqId: shipHqId || undefined,
-            barcode: shipBarcode,
-            qty: 1,
-            price: Math.round(shippingCostIncTax * 100) / 100,
-            tax: shippingGST
-          });
-        }
+        const shippingGST = Math.round((shippingCostIncTax / 11) * 10000) / 10000;
+        transformedLines.push({
+          barcode: 'webshipping',
+          qty: 1,
+          price: Math.round(shippingCostIncTax * 100) / 100,
+          tax: shippingGST
+        });
       }
 
       if (unmappedSkus.length > 0) {
