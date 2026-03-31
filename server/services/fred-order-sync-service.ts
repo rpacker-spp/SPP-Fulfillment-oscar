@@ -326,9 +326,31 @@ export class FredOrderSyncService {
   }> {
     const transformedLines = [];
     const unmappedSkus: string[] = [];
+    const SHIPPING_SKUS = ['shipping'];
 
     for (const item of items) {
       const sku = item.sku;
+
+      // Auto-map shipping SKUs to the webshipping barcode
+      if (SHIPPING_SKUS.includes(sku?.toLowerCase())) {
+        const totalIncTax = parseFloat(item.total_inc_tax || 0);
+        if (totalIncTax === 0) {
+          console.log(`⏭️ [OrderSync] Skipping zero-price shipping line item (SKU: ${sku}) — already covered by order-level shipping cost`);
+          continue;
+        }
+        const totalExTax  = parseFloat(item.total_ex_tax  || 0);
+        const itemTax     = totalIncTax - totalExTax;
+        const priceIncTax = Math.round((totalIncTax / item.quantity) * 100) / 100;
+        const taxPerUnit  = Math.round((itemTax     / item.quantity) * 10000) / 10000;
+        console.log(`🔗 [OrderSync] Auto-mapped shipping SKU "${sku}" → webshipping (price: ${priceIncTax})`);
+        transformedLines.push({
+          barcode: 'webshipping',
+          qty:     item.quantity,
+          price:   priceIncTax,
+          tax:     taxPerUnit,
+        });
+        continue;
+      }
 
       // Fetch BC product to get variant-level barcodes for matching
       const bcProduct = await storage.getProductBySku(sku);
