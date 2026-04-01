@@ -146,6 +146,9 @@ import {
   type FredReconciliationResult,
   type InsertFredReconciliationRun,
   type InsertFredReconciliationResult,
+  fredItemSeeds,
+  type FredItemSeed,
+  type InsertFredItemSeed,
   clickCollectOrders,
   type ClickCollectOrder,
   type InsertClickCollectOrder,
@@ -552,6 +555,13 @@ export interface IStorage {
   getFredCatalogueCounts(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
   resetFredCatalogue(): Promise<{ fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number }>;
   resetFredItems(): Promise<{ fredItems: number; fredItemBarcodes: number }>;
+
+  // Fred item seeds (CSV catalogue seed)
+  upsertFredItemSeeds(seeds: InsertFredItemSeed[]): Promise<void>;
+  getFredItemSeedStats(): Promise<{ total: number; resolved: number; unresolved: number }>;
+  getUnresolvedFredItemSeeds(limit?: number, offset?: number): Promise<FredItemSeed[]>;
+  markFredItemSeedResolved(code: string, resolvedItemId: number): Promise<void>;
+  reconcileFredItemSeeds(items: Array<{ itemId: number; hqId: number | null; barcode: string | null }>): Promise<number>;
 
   // Fred purchase orders
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
@@ -3754,6 +3764,119 @@ export class DatabaseStorage implements IStorage {
         fredItemBarcodes: barcodeCount.count,
       };
     });
+  }
+
+  // Fred item seeds methods
+  async upsertFredItemSeeds(seeds: InsertFredItemSeed[]): Promise<void> {
+    if (seeds.length === 0) return;
+    const BATCH = 200;
+    for (let i = 0; i < seeds.length; i += BATCH) {
+      const batch = seeds.slice(i, i + BATCH);
+      await db
+        .insert(fredItemSeeds)
+        .values(batch)
+        .onConflictDoUpdate({
+          target: fredItemSeeds.code,
+          set: {
+            hqId: sql`EXCLUDED.hq_id`,
+            barcode: sql`EXCLUDED.barcode`,
+            itemName: sql`EXCLUDED.item_name`,
+            retailPrice: sql`EXCLUDED.retail_price`,
+            costPrice: sql`EXCLUDED.cost_price`,
+            stockOnHand: sql`EXCLUDED.stock_on_hand`,
+            department: sql`EXCLUDED.department`,
+            itemType: sql`EXCLUDED.item_type`,
+            primaryVendorName: sql`EXCLUDED.primary_vendor_name`,
+            primaryVendorCode: sql`EXCLUDED.primary_vendor_code`,
+            fredCreatedDate: sql`EXCLUDED.fred_created_date`,
+            fredModifiedDate: sql`EXCLUDED.fred_modified_date`,
+            lastSold: sql`EXCLUDED.last_sold`,
+            appCatLinked: sql`EXCLUDED.app_cat_linked`,
+          }
+        });
+    }
+  }
+
+  async getFredItemSeedStats(): Promise<{ total: number; resolved: number; unresolved: number }> {
+    const [row] = await db
+      .select({
+        total: sql<number>`count(*)::int`,
+        resolved: sql<number>`count(*) filter (where is_resolved = true)::int`,
+        unresolved: sql<number>`count(*) filter (where is_resolved = false)::int`,
+      })
+      .from(fredItemSeeds);
+    return row ?? { total: 0, resolved: 0, unresolved: 0 };
+  }
+
+  async getUnresolvedFredItemSeeds(limit = 100, offset = 0): Promise<FredItemSeed[]> {
+    return db
+      .select()
+      .from(fredItemSeeds)
+      .where(eq(fredItemSeeds.isResolved, false))
+      .orderBy(fredItemSeeds.id)
+      .limit(limit)
+      .offset(offset);
+  }
+
+  async markFredItemSeedResolved(code: string, resolvedItemId: number): Promise<void> {
+    await db
+      .update(fredItemSeeds)
+      .set({ isResolved: true, resolvedItemId, resolvedAt: new Date() })
+      .where(and(eq(fredItemSeeds.code, code), eq(fredItemSeeds.isResolved, false)));
+  }
+
+  async reconcileFredItemSeeds(items: Array<{ itemId: number; hqId: number | null; barcode: string | null }>): Promise<number> {
+    if (items.length === 0) return 0;
+    let resolved = 0;
+    const now = new Date();
+
+    // Primary pass: match by hqId
+    const hqItems = items.filter(i => i.hqId != null);
+    if (hqItems.length > 0) {
+      const hqIds = hqItems.map(i => i.hqId as number);
+      const matchingSeeds = await db
+        .select({ id: fredItemSeeds.id, code: fredItemSeeds.code, hqId: fredItemSeeds.hqId })
+        .from(fredItemSeeds)
+        .where(and(
+          eq(fredItemSeeds.isResolved, false),
+          inArray(fredItemSeeds.hqId, hqIds)
+        ));
+      for (const seed of matchingSeeds) {
+        const matchItem = hqItems.find(i => i.hqId === seed.hqId);
+        if (matchItem) {
+          await db.update(fredItemSeeds)
+            .set({ isResolved: true, resolvedItemId: matchItem.itemId, resolvedAt: now })
+            .where(eq(fredItemSeeds.id, seed.id));
+          resolved++;
+        }
+      }
+    }
+
+    // Secondary pass: match by barcode (only for seeds with null hqId)
+    const barcodeItems = items.filter(i => i.barcode);
+    if (barcodeItems.length > 0) {
+      const barcodes = barcodeItems.map(i => i.barcode as string);
+      const matchingSeeds = await db
+        .select({ id: fredItemSeeds.id, barcode: fredItemSeeds.barcode })
+        .from(fredItemSeeds)
+        .where(and(
+          eq(fredItemSeeds.isResolved, false),
+          isNull(fredItemSeeds.hqId),
+          isNotNull(fredItemSeeds.barcode),
+          inArray(fredItemSeeds.barcode, barcodes)
+        ));
+      for (const seed of matchingSeeds) {
+        const matchItem = barcodeItems.find(i => i.barcode === seed.barcode);
+        if (matchItem) {
+          await db.update(fredItemSeeds)
+            .set({ isResolved: true, resolvedItemId: matchItem.itemId, resolvedAt: now })
+            .where(eq(fredItemSeeds.id, seed.id));
+          resolved++;
+        }
+      }
+    }
+
+    return resolved;
   }
 
   // Fred purchase orders methods

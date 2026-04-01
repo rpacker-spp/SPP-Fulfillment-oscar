@@ -180,6 +180,12 @@ export class FredSyncScheduler {
 
       await this.runPartialSync(fields);
 
+      // Expanding lookback passes — run after the standard 24h delta to cover the full catalogue
+      // Each pass uses a wider lastUpdated window to fetch a different slice of the 5k-cap API.
+      if (fields.includes('items')) {
+        await this.runExpandingLookbackPasses();
+      }
+
       await storage.updateFredSyncSettings({
         ...settings,
         lastScheduledSyncAt: new Date() as any
@@ -211,6 +217,29 @@ export class FredSyncScheduler {
 
     } catch (error) {
       console.error('❌ Error in frequent sync check:', error);
+    }
+  }
+
+  private async runExpandingLookbackPasses(): Promise<void> {
+    const windows: Array<{ label: string; days: number | null }> = [
+      { label: '7d', days: 7 },
+      { label: '30d', days: 30 },
+      { label: '90d', days: 90 },
+      { label: '365d', days: 365 },
+      { label: 'full', days: null },
+    ];
+
+    for (const win of windows) {
+      try {
+        const lastUpdated = win.days != null
+          ? new Date(Date.now() - win.days * 24 * 60 * 60 * 1000).toISOString()
+          : undefined;
+        console.log(`🔭 [Lookback] Starting ${win.label} pass (lastUpdated=${lastUpdated ?? 'none — full sync'})`);
+        const result = await fredItemSyncService.syncItems(win.days === null, undefined, lastUpdated);
+        console.log(`✅ [Lookback] ${win.label} pass: processed=${result.itemsProcessed} success=${result.success}`);
+      } catch (err) {
+        console.error(`❌ [Lookback] ${win.label} pass failed:`, err instanceof Error ? err.message : String(err));
+      }
     }
   }
 

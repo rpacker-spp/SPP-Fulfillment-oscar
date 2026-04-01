@@ -128,6 +128,12 @@ export default function FredIntegration() {
   const [resetCatalogueOpen, setResetCatalogueOpen] = useState(false);
   const [resetItemsOpen, setResetItemsOpen] = useState(false);
 
+  // CSV seed upload state
+  const [seedUploadResult, setSeedUploadResult] = useState<{ total: number; loaded: number; skipped: number; errors: string[] } | null>(null);
+  const [seedUploadLoading, setSeedUploadLoading] = useState(false);
+  const [seedUnresolvedPage, setSeedUnresolvedPage] = useState(0);
+  const SEEDS_PER_PAGE = 50;
+
   const { data: catalogueCounts, isLoading: catalogueCountsLoading } = useQuery<{
     fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number;
   }>({
@@ -139,6 +145,30 @@ export default function FredIntegration() {
     },
     enabled: resetCatalogueOpen || resetItemsOpen,
     staleTime: 0,
+  });
+
+  const { data: seedStats, refetch: refetchSeedStats } = useQuery<{ total: number; resolved: number; unresolved: number }>({
+    queryKey: ["/api/admin/fred/item-seeds/stats"],
+    queryFn: async () => {
+      const res = await fetch("/api/admin/fred/item-seeds/stats", { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch seed stats");
+      return res.json();
+    },
+    enabled: activeTab === "items",
+    staleTime: 30000,
+  });
+
+  const { data: unresolvedSeeds, refetch: refetchUnresolvedSeeds } = useQuery<{
+    seeds: any[]; total: number; resolved: number; unresolved: number;
+  }>({
+    queryKey: ["/api/admin/fred/item-seeds/unresolved", seedUnresolvedPage],
+    queryFn: async () => {
+      const res = await fetch(`/api/admin/fred/item-seeds/unresolved?limit=${SEEDS_PER_PAGE}&offset=${seedUnresolvedPage * SEEDS_PER_PAGE}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch unresolved seeds");
+      return res.json();
+    },
+    enabled: activeTab === "items" && (seedStats?.total ?? 0) > 0,
+    staleTime: 30000,
   });
 
   // Test Suite state
@@ -521,6 +551,36 @@ export default function FredIntegration() {
     }
   }, [fredSettings]);
 
+  const handleSeedCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setSeedUploadLoading(true);
+    setSeedUploadResult(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const response = await fetch("/api/admin/fred/item-seeds/upload", {
+        method: "POST",
+        credentials: "include",
+        body: formData,
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        toast({ title: "Upload Failed", description: data.error, variant: "destructive" });
+      } else {
+        setSeedUploadResult(data);
+        toast({ title: "CSV Uploaded", description: `Loaded ${data.loaded} seeds from ${data.total} rows` });
+        refetchSeedStats();
+        refetchUnresolvedSeeds();
+      }
+    } catch (err) {
+      toast({ title: "Upload Error", description: String(err), variant: "destructive" });
+    } finally {
+      setSeedUploadLoading(false);
+      e.target.value = "";
+    }
+  };
+
   const getSyncStatusBadge = (status: string) => {
     switch (status) {
       case "success":
@@ -640,6 +700,12 @@ export default function FredIntegration() {
                       <p className="text-sm">
                         Records: {syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.recordCount || 0}
                       </p>
+                      {(syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.recordCount || 0) === 5000 && (
+                        <Badge className="bg-orange-500 text-white text-xs">
+                          <AlertTriangle className="w-3 h-3 mr-1" />
+                          5,000 cap hit — some items may not have synced
+                        </Badge>
+                      )}
                     </>
                   ) : (
                     <p className="text-sm text-muted-foreground">Not synced yet</p>
@@ -1844,6 +1910,131 @@ export default function FredIntegration() {
         </TabsContent>
 
         <TabsContent value="items" className="mt-6">
+          {/* Seed Catalogue CSV Upload */}
+          <Card className="mb-4">
+            <CardHeader>
+              <CardTitle className="flex items-center text-base">
+                <Upload className="w-4 h-4 mr-2" />
+                Seed Catalogue (Fred V6 CSV Export)
+              </CardTitle>
+              <CardDescription>
+                Upload a filtered Fred export (V6 format) to pre-load items beyond the 5,000 API cap.
+                RX Prescriptions should be removed from the export before uploading.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="flex items-center gap-3">
+                <label className="cursor-pointer">
+                  <input
+                    type="file"
+                    accept=".csv"
+                    className="hidden"
+                    onChange={handleSeedCsvUpload}
+                    disabled={seedUploadLoading}
+                  />
+                  <Button variant="outline" asChild disabled={seedUploadLoading}>
+                    <span>
+                      {seedUploadLoading ? (
+                        <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Uploading...</>
+                      ) : (
+                        <><Upload className="w-4 h-4 mr-2" />Choose CSV File</>
+                      )}
+                    </span>
+                  </Button>
+                </label>
+                {seedUploadResult && (
+                  <div className="text-sm space-y-1">
+                    <p className="text-green-600 font-medium">
+                      Loaded {seedUploadResult.loaded} of {seedUploadResult.total} rows
+                      {seedUploadResult.skipped > 0 && <span className="text-muted-foreground"> ({seedUploadResult.skipped} skipped — blank Item Code)</span>}
+                    </p>
+                    {seedUploadResult.errors.length > 0 && (
+                      <p className="text-orange-600 text-xs">{seedUploadResult.errors.length} parse error(s) — first: {seedUploadResult.errors[0]}</p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Seed Reconciliation Panel */}
+          {(seedStats?.total ?? 0) > 0 && (
+            <Card className="mb-4">
+              <CardHeader>
+                <CardTitle className="flex items-center text-base">
+                  <Database className="w-4 h-4 mr-2" />
+                  Seed Reconciliation
+                </CardTitle>
+                <CardDescription>
+                  Seeds are matched to synced items by HQID (primary) or barcode (secondary). Unresolved seeds have not yet been seen by any API sync.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className="space-y-3">
+                  <div className="flex items-center gap-4">
+                    <div className="flex-1">
+                      <div className="flex justify-between text-sm mb-1">
+                        <span className="font-medium">{seedStats?.resolved ?? 0} of {seedStats?.total ?? 0} seeds resolved</span>
+                        <span className="text-muted-foreground">{seedStats?.unresolved ?? 0} unresolved</span>
+                      </div>
+                      <div className="w-full bg-muted rounded-full h-2">
+                        <div
+                          className="bg-green-500 h-2 rounded-full transition-all"
+                          style={{ width: `${seedStats?.total ? (seedStats.resolved / seedStats.total) * 100 : 0}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {(seedStats?.unresolved ?? 0) > 0 && unresolvedSeeds?.seeds && (
+                    <div>
+                      <p className="text-sm font-medium mb-2">Unresolved Seeds (not yet seen by any sync):</p>
+                      <div className="border rounded-lg overflow-hidden overflow-x-auto">
+                        <table className="w-full text-sm">
+                          <thead className="bg-muted">
+                            <tr>
+                              <th className="px-3 py-2 text-left font-medium">Name</th>
+                              <th className="px-3 py-2 text-left font-medium">Code</th>
+                              <th className="px-3 py-2 text-left font-medium">HQID</th>
+                              <th className="px-3 py-2 text-left font-medium">Barcode</th>
+                              <th className="px-3 py-2 text-left font-medium">Price</th>
+                              <th className="px-3 py-2 text-left font-medium">Department</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y">
+                            {unresolvedSeeds.seeds.map((seed: any) => (
+                              <tr key={seed.id} className="hover:bg-muted/50">
+                                <td className="px-3 py-2 max-w-[200px] truncate" title={seed.itemName}>{seed.itemName || "-"}</td>
+                                <td className="px-3 py-2 font-mono text-xs">{seed.code}</td>
+                                <td className="px-3 py-2 font-mono text-xs">{seed.hqId ?? <span className="text-muted-foreground">-</span>}</td>
+                                <td className="px-3 py-2 font-mono text-xs">{seed.barcode ?? <span className="text-muted-foreground">-</span>}</td>
+                                <td className="px-3 py-2">{seed.retailPrice ? `$${parseFloat(seed.retailPrice).toFixed(2)}` : "-"}</td>
+                                <td className="px-3 py-2 text-xs text-muted-foreground">{seed.department || "-"}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      {(seedStats?.unresolved ?? 0) > SEEDS_PER_PAGE && (
+                        <div className="flex items-center gap-2 mt-2">
+                          <Button size="sm" variant="outline" disabled={seedUnresolvedPage === 0} onClick={() => setSeedUnresolvedPage(p => Math.max(0, p - 1))}>
+                            <ChevronLeft className="w-4 h-4" />
+                          </Button>
+                          <span className="text-sm text-muted-foreground">
+                            Page {seedUnresolvedPage + 1} of {Math.ceil((seedStats?.unresolved ?? 0) / SEEDS_PER_PAGE)}
+                          </span>
+                          <Button size="sm" variant="outline" disabled={(seedUnresolvedPage + 1) * SEEDS_PER_PAGE >= (seedStats?.unresolved ?? 0)} onClick={() => setSeedUnresolvedPage(p => p + 1)}>
+                            <ChevronRight className="w-4 h-4" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
               <div className="flex justify-between items-center">

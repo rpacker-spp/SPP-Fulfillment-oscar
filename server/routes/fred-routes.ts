@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
+import getRawBody from 'raw-body';
 import { requirePermission } from '../routes';
 import { storage } from '../storage';
 import { fredSyncScheduler } from '../services/fred-sync-scheduler';
@@ -12,6 +13,46 @@ import { fredPriceStockSyncService } from '../services/fred-price-stock-sync-ser
 import { fredMatchingService } from '../services/fred-matching-service';
 import { FredApiClient, FredApiError } from '../services/fred-api-client';
 import type { FredItem } from '@shared/schema';
+
+/**
+ * Extract CSV text from a multipart/form-data or JSON request body.
+ * For multipart: reads the raw body and extracts the file field named 'file' or 'csv'.
+ * For JSON: reads csvContent field (plain text or base64-encoded).
+ */
+async function extractCsvText(req: Request): Promise<string | null> {
+  const contentType = req.headers['content-type'] || '';
+  if (contentType.includes('multipart/form-data')) {
+    const boundary = contentType.split('boundary=')[1]?.trim();
+    if (!boundary) return null;
+    const rawBuf = await getRawBody(req, { limit: '20mb' });
+    const raw = rawBuf.toString('binary');
+    const parts = raw.split(`--${boundary}`);
+    for (const part of parts) {
+      if (part.startsWith('--') || part.trim() === '') continue;
+      const [headerSection, ...bodyParts] = part.split('\r\n\r\n');
+      if (!headerSection) continue;
+      const isFilePart = /content-disposition.*name="(file|csv)"/i.test(headerSection);
+      if (isFilePart && bodyParts.length > 0) {
+        const body = bodyParts.join('\r\n\r\n');
+        return Buffer.from(body.replace(/\r\n--$/, '').replace(/\r\n$/, ''), 'binary').toString('utf-8');
+      }
+    }
+    return null;
+  }
+  // JSON body fallback: accepts plain text or base64
+  const { csvContent } = req.body || {};
+  if (!csvContent) return null;
+  if (csvContent.includes('base64,')) {
+    return Buffer.from(csvContent.split('base64,')[1], 'base64').toString('utf-8');
+  }
+  if (/^[A-Za-z0-9+/]+=*$/.test(csvContent.replace(/\s/g, '')) && csvContent.length > 100) {
+    try {
+      const decoded = Buffer.from(csvContent, 'base64').toString('utf-8');
+      if (decoded.includes(',') || decoded.includes('\n')) return decoded;
+    } catch { /* not base64, use as-is */ }
+  }
+  return csvContent as string;
+}
 
 const router = Router();
 
@@ -1378,6 +1419,180 @@ router.post('/admin/fred/bulk-sync', requirePermission('admin:manage_integration
   } catch (error) {
     console.error('Error in bulk sync:', error);
     res.status(500).json({ error: 'Failed to perform bulk sync' });
+  }
+});
+
+// POST /api/admin/fred/item-seeds/upload — upload Fred V6 CSV export to seed the catalogue
+// Accepts: multipart/form-data with field name 'file' OR JSON body { csvContent: string }
+router.post('/admin/fred/item-seeds/upload', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const csvText = await extractCsvText(req);
+    if (!csvText) {
+      return res.status(400).json({ error: 'No CSV content provided. Send multipart/form-data with field "file" or JSON body with "csvContent".' });
+    }
+
+    // V6 column order: Department, Item Type, Item Code, Reorder #, Item Description, Available,
+    //                  Cost Ex, Retail, Alias, Inactive, Primary Supplier, Created, Last Sold,
+    //                  HQID, Modified, AppCAT
+
+    // Parse AU date "DD/MM/YYYY" → ISO date string "YYYY-MM-DD"
+    function parseAuDate(s: string): string | null {
+      if (!s || s === 'Never Sold') return null;
+      const m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+      if (!m) return null;
+      return `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    }
+
+    // Parse AU datetime "Tue 31/03/2026 03:09 PM" → Date
+    function parseAuDatetime(s: string): Date | null {
+      if (!s || s === 'Never Sold') return null;
+      const m = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})\s+(\d{1,2}):(\d{2})\s+(AM|PM)/i);
+      if (!m) {
+        const m2 = s.match(/(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+        if (!m2) return null;
+        return new Date(`${m2[3]}-${m2[2].padStart(2, '0')}-${m2[1].padStart(2, '0')}T00:00:00`);
+      }
+      let hour = parseInt(m[4]);
+      const ampm = m[6].toUpperCase();
+      if (ampm === 'PM' && hour < 12) hour += 12;
+      if (ampm === 'AM' && hour === 12) hour = 0;
+      return new Date(`${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}T${String(hour).padStart(2, '0')}:${m[5]}:00`);
+    }
+
+    // Parse barcode — handle Excel scientific notation (e.g. "5.02E+12")
+    // Uses exact string-safe BigInt expansion without floating-point roundtrip
+    function parseBarcode(s: string): string | null {
+      if (!s) return null;
+      const trimmed = s.trim();
+      if (!trimmed) return null;
+      if (/^[\d.]+[eE][+\-]?\d+$/.test(trimmed)) {
+        try {
+          // Split into mantissa and exponent, then perform integer shift
+          const m = trimmed.match(/^(\d+)(?:\.(\d+))?[eE]([+\-]?\d+)$/);
+          if (!m) return null;
+          const intPart = m[1];
+          const fracPart = m[2] || '';
+          const exp = parseInt(m[3], 10);
+          // Combine digits and shift decimal right by exp places
+          const digits = intPart + fracPart;
+          const shift = exp - fracPart.length;
+          let result: string;
+          if (shift >= 0) {
+            result = digits + '0'.repeat(shift);
+          } else {
+            const splitAt = digits.length + shift;
+            result = splitAt <= 0 ? '0' : digits.slice(0, splitAt);
+          }
+          // Validate as a pure digit string, strip leading zeros
+          result = result.replace(/^0+/, '') || '0';
+          return result.length > 18 ? result.slice(0, 18) : result;
+        } catch { return null; }
+      }
+      return trimmed.replace(/[^0-9a-zA-Z\-]/g, '') || null;
+    }
+
+    function parsePrice(s: string): string | null {
+      if (!s) return null;
+      const cleaned = s.replace(/[$,\s]/g, '');
+      const n = parseFloat(cleaned);
+      return isNaN(n) ? null : n.toString();
+    }
+
+    // Stream through fast-csv for robust quoted-field and multiline-value handling
+    const { parse: fastCsvParse } = await import('@fast-csv/parse');
+    const { Readable } = await import('stream');
+
+    const seeds: any[] = [];
+    let skipped = 0;
+    let totalRows = 0;
+    const errors: string[] = [];
+
+    await new Promise<void>((resolve, reject) => {
+      const readable = Readable.from([csvText]);
+      readable
+        .pipe(fastCsvParse({ headers: true, trim: true, skipEmptyLines: true }))
+        .on('data', (row: Record<string, string>) => {
+          totalRows++;
+          const code = (row['Item Code'] ?? '').trim();
+          if (!code) { skipped++; return; }
+          try {
+            const hqIdRaw = (row['HQID'] ?? '').trim();
+            const hqIdNum = (!hqIdRaw || hqIdRaw === 'Unmatched') ? null : parseInt(hqIdRaw, 10);
+            const sohRaw = (row['Available'] ?? '').trim();
+            const soh = sohRaw ? parseInt(sohRaw, 10) : null;
+            const lastSoldRaw = (row['Last Sold'] ?? '').trim();
+            const fredCreatedRaw = (row['Created'] ?? '').trim();
+            const fredModifiedRaw = (row['Modified'] ?? '').trim();
+            const appCatRaw = (row['AppCAT'] ?? '').trim();
+
+            seeds.push({
+              code,
+              hqId: (hqIdNum != null && !isNaN(hqIdNum)) ? hqIdNum : null,
+              barcode: parseBarcode(row['Alias'] ?? ''),
+              itemName: (row['Item Description'] ?? '').trim() || null,
+              retailPrice: parsePrice(row['Retail'] ?? ''),
+              costPrice: parsePrice(row['Cost Ex'] ?? ''),
+              stockOnHand: (soh != null && !isNaN(soh)) ? soh : null,
+              department: (row['Department'] ?? '').trim() || null,
+              itemType: (row['Item Type'] ?? '').trim() || null,
+              primaryVendorName: (row['Primary Supplier'] ?? '').trim() || null,
+              primaryVendorCode: (row['Reorder #'] ?? '').trim() || null,
+              fredCreatedDate: parseAuDate(fredCreatedRaw),
+              fredModifiedDate: parseAuDatetime(fredModifiedRaw),
+              lastSold: (lastSoldRaw && lastSoldRaw !== 'Never Sold') ? parseAuDatetime(lastSoldRaw) : null,
+              appCatLinked: appCatRaw === 'Linked' ? true : appCatRaw === 'Unlinked' ? false : null,
+            });
+          } catch (parseErr) {
+            if (errors.length < 20) {
+              errors.push(`Row (code=${code}): ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`);
+            }
+          }
+        })
+        .on('end', () => resolve())
+        .on('error', reject);
+    });
+
+    if (totalRows === 0) {
+      return res.status(400).json({ error: 'CSV must contain a header row and at least one data row' });
+    }
+
+    await storage.upsertFredItemSeeds(seeds);
+
+    console.log(`📥 [ItemSeeds] Loaded ${seeds.length} seeds from ${totalRows} rows (skipped=${skipped} errors=${errors.length})`);
+    return res.json({
+      success: true,
+      total: totalRows,
+      loaded: seeds.length,
+      skipped,
+      errors,
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[ItemSeeds/Upload] ERROR:', error);
+    return res.status(500).json({ error: msg });
+  }
+});
+
+// GET /api/admin/fred/item-seeds/stats — seed reconciliation stats
+router.get('/admin/fred/item-seeds/stats', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const stats = await storage.getFredItemSeedStats();
+    res.json(stats);
+  } catch (error) {
+    res.status(500).json({ error: String(error) });
+  }
+});
+
+// GET /api/admin/fred/item-seeds/unresolved — paginated unresolved seeds
+router.get('/admin/fred/item-seeds/unresolved', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const limit = Math.min(parseInt(String(req.query.limit ?? 100), 10), 500);
+    const offset = parseInt(String(req.query.offset ?? 0), 10);
+    const seeds = await storage.getUnresolvedFredItemSeeds(limit, offset);
+    const stats = await storage.getFredItemSeedStats();
+    res.json({ seeds, ...stats });
+  } catch (error) {
+    res.status(500).json({ error: String(error) });
   }
 });
 

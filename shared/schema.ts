@@ -1615,6 +1615,42 @@ export const fredItems = pgTable("fred_items", {
   codeIdx: index("fred_items_code_idx").on(table.code)
 }));
 
+// Fred item seeds — loaded from Fred's own CSV export to provide coverage beyond the 5,000 API cap
+export const fredItemSeeds = pgTable("fred_item_seeds", {
+  id: serial("id").primaryKey(),
+  code: text("code").notNull(),
+  hqId: integer("hq_id"),
+  barcode: text("barcode"),
+  itemName: text("item_name"),
+  retailPrice: numeric("retail_price"),
+  costPrice: numeric("cost_price"),
+  stockOnHand: integer("stock_on_hand"),
+  department: text("department"),
+  itemType: text("item_type"),
+  primaryVendorName: text("primary_vendor_name"),
+  primaryVendorCode: text("primary_vendor_code"),
+  fredCreatedDate: date("fred_created_date"),
+  fredModifiedDate: timestamp("fred_modified_date"),
+  lastSold: timestamp("last_sold"),
+  appCatLinked: boolean("app_cat_linked"),
+  isResolved: boolean("is_resolved").notNull().default(false),
+  resolvedItemId: integer("resolved_item_id"),
+  resolvedAt: timestamp("resolved_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull()
+}, (table) => ({
+  codeIdx: uniqueIndex("fred_item_seeds_code_idx").on(table.code),
+  hqIdIdx: index("fred_item_seeds_hq_id_idx").on(table.hqId),
+  barcodeIdx: index("fred_item_seeds_barcode_idx").on(table.barcode),
+  isResolvedIdx: index("fred_item_seeds_is_resolved_idx").on(table.isResolved)
+}));
+
+export const insertFredItemSeedSchema = createInsertSchema(fredItemSeeds).omit({
+  id: true,
+  createdAt: true,
+});
+export type InsertFredItemSeed = z.infer<typeof insertFredItemSeedSchema>;
+export type FredItemSeed = typeof fredItemSeeds.$inferSelect;
+
 // Fred item barcodes — stores all barcodes per item (Fred items can have multiple)
 export const fredItemBarcodes = pgTable("fred_item_barcodes", {
   id: serial("id").primaryKey(),

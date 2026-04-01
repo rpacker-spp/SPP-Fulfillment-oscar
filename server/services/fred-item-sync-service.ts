@@ -24,7 +24,7 @@ export class FredItemSyncService {
   /**
    * Perform a full or incremental sync of Fred items
    */
-  async syncItems(forceFullSync = false, limit?: number): Promise<{
+  async syncItems(forceFullSync = false, limit?: number, lastUpdatedOverride?: string): Promise<{
     success: boolean;
     itemsProcessed: number;
     error?: string;
@@ -50,10 +50,14 @@ export class FredItemSyncService {
       // Get the last sync status
       const syncStatus = await storage.getFredSyncStatus('items');
       
-      // Always apply a 1-day modifiedDateTime delta so items-async only returns
-      // recently changed items. forceFullSync bypasses this to pull everything.
+      // Determine lastUpdated filter:
+      // - lastUpdatedOverride: explicit window (used by expanding lookback passes)
+      // - forceFullSync: no filter (pull everything)
+      // - default: 1-day delta
       let lastUpdated: string | undefined;
-      if (!forceFullSync) {
+      if (lastUpdatedOverride !== undefined) {
+        lastUpdated = lastUpdatedOverride;
+      } else if (!forceFullSync) {
         const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000);
         lastUpdated = oneDayAgo.toISOString();
       }
@@ -97,7 +101,7 @@ export class FredItemSyncService {
         const nullSOH = items.filter((i: any) =>
           (i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stockOnHand ?? i.stock) == null
         ).length;
-        const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice) == null).length;
+        const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price) == null).length;
         const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
         if (nullSOH || nullRetailPrice || nullBarcode) {
           console.log(`⚠️ [Items] ${nullSOH}/${items.length} missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
@@ -218,6 +222,18 @@ export class FredItemSyncService {
           await storage.upsertFredItems(uniqueItems);
         }
 
+        // Seed reconciliation: match newly synced items back to unresolved fred_item_seeds
+        if (uniqueItems.length > 0) {
+          const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map(i => ({
+            itemId: i.itemId as number,
+            hqId: i.hqId ?? null,
+            barcode: i.barcode ?? null,
+          })));
+          if (resolved > 0) {
+            console.log(`🌱 [Seeds] Resolved ${resolved} seeds in this batch`);
+          }
+        }
+
         // Build a set of itemIds that were upserted in this batch (for barcode processing)
         const upsertedItemIds = new Set(uniqueItems.map((u) => u.itemId as number));
 
@@ -313,6 +329,9 @@ export class FredItemSyncService {
     this.isRunning = true;
     const startTime = Date.now();
 
+    // Set status to 'syncing' immediately so the UI doesn't flash "failed" while we poll
+    await storage.updateFredSyncStatus('items', { syncStatus: 'syncing' });
+
     try {
       const response = await this.apiClient.pollForResponseById(
         responseId,
@@ -401,6 +420,19 @@ export class FredItemSyncService {
           }
         }
 
+        // Reconcile seeds after each batch (same as normal syncItems)
+        const seedItems = transformedItems
+          .filter(i => i.itemId != null)
+          .map(i => ({ itemId: i.itemId as number, hqId: i.hqId ?? null, barcode: i.barcode ?? null }));
+        if (seedItems.length > 0) {
+          try {
+            const resolved = await storage.reconcileFredItemSeeds(seedItems);
+            if (resolved > 0) console.log(`🌱 [Resume] Reconciled ${resolved} seed(s) in this batch`);
+          } catch (e) {
+            console.warn('[Resume] Seed reconciliation error:', e instanceof Error ? e.message : String(e));
+          }
+        }
+
         processedCount += batch.length;
         console.log(`✅ [Resume] Processed ${processedCount}/${items.length} items`);
       }
@@ -420,15 +452,15 @@ export class FredItemSyncService {
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       console.error('[Items/Resume] ERROR:', error instanceof Error ? error.stack : error);
+      this.isRunning = false;
+      // ResponseId may have expired — transition directly to syncing state and start fresh
+      // (avoid "failed" flash when recovery is automatic)
+      console.log('🔄 [Resume] Starting fresh full sync after failed resume...');
       await storage.updateFredSyncStatus('items', {
-        syncStatus: 'failed',
-        lastFailedSync: new Date(),
+        syncStatus: 'syncing',
         lastError: errorMessage,
         pendingResponseId: null
       });
-      this.isRunning = false;
-      // ResponseId may have expired — start a fresh full sync
-      console.log('🔄 [Resume] Starting fresh full sync after failed resume...');
       await this.syncItems(true);
       return;
     } finally {
