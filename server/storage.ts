@@ -4587,6 +4587,7 @@ export class DatabaseStorage implements IStorage {
       FROM latest_logs ll
       JOIN orders o ON o.bigcommerce_order_id = ll.order_id
       WHERE ll.status IN ('partial', 'incomplete', 'new')
+      AND o.order_status NOT IN ('Cancelled', 'Declined', 'Refunded', 'Partially Refunded', 'Manual Verification Required')
       AND ${whereClause}
       ORDER BY ${sortCol} ${sortDirRaw} NULLS LAST
       LIMIT ${pageSize} OFFSET ${offset}
@@ -4603,6 +4604,7 @@ export class DatabaseStorage implements IStorage {
       FROM latest_logs ll
       JOIN orders o ON o.bigcommerce_order_id = ll.order_id
       WHERE ll.status IN ('partial', 'incomplete', 'new')
+      AND o.order_status NOT IN ('Cancelled', 'Declined', 'Refunded', 'Partially Refunded', 'Manual Verification Required')
       AND ${whereClause}
     `;
 
