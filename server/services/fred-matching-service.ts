@@ -159,16 +159,16 @@ export class FredMatchingService {
       };
     }
 
-    // ── 6. Seed barcode match (bcUpc or bcGtin matches a seed barcode) ───────
-    const barcodeToCheck = bcUpc || bcGtin;
-    if (barcodeToCheck) {
-      const bySeedBarcode = await storage.getFredItemSeedByBarcode(barcodeToCheck);
+    // ── 6. Seed barcode match (bcUpc first, then bcGtin) ────────────────────
+    for (const barcode of [bcUpc, bcGtin]) {
+      if (!barcode) continue;
+      const bySeedBarcode = await storage.getFredItemSeedByBarcode(barcode);
       if (bySeedBarcode && (bySeedBarcode.hqId || bySeedBarcode.barcode)) {
         await this.persistSeedAutoMapping(bcSku, bySeedBarcode, 'seed_barcode', 0.80);
         return {
           fredItem: seedToStubFredItem(bySeedBarcode),
           hqId:    bySeedBarcode.hqId    ?? undefined,
-          barcode: bySeedBarcode.barcode ?? barcodeToCheck,
+          barcode: bySeedBarcode.barcode ?? barcode,
           matchMethod: 'seed_barcode',
           confidence: 0.80
         };
