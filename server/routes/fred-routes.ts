@@ -1336,19 +1336,19 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
       ? eligibleOrders.slice(0, 200)
       : eligibleOrders.slice(Number(offset), Number(offset) + Number(limit));
     
-    // Get sync logs for these orders
-    const ordersWithStatus = await Promise.all(
-      sliced.map(async (order: any) => {
-        const syncLog = await storage.getFredOrderSyncLogByOrderId(order.bigcommerceOrderId);
-        return {
-          ...order,
-          fredSyncStatus: syncLog?.syncStatus || 'not_synced',
-          fredTransactionNumber: syncLog?.fredTransactionNumber,
-          lastSyncAttempt: syncLog?.lastAttemptAt,
-          syncError: syncLog?.errorMessage
-        };
-      })
-    );
+    // Get sync logs for these orders in a single batch query
+    const orderIds = sliced.map((o: any) => String(o.bigcommerceOrderId));
+    const syncLogMap = await storage.getFredOrderSyncLogsByOrderIds(orderIds);
+    const ordersWithStatus = sliced.map((order: any) => {
+      const syncLog = syncLogMap.get(String(order.bigcommerceOrderId));
+      return {
+        ...order,
+        fredSyncStatus: syncLog?.syncStatus || 'not_synced',
+        fredTransactionNumber: syncLog?.fredTransactionNumber,
+        lastSyncAttempt: syncLog?.lastAttemptAt,
+        syncError: syncLog?.errorMessage
+      };
+    });
     
     // Filter by Fred sync status if provided
     const filtered = status 

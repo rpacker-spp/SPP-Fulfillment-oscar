@@ -540,6 +540,7 @@ export interface IStorage {
   createFredOrderSyncLog(log: InsertFredOrderSyncLog): Promise<FredOrderSyncLog>;
   updateFredOrderSyncLog(id: number, updates: Partial<InsertFredOrderSyncLog>): Promise<FredOrderSyncLog>;
   getFredOrderSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
+  getFredOrderSyncLogsByOrderIds(orderIds: string[]): Promise<Map<string, FredOrderSyncLog>>;
   getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
   getFredOrderSyncLogs(limit?: number, status?: string): Promise<FredOrderSyncLog[]>;
   getFredOrderSyncErrors(limit?: number): Promise<FredOrderSyncLog[]>;
@@ -3604,6 +3605,22 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(fredOrderSyncLogs.createdAt))
       .limit(1);
     return log;
+  }
+
+  async getFredOrderSyncLogsByOrderIds(orderIds: string[]): Promise<Map<string, FredOrderSyncLog>> {
+    if (orderIds.length === 0) return new Map();
+    const logs = await db
+      .select()
+      .from(fredOrderSyncLogs)
+      .where(inArray(fredOrderSyncLogs.bigcommerceOrderId, orderIds))
+      .orderBy(desc(fredOrderSyncLogs.createdAt));
+    const map = new Map<string, FredOrderSyncLog>();
+    for (const log of logs) {
+      if (!map.has(log.bigcommerceOrderId)) {
+        map.set(log.bigcommerceOrderId, log);
+      }
+    }
+    return map;
   }
 
   async getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined> {

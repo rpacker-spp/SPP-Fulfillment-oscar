@@ -101,6 +101,48 @@ async function runMigration() {
     `);
     console.log("✓ Added min_order_id to fred_sync_settings");
 
+    // Task #48: Fix fred_item_seeds schema drift
+    // Rename mismatched columns (safe no-ops if already renamed)
+    await db.execute(sql`
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name='fred_item_seeds' AND column_name='resolved') THEN
+          ALTER TABLE fred_item_seeds RENAME COLUMN resolved TO is_resolved;
+        END IF;
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name='fred_item_seeds' AND column_name='resolved_item_hq_id') THEN
+          ALTER TABLE fred_item_seeds RENAME COLUMN resolved_item_hq_id TO resolved_item_id;
+        END IF;
+      END $$;
+    `);
+    console.log("✓ Renamed fred_item_seeds columns (resolved→is_resolved, resolved_item_hq_id→resolved_item_id)");
+
+    // Change last_sold from date to timestamp if still a date type
+    await db.execute(sql`
+      DO $$
+      BEGIN
+        IF EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name='fred_item_seeds' AND column_name='last_sold' AND data_type='date') THEN
+          ALTER TABLE fred_item_seeds ALTER COLUMN last_sold TYPE TIMESTAMP USING last_sold::timestamp;
+        END IF;
+      END $$;
+    `);
+    console.log("✓ Converted fred_item_seeds.last_sold from date to timestamp");
+
+    // Add all missing columns to fred_item_seeds
+    await db.execute(sql`
+      ALTER TABLE fred_item_seeds
+      ADD COLUMN IF NOT EXISTS stock_on_hand INTEGER,
+      ADD COLUMN IF NOT EXISTS item_type TEXT,
+      ADD COLUMN IF NOT EXISTS primary_vendor_name TEXT,
+      ADD COLUMN IF NOT EXISTS primary_vendor_code TEXT,
+      ADD COLUMN IF NOT EXISTS fred_created_date DATE,
+      ADD COLUMN IF NOT EXISTS fred_modified_date TIMESTAMP,
+      ADD COLUMN IF NOT EXISTS app_cat_linked BOOLEAN
+    `);
+    console.log("✓ Added missing columns to fred_item_seeds");
+
     console.log("\n✅ Database migration completed successfully!");
 
   } catch (error) {
