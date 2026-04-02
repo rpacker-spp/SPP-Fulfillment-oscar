@@ -86,7 +86,7 @@ export class FredOrderSyncService {
           error: 'Order has unmapped SKUs',
           payload: {
             referenceNumber: `BC-${orderId}`,
-            comment: `BigCommerce Order #${orderId}`,
+            comment: `Big#${orderId}`,
             lines: transformedLines,
             tenders: []
           }
@@ -106,7 +106,7 @@ export class FredOrderSyncService {
 
       const saleData = {
         referenceNumber: `BC-${orderId}`,
-        comment: `BigCommerce Order #${orderId}`,
+        comment: `Big#${orderId}`,
         lines: transformedLines,
         tenders: [{
           tender: previewTenderCode,
@@ -221,7 +221,7 @@ export class FredOrderSyncService {
 
       const saleData = {
         referenceNumber: `BC-${orderId}`,
-        comment: `BigCommerce Order #${orderId}`,
+        comment: `Big#${orderId}`,
         lines: transformedLines,
         tenders: [{
           tender: tenderCode,
@@ -602,7 +602,7 @@ export class FredOrderSyncService {
       const response = await this.apiClient.reversePosSale({
         transactionNumber,
         referenceNumber,
-        comment: `Reversal of BigCommerce Order #${orderId}`
+        comment: `Reversal Big#${orderId}`
       });
 
       console.log(`✅ Fred POS sale reversed for order ${orderId}:`, JSON.stringify(response));
@@ -611,7 +611,7 @@ export class FredOrderSyncService {
         bigcommerceOrderId: orderId,
         syncStatus: 'reversed',
         fredTransactionNumber,
-        requestPayload: { referenceNumber, comment: `Reversal of BigCommerce Order #${orderId}` } as Record<string, any>,
+        requestPayload: { referenceNumber, comment: `Reversal Big#${orderId}` } as Record<string, any>,
         responsePayload: response as Record<string, any>,
         syncedAt: new Date(),
         environment: await this.getEnvironment()
@@ -634,7 +634,7 @@ export class FredOrderSyncService {
         requestPayload: {
           transactionNumber: isNaN(failedTxnNum!) ? undefined : failedTxnNum,
           referenceNumber: `BC-${orderId}`,
-          comment: `Reversal of BigCommerce Order #${orderId}`
+          comment: `Reversal Big#${orderId}`
         } as Record<string, any>,
         errorMessage: `Reversal failed: ${errorMessage}`,
         syncedAt: new Date()
