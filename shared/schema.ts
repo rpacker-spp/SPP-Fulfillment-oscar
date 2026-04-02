@@ -1512,6 +1512,7 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   
   // Sync date range
   syncFromDate: timestamp("sync_from_date"), // Start date for syncing Fred data (null = sync all historical data)
+  minOrderId: integer("min_order_id"), // Minimum BigCommerce order ID to sync (null = no block)
   
   // Order sweep service
   orderSweepEnabled: boolean("order_sweep_enabled").default(false), // Monitor BigCommerce orders for status changes

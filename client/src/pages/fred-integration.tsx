@@ -73,6 +73,7 @@ interface FredSettings {
   syncOrderStatuses: string[];
   dryRunMode: boolean;
   syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
+  minOrderId?: number | string; // Minimum BC order ID to sync (null = no block)
   orderSweepEnabled?: boolean;
   internationalTaxFree?: boolean;
   lowStockThreshold?: number;
@@ -1110,6 +1111,22 @@ export default function FredIntegration() {
                     />
                     <p className="text-xs text-muted-foreground mt-1">
                       Only sync Fred data from this date forward (leave empty for all data)
+                    </p>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="minOrderId">Minimum Order ID</Label>
+                    <Input
+                      id="minOrderId"
+                      type="number"
+                      min="1"
+                      step="1"
+                      value={settings.minOrderId ?? ""}
+                      onChange={(e) => setSettings({ ...settings, minOrderId: e.target.value === "" ? undefined : e.target.value })}
+                      placeholder="e.g. 525011"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Orders below this BigCommerce order ID will never be pushed to Fred POS (leave empty to allow all orders)
                     </p>
                   </div>
                 </div>

@@ -82,20 +82,33 @@ export class FredOrderSweepService {
       }
 
       const targetStatuses = settings.syncOrderStatuses || ['Shipped', 'Completed'];
-      console.log(`📋 Fred Order Sweep: Checking orders with statuses: ${targetStatuses.join(', ')}`);
+      const minOrderId = settings.minOrderId ?? null;
+      console.log(`📋 Fred Order Sweep: Checking orders with statuses: ${targetStatuses.join(', ')}${minOrderId !== null ? `, min order ID: ${minOrderId}` : ''}`);
 
       // Get orders from last sync time or last 24 hours
       const syncFromDate = settings.syncFromDate || this.get24HoursAgo();
       
       // Get all orders matching the target statuses
       const allOrders = await storage.getAllOrders();
-      const eligibleOrders = allOrders.filter((order: any) => {
+      let eligibleOrders = allOrders.filter((order: any) => {
         const orderDate = order.dateCreated ? new Date(order.dateCreated) : null;
         const isInDateRange = !orderDate || orderDate >= syncFromDate;
         const hasTargetStatus = targetStatuses.includes(order.orderStatus || '');
         
         return isInDateRange && hasTargetStatus;
       });
+
+      // Filter out orders below the minimum order ID threshold
+      if (minOrderId !== null) {
+        const beforeCount = eligibleOrders.length;
+        eligibleOrders = eligibleOrders.filter((order: any) =>
+          parseInt(order.bigcommerceOrderId, 10) >= minOrderId
+        );
+        const blockedCount = beforeCount - eligibleOrders.length;
+        if (blockedCount > 0) {
+          console.log(`📋 Fred Order Sweep: Skipped ${blockedCount} orders below minimum order ID ${minOrderId}`);
+        }
+      }
 
       results.checked = eligibleOrders.length;
       console.log(`📋 Fred Order Sweep: Found ${eligibleOrders.length} eligible orders`);

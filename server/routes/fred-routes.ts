@@ -641,6 +641,16 @@ router.put('/admin/fred/settings', requirePermission('admin:manage_integrations'
         settingsToUpdate.syncFromDate = new Date(settingsToUpdate.syncFromDate);
       }
     }
+
+    // Convert minOrderId string to integer (handle empty string as null)
+    if (settingsToUpdate.minOrderId !== undefined) {
+      if (settingsToUpdate.minOrderId === '' || settingsToUpdate.minOrderId === null) {
+        settingsToUpdate.minOrderId = null;
+      } else {
+        const parsed = parseInt(String(settingsToUpdate.minOrderId), 10);
+        settingsToUpdate.minOrderId = isNaN(parsed) ? null : parsed;
+      }
+    }
     
     const updatedSettings = await storage.updateFredSyncSettings(settingsToUpdate);
     
@@ -1286,6 +1296,7 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
     const settings = await storage.getFredSyncSettings();
     const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
     const syncFromDate = settings?.syncFromDate;
+    const minOrderId = settings?.minOrderId ?? null;
     
     const allOrders = await storage.getAllOrders();
 
@@ -1311,6 +1322,13 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
         const orderDate = new Date(order.dateModified);
         return orderDate >= new Date(syncFromDate);
       });
+    }
+
+    // Filter out orders below the minimum order ID threshold
+    if (minOrderId !== null) {
+      eligibleOrders = eligibleOrders.filter((order: any) =>
+        parseInt(order.bigcommerceOrderId, 10) >= minOrderId
+      );
     }
 
     // When searching, return all matches (capped at 200); otherwise paginate normally

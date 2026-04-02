@@ -146,6 +146,17 @@ export class FredOrderSyncService {
         throw new Error(`Order ${orderId} not found in database`);
       }
 
+      // Block orders below the minimum order ID threshold
+      const syncSettings = await storage.getFredSyncSettings();
+      const minOrderId = syncSettings?.minOrderId ?? null;
+      if (minOrderId !== null && parseInt(orderId, 10) < minOrderId) {
+        console.log(`🚫 Order ${orderId} is below minimum order ID ${minOrderId} — blocked from syncing to Fred`);
+        return {
+          success: false,
+          error: `Order #${orderId} is below the minimum order ID (${minOrderId}) configured in Fred settings and will not be pushed to Fred`
+        };
+      }
+
       // Block orders that haven't shipped yet
       if (order.orderStatus === 'Awaiting Fulfillment') {
         return {

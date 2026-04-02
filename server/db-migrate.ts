@@ -94,6 +94,13 @@ async function runMigration() {
     `);
     console.log("✓ Added frequent_sync_interval_hours to fred_sync_settings");
 
+    // Add min_order_id to fred_sync_settings (Task #40: configurable minimum order ID)
+    await db.execute(sql`
+      ALTER TABLE fred_sync_settings
+      ADD COLUMN IF NOT EXISTS min_order_id INTEGER
+    `);
+    console.log("✓ Added min_order_id to fred_sync_settings");
+
     console.log("\n✅ Database migration completed successfully!");
 
   } catch (error) {
