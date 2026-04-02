@@ -11824,6 +11824,7 @@ Date Calculation Details:
 
             // Sale price from the BC catalog (> 0 means the product is on sale)
             const catalogSalePrice: number = product.sale_price || 0;
+            const catalogCalculatedPrice: number = product.calculated_price || 0;
 
             let b2bPrice = product.price;
             let b2bData = null;
@@ -11846,11 +11847,16 @@ Date Calculation Details:
               console.log(`No B2B pricing for ${product.sku}, using regular price: $${b2bPrice}`);
             }
 
-            // Apply sale price if it is lower than the B2B/list price
-            if (catalogSalePrice > 0 && catalogSalePrice < b2bPrice) {
-              b2bPrice = catalogSalePrice;
+            // Apply catalog effective price if it is lower than the B2B/list price.
+            // Use the lowest of sale_price and calculated_price to catch all discount cases.
+            const effectiveCatalogPrice = Math.min(
+              catalogSalePrice > 0 ? catalogSalePrice : Infinity,
+              catalogCalculatedPrice > 0 ? catalogCalculatedPrice : Infinity
+            );
+            if (effectiveCatalogPrice < b2bPrice) {
+              b2bPrice = effectiveCatalogPrice;
               priceSource = 'sale';
-              console.log(`Sale price $${catalogSalePrice} beats B2B price for ${product.sku} — using sale price`);
+              console.log(`Catalog effective price $${effectiveCatalogPrice} beats B2B price for ${product.sku} — using catalog price`);
             }
 
             // Get variants for this product and create separate entries for each variant
@@ -11888,6 +11894,7 @@ Date Calculation Details:
                   for (const variant of variants) {
                     // Sale price at the variant level (> 0 means on sale), fall back to product sale price
                     const variantSalePrice: number = variant.sale_price || catalogSalePrice;
+                    const variantCalculatedPrice: number = variant.calculated_price || catalogCalculatedPrice;
                     // Get B2B pricing for this specific variant SKU
                     let variantB2bPrice = variant.price || product.price;
                     let variantB2bData = null;
@@ -11933,11 +11940,16 @@ Date Calculation Details:
                       }
                     }
 
-                    // Apply variant-level sale price if lower
-                    if (variantSalePrice > 0 && variantSalePrice < variantB2bPrice) {
-                      variantB2bPrice = variantSalePrice;
+                    // Apply catalog effective price if lower than the B2B variant price.
+                    // Use the lowest of sale_price and calculated_price to catch all discount cases.
+                    const variantEffectiveCatalogPrice = Math.min(
+                      variantSalePrice > 0 ? variantSalePrice : Infinity,
+                      variantCalculatedPrice > 0 ? variantCalculatedPrice : Infinity
+                    );
+                    if (variantEffectiveCatalogPrice < variantB2bPrice) {
+                      variantB2bPrice = variantEffectiveCatalogPrice;
                       variantPriceSource = 'sale';
-                      console.log(`Sale price $${variantSalePrice} beats B2B price for variant ${variant.sku} — using sale price`);
+                      console.log(`Catalog effective price $${variantEffectiveCatalogPrice} beats B2B price for variant ${variant.sku} — using catalog price`);
                     }
 
                     // Format variant option values - PRIORITIZE B2B API data which has proper option_display_name
@@ -11972,6 +11984,7 @@ Date Calculation Details:
                   let singleVariantPrice = b2bPrice;
                   // Variant-level sale price takes priority over product-level
                   const singleVariantSalePrice: number = variants[0]?.sale_price || catalogSalePrice;
+                  const singleVariantCalculatedPrice: number = variants[0]?.calculated_price || catalogCalculatedPrice;
                   let singleVariantPriceSource: 'sale' | 'company' | 'individual' | 'catalog' = priceSource;
                   
                   if (variants[0]?.sku && variants[0].sku !== product.sku) {
@@ -12012,11 +12025,16 @@ Date Calculation Details:
                     }
                   }
 
-                  // Apply variant-level sale price if lower
-                  if (singleVariantSalePrice > 0 && singleVariantSalePrice < singleVariantPrice) {
-                    singleVariantPrice = singleVariantSalePrice;
+                  // Apply catalog effective price if lower than the B2B single-variant price.
+                  // Use the lowest of sale_price and calculated_price to catch all discount cases.
+                  const singleVariantEffectiveCatalogPrice = Math.min(
+                    singleVariantSalePrice > 0 ? singleVariantSalePrice : Infinity,
+                    singleVariantCalculatedPrice > 0 ? singleVariantCalculatedPrice : Infinity
+                  );
+                  if (singleVariantEffectiveCatalogPrice < singleVariantPrice) {
+                    singleVariantPrice = singleVariantEffectiveCatalogPrice;
                     singleVariantPriceSource = 'sale';
-                    console.log(`Sale price $${singleVariantSalePrice} beats B2B price for single variant ${variants[0]?.sku} — using sale price`);
+                    console.log(`Catalog effective price $${singleVariantEffectiveCatalogPrice} beats B2B price for single variant ${variants[0]?.sku} — using catalog price`);
                   }
                   
                   // Use B2B API data for option values which has proper option_display_name
@@ -12104,18 +12122,24 @@ Date Calculation Details:
           } catch (error) {
             console.error(`Error getting B2B pricing for ${product.sku}:`, error);
             
-            // Fallback to regular product data — still respect sale price
+            // Fallback to regular product data — still respect sale/calculated price
             const outerSalePrice: number = product.sale_price || 0;
-            const outerFallbackPrice = (outerSalePrice > 0 && outerSalePrice < (product.price || 0))
-              ? outerSalePrice
+            const outerCalculatedPrice: number = product.calculated_price || 0;
+            const outerEffectiveCatalogPrice = Math.min(
+              outerSalePrice > 0 ? outerSalePrice : Infinity,
+              outerCalculatedPrice > 0 ? outerCalculatedPrice : Infinity
+            );
+            const outerFallbackPrice = outerEffectiveCatalogPrice < (product.price || 0)
+              ? outerEffectiveCatalogPrice
               : (product.price || 0);
+            const outerPriceSource = outerEffectiveCatalogPrice < (product.price || 0) ? 'sale' : 'catalog';
             const fallbackProduct = {
               productId: product.id.toString(),
               variantId: product.id.toString(),
               sku: product.sku,
               productName: await resolveProductName(product.sku, product.name),
               calculated_price: outerFallbackPrice,
-              price_source: (outerSalePrice > 0 && outerSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
+              price_source: outerPriceSource,
               cost_price: product.cost_price || 0,
               inventory_level: product.inventory_level || 0,
               purchasing_disabled: false,
@@ -12183,11 +12207,18 @@ Date Calculation Details:
             console.error(`Error fetching variants for ${product.sku}:`, variantError);
           }
 
-          // Apply sale price when no B2B token is available
+          // Apply catalog effective price when no B2B token is available.
+          // Use the lowest of sale_price and calculated_price to catch all discount cases.
           const noB2bSalePrice: number = product.sale_price || 0;
-          const noB2bFinalPrice = (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0))
-            ? noB2bSalePrice
+          const noB2bCalculatedPrice: number = product.calculated_price || 0;
+          const noB2bEffectiveCatalogPrice = Math.min(
+            noB2bSalePrice > 0 ? noB2bSalePrice : Infinity,
+            noB2bCalculatedPrice > 0 ? noB2bCalculatedPrice : Infinity
+          );
+          const noB2bFinalPrice = noB2bEffectiveCatalogPrice < (product.price || 0)
+            ? noB2bEffectiveCatalogPrice
             : (product.price || 0);
+          const noB2bPriceSource = noB2bEffectiveCatalogPrice < (product.price || 0) ? 'sale' : 'catalog';
 
           const transformedProduct = {
             productId: product.id.toString(),
@@ -12195,7 +12226,7 @@ Date Calculation Details:
             sku: product.sku,
             productName: await resolveProductName(product.sku, product.name),
             calculated_price: noB2bFinalPrice,
-            price_source: (noB2bSalePrice > 0 && noB2bSalePrice < (product.price || 0)) ? 'sale' : 'catalog',
+            price_source: noB2bPriceSource,
             cost_price: product.cost_price || 0,
             inventory_level: product.inventory_level || 0,
             purchasing_disabled: false,
