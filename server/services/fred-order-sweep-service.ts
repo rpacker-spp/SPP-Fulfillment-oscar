@@ -106,6 +106,7 @@ export class FredOrderSweepService {
         );
         const blockedCount = beforeCount - eligibleOrders.length;
         if (blockedCount > 0) {
+          results.skipped += blockedCount;
           console.log(`📋 Fred Order Sweep: Skipped ${blockedCount} orders below minimum order ID ${minOrderId}`);
         }
       }
