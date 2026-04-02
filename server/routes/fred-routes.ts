@@ -518,6 +518,66 @@ router.post('/admin/fred/run-test/order/:orderId', requirePermission('admin:mana
   }
 });
 
+// POST /admin/fred/run-test/possale/:orderId — test POSSALE endpoint (read-only, no sync log written)
+router.post('/admin/fred/run-test/possale/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
+  const startTime = Date.now();
+  const { orderId } = req.params;
+  try {
+    console.log(`🧪 [Test/POSSALE] Testing POSSALE endpoint for order ${orderId}`);
+
+    const payloadResult = await fredOrderSyncService.generateFredPayload(orderId, false);
+    const requestPayload = payloadResult.payload || null;
+
+    if (!payloadResult.success) {
+      return res.json({
+        success: false,
+        orderId,
+        requestPayload,
+        httpStatus: null,
+        fredResponse: null,
+        durationMs: Date.now() - startTime,
+        error: payloadResult.error || 'Failed to generate payload'
+      });
+    }
+
+    // Initialize apiClient from settings
+    const settings = await storage.getFredSyncSettings();
+    if (!settings) {
+      return res.status(500).json({ success: false, orderId, requestPayload: null, httpStatus: null, fredResponse: null, durationMs: Date.now() - startTime, error: 'Fred settings not configured' });
+    }
+    const apiClient = FredApiClient.fromSettings(settings);
+
+    // Call the POSSALE endpoint directly — no sync log written, no order state modified
+    const { statusCode, data: fredResponse } = await apiClient.createPosSale(requestPayload);
+    const durationMs = Date.now() - startTime;
+
+    console.log(`✅ [Test/POSSALE] Order ${orderId}: HTTP ${statusCode} in ${durationMs}ms`);
+
+    return res.json({
+      success: statusCode >= 200 && statusCode < 300,
+      orderId,
+      requestPayload,
+      httpStatus: statusCode,
+      fredResponse,
+      durationMs,
+      error: null
+    });
+  } catch (error) {
+    const isFredError = error instanceof FredApiError;
+    const errorMessage = error instanceof Error ? error.message : String(error);
+    console.error(`[Test/POSSALE] ERROR for order ${orderId}:`, error instanceof Error ? error.stack : error);
+    return res.status(500).json({
+      success: false,
+      orderId,
+      requestPayload: null,
+      httpStatus: isFredError ? (error as FredApiError).statusCode : null,
+      fredResponse: isFredError ? (error as FredApiError).fredErrorBody : null,
+      durationMs: Date.now() - startTime,
+      error: errorMessage
+    });
+  }
+});
+
 // POST /admin/fred/run-test/reverse-order/:orderId — reverse one order in Fred (blocking)
 router.post('/admin/fred/run-test/reverse-order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
   const startTime = Date.now();
@@ -711,7 +771,7 @@ router.post('/admin/fred/sync/manual', requirePermission('admin:manage_integrati
     try {
       switch (dataTypeLower) {
         case 'items':
-          await fredItemSyncService.syncItems(true, itemLimit);
+          await fredItemSyncService.syncItemsFromSeeds();
           break;
         case 'stock':
         case 'price':

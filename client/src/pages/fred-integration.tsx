@@ -188,6 +188,8 @@ export default function FredIntegration() {
   const [testOrderRunning, setTestOrderRunning] = useState(false);
   const [testReverseResult, setTestReverseResult] = useState<any | null>(null);
   const [testReverseRunning, setTestReverseRunning] = useState(false);
+  const [testPossaleResult, setTestPossaleResult] = useState<any | null>(null);
+  const [testPossaleRunning, setTestPossaleRunning] = useState(false);
 
   // Fetch Fred settings
   const { data: fredSettings, isLoading: settingsLoading } = useQuery({
@@ -1707,6 +1709,63 @@ export default function FredIntegration() {
                       <details className="mt-2">
                         <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Fred Response</summary>
                         <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testOrderResult.fredResponse, null, 2)}</pre>
+                      </details>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* POSSALE Test */}
+              <div className="border rounded-lg p-4 space-y-3">
+                <div className="flex items-center gap-2">
+                  <h4 className="font-semibold text-sm">Test POSSALE</h4>
+                  <span className="text-xs text-muted-foreground">(uses global environment setting — read-only, no sync log written)</span>
+                </div>
+                <p className="text-xs text-muted-foreground">Uses the same Order ID from the field above. Calls the <code className="font-mono bg-muted px-1 rounded">/fred-office/sales/ecommerce/possale</code> endpoint directly and returns the raw HTTP status and Fred response body without modifying any order state.</p>
+                <Button
+                  size="sm"
+                  disabled={testPossaleRunning || !testOrderId}
+                  onClick={async () => {
+                    setTestPossaleRunning(true);
+                    setTestPossaleResult(null);
+                    try {
+                      const resp = await fetch(`/api/admin/fred/run-test/possale/${testOrderId}`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        credentials: 'include'
+                      });
+                      const data = await resp.json();
+                      setTestPossaleResult(data);
+                    } catch (e: any) {
+                      setTestPossaleResult({ success: false, error: e.message });
+                    } finally {
+                      setTestPossaleRunning(false);
+                    }
+                  }}
+                >
+                  {testPossaleRunning ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
+                  Test POSSALE
+                </Button>
+                {testPossaleResult && (
+                  <div className={`p-3 rounded text-sm space-y-2 ${testPossaleResult.success ? 'bg-green-50 dark:bg-green-950' : 'bg-red-50 dark:bg-red-950'}`}>
+                    <p>
+                      <strong>Order {testPossaleResult.orderId}:</strong>{' '}
+                      {testPossaleResult.success ? '✅ POSSALE accepted' : `❌ ${testPossaleResult.error}`}
+                      {testPossaleResult.httpStatus != null && (
+                        <span className="ml-2 font-mono text-xs">HTTP {testPossaleResult.httpStatus}</span>
+                      )}
+                      {testPossaleResult.durationMs != null && ` — ${testPossaleResult.durationMs}ms`}
+                    </p>
+                    {testPossaleResult.requestPayload && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Request Payload</summary>
+                        <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testPossaleResult.requestPayload, null, 2)}</pre>
+                      </details>
+                    )}
+                    {testPossaleResult.fredResponse && (
+                      <details className="mt-2">
+                        <summary className="cursor-pointer text-xs text-muted-foreground hover:text-foreground">Fred Response</summary>
+                        <pre className="text-xs mt-1 overflow-auto max-h-48 bg-muted p-2 rounded">{JSON.stringify(testPossaleResult.fredResponse, null, 2)}</pre>
                       </details>
                     )}
                   </div>

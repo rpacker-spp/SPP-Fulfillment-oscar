@@ -468,6 +468,243 @@ export class FredItemSyncService {
     }
   }
 
+  /**
+   * Seed-driven full catalogue sync.
+   * 1. Runs an initial full sync call (no date filter).
+   * 2. Reconciles seeds against the results.
+   * 3. Queries which seeds are still unresolved and what quarterly date windows their fredModifiedDate falls into.
+   * 4. Calls getItemsAsync({ lastUpdated: windowStart }) for each distinct window that has unresolved seeds.
+   * 5. Reconciles after each call.
+   * 6. Stops when all seeds are resolved or MAX_CALLS is reached.
+   */
+  async syncItemsFromSeeds(): Promise<{
+    success: boolean;
+    totalProcessed: number;
+    callsMade: number;
+    seedsResolved: number;
+    seedsRemaining: number;
+    error?: string;
+  }> {
+    if (this.isRunning) {
+      return { success: false, totalProcessed: 0, callsMade: 0, seedsResolved: 0, seedsRemaining: 0, error: 'Sync already in progress' };
+    }
+
+    const MAX_CALLS = 10;
+    const startTime = Date.now();
+    let totalProcessed = 0;
+    let callsMade = 0;
+    let seedsResolved = 0;
+
+    this.isRunning = true;
+
+    try {
+      await this.initialize();
+      if (!this.apiClient) {
+        throw new Error('Fred API client not initialized - missing API key');
+      }
+
+      await storage.updateFredSyncStatus('items', { syncStatus: 'syncing', lastSyncedAt: new Date() });
+
+      // --- Step 1: initial full sync call ---
+      // Temporarily release isRunning so syncItems() can acquire it
+      this.isRunning = false;
+      console.log(`🌱 [SeedSync] Starting initial full sync call (call 1/${MAX_CALLS})`);
+      const initialResult = await this.syncItems(true);
+      // Re-acquire after syncItems releases it in its finally block
+      this.isRunning = true;
+      callsMade++;
+      totalProcessed += initialResult.itemsProcessed;
+      if (!initialResult.success) {
+        throw new Error(initialResult.error || 'Initial full sync failed');
+      }
+
+      // --- Step 2: check remaining unresolved seeds ---
+      let stats = await storage.getFredItemSeedStats();
+      seedsResolved = stats.resolved;
+      console.log(`🌱 [SeedSync] After initial call: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+
+      // --- Steps 3-6: targeted window calls ---
+      // Snapshot all unresolved windows upfront and iterate through them in order.
+      // After each call we re-check whether seeds remain unresolved before moving on.
+      const pendingWindows = await storage.getUnresolvedSeedDateWindows();
+      if (pendingWindows.length === 0 && stats.unresolved > 0) {
+        console.log(`🌱 [SeedSync] No date windows found for remaining unresolved seeds (may have null fredModifiedDate)`);
+      }
+      let windowIdx = 0;
+      while (stats.unresolved > 0 && callsMade < MAX_CALLS && windowIdx < pendingWindows.length) {
+        const win = pendingWindows[windowIdx];
+        windowIdx++;
+        // Normalize windowStart to ISO8601 (date_trunc returns a timestamp string like "2024-01-01 00:00:00")
+        const windowStartIso = new Date(win.windowStart).toISOString();
+        callsMade++;
+        console.log(`🌱 [SeedSync] Call ${callsMade}/${MAX_CALLS}: fetching items modified since ${windowStartIso} (${win.count} seeds in this window)`);
+
+        const response = await this.apiClient.getItemsAsync(
+          { lastUpdated: windowStartIso },
+          { maxPollTime: 600000 }
+        );
+
+        if (!response.data || !Array.isArray(response.data)) {
+          console.warn(`⚠️ [SeedSync] Invalid response for window ${windowStartIso}, skipping`);
+          break;
+        }
+
+        const items = response.data;
+        console.log(`📦 [SeedSync] Received ${items.length} items for window starting ${windowStartIso}`);
+
+        // Process items (same transform/upsert logic as syncItems)
+        const batchSize = 100;
+        const seenItemIds = new Set<number>();
+        let batchProcessed = 0;
+
+        for (let i = 0; i < items.length; i += batchSize) {
+          const batch = items.slice(i, i + batchSize);
+          const transformedItems: any[] = batch.map((item: any) => {
+            const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+            return {
+              itemId: item.itemId || item.ItemId,
+              hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+              code: item.code || item.ItemId,
+              barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+              sku: item.code || item.ItemId,
+              itemName: item.name || item.Description,
+              description: item.name || item.Description,
+              categoryId: item.categoryId,
+              departmentId: item.departmentId,
+              supplierId: item.primarySupplierId,
+              retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+              retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+              recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+              averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+              rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              salePrice: item.salePrice?.toString(),
+              taxType: item.taxType,
+              uom: item.UOM,
+              packSize: item.PackSize?.toString(),
+              brand: item.Extension?.Brand,
+              primaryVendorId: primaryVendor?.Id,
+              primaryVendorName: primaryVendor?.Name,
+              primaryVendorCode: primaryVendor?.Code,
+              stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+              minimumStock: item.reorderPoint?.toString(),
+              maximumStock: item.restockLevel?.toString(),
+              quantityCommitted: item.quantityCommitted?.toString(),
+              quantityOnOrder: item.quantityOnOrder?.toString(),
+              isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+              doNotOrder: item.doNotOrder || false,
+              managedProduct: item.managedProduct || false,
+              isScript: false,
+              scriptNumber: null,
+              lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+              fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+              fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+              syncedAt: new Date()
+            };
+          });
+
+          const validItems = transformedItems.filter(item => item.itemId != null);
+          const uniqueItems = validItems.filter(item => {
+            if (seenItemIds.has(item.itemId)) return false;
+            seenItemIds.add(item.itemId);
+            return true;
+          });
+
+          if (uniqueItems.length > 0) {
+            await storage.upsertFredItems(uniqueItems);
+
+            // Upsert barcodes
+            for (let j = 0; j < batch.length; j++) {
+              const rawItem = batch[j];
+              const transformed = transformedItems[j];
+              if (!transformed.itemId || !seenItemIds.has(transformed.itemId)) continue;
+              let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+              if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+                barcodes = rawItem.Barcodes
+                  .filter((b: any) => b.Barcode)
+                  .map((b: any, idx: number) => ({
+                    barcode: b.Barcode as string,
+                    barcodeSetupId: b.BarcodeSetupId,
+                    isActive: b.Active !== 'N',
+                    isPrimary: idx === 0
+                  }));
+              } else if (rawItem.barcode) {
+                barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+              }
+              if (barcodes.length > 0) {
+                await storage.upsertFredItemBarcodes(transformed.itemId, barcodes);
+              }
+            }
+
+            // Reconcile seeds
+            const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map((i: any) => ({
+              itemId: i.itemId as number,
+              hqId: i.hqId ?? null,
+              barcode: i.barcode ?? null,
+            })));
+            if (resolved > 0) {
+              console.log(`🌱 [SeedSync] Resolved ${resolved} seeds from window ${windowStartIso}`);
+            }
+          }
+
+          batchProcessed += uniqueItems.length;
+        }
+
+        totalProcessed += batchProcessed;
+
+        // Re-check stats after this window
+        stats = await storage.getFredItemSeedStats();
+        seedsResolved = stats.resolved;
+        console.log(`🌱 [SeedSync] After call ${callsMade}: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+      }
+
+      if (stats.unresolved === 0) {
+        console.log(`✅ [SeedSync] All seeds resolved after ${callsMade} API calls`);
+      } else {
+        console.log(`⚠️ [SeedSync] Stopped after ${callsMade} calls — ${stats.unresolved} seeds still unresolved`);
+      }
+
+      // Write a final aggregate status update so the UI reflects the full run totals
+      const duration = Date.now() - startTime;
+      await storage.updateFredSyncStatus('items', {
+        syncStatus: 'success',
+        lastSuccessfulSync: new Date(),
+        recordCount: totalProcessed,
+        syncDuration: duration,
+        lastError: null,
+        pendingResponseId: null
+      });
+
+      return {
+        success: true,
+        totalProcessed,
+        callsMade,
+        seedsResolved,
+        seedsRemaining: stats.unresolved,
+      };
+
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[SeedSync] ERROR:', error instanceof Error ? error.stack : error);
+      await storage.updateFredSyncStatus('items', {
+        syncStatus: 'failed',
+        lastFailedSync: new Date(),
+        lastError: errorMessage,
+        syncDuration: Date.now() - startTime
+      });
+      return {
+        success: false,
+        totalProcessed,
+        callsMade,
+        seedsResolved,
+        seedsRemaining: -1,
+        error: errorMessage,
+      };
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
   async syncPricesOnly(): Promise<{
     success: boolean;
     itemsProcessed: number;

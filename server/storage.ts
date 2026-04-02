@@ -565,6 +565,7 @@ export interface IStorage {
   reconcileFredItemSeeds(items: Array<{ itemId: number; hqId: number | null; barcode: string | null }>): Promise<number>;
   getFredItemSeedByCode(code: string): Promise<FredItemSeed | undefined>;
   getFredItemSeedByBarcode(barcode: string): Promise<FredItemSeed | undefined>;
+  getUnresolvedSeedDateWindows(): Promise<Array<{ windowStart: string; count: number }>>;
 
   // Fred purchase orders
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
@@ -3914,6 +3915,22 @@ export class DatabaseStorage implements IStorage {
       .where(eq(fredItemSeeds.barcode, barcode))
       .limit(1);
     return seed;
+  }
+
+  async getUnresolvedSeedDateWindows(): Promise<Array<{ windowStart: string; count: number }>> {
+    const rows = await db
+      .select({
+        windowStart: sql<string>`date_trunc('quarter', fred_modified_date)::text`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(fredItemSeeds)
+      .where(and(
+        eq(fredItemSeeds.isResolved, false),
+        isNotNull(fredItemSeeds.fredModifiedDate)
+      ))
+      .groupBy(sql`date_trunc('quarter', fred_modified_date)`)
+      .orderBy(sql`date_trunc('quarter', fred_modified_date)`);
+    return rows;
   }
 
   // Fred purchase orders methods
