@@ -101,12 +101,15 @@ export class FredOrderSyncService {
       // Calculate totals
       const total = Math.round(transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0) * 100) / 100;
 
+      const previewSettings = await storage.getFredSyncSettings();
+      const previewTenderCode = previewSettings?.tenderCode || 'eCOM';
+
       const saleData = {
         referenceNumber: `BC-${orderId}`,
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'CASH',
+          tender: previewTenderCode,
           value: total
         }]
       };
@@ -214,12 +217,14 @@ export class FredOrderSyncService {
 
       const total = Math.round(transformedLines.reduce((sum, line) => sum + (line.price * line.qty), 0) * 100) / 100;
 
+      const tenderCode = syncSettings?.tenderCode || 'eCOM';
+
       const saleData = {
         referenceNumber: `BC-${orderId}`,
         comment: `BigCommerce Order #${orderId}`,
         lines: transformedLines,
         tenders: [{
-          tender: 'CASH',
+          tender: tenderCode,
           value: total
         }]
       };

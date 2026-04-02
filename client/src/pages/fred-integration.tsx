@@ -74,6 +74,7 @@ interface FredSettings {
   dryRunMode: boolean;
   syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
   minOrderId?: number | string | null; // Minimum BC order ID to sync (null = no block)
+  tenderCode?: string; // Fred POS tender code for POSSALE (e.g. 'eCOM', 'CASH')
   orderSweepEnabled?: boolean;
   internationalTaxFree?: boolean;
   lowStockThreshold?: number;
@@ -1128,6 +1129,20 @@ export default function FredIntegration() {
                     />
                     <p className="text-xs text-muted-foreground mt-1">
                       Orders below this BigCommerce order ID will never be pushed to Fred POS (leave empty to allow all orders)
+                    </p>
+                  </div>
+
+                  <div>
+                    <Label htmlFor="tenderCode">Tender Code</Label>
+                    <Input
+                      id="tenderCode"
+                      type="text"
+                      value={settings.tenderCode ?? ""}
+                      onChange={(e) => setSettings({ ...settings, tenderCode: e.target.value })}
+                      placeholder="eCOM"
+                    />
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Fred POS tender code used in the POSSALE payload (defaults to <code className="font-mono">eCOM</code> if left empty)
                     </p>
                   </div>
                 </div>

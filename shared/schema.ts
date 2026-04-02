@@ -1509,6 +1509,7 @@ export const fredSyncSettings = pgTable("fred_sync_settings", {
   orderSyncEnabled: boolean("order_sync_enabled").default(false),
   syncOrderStatuses: text("sync_order_statuses").array().default(sql`ARRAY['Shipped', 'Complete']`),
   dryRunMode: boolean("dry_run_mode").default(false),
+  tenderCode: text("tender_code").default("eCOM"), // Fred POS tender code for POSSALE (e.g. 'eCOM', 'CASH')
   
   // Sync date range
   syncFromDate: timestamp("sync_from_date"), // Start date for syncing Fred data (null = sync all historical data)

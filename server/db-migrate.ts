@@ -101,6 +101,13 @@ async function runMigration() {
     `);
     console.log("✓ Added min_order_id to fred_sync_settings");
 
+    // Add tender_code to fred_sync_settings (Task #51: configurable tender code)
+    await db.execute(sql`
+      ALTER TABLE fred_sync_settings
+      ADD COLUMN IF NOT EXISTS tender_code TEXT DEFAULT 'eCOM'
+    `);
+    console.log("✓ Added tender_code to fred_sync_settings");
+
     // Task #48: Fix fred_item_seeds schema drift
     // Rename mismatched columns (safe no-ops if already renamed)
     await db.execute(sql`
