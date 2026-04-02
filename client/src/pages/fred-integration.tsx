@@ -1137,7 +1137,7 @@ export default function FredIntegration() {
                     <Input
                       id="tenderCode"
                       type="text"
-                      value={settings.tenderCode ?? ""}
+                      value={settings.tenderCode || 'eCOM'}
                       onChange={(e) => setSettings({ ...settings, tenderCode: e.target.value })}
                       placeholder="eCOM"
                     />
