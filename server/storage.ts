@@ -563,6 +563,8 @@ export interface IStorage {
   getUnresolvedFredItemSeeds(limit?: number, offset?: number): Promise<FredItemSeed[]>;
   markFredItemSeedResolved(code: string, resolvedItemId: number): Promise<void>;
   reconcileFredItemSeeds(items: Array<{ itemId: number; hqId: number | null; barcode: string | null }>): Promise<number>;
+  getFredItemSeedByCode(code: string): Promise<FredItemSeed | undefined>;
+  getFredItemSeedByBarcode(barcode: string): Promise<FredItemSeed | undefined>;
 
   // Fred purchase orders
   upsertFredPurchaseOrders(orders: Partial<FredPurchaseOrder>[]): Promise<void>;
@@ -3894,6 +3896,24 @@ export class DatabaseStorage implements IStorage {
     }
 
     return resolved;
+  }
+
+  async getFredItemSeedByCode(code: string): Promise<FredItemSeed | undefined> {
+    const [seed] = await db
+      .select()
+      .from(fredItemSeeds)
+      .where(eq(fredItemSeeds.code, code))
+      .limit(1);
+    return seed;
+  }
+
+  async getFredItemSeedByBarcode(barcode: string): Promise<FredItemSeed | undefined> {
+    const [seed] = await db
+      .select()
+      .from(fredItemSeeds)
+      .where(eq(fredItemSeeds.barcode, barcode))
+      .limit(1);
+    return seed;
   }
 
   // Fred purchase orders methods

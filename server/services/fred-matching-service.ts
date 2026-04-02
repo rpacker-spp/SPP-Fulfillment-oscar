@@ -1,7 +1,7 @@
 import { storage } from '../storage';
-import type { FredItem } from '@shared/schema';
+import type { FredItem, FredItemSeed } from '@shared/schema';
 
-export type MatchMethod = 'manual_mapping' | 'direct_sku' | 'upc' | 'gtin' | 'barcode' | 'name_search';
+export type MatchMethod = 'manual_mapping' | 'direct_sku' | 'upc' | 'gtin' | 'barcode' | 'name_search' | 'seed_code' | 'seed_barcode';
 
 export interface MatchResult {
   fredItem: FredItem;
@@ -18,16 +18,48 @@ export interface MatchCandidate {
 }
 
 /**
+ * Build a minimal FredItem-shaped stub from seed data.
+ * Only itemId, hqId, and barcode are used downstream (for logging + Fred POS payload).
+ */
+function seedToStubFredItem(seed: FredItemSeed): FredItem {
+  return {
+    id: 0,
+    itemId: seed.hqId ?? 0,
+    hqId: seed.hqId ?? null,
+    barcode: seed.barcode ?? null,
+    sku: seed.code,
+    itemName: seed.itemName ?? null,
+    description: null,
+    department: seed.department ?? null,
+    category: null,
+    retailPrice: seed.retailPrice ?? null,
+    costPrice: seed.costPrice ?? null,
+    stockOnHand: seed.stockOnHand ?? null,
+    reorderPoint: null,
+    supplierName: seed.primaryVendorName ?? null,
+    supplierCode: seed.primaryVendorCode ?? null,
+    isActive: true,
+    lastSyncedAt: null,
+    createdAt: seed.createdAt,
+    updatedAt: null,
+  } as unknown as FredItem;
+}
+
+/**
  * Centralised service for resolving BigCommerce products/variants to Fred POS items.
  *
  * Priority chain (stops at first match):
- *  1. fred_sku_mappings (manual or previously auto-saved)
+ *  1. fred_sku_mappings (manual or previously auto-saved, including seed-sourced)
  *  2. Direct SKU match:  fred_items.sku = bcSku
  *  3. UPC barcode match: bcUpc → getFredItemByAnyBarcode()
  *  4. GTIN barcode match: bcGtin → getFredItemByAnyBarcode()
+ *  5. Seed code match:   bcSku → fred_item_seeds.code
+ *  6. Seed barcode match: bcUpc or bcGtin → fred_item_seeds.barcode
  *
- * Each successful auto-match (2-4) is persisted to fred_sku_mappings so
+ * Each successful auto-match (2-6) is persisted to fred_sku_mappings so
  * subsequent order syncs resolve instantly from the mapping table.
+ *
+ * NOTE: Bin picking number is NOT used for any matching.
  */
 export class FredMatchingService {
 
@@ -46,13 +78,25 @@ export class FredMatchingService {
 
     // ── 1. Manual/previously-saved mapping ──────────────────────────────────
     const mapping = await storage.getFredSkuMapping(bcSku);
-    if (mapping?.fredItemId) {
-      const fredItem = await storage.getFredItemById(mapping.fredItemId);
-      if (fredItem) {
+    if (mapping) {
+      if (mapping.fredItemId) {
+        const fredItem = await storage.getFredItemById(mapping.fredItemId);
+        if (fredItem) {
+          return {
+            fredItem,
+            hqId:    fredItem.hqId    ?? mapping.fredHqId    ?? undefined,
+            barcode: fredItem.barcode ?? mapping.fredBarcode ?? undefined,
+            matchMethod: 'manual_mapping',
+            confidence: 1.0
+          };
+        }
+      }
+      // Seed-sourced mapping: fredItemId is null but hqId/barcode are set
+      if (!mapping.fredItemId && (mapping.fredHqId || mapping.fredBarcode)) {
         return {
-          fredItem,
-          hqId:    fredItem.hqId    ?? mapping.fredHqId    ?? undefined,
-          barcode: fredItem.barcode ?? mapping.fredBarcode ?? undefined,
+          fredItem: { itemId: mapping.fredHqId ?? 0 } as unknown as FredItem,
+          hqId:    mapping.fredHqId    ?? undefined,
+          barcode: mapping.fredBarcode ?? undefined,
           matchMethod: 'manual_mapping',
           confidence: 1.0
         };
@@ -98,6 +142,35 @@ export class FredMatchingService {
           barcode: byGtin.barcode ?? bcGtin,
           matchMethod: 'gtin',
           confidence: 0.90
+        };
+      }
+    }
+
+    // ── 5. Seed code match (bcSku = Fred item code in CSV) ───────────────────
+    const bySeedCode = await storage.getFredItemSeedByCode(bcSku);
+    if (bySeedCode && (bySeedCode.hqId || bySeedCode.barcode)) {
+      await this.persistSeedAutoMapping(bcSku, bySeedCode, 'seed_code', 0.85);
+      return {
+        fredItem: seedToStubFredItem(bySeedCode),
+        hqId:    bySeedCode.hqId    ?? undefined,
+        barcode: bySeedCode.barcode ?? undefined,
+        matchMethod: 'seed_code',
+        confidence: 0.85
+      };
+    }
+
+    // ── 6. Seed barcode match (bcUpc or bcGtin matches a seed barcode) ───────
+    const barcodeToCheck = bcUpc || bcGtin;
+    if (barcodeToCheck) {
+      const bySeedBarcode = await storage.getFredItemSeedByBarcode(barcodeToCheck);
+      if (bySeedBarcode && (bySeedBarcode.hqId || bySeedBarcode.barcode)) {
+        await this.persistSeedAutoMapping(bcSku, bySeedBarcode, 'seed_barcode', 0.80);
+        return {
+          fredItem: seedToStubFredItem(bySeedBarcode),
+          hqId:    bySeedBarcode.hqId    ?? undefined,
+          barcode: bySeedBarcode.barcode ?? barcodeToCheck,
+          matchMethod: 'seed_barcode',
+          confidence: 0.80
         };
       }
     }
@@ -155,7 +228,7 @@ export class FredMatchingService {
   }
 
   /**
-   * Persist an auto-discovered mapping so future lookups skip the chain.
+   * Persist an auto-discovered mapping (from fred_items) so future lookups skip the chain.
    */
   private async persistAutoMapping(
     bcSku: string,
@@ -165,7 +238,7 @@ export class FredMatchingService {
   ): Promise<void> {
     try {
       const existing = await storage.getFredSkuMapping(bcSku);
-      if (existing) return; // Already mapped — don't overwrite a manual mapping
+      if (existing) return;
 
       await storage.createFredSkuMapping({
         bigcommerceSku: bcSku,
@@ -179,8 +252,36 @@ export class FredMatchingService {
       });
       console.log(`🔗 [FredMatch] Auto-mapped BC SKU ${bcSku} → Fred item ${fredItem.itemId} via ${method} (conf: ${confidence})`);
     } catch (err) {
-      // Non-fatal — log but don't break order sync
       console.warn(`⚠️ [FredMatch] Could not persist auto-mapping for ${bcSku}:`, err);
+    }
+  }
+
+  /**
+   * Persist a seed-sourced mapping (no fredItemId — identified by hqId/barcode only).
+   */
+  private async persistSeedAutoMapping(
+    bcSku: string,
+    seed: FredItemSeed,
+    method: MatchMethod,
+    confidence: number
+  ): Promise<void> {
+    try {
+      const existing = await storage.getFredSkuMapping(bcSku);
+      if (existing) return;
+
+      await storage.createFredSkuMapping({
+        bigcommerceSku: bcSku,
+        fredItemId:  undefined,
+        fredBarcode: seed.barcode ?? undefined,
+        fredHqId:    seed.hqId   ?? undefined,
+        mappingType: 'auto',
+        confidence:  confidence.toString(),
+        mappedBy:    'system',
+        mappedAt:    new Date()
+      });
+      console.log(`🌱 [FredMatch] Seed-mapped BC SKU ${bcSku} → hqId=${seed.hqId} barcode=${seed.barcode} via ${method} (conf: ${confidence})`);
+    } catch (err) {
+      console.warn(`⚠️ [FredMatch] Could not persist seed-mapping for ${bcSku}:`, err);
     }
   }
 }
