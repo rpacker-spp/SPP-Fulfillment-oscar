@@ -1265,6 +1265,28 @@ router.get('/admin/fred/order-sync-logs', requirePermission('admin:manage_integr
   }
 });
 
+// Delete a single sync log entry (failed or skipped only)
+router.delete('/admin/fred/sync-logs/:id', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) {
+      return res.status(400).json({ error: 'Invalid log ID' });
+    }
+    const log = await storage.getFredOrderSyncLogById(id);
+    if (!log) {
+      return res.status(404).json({ error: 'Log entry not found' });
+    }
+    if (log.syncStatus !== 'failed' && log.syncStatus !== 'skipped') {
+      return res.status(409).json({ error: 'Only failed or skipped log entries can be deleted' });
+    }
+    await storage.deleteFredOrderSyncLog(id);
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Error deleting sync log entry:', error);
+    res.status(500).json({ error: 'Failed to delete sync log entry' });
+  }
+});
+
 // Sync specific order to Fred
 router.post('/admin/fred/sync-order/:orderId', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

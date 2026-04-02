@@ -50,7 +50,8 @@ import {
   Loader2,
   ScanBarcode,
   RotateCcw,
-  MoreVertical
+  MoreVertical,
+  Trash2
 } from "lucide-react";
 
 interface FredSettings {
@@ -2398,6 +2399,19 @@ export default function FredIntegration() {
                           <div className="flex gap-2">
                             <Button
                               size="sm"
+                              variant="outline"
+                              onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" })}
+                              disabled={resolveReviewMutation.isPending}
+                            >
+                              {resolveReviewMutation.isPending ? (
+                                <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                              ) : (
+                                <RefreshCw className="w-3 h-3 mr-1" />
+                              )}
+                              Sync Now
+                            </Button>
+                            <Button
+                              size="sm"
                               variant="destructive"
                               onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "skip" })}
                             >
@@ -3673,6 +3687,7 @@ function FredStockMonitor() {
 function FredSyncLogs() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [logSearch, setLogSearch] = useState<string>("");
+  const [deleteConfirmId, setDeleteConfirmId] = useState<number | null>(null);
   const { toast } = useToast();
   
   const { data: logsData, isLoading } = useQuery({
@@ -3715,6 +3730,22 @@ function FredSyncLogs() {
         description: error.message,
         variant: "destructive"
       });
+    }
+  });
+
+  const deleteSyncLogMutation = useMutation({
+    mutationFn: async (id: number) => {
+      const response = await apiRequest("DELETE", `/api/admin/fred/sync-logs/${id}`, {});
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Log entry deleted" });
+      setDeleteConfirmId(null);
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/order-sync-logs"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Delete Failed", description: error.message, variant: "destructive" });
+      setDeleteConfirmId(null);
     }
   });
 
@@ -3839,6 +3870,17 @@ function FredSyncLogs() {
                           Retry
                         </Button>
                       )}
+                      {(log.syncStatus === "failed" || log.syncStatus === "skipped") && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
+                          onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(log.id); }}
+                          disabled={deleteSyncLogMutation.isPending}
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </Button>
+                      )}
                     </div>
                   </div>
                 </AccordionTrigger>
@@ -3904,6 +3946,32 @@ function FredSyncLogs() {
           </Accordion>
         )}
       </CardContent>
+
+      <AlertDialog open={deleteConfirmId !== null} onOpenChange={(open) => { if (!open) setDeleteConfirmId(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Log Entry</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove this sync log entry. The order itself will not be affected.
+              Are you sure you want to continue?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => deleteConfirmId !== null && deleteSyncLogMutation.mutate(deleteConfirmId)}
+              disabled={deleteSyncLogMutation.isPending}
+            >
+              {deleteSyncLogMutation.isPending ? (
+                <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Deleting...</>
+              ) : (
+                <><Trash2 className="w-4 h-4 mr-2" />Delete</>
+              )}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

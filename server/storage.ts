@@ -544,6 +544,8 @@ export interface IStorage {
   getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
   getFredOrderSyncLogs(limit?: number, status?: string): Promise<FredOrderSyncLog[]>;
   getFredOrderSyncErrors(limit?: number): Promise<FredOrderSyncLog[]>;
+  getFredOrderSyncLogById(id: number): Promise<FredOrderSyncLog | undefined>;
+  deleteFredOrderSyncLog(id: number): Promise<void>;
   
   // Fred manual review queue
   createFredManualReviewItem(item: InsertFredManualReviewQueue): Promise<FredManualReviewQueue>;
@@ -3665,6 +3667,21 @@ export class DatabaseStorage implements IStorage {
       .where(eq(fredOrderSyncLogs.syncStatus, 'failed'))
       .orderBy(desc(fredOrderSyncLogs.createdAt))
       .limit(limit);
+  }
+
+  async getFredOrderSyncLogById(id: number): Promise<FredOrderSyncLog | undefined> {
+    const [log] = await db
+      .select()
+      .from(fredOrderSyncLogs)
+      .where(eq(fredOrderSyncLogs.id, id))
+      .limit(1);
+    return log;
+  }
+
+  async deleteFredOrderSyncLog(id: number): Promise<void> {
+    await db
+      .delete(fredOrderSyncLogs)
+      .where(eq(fredOrderSyncLogs.id, id));
   }
   
   // Fred manual review queue methods
