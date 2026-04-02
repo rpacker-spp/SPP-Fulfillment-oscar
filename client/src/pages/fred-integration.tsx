@@ -73,7 +73,7 @@ interface FredSettings {
   syncOrderStatuses: string[];
   dryRunMode: boolean;
   syncFromDate?: string; // Date to sync data from (YYYY-MM-DD)
-  minOrderId?: number | string; // Minimum BC order ID to sync (null = no block)
+  minOrderId?: number | string | null; // Minimum BC order ID to sync (null = no block)
   orderSweepEnabled?: boolean;
   internationalTaxFree?: boolean;
   lowStockThreshold?: number;
@@ -271,6 +271,7 @@ export default function FredIntegration() {
         description: "Fred settings updated successfully"
       });
       queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/settings"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/eligible-orders"] });
     },
     onError: (error: Error) => {
       toast({
@@ -1122,7 +1123,7 @@ export default function FredIntegration() {
                       min="1"
                       step="1"
                       value={settings.minOrderId ?? ""}
-                      onChange={(e) => setSettings({ ...settings, minOrderId: e.target.value === "" ? undefined : e.target.value })}
+                      onChange={(e) => setSettings({ ...settings, minOrderId: e.target.value === "" ? null : e.target.value })}
                       placeholder="e.g. 525011"
                     />
                     <p className="text-xs text-muted-foreground mt-1">
