@@ -107,11 +107,15 @@ async function runMigration() {
       DO $$
       BEGIN
         IF EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_name='fred_item_seeds' AND column_name='resolved') THEN
+                   WHERE table_name='fred_item_seeds' AND column_name='resolved')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name='fred_item_seeds' AND column_name='is_resolved') THEN
           ALTER TABLE fred_item_seeds RENAME COLUMN resolved TO is_resolved;
         END IF;
         IF EXISTS (SELECT 1 FROM information_schema.columns
-                   WHERE table_name='fred_item_seeds' AND column_name='resolved_item_hq_id') THEN
+                   WHERE table_name='fred_item_seeds' AND column_name='resolved_item_hq_id')
+           AND NOT EXISTS (SELECT 1 FROM information_schema.columns
+                   WHERE table_name='fred_item_seeds' AND column_name='resolved_item_id') THEN
           ALTER TABLE fred_item_seeds RENAME COLUMN resolved_item_hq_id TO resolved_item_id;
         END IF;
       END $$;
