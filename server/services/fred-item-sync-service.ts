@@ -52,8 +52,8 @@ export class FredItemSyncService {
       
       // Determine lastUpdated filter:
       // - lastUpdatedOverride: explicit window (used by expanding lookback passes)
-      // - forceFullSync: no filter (pull everything)
-      // - default: 1-day delta
+      // - forceFullSync: start from 1900-01-01 and paginate via lastUpdatedDate cursor
+      // - default: 1-day delta (single call, no pagination)
       let lastUpdated: string | undefined;
       if (lastUpdatedOverride !== undefined) {
         lastUpdated = lastUpdatedOverride;
@@ -69,222 +69,391 @@ export class FredItemSyncService {
       });
 
       const isFullSync = !lastUpdated;
-      console.log(`📦 Fetching Fred items${lastUpdated ? ` modified in last 24h (delta)` : ' (full sync)'}`);
-
-      // Fetch items from Fred API (use longer timeout for full syncs)
-      // Persist the responseId before polling so we can resume after a restart
-      const response = await this.apiClient.getItemsAsync(
-        { lastUpdated },
-        isFullSync ? { maxPollTime: 600000 } : { maxPollTime: 300000 },
-        async (responseId) => {
-          await storage.updateFredSyncStatus('items', { pendingResponseId: responseId });
-          console.log(`💾 Persisted Fred items responseId: ${responseId}`);
-        }
-      );
-
-      if (!response.data || !Array.isArray(response.data)) {
-        throw new Error('Invalid response from Fred API');
-      }
-
-      let items = response.data;
-      const syncLabel = isFullSync ? 'full sync' : '24h delta';
-      const receivedCount = items.length;
-      console.log(`📦 [Items] Received ${receivedCount} items from Fred API (${syncLabel})`);
-
-      // Warn if API appears to have capped the response at exactly 5,000 on a full sync
-      if (isFullSync && receivedCount === 5000) {
-        console.warn(`⚠️ [Items] Received exactly 5,000 items on a full sync — the Fred API may be capping results. If LIVE has more items, a server-side page limit may apply.`);
-      }
-
-      if (items.length > 0) {
-        // Field gap warnings — check nested (QAT), flat PascalCase, and flat camelCase (LIVE)
-        const nullSOH = items.filter((i: any) =>
-          (i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stockOnHand ?? i.stock) == null
-        ).length;
-        const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price) == null).length;
-        const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
-        if (nullSOH || nullRetailPrice || nullBarcode) {
-          console.log(`⚠️ [Items] ${nullSOH}/${items.length} missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
-        }
-
-        // Log raw active-status fields for the first 10 items to diagnose is_active issues
-        const activeStatusSample = items.slice(0, 10).map((i: any) => ({
-          itemId: i.itemId || i.ItemId,
-          inActive: i.inActive,
-          Status: i.Status,
-          isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
-        }));
-        console.log(`🔍 [Items] Active-status raw fields (first 10): ${JSON.stringify(activeStatusSample)}`);
-        const allInactive = activeStatusSample.every((i: any) => !i.isActive_resolved);
-        if (allInactive && activeStatusSample.length > 0) {
-          console.warn(`⚠️ [Items] ALL sampled items resolve to isActive=false. inActive values: [${activeStatusSample.map((i: any) => i.inActive).join(', ')}]. Status values: [${activeStatusSample.map((i: any) => i.Status ?? 'undefined').join(', ')}]. This may be a genuine Fred data state (all items marked inactive) or a field-name mismatch.`);
-        }
-
-        // Sample first 3
-        const sample = items.slice(0, 3).map((i: any) => ({
-          ItemId: i.itemId || i.ItemId,
-          Description: i.name || i.Description,
-          SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stock,
-          RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price,
-          barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
-        }));
-        console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
-      }
-
-      if (limit && limit > 0 && items.length > limit) {
-        console.log(`🔒 Limiting sync to first ${limit} items (out of ${items.length})`);
-        items = items.slice(0, limit);
-      }
 
       // Process items in batches to avoid memory issues
       const batchSize = 100;
       let processedCount = 0;
       let skippedNullId = 0;
-      // Track unique itemIds to detect duplicates across batches
+      // Track unique itemIds to detect duplicates across pages/batches
       const seenItemIds = new Set<number>();
       let collapsedDuplicates = 0;
 
-      for (let i = 0; i < items.length; i += batchSize) {
-        const batch = items.slice(i, i + batchSize);
-        
-        // Transform Fred API items to our database format
-        // Fred API uses nested PascalCase (e.g. item.Inventory.SOHQuantity, item.Prices.RetailPrice)
-        // with flat camelCase as fallback for older API format
-        const transformedItems: Partial<FredItem>[] = batch.map((item: any) => {
-          const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
-          return {
-            itemId: item.itemId || item.ItemId,
-            hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
-            code: item.code || item.ItemId,
-            barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
-            sku: item.code || item.ItemId,
-            itemName: item.name || item.Description,
-            description: item.name || item.Description,
-            categoryId: item.categoryId,
-            departmentId: item.departmentId,
-            supplierId: item.primarySupplierId,
+      if (isFullSync) {
+        // Full sync: paginate using lastUpdatedDate cursor until empty response
+        let cursor = '1900-01-01T00:00:00Z';
+        let pageNum = 0;
 
-            retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
-            retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
-            recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
-            costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
-            averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
-            rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
-            salePrice: item.salePrice?.toString(),
-            taxType: item.taxType,
+        console.log(`📦 [Items] Starting full sync with lastUpdatedDate cursor pagination`);
 
-            uom: item.UOM,
-            packSize: item.PackSize?.toString(),
-            brand: item.Extension?.Brand,
-            primaryVendorId: primaryVendor?.Id,
-            primaryVendorName: primaryVendor?.Name,
-            primaryVendorCode: primaryVendor?.Code,
-            // primaryVendorExternalId intentionally omitted — sourced exclusively via supplier-items sync
+        while (true) {
+          pageNum++;
+          console.log(`📦 [Items] Full sync page ${pageNum} — cursor: ${cursor}`);
 
-            stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
-            minimumStock: item.reorderPoint?.toString(),
-            maximumStock: item.restockLevel?.toString(),
-            quantityCommitted: item.quantityCommitted?.toString(),
-            quantityOnOrder: item.quantityOnOrder?.toString(),
+          const response = await this.apiClient.getItemsAsync(
+            { lastUpdated: cursor },
+            { maxPollTime: 600000 },
+            async (responseId) => {
+              await storage.updateFredSyncStatus('items', { pendingResponseId: responseId });
+              console.log(`💾 Persisted Fred items responseId (page ${pageNum}): ${responseId}`);
+            }
+          );
 
-            isActive: item.Status ? item.Status === 'Active' : !item.inActive,
-            doNotOrder: item.doNotOrder || false,
-            managedProduct: item.managedProduct || false,
-            isScript: false,
-            scriptNumber: null,
+          if (!response.data || !Array.isArray(response.data)) {
+            throw new Error(`Invalid response from Fred API on full sync page ${pageNum}`);
+          }
 
-            lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
-            fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
-            fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
-            syncedAt: new Date()
-          };
+          const pageItems = response.data;
+          console.log(`📦 [Items] Page ${pageNum}: received ${pageItems.length} items (cursor was ${cursor})`);
+
+          if (pageItems.length === 0) {
+            console.log(`📦 [Items] Empty page — full sync pagination complete after ${pageNum} page(s)`);
+            break;
+          }
+
+          if (pageItems.length === 5000) {
+            console.warn(`⚠️ [Items] Page ${pageNum} returned exactly 5,000 items — may not be the last page`);
+          }
+
+          if (pageNum === 1 && pageItems.length > 0) {
+            // Diagnostic logging on first page only
+            const nullSOH = pageItems.filter((i: any) =>
+              (i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stockOnHand ?? i.stock) == null
+            ).length;
+            const nullRetailPrice = pageItems.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price) == null).length;
+            const nullBarcode = pageItems.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
+            if (nullSOH || nullRetailPrice || nullBarcode) {
+              console.log(`⚠️ [Items] ${nullSOH}/${pageItems.length} missing SOHQuantity; ${nullRetailPrice}/${pageItems.length} missing RetailPrice; ${nullBarcode}/${pageItems.length} missing barcode`);
+            }
+            const activeStatusSample = pageItems.slice(0, 10).map((i: any) => ({
+              itemId: i.itemId || i.ItemId,
+              inActive: i.inActive,
+              Status: i.Status,
+              isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
+            }));
+            console.log(`🔍 [Items] Active-status raw fields (first 10): ${JSON.stringify(activeStatusSample)}`);
+            const allInactive = activeStatusSample.every((i: any) => !i.isActive_resolved);
+            if (allInactive && activeStatusSample.length > 0) {
+              console.warn(`⚠️ [Items] ALL sampled items resolve to isActive=false. This may be a genuine Fred data state or a field-name mismatch.`);
+            }
+            const sample = pageItems.slice(0, 3).map((i: any) => ({
+              ItemId: i.itemId || i.ItemId,
+              Description: i.name || i.Description,
+              SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stock,
+              RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price,
+              barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
+            }));
+            console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
+          }
+
+          let items = pageItems;
+          if (limit && limit > 0 && (processedCount + items.length) > limit) {
+            const remaining = limit - processedCount;
+            console.log(`🔒 Limiting page to first ${remaining} items (limit=${limit})`);
+            items = items.slice(0, remaining);
+          }
+
+          // Process this page's items
+          for (let i = 0; i < items.length; i += batchSize) {
+            const batch = items.slice(i, i + batchSize);
+            const transformedItems: Partial<FredItem>[] = batch.map((item: any) => {
+              const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+              return {
+                itemId: item.itemId || item.ItemId,
+                hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+                code: item.code || item.ItemId,
+                barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+                sku: item.code || item.ItemId,
+                itemName: item.name || item.Description,
+                description: item.name || item.Description,
+                categoryId: item.categoryId,
+                departmentId: item.departmentId,
+                supplierId: item.primarySupplierId,
+                retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+                retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+                recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+                costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+                averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+                rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+                salePrice: item.salePrice?.toString(),
+                taxType: item.taxType,
+                uom: item.UOM,
+                packSize: item.PackSize?.toString(),
+                brand: item.Extension?.Brand,
+                primaryVendorId: primaryVendor?.Id,
+                primaryVendorName: primaryVendor?.Name,
+                primaryVendorCode: primaryVendor?.Code,
+                stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+                minimumStock: item.reorderPoint?.toString(),
+                maximumStock: item.restockLevel?.toString(),
+                quantityCommitted: item.quantityCommitted?.toString(),
+                quantityOnOrder: item.quantityOnOrder?.toString(),
+                isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+                doNotOrder: item.doNotOrder || false,
+                managedProduct: item.managedProduct || false,
+                isScript: false,
+                scriptNumber: null,
+                lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+                fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+                fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+                syncedAt: new Date()
+              };
+            });
+
+            const validItems = transformedItems.filter((item) => item.itemId != null);
+            skippedNullId += transformedItems.length - validItems.length;
+
+            const uniqueItems = validItems.filter((item) => {
+              const id = item.itemId as number;
+              if (seenItemIds.has(id)) { collapsedDuplicates++; return false; }
+              seenItemIds.add(id);
+              return true;
+            });
+
+            if (uniqueItems.length > 0) {
+              await storage.upsertFredItems(uniqueItems);
+            }
+
+            if (uniqueItems.length > 0) {
+              const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map(it => ({
+                itemId: it.itemId as number,
+                hqId: it.hqId ?? null,
+                barcode: it.barcode ?? null,
+              })));
+              if (resolved > 0) console.log(`🌱 [Seeds] Resolved ${resolved} seeds in this batch`);
+            }
+
+            const upsertedItemIds = new Set(uniqueItems.map((u) => u.itemId as number));
+            for (let j = 0; j < batch.length; j++) {
+              const rawItem = batch[j];
+              const transformed = transformedItems[j];
+              if (!transformed.itemId) continue;
+              if (!upsertedItemIds.has(transformed.itemId as number)) continue;
+              let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+              if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+                barcodes = rawItem.Barcodes
+                  .filter((b: any) => b.Barcode)
+                  .map((b: any, idx: number) => ({
+                    barcode: b.Barcode as string,
+                    barcodeSetupId: b.BarcodeSetupId,
+                    isActive: b.Active !== 'N',
+                    isPrimary: idx === 0
+                  }));
+              } else if (rawItem.barcode) {
+                barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+              }
+              if (barcodes.length > 0) {
+                await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
+              }
+            }
+
+            processedCount += uniqueItems.length;
+            console.log(`✅ [Items] Page ${pageNum} batch ${Math.ceil((i + batchSize) / batchSize)}: total upserted=${processedCount} (skipped null=${skippedNullId} dupes=${collapsedDuplicates})`);
+          }
+
+          // Advance cursor to lastUpdatedDate from this response
+          if (response.lastUpdatedDate) {
+            if (response.lastUpdatedDate === cursor) {
+              console.warn(`⚠️ [Items] lastUpdatedDate did not advance (${cursor}) on page ${pageNum} — stopping to prevent infinite loop`);
+              break;
+            }
+            cursor = response.lastUpdatedDate;
+          } else {
+            console.warn(`⚠️ [Items] No lastUpdatedDate in response on page ${pageNum} — stopping pagination`);
+            break;
+          }
+
+          // If limit reached, stop
+          if (limit && limit > 0 && processedCount >= limit) {
+            console.log(`🔒 [Items] Limit of ${limit} reached — stopping pagination`);
+            break;
+          }
+        }
+
+        const duration = Date.now() - startTime;
+        await storage.updateFredSyncStatus('items', {
+          syncStatus: 'success',
+          lastSuccessfulSync: new Date(),
+          recordCount: processedCount,
+          syncDuration: duration,
+          lastError: null,
+          pendingResponseId: null
         });
 
-        // Filter items with null itemId and count them as skipped
-        const validItems = transformedItems.filter((item) => item.itemId != null);
-        skippedNullId += transformedItems.length - validItems.length;
+        this.lastSyncTime = new Date();
+        console.log(`✅ [Items] Full sync complete: pages=${pageNum} upserted=${processedCount} skipped_null=${skippedNullId} collapsed_dupes=${collapsedDuplicates} — ${duration}ms`);
 
-        // Detect duplicate itemIds (across all batches).
-        // Policy: first-seen-wins — the first occurrence in the API response is kept.
-        // Fred typically returns each itemId once per sync; duplicates are rare data anomalies.
-        const uniqueItems = validItems.filter((item) => {
-          const id = item.itemId as number;
-          if (seenItemIds.has(id)) {
-            collapsedDuplicates++;
-            return false;
+        return { success: true, itemsProcessed: processedCount };
+
+      } else {
+        // Delta sync (24h window or explicit override): single call, no pagination
+        console.log(`📦 Fetching Fred items modified in last 24h (delta)`);
+
+        const response = await this.apiClient.getItemsAsync(
+          { lastUpdated },
+          { maxPollTime: 300000 },
+          async (responseId) => {
+            await storage.updateFredSyncStatus('items', { pendingResponseId: responseId });
+            console.log(`💾 Persisted Fred items responseId: ${responseId}`);
           }
-          seenItemIds.add(id);
-          return true;
+        );
+
+        if (!response.data || !Array.isArray(response.data)) {
+          throw new Error('Invalid response from Fred API');
+        }
+
+        let items = response.data;
+        const receivedCount = items.length;
+        console.log(`📦 [Items] Received ${receivedCount} items from Fred API (delta)`);
+
+        if (items.length > 0) {
+          const nullSOH = items.filter((i: any) =>
+            (i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stockOnHand ?? i.stock) == null
+          ).length;
+          const nullRetailPrice = items.filter((i: any) => (i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price) == null).length;
+          const nullBarcode = items.filter((i: any) => !i.Barcodes?.length && !i.barcode).length;
+          if (nullSOH || nullRetailPrice || nullBarcode) {
+            console.log(`⚠️ [Items] ${nullSOH}/${items.length} missing SOHQuantity; ${nullRetailPrice}/${items.length} missing RetailPrice; ${nullBarcode}/${items.length} missing barcode`);
+          }
+
+          const activeStatusSample = items.slice(0, 10).map((i: any) => ({
+            itemId: i.itemId || i.ItemId,
+            inActive: i.inActive,
+            Status: i.Status,
+            isActive_resolved: i.Status ? i.Status === 'Active' : !i.inActive,
+          }));
+          console.log(`🔍 [Items] Active-status raw fields (first 10): ${JSON.stringify(activeStatusSample)}`);
+          const allInactive = activeStatusSample.every((i: any) => !i.isActive_resolved);
+          if (allInactive && activeStatusSample.length > 0) {
+            console.warn(`⚠️ [Items] ALL sampled items resolve to isActive=false. inActive values: [${activeStatusSample.map((i: any) => i.inActive).join(', ')}]. Status values: [${activeStatusSample.map((i: any) => i.Status ?? 'undefined').join(', ')}]. This may be a genuine Fred data state (all items marked inactive) or a field-name mismatch.`);
+          }
+
+          const sample = items.slice(0, 3).map((i: any) => ({
+            ItemId: i.itemId || i.ItemId,
+            Description: i.name || i.Description,
+            SOHQuantity: i.Inventory?.SOHQuantity ?? i.SOHQuantity ?? i.stock,
+            RetailPrice: i.Prices?.RetailPrice ?? i.RetailPrice ?? i.price,
+            barcode: i.Barcodes?.[0]?.Barcode ?? i.barcode ?? null
+          }));
+          console.log(`📋 [Items] Sample: ${JSON.stringify(sample)}`);
+        }
+
+        if (limit && limit > 0 && items.length > limit) {
+          console.log(`🔒 Limiting sync to first ${limit} items (out of ${items.length})`);
+          items = items.slice(0, limit);
+        }
+        for (let i = 0; i < items.length; i += batchSize) {
+          const batch = items.slice(i, i + batchSize);
+
+          const transformedItems: Partial<FredItem>[] = batch.map((item: any) => {
+            const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+            return {
+              itemId: item.itemId || item.ItemId,
+              hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+              code: item.code || item.ItemId,
+              barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+              sku: item.code || item.ItemId,
+              itemName: item.name || item.Description,
+              description: item.name || item.Description,
+              categoryId: item.categoryId,
+              departmentId: item.departmentId,
+              supplierId: item.primarySupplierId,
+              retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+              retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+              recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+              averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+              rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              salePrice: item.salePrice?.toString(),
+              taxType: item.taxType,
+              uom: item.UOM,
+              packSize: item.PackSize?.toString(),
+              brand: item.Extension?.Brand,
+              primaryVendorId: primaryVendor?.Id,
+              primaryVendorName: primaryVendor?.Name,
+              primaryVendorCode: primaryVendor?.Code,
+              stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+              minimumStock: item.reorderPoint?.toString(),
+              maximumStock: item.restockLevel?.toString(),
+              quantityCommitted: item.quantityCommitted?.toString(),
+              quantityOnOrder: item.quantityOnOrder?.toString(),
+              isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+              doNotOrder: item.doNotOrder || false,
+              managedProduct: item.managedProduct || false,
+              isScript: false,
+              scriptNumber: null,
+              lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+              fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+              fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+              syncedAt: new Date()
+            };
+          });
+
+          const validItems = transformedItems.filter((item) => item.itemId != null);
+          skippedNullId += transformedItems.length - validItems.length;
+
+          const uniqueItems = validItems.filter((item) => {
+            const id = item.itemId as number;
+            if (seenItemIds.has(id)) { collapsedDuplicates++; return false; }
+            seenItemIds.add(id);
+            return true;
+          });
+
+          if (uniqueItems.length > 0) {
+            await storage.upsertFredItems(uniqueItems);
+          }
+
+          if (uniqueItems.length > 0) {
+            const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map(it => ({
+              itemId: it.itemId as number,
+              hqId: it.hqId ?? null,
+              barcode: it.barcode ?? null,
+            })));
+            if (resolved > 0) console.log(`🌱 [Seeds] Resolved ${resolved} seeds in this batch`);
+          }
+
+          const upsertedItemIds = new Set(uniqueItems.map((u) => u.itemId as number));
+          for (let j = 0; j < batch.length; j++) {
+            const rawItem = batch[j];
+            const transformed = transformedItems[j];
+            if (!transformed.itemId) continue;
+            if (!upsertedItemIds.has(transformed.itemId as number)) continue;
+            let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+            if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+              barcodes = rawItem.Barcodes
+                .filter((b: any) => b.Barcode)
+                .map((b: any, idx: number) => ({
+                  barcode: b.Barcode as string,
+                  barcodeSetupId: b.BarcodeSetupId,
+                  isActive: b.Active !== 'N',
+                  isPrimary: idx === 0
+                }));
+            } else if (rawItem.barcode) {
+              barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+            }
+            if (barcodes.length > 0) {
+              await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
+            }
+          }
+
+          processedCount += uniqueItems.length;
+          console.log(`✅ [Items] Batch ${Math.ceil((i + batchSize) / batchSize)}: upserted ${processedCount}/${items.length} (skipped null=${skippedNullId} dupes=${collapsedDuplicates})`);
+        }
+
+        const duration = Date.now() - startTime;
+        await storage.updateFredSyncStatus('items', {
+          syncStatus: 'success',
+          lastSuccessfulSync: new Date(),
+          recordCount: processedCount,
+          syncDuration: duration,
+          lastError: null,
+          pendingResponseId: null
         });
 
-        // Upsert items to database (only valid, unique items)
-        if (uniqueItems.length > 0) {
-          await storage.upsertFredItems(uniqueItems);
-        }
+        this.lastSyncTime = new Date();
+        console.log(`✅ [Items] Delta sync complete: received=${receivedCount} upserted=${processedCount} skipped_null=${skippedNullId} collapsed_dupes=${collapsedDuplicates} — ${duration}ms`);
 
-        // Seed reconciliation: match newly synced items back to unresolved fred_item_seeds
-        if (uniqueItems.length > 0) {
-          const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map(i => ({
-            itemId: i.itemId as number,
-            hqId: i.hqId ?? null,
-            barcode: i.barcode ?? null,
-          })));
-          if (resolved > 0) {
-            console.log(`🌱 [Seeds] Resolved ${resolved} seeds in this batch`);
-          }
-        }
-
-        // Build a set of itemIds that were upserted in this batch (for barcode processing)
-        const upsertedItemIds = new Set(uniqueItems.map((u) => u.itemId as number));
-
-        // Persist all barcodes for each item into fred_item_barcodes
-        // Supports both nested Barcodes array (new API) and flat barcode string (old API)
-        for (let j = 0; j < batch.length; j++) {
-          const rawItem = batch[j];
-          const transformed = transformedItems[j];
-          if (!transformed.itemId) continue;
-          if (!upsertedItemIds.has(transformed.itemId as number)) continue; // skip duplicates/nulls
-          let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
-          if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
-            barcodes = rawItem.Barcodes
-              .filter((b: any) => b.Barcode)
-              .map((b: any, idx: number) => ({
-                barcode: b.Barcode as string,
-                barcodeSetupId: b.BarcodeSetupId,
-                isActive: b.Active !== 'N',
-                isPrimary: idx === 0
-              }));
-          } else if (rawItem.barcode) {
-            barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
-          }
-          if (barcodes.length > 0) {
-            await storage.upsertFredItemBarcodes(transformed.itemId as number, barcodes);
-          }
-        }
-
-        processedCount += uniqueItems.length;
-
-        console.log(`✅ [Items] Batch ${Math.ceil((i + batchSize) / batchSize)}: upserted ${processedCount}/${items.length} (skipped null=${skippedNullId} dupes=${collapsedDuplicates})`);
-      }
-
-      // Update sync status — clear the pending responseId on success
-      const duration = Date.now() - startTime;
-      await storage.updateFredSyncStatus('items', {
-        syncStatus: 'success',
-        lastSuccessfulSync: new Date(),
-        recordCount: processedCount,
-        syncDuration: duration,
-        lastError: null,
-        pendingResponseId: null
-      });
-
-      this.lastSyncTime = new Date();
-      console.log(`✅ [Items] Sync complete: received=${receivedCount} upserted=${processedCount} skipped_null=${skippedNullId} collapsed_dupes=${collapsedDuplicates} — ${duration}ms`);
-
-      return { 
-        success: true, 
-        itemsProcessed: processedCount 
-      };
+        return { success: true, itemsProcessed: processedCount };
+      } // end else (delta)
 
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
@@ -470,12 +639,9 @@ export class FredItemSyncService {
 
   /**
    * Seed-driven full catalogue sync.
-   * 1. Runs an initial full sync call (no date filter).
-   * 2. Reconciles seeds against the results.
-   * 3. Queries which seeds are still unresolved and what quarterly date windows their fredModifiedDate falls into.
-   * 4. Calls getItemsAsync({ lastUpdated: windowStart }) for each distinct window that has unresolved seeds.
-   * 5. Reconciles after each call.
-   * 6. Stops when all seeds are resolved or MAX_CALLS is reached.
+   * Uses the lastUpdatedDate cursor pattern: starts at '1900-01-01T00:00:00Z', pages through
+   * all items in batches of up to 5,000, reconciling seeds after each batch.
+   * Stops when the response is empty, all seeds are resolved, or MAX_CALLS is reached.
    */
   async syncItemsFromSeeds(): Promise<{
     success: boolean;
@@ -505,60 +671,45 @@ export class FredItemSyncService {
 
       await storage.updateFredSyncStatus('items', { syncStatus: 'syncing', lastSyncedAt: new Date() });
 
-      // --- Step 1: initial full sync call ---
-      // Temporarily release isRunning so syncItems() can acquire it
-      this.isRunning = false;
-      console.log(`🌱 [SeedSync] Starting initial full sync call (call 1/${MAX_CALLS})`);
-      const initialResult = await this.syncItems(true);
-      // Re-acquire after syncItems releases it in its finally block
-      this.isRunning = true;
-      callsMade++;
-      totalProcessed += initialResult.itemsProcessed;
-      if (!initialResult.success) {
-        throw new Error(initialResult.error || 'Initial full sync failed');
-      }
-
-      // --- Step 2: check remaining unresolved seeds ---
+      // lastUpdatedDate cursor loop: start from epoch, page through all items
+      let cursor = '1900-01-01T00:00:00Z';
       let stats = await storage.getFredItemSeedStats();
       seedsResolved = stats.resolved;
-      console.log(`🌱 [SeedSync] After initial call: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+      const batchSize = 100;
+      const seenItemIds = new Set<number>();
 
-      // --- Steps 3-6: targeted window calls ---
-      // Snapshot all unresolved windows upfront and iterate through them in order.
-      // After each call we re-check whether seeds remain unresolved before moving on.
-      const pendingWindows = await storage.getUnresolvedSeedDateWindows();
-      if (pendingWindows.length === 0 && stats.unresolved > 0) {
-        console.log(`🌱 [SeedSync] No date windows found for remaining unresolved seeds (may have null fredModifiedDate)`);
-      }
-      let windowIdx = 0;
-      while (stats.unresolved > 0 && callsMade < MAX_CALLS && windowIdx < pendingWindows.length) {
-        const win = pendingWindows[windowIdx];
-        windowIdx++;
-        // Normalize windowStart to ISO8601 (date_trunc returns a timestamp string like "2024-01-01 00:00:00")
-        const windowStartIso = new Date(win.windowStart).toISOString();
+      console.log(`🌱 [SeedSync] Starting cursor pagination (${stats.unresolved} seeds unresolved)`);
+
+      while (callsMade < MAX_CALLS) {
         callsMade++;
-        console.log(`🌱 [SeedSync] Call ${callsMade}/${MAX_CALLS}: fetching items modified since ${windowStartIso} (${win.count} seeds in this window)`);
+        console.log(`🌱 [SeedSync] Call ${callsMade}/${MAX_CALLS} — cursor: ${cursor}`);
 
         const response = await this.apiClient.getItemsAsync(
-          { lastUpdated: windowStartIso },
+          { lastUpdated: cursor },
           { maxPollTime: 600000 }
         );
 
         if (!response.data || !Array.isArray(response.data)) {
-          console.warn(`⚠️ [SeedSync] Invalid response for window ${windowStartIso}, skipping`);
+          console.warn(`⚠️ [SeedSync] Invalid response on call ${callsMade}, stopping`);
           break;
         }
 
-        const items = response.data;
-        console.log(`📦 [SeedSync] Received ${items.length} items for window starting ${windowStartIso}`);
+        const pageItems = response.data;
+        console.log(`📦 [SeedSync] Call ${callsMade}: received ${pageItems.length} items`);
 
-        // Process items (same transform/upsert logic as syncItems)
-        const batchSize = 100;
-        const seenItemIds = new Set<number>();
+        if (pageItems.length === 0) {
+          console.log(`📦 [SeedSync] Empty response — pagination complete after ${callsMade} call(s)`);
+          break;
+        }
+
+        if (pageItems.length === 5000) {
+          console.warn(`⚠️ [SeedSync] Call ${callsMade} returned exactly 5,000 items — may not be the last page`);
+        }
+
         let batchProcessed = 0;
 
-        for (let i = 0; i < items.length; i += batchSize) {
-          const batch = items.slice(i, i + batchSize);
+        for (let i = 0; i < pageItems.length; i += batchSize) {
+          const batch = pageItems.slice(i, i + batchSize);
           const transformedItems: any[] = batch.map((item: any) => {
             const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
             return {
@@ -613,11 +764,11 @@ export class FredItemSyncService {
           if (uniqueItems.length > 0) {
             await storage.upsertFredItems(uniqueItems);
 
-            // Upsert barcodes
+            const upsertedItemIds = new Set(uniqueItems.map((u: any) => u.itemId as number));
             for (let j = 0; j < batch.length; j++) {
               const rawItem = batch[j];
               const transformed = transformedItems[j];
-              if (!transformed.itemId || !seenItemIds.has(transformed.itemId)) continue;
+              if (!transformed.itemId || !upsertedItemIds.has(transformed.itemId)) continue;
               let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
               if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
                 barcodes = rawItem.Barcodes
@@ -636,14 +787,13 @@ export class FredItemSyncService {
               }
             }
 
-            // Reconcile seeds
             const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map((i: any) => ({
               itemId: i.itemId as number,
               hqId: i.hqId ?? null,
               barcode: i.barcode ?? null,
             })));
             if (resolved > 0) {
-              console.log(`🌱 [SeedSync] Resolved ${resolved} seeds from window ${windowStartIso}`);
+              console.log(`🌱 [SeedSync] Resolved ${resolved} seeds on call ${callsMade}`);
             }
           }
 
@@ -652,15 +802,32 @@ export class FredItemSyncService {
 
         totalProcessed += batchProcessed;
 
-        // Re-check stats after this window
+        // Re-check seed stats
         stats = await storage.getFredItemSeedStats();
         seedsResolved = stats.resolved;
-        console.log(`🌱 [SeedSync] After call ${callsMade}: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+        console.log(`🌱 [SeedSync] After call ${callsMade}: ${stats.resolved} resolved, ${stats.unresolved} unresolved — page items=${pageItems.length}`);
+
+        if (stats.unresolved === 0) {
+          console.log(`✅ [SeedSync] All seeds resolved after ${callsMade} call(s)`);
+          break;
+        }
+
+        // Advance cursor
+        if (response.lastUpdatedDate) {
+          if (response.lastUpdatedDate === cursor) {
+            console.warn(`⚠️ [SeedSync] lastUpdatedDate did not advance (${cursor}) on call ${callsMade} — stopping to prevent infinite loop`);
+            break;
+          }
+          cursor = response.lastUpdatedDate;
+        } else {
+          console.warn(`⚠️ [SeedSync] No lastUpdatedDate in response on call ${callsMade} — stopping pagination`);
+          break;
+        }
       }
 
-      if (stats.unresolved === 0) {
-        console.log(`✅ [SeedSync] All seeds resolved after ${callsMade} API calls`);
-      } else {
+      if (callsMade >= MAX_CALLS && stats.unresolved > 0) {
+        console.warn(`⚠️ [SeedSync] Reached max calls (${MAX_CALLS}) — ${stats.unresolved} seeds still unresolved`);
+      } else if (stats.unresolved > 0) {
         console.log(`⚠️ [SeedSync] Stopped after ${callsMade} calls — ${stats.unresolved} seeds still unresolved`);
       }
 
