@@ -1177,6 +1177,31 @@ router.post('/admin/fred/manual-review/:id', requirePermission('admin:manage_int
           syncError: errorMsg
         });
       }
+    } else if (action === 'reset') {
+      const allItems = await storage.getFredManualReviewQueue();
+      const reviewItem = allItems.find((i: any) => i.id === Number(id));
+      if (!reviewItem) {
+        return res.status(404).json({ error: 'Review item not found' });
+      }
+      await storage.updateFredManualReviewItem(Number(id), {
+        reviewStatus: 'dismissed',
+        resolvedBy: null as any,
+        resolvedAt: null as any,
+      });
+      if (reviewItem.bigcommerceOrderId) {
+        const allLogs = await storage.getFredOrderSyncLogs(500);
+        const staleLogs = allLogs.filter(
+          (l: any) => l.bigcommerceOrderId === reviewItem.bigcommerceOrderId &&
+            l.syncStatus === 'manual_review'
+        );
+        for (const log of staleLogs) {
+          await storage.updateFredOrderSyncLog(log.id, {
+            syncStatus: 'pending',
+            errorMessage: 'Reset to pending from manual review queue'
+          });
+        }
+      }
+      return res.json({ success: true });
     } else {
       return res.status(400).json({ error: 'Invalid action' });
     }

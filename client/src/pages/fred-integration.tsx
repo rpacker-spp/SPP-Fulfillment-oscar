@@ -2785,7 +2785,7 @@ export default function FredIntegration() {
                             </p>
                           </div>
                           
-                          <div className="flex gap-2">
+                          <div className="hidden sm:flex gap-2">
                             <Button
                               size="sm"
                               variant="outline"
@@ -2806,6 +2806,39 @@ export default function FredIntegration() {
                             >
                               Skip Order
                             </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "reset" })}
+                              disabled={resolveReviewMutation.isPending}
+                            >
+                              <RotateCcw className="w-3 h-3 mr-1" />
+                              Reset
+                            </Button>
+                          </div>
+
+                          <div className="sm:hidden">
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button size="sm" variant="outline" className="h-8 w-8 p-0">
+                                  <MoreVertical className="w-4 h-4" />
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" })} disabled={resolveReviewMutation.isPending}>
+                                  <RefreshCw className="w-4 h-4 mr-2" />
+                                  Sync Now
+                                </DropdownMenuItem>
+                                <DropdownMenuItem onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "skip" })} className="text-destructive focus:text-destructive">
+                                  Skip Order
+                                </DropdownMenuItem>
+                                <DropdownMenuSeparator />
+                                <DropdownMenuItem onClick={() => resolveReviewMutation.mutate({ id: item.id, action: "reset" })} disabled={resolveReviewMutation.isPending}>
+                                  <RotateCcw className="w-4 h-4 mr-2" />
+                                  Reset (remove from queue)
+                                </DropdownMenuItem>
+                              </DropdownMenuContent>
+                            </DropdownMenu>
                           </div>
                         </div>
                         
@@ -4430,6 +4463,25 @@ function FredSyncLogs() {
     }
   });
 
+  const { data: manualReviewQueueData } = useQuery({
+    queryKey: ["/api/admin/fred/manual-review"],
+  });
+
+  const resetFromLogMutation = useMutation({
+    mutationFn: async (reviewItemId: number) => {
+      const response = await apiRequest("POST", `/api/admin/fred/manual-review/${reviewItemId}`, { action: "reset" });
+      return response.json();
+    },
+    onSuccess: () => {
+      toast({ title: "Order reset to pending sync queue" });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/order-sync-logs"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/admin/fred/manual-review"] });
+    },
+    onError: (error: Error) => {
+      toast({ title: "Reset Failed", description: error.message, variant: "destructive" });
+    }
+  });
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "success":
@@ -4478,25 +4530,25 @@ function FredSyncLogs() {
   return (
     <Card>
       <CardHeader>
-        <div className="flex justify-between items-center">
+        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2">
           <div>
             <CardTitle>Fred Sync Logs</CardTitle>
             <CardDescription>
               View order sync attempts and status
             </CardDescription>
           </div>
-          <div className="flex gap-2">
+          <div className="flex flex-col sm:flex-row gap-2">
             <div className="relative">
               <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
               <Input
                 placeholder="Search order # or transaction..."
                 value={logSearch}
                 onChange={e => setLogSearch(e.target.value)}
-                className="pl-8 w-[220px]"
+                className="pl-8 w-full sm:w-[220px]"
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-[180px]">
+              <SelectTrigger className="w-full sm:w-[180px]">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
@@ -4541,13 +4593,13 @@ function FredSyncLogs() {
                           <h4 className="font-medium text-foreground">Order #{log.bigcommerceOrderId}</h4>
                         </div>
                         {log.fredTransactionNumber && (
-                          <p className="text-sm text-muted-foreground mt-0.5">
+                          <p className="hidden sm:block text-sm text-muted-foreground mt-0.5">
                             Transaction: <span className="font-mono">{log.fredTransactionNumber}</span>
                           </p>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-6">
+                    <div className="hidden sm:flex items-center gap-6">
                       <div className="text-right flex flex-col">
                         <span className="text-sm font-medium text-foreground">{formatHumanTime(log.createdAt)}</span>
                         <span className="text-xs text-muted-foreground">{formatRelativeTime(log.createdAt)}</span>
@@ -4578,6 +4630,55 @@ function FredSyncLogs() {
                           </Button>
                         )}
                       </div>
+                    </div>
+                    <div className="sm:hidden">
+                      {(log.syncStatus === "failed" || log.syncStatus === "manual_review" || log.syncStatus === "skipped") && (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="h-8 w-8 p-0"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </Button>
+                          </DropdownMenuTrigger>
+                          <DropdownMenuContent align="end">
+                            {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
+                              <DropdownMenuItem
+                                onClick={(e) => { e.stopPropagation(); retrySyncMutation.mutate(log.bigcommerceOrderId); }}
+                                disabled={retrySyncMutation.isPending}
+                              >
+                                <RefreshCw className="w-4 h-4 mr-2" />
+                                Retry Sync
+                              </DropdownMenuItem>
+                            )}
+                            {log.syncStatus === "manual_review" && (() => {
+                              const reviewItem = (manualReviewQueueData as any[])?.find((r: any) => r.bigcommerceOrderId === log.bigcommerceOrderId);
+                              return reviewItem ? (
+                                <DropdownMenuItem
+                                  onClick={(e) => { e.stopPropagation(); resetFromLogMutation.mutate(reviewItem.id); }}
+                                  disabled={resetFromLogMutation.isPending}
+                                >
+                                  <RotateCcw className="w-4 h-4 mr-2" />
+                                  Reset (remove from queue)
+                                </DropdownMenuItem>
+                              ) : null;
+                            })()}
+                            {(log.syncStatus === "failed" || log.syncStatus === "skipped") && (
+                              <DropdownMenuItem
+                                onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(log.id); }}
+                                className="text-destructive focus:text-destructive"
+                                disabled={deleteSyncLogMutation.isPending}
+                              >
+                                <Trash2 className="w-4 h-4 mr-2" />
+                                Delete
+                              </DropdownMenuItem>
+                            )}
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      )}
                     </div>
                   </div>
                 </AccordionTrigger>
