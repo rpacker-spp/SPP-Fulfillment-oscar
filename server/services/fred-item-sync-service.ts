@@ -638,6 +638,408 @@ export class FredItemSyncService {
   }
 
   /**
+   * Resume a seed-driven sync that was interrupted by a server restart.
+   * Called at startup when fred_sync_status.items has a pending_response_id or current_cursor set.
+   *
+   * Strategy:
+   * 1. If pending_response_id is set, attempt to poll for that response.
+   *    - On success: process the page, then continue the cursor loop from the next cursor.
+   *    - On failure (expired/timeout): fall through to step 2.
+   * 2. If current_cursor is set (or step 1 failed), restart the cursor loop from current_cursor.
+   *    - This avoids re-processing already-completed pages.
+   * 3. If neither is set, this method is a no-op (no resume needed).
+   */
+  async resumeFromSavedState(): Promise<void> {
+    await this.initialize();
+    if (!this.apiClient) return;
+
+    if (this.isRunning) {
+      console.log('⚠️ [SeedSync/Resume] Fred item sync already running, skipping resumeFromSavedState');
+      return;
+    }
+
+    const syncStatus = await storage.getFredSyncStatus('items');
+    if (!syncStatus) return;
+
+    // Only resume if the sync was actively in progress when the server restarted
+    if (syncStatus.syncStatus !== 'syncing') return;
+
+    const responseId = syncStatus.pendingResponseId;
+    const savedCursor: string | null = syncStatus.currentCursor ?? null;
+
+    // Nothing to resume — this sync wasn't a seed-sync or is already done
+    if (!responseId && !savedCursor) return;
+
+    console.log(`🔄 [SeedSync/Resume] Detected interrupted seed sync — responseId=${responseId ?? 'none'}, cursor=${savedCursor ?? 'none'}`);
+
+    this.isRunning = true;
+    const startTime = Date.now();
+
+    await storage.updateFredSyncStatus('items', { syncStatus: 'syncing' });
+
+    try {
+      const MAX_CALLS = 10;
+      const batchSize = 100;
+      const seenItemIds = new Set<number>();
+      let totalProcessed = 0;
+      let callsMade = 0;
+      let stats = await storage.getFredItemSeedStats();
+
+      // Determine starting cursor: use saved cursor or fall back to epoch
+      let cursor: string = savedCursor || '1900-01-01T00:00:00Z';
+
+      // Step 1: If there's a pending responseId, try to resume polling it
+      if (responseId) {
+        console.log(`🔄 [SeedSync/Resume] Attempting to resume polling for responseId: ${responseId}`);
+        try {
+          const response = await this.apiClient.pollForResponseById(
+            responseId,
+            '/fred-office/items-async',
+            { maxPollTime: 600000 }
+          );
+
+          if (response.data && Array.isArray(response.data) && response.data.length > 0) {
+            const pageItems = response.data;
+            console.log(`📦 [SeedSync/Resume] Resumed page: received ${pageItems.length} items`);
+
+            for (let i = 0; i < pageItems.length; i += batchSize) {
+              const batch = pageItems.slice(i, i + batchSize);
+              const transformedItems: any[] = batch.map((item: any) => {
+                const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+                return {
+                  itemId: item.itemId || item.ItemId,
+                  hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+                  code: item.code || item.ItemId,
+                  barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+                  sku: item.code || item.ItemId,
+                  itemName: item.name || item.Description,
+                  description: item.name || item.Description,
+                  categoryId: item.categoryId,
+                  departmentId: item.departmentId,
+                  supplierId: item.primarySupplierId,
+                  retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+                  retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+                  recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+                  costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+                  averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+                  rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+                  salePrice: item.salePrice?.toString(),
+                  taxType: item.taxType,
+                  uom: item.UOM,
+                  packSize: item.PackSize?.toString(),
+                  brand: item.Extension?.Brand,
+                  primaryVendorId: primaryVendor?.Id,
+                  primaryVendorName: primaryVendor?.Name,
+                  primaryVendorCode: primaryVendor?.Code,
+                  stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+                  minimumStock: item.reorderPoint?.toString(),
+                  maximumStock: item.restockLevel?.toString(),
+                  quantityCommitted: item.quantityCommitted?.toString(),
+                  quantityOnOrder: item.quantityOnOrder?.toString(),
+                  isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+                  doNotOrder: item.doNotOrder || false,
+                  managedProduct: item.managedProduct || false,
+                  isScript: false,
+                  scriptNumber: null,
+                  lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+                  fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+                  fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+                  syncedAt: new Date()
+                };
+              });
+
+              const validItems = transformedItems.filter(item => item.itemId != null);
+              const uniqueItems = validItems.filter(item => {
+                if (seenItemIds.has(item.itemId)) return false;
+                seenItemIds.add(item.itemId);
+                return true;
+              });
+
+              if (uniqueItems.length > 0) {
+                await storage.upsertFredItems(uniqueItems);
+
+                const upsertedItemIds = new Set(uniqueItems.map((u: any) => u.itemId as number));
+                for (let j = 0; j < batch.length; j++) {
+                  const rawItem = batch[j];
+                  const transformed = transformedItems[j];
+                  if (!transformed.itemId || !upsertedItemIds.has(transformed.itemId)) continue;
+                  let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+                  if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+                    barcodes = rawItem.Barcodes
+                      .filter((b: any) => b.Barcode)
+                      .map((b: any, idx: number) => ({
+                        barcode: b.Barcode as string,
+                        barcodeSetupId: b.BarcodeSetupId,
+                        isActive: b.Active !== 'N',
+                        isPrimary: idx === 0
+                      }));
+                  } else if (rawItem.barcode) {
+                    barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+                  }
+                  if (barcodes.length > 0) {
+                    await storage.upsertFredItemBarcodes(transformed.itemId, barcodes);
+                  }
+                }
+
+                const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map((i: any) => ({
+                  itemId: i.itemId as number,
+                  hqId: i.hqId ?? null,
+                  barcode: i.barcode ?? null,
+                })));
+                if (resolved > 0) {
+                  console.log(`🌱 [SeedSync/Resume] Resolved ${resolved} seeds from resumed page`);
+                }
+              }
+              totalProcessed += uniqueItems.length;
+            }
+
+            // Advance cursor from the resumed page
+            if (response.lastUpdatedDate && response.lastUpdatedDate !== cursor) {
+              const nextCursor = response.lastUpdatedDate;
+              await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
+              cursor = nextCursor;
+            } else {
+              await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+            }
+
+            stats = await storage.getFredItemSeedStats();
+            console.log(`🌱 [SeedSync/Resume] After resumed page: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+
+            if (stats.unresolved === 0) {
+              console.log(`✅ [SeedSync/Resume] All seeds resolved after resumed page`);
+              await storage.updateFredSyncStatus('items', {
+                syncStatus: 'success',
+                lastSuccessfulSync: new Date(),
+                recordCount: totalProcessed,
+                syncDuration: Date.now() - startTime,
+                lastError: null,
+                pendingResponseId: null,
+                currentCursor: null
+              });
+              return;
+            }
+          } else {
+            // Empty page — clear responseId and continue cursor loop
+            await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+            console.log(`📦 [SeedSync/Resume] Resumed page was empty — continuing cursor loop`);
+          }
+        } catch (pollError) {
+          const pollMsg = pollError instanceof Error ? pollError.message : String(pollError);
+          console.warn(`⚠️ [SeedSync/Resume] Polling failed (responseId may have expired): ${pollMsg}`);
+          // Clear the stale responseId and fall through to cursor-based restart
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+          console.log(`🔄 [SeedSync/Resume] Falling back to cursor restart from: ${cursor}`);
+        }
+      }
+
+      // Step 2: Continue cursor loop from current cursor (either resumed from above or from savedCursor)
+      console.log(`🔄 [SeedSync/Resume] Continuing cursor loop from: ${cursor}`);
+
+      // Track whether the loop exited cleanly (pagination complete / all seeds resolved)
+      // or abruptly (invalid response, stuck cursor, no lastUpdatedDate, max calls hit).
+      let loopExitedCleanly = false;
+      let loopStopReason = '';
+
+      while (callsMade < MAX_CALLS) {
+        callsMade++;
+        console.log(`🌱 [SeedSync/Resume] Call ${callsMade}/${MAX_CALLS} — cursor: ${cursor}`);
+
+        // Persist cursor before the async call
+        await storage.updateFredSyncStatus('items', { currentCursor: cursor });
+
+        const response = await this.apiClient.getItemsAsync(
+          { lastUpdated: cursor },
+          { maxPollTime: 600000 },
+          async (newResponseId) => {
+            await storage.updateFredSyncStatus('items', { pendingResponseId: newResponseId });
+            console.log(`💾 [SeedSync/Resume] Persisted responseId for call ${callsMade}: ${newResponseId}`);
+          }
+        );
+
+        if (!response.data || !Array.isArray(response.data)) {
+          loopStopReason = `invalid response on call ${callsMade}`;
+          console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason}, stopping`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+          break;
+        }
+
+        const pageItems = response.data;
+        console.log(`📦 [SeedSync/Resume] Call ${callsMade}: received ${pageItems.length} items`);
+
+        if (pageItems.length === 0) {
+          console.log(`📦 [SeedSync/Resume] Empty response — pagination complete`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+          loopExitedCleanly = true;
+          break;
+        }
+
+        let batchProcessed = 0;
+
+        for (let i = 0; i < pageItems.length; i += batchSize) {
+          const batch = pageItems.slice(i, i + batchSize);
+          const transformedItems: any[] = batch.map((item: any) => {
+            const primaryVendor = item.Vendors?.find((v: any) => v.IsPrimaryVendor) || item.Vendors?.[0];
+            return {
+              itemId: item.itemId || item.ItemId,
+              hqId: item.appCatHqId ?? (item.APPCatItemId ? parseInt(item.APPCatItemId) : undefined),
+              code: item.code || item.ItemId,
+              barcode: item.Barcodes?.[0]?.Barcode ?? item.barcode,
+              sku: item.code || item.ItemId,
+              itemName: item.name || item.Description,
+              description: item.name || item.Description,
+              categoryId: item.categoryId,
+              departmentId: item.departmentId,
+              supplierId: item.primarySupplierId,
+              retailPrice: (item.Prices?.RetailPrice ?? item.RetailPrice ?? item.price)?.toString(),
+              retailPriceExGst: (item.Prices?.RetailPriceExGST ?? item.RetailPriceExGST)?.toString(),
+              recommendedRetailPrice: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              costPrice: (item.Prices?.Cost ?? item.CostPrice ?? item.cost)?.toString(),
+              averageCost: (item.Prices?.AverageCost ?? item.AverageCostPrice)?.toString(),
+              rrp: (item.Prices?.RecommendedRetailPrice ?? item.RecommendedRetailPrice ?? item.rrp)?.toString(),
+              salePrice: item.salePrice?.toString(),
+              taxType: item.taxType,
+              uom: item.UOM,
+              packSize: item.PackSize?.toString(),
+              brand: item.Extension?.Brand,
+              primaryVendorId: primaryVendor?.Id,
+              primaryVendorName: primaryVendor?.Name,
+              primaryVendorCode: primaryVendor?.Code,
+              stockOnHand: (item.Inventory?.SOHQuantity ?? item.SOHQuantity ?? item.stock)?.toString() || "0",
+              minimumStock: item.reorderPoint?.toString(),
+              maximumStock: item.restockLevel?.toString(),
+              quantityCommitted: item.quantityCommitted?.toString(),
+              quantityOnOrder: item.quantityOnOrder?.toString(),
+              isActive: item.Status ? item.Status === 'Active' : !item.inActive,
+              doNotOrder: item.doNotOrder || false,
+              managedProduct: item.managedProduct || false,
+              isScript: false,
+              scriptNumber: null,
+              lastReceived: item.lastReceived && item.lastReceived !== "1800-01-01T00:00:00" ? new Date(item.lastReceived) : undefined,
+              fredCreatedDate: (item.createdDate || item.CreatedDateTime) ? new Date(item.createdDate || item.CreatedDateTime) : undefined,
+              fredModifiedDate: (item.modifiedDate || item.ModifiedDateTime) ? new Date(item.modifiedDate || item.ModifiedDateTime) : undefined,
+              syncedAt: new Date()
+            };
+          });
+
+          const validItems = transformedItems.filter(item => item.itemId != null);
+          const uniqueItems = validItems.filter(item => {
+            if (seenItemIds.has(item.itemId)) return false;
+            seenItemIds.add(item.itemId);
+            return true;
+          });
+
+          if (uniqueItems.length > 0) {
+            await storage.upsertFredItems(uniqueItems);
+
+            const upsertedItemIds = new Set(uniqueItems.map((u: any) => u.itemId as number));
+            for (let j = 0; j < batch.length; j++) {
+              const rawItem = batch[j];
+              const transformed = transformedItems[j];
+              if (!transformed.itemId || !upsertedItemIds.has(transformed.itemId)) continue;
+              let barcodes: Array<{ barcode: string; barcodeSetupId?: number; isActive: boolean; isPrimary: boolean }> = [];
+              if (rawItem.Barcodes && Array.isArray(rawItem.Barcodes)) {
+                barcodes = rawItem.Barcodes
+                  .filter((b: any) => b.Barcode)
+                  .map((b: any, idx: number) => ({
+                    barcode: b.Barcode as string,
+                    barcodeSetupId: b.BarcodeSetupId,
+                    isActive: b.Active !== 'N',
+                    isPrimary: idx === 0
+                  }));
+              } else if (rawItem.barcode) {
+                barcodes = [{ barcode: rawItem.barcode as string, isActive: true, isPrimary: true }];
+              }
+              if (barcodes.length > 0) {
+                await storage.upsertFredItemBarcodes(transformed.itemId, barcodes);
+              }
+            }
+
+            const resolved = await storage.reconcileFredItemSeeds(uniqueItems.map((i: any) => ({
+              itemId: i.itemId as number,
+              hqId: i.hqId ?? null,
+              barcode: i.barcode ?? null,
+            })));
+            if (resolved > 0) {
+              console.log(`🌱 [SeedSync/Resume] Resolved ${resolved} seeds on call ${callsMade}`);
+            }
+          }
+          batchProcessed += uniqueItems.length;
+        }
+
+        totalProcessed += batchProcessed;
+        stats = await storage.getFredItemSeedStats();
+        console.log(`🌱 [SeedSync/Resume] After call ${callsMade}: ${stats.resolved} resolved, ${stats.unresolved} unresolved`);
+
+        if (stats.unresolved === 0) {
+          console.log(`✅ [SeedSync/Resume] All seeds resolved`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+          loopExitedCleanly = true;
+          break;
+        }
+
+        if (response.lastUpdatedDate) {
+          if (response.lastUpdatedDate === cursor) {
+            loopStopReason = `lastUpdatedDate did not advance (${cursor})`;
+            console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason} — stopping`);
+            await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+            break;
+          }
+          const nextCursor = response.lastUpdatedDate;
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
+          cursor = nextCursor;
+        } else {
+          loopStopReason = 'no lastUpdatedDate in response';
+          console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason} — stopping`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
+          break;
+        }
+      }
+
+      if (callsMade >= MAX_CALLS && !loopExitedCleanly) {
+        loopStopReason = `reached max calls (${MAX_CALLS})`;
+        console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason}`);
+      }
+
+      const duration = Date.now() - startTime;
+      if (loopExitedCleanly) {
+        await storage.updateFredSyncStatus('items', {
+          syncStatus: 'success',
+          lastSuccessfulSync: new Date(),
+          recordCount: totalProcessed,
+          syncDuration: duration,
+          lastError: null,
+          pendingResponseId: null,
+          currentCursor: null
+        });
+        console.log(`✅ [SeedSync/Resume] Completed successfully: processed=${totalProcessed} in ${duration}ms`);
+      } else {
+        const reason = loopStopReason || 'unknown stop condition';
+        await storage.updateFredSyncStatus('items', {
+          syncStatus: 'failed',
+          lastFailedSync: new Date(),
+          lastError: `Resume stopped early: ${reason}`,
+          syncDuration: duration,
+          pendingResponseId: null,
+          currentCursor: null
+        });
+        console.warn(`⚠️ [SeedSync/Resume] Stopped without completing: ${reason} — processed=${totalProcessed} in ${duration}ms`);
+      }
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      console.error('[SeedSync/Resume] ERROR:', error instanceof Error ? error.stack : error);
+      await storage.updateFredSyncStatus('items', {
+        syncStatus: 'failed',
+        lastFailedSync: new Date(),
+        lastError: errorMessage,
+        pendingResponseId: null,
+        currentCursor: null
+      });
+    } finally {
+      this.isRunning = false;
+    }
+  }
+
+  /**
    * Seed-driven full catalogue sync.
    * Uses the lastUpdatedDate cursor pattern: starts at '1900-01-01T00:00:00Z', pages through
    * all items in batches of up to 5,000, reconciling seeds after each batch.
@@ -684,9 +1086,16 @@ export class FredItemSyncService {
         callsMade++;
         console.log(`🌱 [SeedSync] Call ${callsMade}/${MAX_CALLS} — cursor: ${cursor}`);
 
+        // Persist cursor before the async call so a restart can resume from here
+        await storage.updateFredSyncStatus('items', { currentCursor: cursor });
+
         const response = await this.apiClient.getItemsAsync(
           { lastUpdated: cursor },
-          { maxPollTime: 600000 }
+          { maxPollTime: 600000 },
+          async (responseId) => {
+            await storage.updateFredSyncStatus('items', { pendingResponseId: responseId });
+            console.log(`💾 [SeedSync] Persisted responseId for call ${callsMade}: ${responseId}`);
+          }
         );
 
         if (!response.data || !Array.isArray(response.data)) {
@@ -699,6 +1108,7 @@ export class FredItemSyncService {
 
         if (pageItems.length === 0) {
           console.log(`📦 [SeedSync] Empty response — pagination complete after ${callsMade} call(s)`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
           break;
         }
 
@@ -809,6 +1219,7 @@ export class FredItemSyncService {
 
         if (stats.unresolved === 0) {
           console.log(`✅ [SeedSync] All seeds resolved after ${callsMade} call(s)`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
           break;
         }
 
@@ -816,11 +1227,17 @@ export class FredItemSyncService {
         if (response.lastUpdatedDate) {
           if (response.lastUpdatedDate === cursor) {
             console.warn(`⚠️ [SeedSync] lastUpdatedDate did not advance (${cursor}) on call ${callsMade} — stopping to prevent infinite loop`);
+            // Page complete — clear pendingResponseId; cursor stays for potential restart
+            await storage.updateFredSyncStatus('items', { pendingResponseId: null });
             break;
           }
-          cursor = response.lastUpdatedDate;
+          const nextCursor = response.lastUpdatedDate;
+          // Page processed successfully — clear responseId and advance cursor atomically
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
+          cursor = nextCursor;
         } else {
           console.warn(`⚠️ [SeedSync] No lastUpdatedDate in response on call ${callsMade} — stopping pagination`);
+          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
           break;
         }
       }
@@ -839,7 +1256,8 @@ export class FredItemSyncService {
         recordCount: totalProcessed,
         syncDuration: duration,
         lastError: null,
-        pendingResponseId: null
+        pendingResponseId: null,
+        currentCursor: null
       });
 
       return {
@@ -857,7 +1275,9 @@ export class FredItemSyncService {
         syncStatus: 'failed',
         lastFailedSync: new Date(),
         lastError: errorMessage,
-        syncDuration: Date.now() - startTime
+        syncDuration: Date.now() - startTime,
+        pendingResponseId: null,
+        currentCursor: null
       });
       return {
         success: false,

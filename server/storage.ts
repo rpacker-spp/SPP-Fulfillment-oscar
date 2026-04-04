@@ -2290,12 +2290,13 @@ export class DatabaseStorage implements IStorage {
           last_failed_sync = NOW()
       WHERE sync_status = 'syncing'
         AND (pending_response_id IS NULL OR pending_response_id = '')
+        AND (current_cursor IS NULL OR current_cursor = '')
         AND last_synced_at < ${thirtyMinutesAgo}
       RETURNING data_type
     `);
     const count = (result as any).rowCount ?? 0;
     if (count > 0) {
-      console.warn(`⚠️ [Fred] Stale 'syncing' status detected (no pendingResponseId, >30m old) — resetting to failed for ${count} sync type(s)`);
+      console.warn(`⚠️ [Fred] Stale 'syncing' status detected (no pendingResponseId or cursor, >30m old) — resetting to failed for ${count} sync type(s)`);
     }
   }
   

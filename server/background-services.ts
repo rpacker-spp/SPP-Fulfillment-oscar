@@ -117,10 +117,26 @@ async function initializeBackgroundSync(): Promise<void> {
     console.error('[Sync] Failed to clean up stuck syncs:', error);
   }
 
-  // Resume any pending Fred item sync (e.g., killed by a previous app restart)
+  // Resume any pending Fred item sync interrupted by a server restart.
+  // Deterministic routing: inspect DB state first, then call the appropriate method.
+  //   - currentCursor set (with or without pendingResponseId) => seed-sync in progress => resumeFromSavedState()
+  //   - only pendingResponseId set (no currentCursor) => legacy / non-seed sync => resumePendingSync()
   setTimeout(async () => {
     try {
-      await fredItemSyncService.resumePendingSync();
+      const syncStatus = await storage.getFredSyncStatus('items');
+      if (!syncStatus || syncStatus.syncStatus !== 'syncing') return;
+
+      const hasCursor = !!syncStatus.currentCursor;
+      const hasResponseId = !!syncStatus.pendingResponseId;
+
+      if (hasCursor) {
+        // Seed-sync is mid-pagination (currentCursor is the last completed page boundary)
+        await fredItemSyncService.resumeFromSavedState();
+      } else if (hasResponseId) {
+        // Only a responseId is saved (no cursor): this is a legacy/non-seed item sync
+        await fredItemSyncService.resumePendingSync();
+      }
+      // If neither is set, nothing to resume (cancelStuckFredSyncs already marked it failed)
     } catch (error) {
       console.error('[Sync] Failed to resume pending Fred item sync:', error);
     }

@@ -154,6 +154,13 @@ async function runMigration() {
     `);
     console.log("✓ Added missing columns to fred_item_seeds");
 
+    // Task #55: Add current_cursor to fred_sync_status for item sync restart resilience
+    await db.execute(sql`
+      ALTER TABLE fred_sync_status
+      ADD COLUMN IF NOT EXISTS current_cursor TEXT
+    `);
+    console.log("✓ Added current_cursor to fred_sync_status");
+
     console.log("\n✅ Database migration completed successfully!");
 
   } catch (error) {
