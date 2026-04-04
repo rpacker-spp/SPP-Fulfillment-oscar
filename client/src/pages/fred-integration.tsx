@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -2200,86 +2201,94 @@ export default function FredIntegration() {
                       </Button>
                     </div>
                   </div>
-                  <div className="border rounded-lg overflow-hidden overflow-x-auto">
-                    <table className="w-full">
-                      <thead className="bg-muted">
+                  <div className="border rounded-lg overflow-x-auto">
+                    <table className="w-full text-sm text-left">
+                      <thead className="bg-muted text-xs uppercase text-muted-foreground tracking-wider">
                         <tr>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Item ID</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Code</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">HQID</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Barcode(s)</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Name</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Stock</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Price</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium text-center">In BC</th>
-                          <th className="px-4 py-2 text-left text-sm font-medium">Actions</th>
+                          <th className="px-4 py-3 font-medium whitespace-nowrap">Item ID</th>
+                          <th className="px-4 py-3 font-medium whitespace-nowrap">Code</th>
+                          <th className="px-4 py-3 font-medium whitespace-nowrap">HQID</th>
+                          <th className="px-4 py-3 font-medium whitespace-nowrap">Barcode(s)</th>
+                          <th className="px-4 py-3 font-medium">Name</th>
+                          <th className="px-4 py-3 font-medium">Stock</th>
+                          <th className="px-4 py-3 font-medium">Price</th>
+                          <th className="px-4 py-3 font-medium text-center whitespace-nowrap">In BC</th>
+                          <th className="px-4 py-3 font-medium text-right">Actions</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y">
+                      <tbody className="divide-y divide-border">
                         {fredItemsData.items.map((item: any) => (
-                          <tr key={item.id} className="hover:bg-muted/50">
-                            <td className="px-4 py-2 text-sm">{item.itemId}</td>
-                            <td className="px-4 py-2 text-sm font-mono">{item.code || item.sku || "-"}</td>
-                            <td className="px-4 py-2 text-sm font-mono">
+                          <tr key={item.id} className="hover:bg-muted/50 transition-colors group">
+                            <td className="px-4 py-2.5">
+                              <span className="font-mono text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-md border">{item.itemId}</span>
+                            </td>
+                            <td className="px-4 py-2.5">
+                              <span className="font-mono text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-md border">{item.code || item.sku || "-"}</span>
+                            </td>
+                            <td className="px-4 py-2.5">
                               {item.hqId ? (
-                                <span className="text-blue-600 font-medium">{item.hqId}</span>
+                                <span className="font-mono text-xs bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-400 px-2 py-0.5 rounded-full border border-blue-200 dark:border-blue-800/50">{item.hqId}</span>
                               ) : (
-                                <span className="text-muted-foreground text-xs italic">none</span>
+                                <span className="text-muted-foreground/60 text-xs italic">none</span>
                               )}
                             </td>
-                            <td className="px-4 py-2 text-sm font-mono">{item.barcode || "-"}</td>
-                            <td className="px-4 py-2 text-sm max-w-[260px] truncate" title={item.itemName}>{item.itemName}</td>
-                            <td className="px-4 py-2 text-sm">
+                            <td className="px-4 py-2.5">
+                              <span className="font-mono text-xs bg-muted text-muted-foreground px-1.5 py-0.5 rounded-md border">{item.barcode || "-"}</span>
+                            </td>
+                            <td className="px-4 py-2.5 max-w-[280px]">
+                              <div className="truncate font-medium text-foreground" title={item.itemName}>{item.itemName}</div>
+                            </td>
+                            <td className="px-4 py-2.5">
                               {item.stockOnHand && item.stockOnHand !== "0" ? (
-                                <Badge variant={parseFloat(item.stockOnHand) > 10 ? "default" : "destructive"}>
+                                <Badge className={parseFloat(item.stockOnHand) > 10 ? "bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/20 shadow-none" : "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 border-amber-500/20 shadow-none"}>
                                   {item.stockOnHand}
                                 </Badge>
-                              ) : <span className="text-muted-foreground">0</span>}
-                            </td>
-                            <td className="px-4 py-2 text-sm">
-                              ${item.retailPrice || "0.00"}
-                            </td>
-                            <td className="px-4 py-2 text-sm text-center">
-                              {item.inBigCommerce ? (
-                                <CheckCircle2 className="w-5 h-5 text-green-500 inline-block" />
                               ) : (
-                                <XCircle className="w-5 h-5 text-red-400 inline-block" />
+                                <Badge variant="outline" className="text-muted-foreground/70 border-muted-foreground/20 shadow-none">0</Badge>
                               )}
                             </td>
-                            <td className="px-4 py-2 text-sm">
-                              <div className="flex gap-1">
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  title="Refresh from Fred"
-                                  disabled={refreshingItemId === item.itemId}
-                                  onClick={() => {
-                                    setRefreshingItemId(item.itemId);
-                                    refreshItemMutation.mutate(item.itemId);
-                                  }}
-                                >
-                                  {refreshingItemId === item.itemId ? (
-                                    <Loader2 className="w-4 h-4 animate-spin" />
-                                  ) : (
-                                    <RefreshCw className="w-4 h-4" />
-                                  )}
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  title="Edit identifiers (HQID, barcode)"
-                                  onClick={() => {
+                            <td className="px-4 py-2.5 whitespace-nowrap">
+                              ${item.retailPrice || "0.00"}
+                            </td>
+                            <td className="px-4 py-2.5 text-center">
+                              {item.inBigCommerce ? (
+                                <Badge className="bg-emerald-500/10 text-emerald-600 hover:bg-emerald-500/20 border-emerald-500/20 shadow-none px-2">Yes</Badge>
+                              ) : (
+                                <Badge variant="outline" className="text-muted-foreground/60 border-muted-foreground/20 shadow-none px-2">No</Badge>
+                              )}
+                            </td>
+                            <td className="px-4 py-2.5 text-right">
+                              <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                  <Button variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground hover:text-foreground">
+                                    <MoreVertical className="w-4 h-4" />
+                                  </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                  <DropdownMenuItem 
+                                    disabled={refreshingItemId === item.itemId}
+                                    onSelect={(e) => {
+                                      e.preventDefault();
+                                      setRefreshingItemId(item.itemId);
+                                      refreshItemMutation.mutate(item.itemId);
+                                    }}
+                                  >
+                                    {refreshingItemId === item.itemId ? (
+                                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                    ) : (
+                                      <RefreshCw className="w-4 h-4 mr-2" />
+                                    )}
+                                    Refresh from Fred
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={() => {
                                     setEditingItem(item);
                                     setEditItemForm({ hqId: item.hqId?.toString() ?? "", barcode: item.barcode ?? "" });
                                     setNewBarcodeInput("");
-                                  }}
-                                >
-                                  <Edit3 className="w-4 h-4" />
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="ghost"
-                                  onClick={async () => {
+                                  }}>
+                                    <Edit3 className="w-4 h-4 mr-2" />
+                                    Edit Identifiers
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem onSelect={async () => {
                                     const bcSku = prompt(`Enter BigCommerce SKU to map to Fred item "${item.itemName}" (current SKU: ${item.sku}):`);
                                     if (bcSku) {
                                       try {
@@ -2294,11 +2303,12 @@ export default function FredIntegration() {
                                         console.error('Map SKU error:', err);
                                       }
                                     }
-                                  }}
-                                >
-                                  <MapPin className="w-4 h-4" />
-                                </Button>
-                              </div>
+                                  }}>
+                                    <MapPin className="w-4 h-4 mr-2" />
+                                    Map to BC SKU
+                                  </DropdownMenuItem>
+                                </DropdownMenuContent>
+                              </DropdownMenu>
                             </td>
                           </tr>
                         ))}
@@ -2802,6 +2812,7 @@ const PAGE_SIZE = 100;
 
 function OrdersForFredSync() {
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
+  const [selectAllAcrossPages, setSelectAllAcrossPages] = useState(false);
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [orderSearch, setOrderSearch] = useState<string>("");
   const [page, setPage] = useState(0);
@@ -2814,6 +2825,7 @@ function OrdersForFredSync() {
   useEffect(() => {
     setPage(0);
     setSelectedOrders([]);
+    setSelectAllAcrossPages(false);
   }, [statusFilter, orderSearch]);
 
   const { data: ordersData, isLoading, refetch } = useQuery({
@@ -2881,6 +2893,7 @@ function OrdersForFredSync() {
     onSuccess: (data) => {
       showSyncToasts(data);
       setSelectedOrders([]);
+      setSelectAllAcrossPages(false);
       refetch();
     },
     onError: (error: Error) => {
@@ -2985,12 +2998,15 @@ function OrdersForFredSync() {
   const handleSelectAll = () => {
     if (selectedOrders.length === ordersData?.orders.length) {
       setSelectedOrders([]);
+      setSelectAllAcrossPages(false);
     } else {
       setSelectedOrders(ordersData?.orders.map((o: any) => o.bigcommerceOrderId) || []);
+      setSelectAllAcrossPages(false);
     }
   };
 
   const handleToggleOrder = (orderId: string) => {
+    setSelectAllAcrossPages(false);
     setSelectedOrders(prev => 
       prev.includes(orderId) 
         ? prev.filter(id => id !== orderId)
@@ -2998,24 +3014,43 @@ function OrdersForFredSync() {
     );
   };
 
+  const handleSelectAllAcrossPages = async () => {
+    try {
+      const params = new URLSearchParams({ limit: "9999" });
+      if (statusFilter !== "all") params.append("status", statusFilter);
+      const response = await fetch(`/api/admin/fred/eligible-orders?${params}`);
+      if (!response.ok) throw new Error("Failed to fetch all orders");
+      const data = await response.json();
+      const allIds = (data.orders || []).map((o: any) => o.bigcommerceOrderId);
+      setSelectedOrders(allIds);
+      setSelectAllAcrossPages(true);
+      toast({
+        title: "All orders selected",
+        description: `${allIds.length} eligible orders selected for sync.`
+      });
+    } catch (err) {
+      toast({ title: "Error", description: "Failed to select all orders", variant: "destructive" });
+    }
+  };
+
   const getStatusBadge = (status: string) => {
     switch (status) {
       case "success":
-        return <Badge className="bg-green-500">Synced</Badge>;
+        return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20 shadow-none">Synced</Badge>;
       case "pending":
-        return <Badge className="bg-yellow-500">Pending</Badge>;
+        return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 hover:bg-amber-500/20 shadow-none">Pending</Badge>;
       case "failed":
-        return <Badge className="bg-red-500">Failed</Badge>;
+        return <Badge className="bg-red-500/10 text-red-600 border-red-500/20 hover:bg-red-500/20 shadow-none">Failed</Badge>;
       case "manual_review":
-        return <Badge className="bg-orange-500">Manual Review</Badge>;
+        return <Badge className="bg-orange-500/10 text-orange-600 border-orange-500/20 hover:bg-orange-500/20 shadow-none">Manual Review</Badge>;
       case "not_synced":
-        return <Badge className="bg-gray-500">Not Synced</Badge>;
+        return <Badge variant="outline" className="text-muted-foreground/70 border-muted-foreground/20 shadow-none">Not Synced</Badge>;
       case "reversed":
-        return <Badge className="bg-blue-500 flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversed</Badge>;
+        return <Badge className="bg-blue-500/10 text-blue-600 border-blue-500/20 hover:bg-blue-500/20 shadow-none flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversed</Badge>;
       case "reversal_failed":
-        return <Badge className="bg-red-700 flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversal Failed</Badge>;
+        return <Badge className="bg-red-500 text-white hover:bg-red-600 shadow-none flex items-center gap-1 w-fit"><RotateCcw className="w-3 h-3" />Reversal Failed</Badge>;
       default:
-        return <Badge>{status}</Badge>;
+        return <Badge variant="outline">{status}</Badge>;
     }
   };
 
@@ -3111,19 +3146,18 @@ function OrdersForFredSync() {
         ) : (
           <div className="overflow-x-auto">
             <div className="min-w-[480px]">
-            <div className="mb-4 flex justify-between items-center">
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
+            <div className="mb-4 flex justify-between items-center bg-muted/30 p-3 rounded-lg border">
+              <div className="flex items-center gap-3">
+                <Checkbox
                   checked={filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length}
-                  onChange={handleSelectAll}
-                  className="w-4 h-4"
-                  data-testid="checkbox-select-all"
+                  onCheckedChange={() => handleSelectAll()}
+                  id="select-all"
                 />
-                <span className="text-sm text-muted-foreground">
-                  {selectedOrders.length > 0
-                    ? `${selectedOrders.length} selected`
-                    : isSearching ? `${filteredOrders.length} result(s)` : "Select all"}
+                <label htmlFor="select-all" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer">
+                  Select all on this page
+                </label>
+                <span className="text-sm text-muted-foreground ml-2">
+                  ({selectedOrders.length} selected)
                 </span>
               </div>
               <Button
@@ -3135,56 +3169,87 @@ function OrdersForFredSync() {
                 {bulkSyncMutation.isPending ? "Syncing..." : `Sync ${selectedOrders.length} Orders`}
               </Button>
             </div>
+            
+            {!isSearching && filteredOrders.length > 0 && selectedOrders.length === filteredOrders.length && ordersData?.total > PAGE_SIZE && !selectAllAcrossPages && (
+              <div className="mb-4 p-3 bg-blue-50/50 dark:bg-blue-950/20 border border-blue-200 dark:border-blue-900 rounded-lg flex items-center gap-3">
+                <Info className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span className="text-sm text-blue-800 dark:text-blue-300 flex-1">
+                  All {filteredOrders.length} orders on this page are selected. There are <strong>{ordersData.total}</strong> total eligible orders.
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 border-blue-300 dark:border-blue-700 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/40"
+                  onClick={handleSelectAllAcrossPages}
+                >
+                  Select all {ordersData.total} orders
+                </Button>
+              </div>
+            )}
+            {selectAllAcrossPages && (
+              <div className="mb-4 p-3 bg-blue-100/60 dark:bg-blue-900/30 border border-blue-300 dark:border-blue-700 rounded-lg flex items-center gap-3">
+                <CheckCircle2 className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                <span className="text-sm text-blue-800 dark:text-blue-300 flex-1 font-medium">
+                  All {selectedOrders.length} eligible orders are selected across all pages.
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="shrink-0 text-blue-700 dark:text-blue-300 hover:bg-blue-200 dark:hover:bg-blue-900/50"
+                  onClick={() => { setSelectedOrders([]); setSelectAllAcrossPages(false); }}
+                >
+                  Clear selection
+                </Button>
+              </div>
+            )}
 
             {/* Column headers */}
-            <div className="hidden md:flex items-center gap-3 px-3 pb-1 text-xs font-medium text-muted-foreground uppercase tracking-wide border-b mb-1">
+            <div className="hidden md:flex items-center gap-3 px-4 py-2 bg-muted/40 rounded-t-lg text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-x border-t">
               <div className="w-4 shrink-0" />
               <div className="grid flex-1 gap-3 grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px]">
-                <div>Order</div>
-                <div>Status / Total</div>
-                <div>Fred Sync</div>
-                <div className="hidden lg:block">Date</div>
+                <div>Order Details</div>
+                <div>Status & Total</div>
+                <div>Fred Sync Status</div>
+                <div className="hidden lg:block">Last Modified</div>
                 <div />
               </div>
               <div className="w-4 shrink-0" />
             </div>
 
-            <Accordion type="single" collapsible className="space-y-1.5">
+            <Accordion type="single" collapsible className="space-y-2 mt-2">
               {filteredOrders.map((order: any) => (
                 <AccordionItem 
                   key={order.id} 
                   value={order.bigcommerceOrderId}
-                  className="border rounded-lg bg-card"
+                  className="border rounded-lg bg-card overflow-hidden shadow-sm transition-all hover:border-border/80"
                   data-testid={`order-row-${order.bigcommerceOrderId}`}
                 >
-                  <div className="flex items-center gap-3 px-3">
-                    <input
-                      type="checkbox"
+                  <div className="flex items-center gap-3 px-4">
+                    <Checkbox
                       checked={selectedOrders.includes(order.bigcommerceOrderId)}
-                      onChange={() => handleToggleOrder(order.bigcommerceOrderId)}
-                      className="w-4 h-4 shrink-0"
-                      data-testid={`checkbox-order-${order.bigcommerceOrderId}`}
+                      onCheckedChange={() => handleToggleOrder(order.bigcommerceOrderId)}
+                      className="shrink-0"
                     />
                     <AccordionTrigger className="flex-1 hover:no-underline py-3 min-w-0">
-                      <div className="flex-1 grid gap-3 text-left min-w-0 grid-cols-[2fr_1.5fr_40px] md:grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px]">
-                        <div className="min-w-0">
-                          <div className="font-medium truncate">#{order.bigcommerceOrderId}</div>
-                          <div className="text-sm text-muted-foreground truncate">{order.customerName}</div>
+                      <div className="flex-1 grid gap-4 text-left min-w-0 grid-cols-[2fr_1.5fr_40px] md:grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px] items-center">
+                        <div className="min-w-0 flex flex-col justify-center">
+                          <div className="font-semibold text-foreground truncate">#{order.bigcommerceOrderId}</div>
+                          <div className="text-sm text-muted-foreground truncate mt-0.5">{order.customerName}</div>
                         </div>
-                        <div className="min-w-0">
-                          <div className="text-sm truncate">{order.orderStatus}</div>
-                          <div className="text-sm text-muted-foreground">${order.orderTotal}</div>
+                        <div className="min-w-0 flex flex-col justify-center">
+                          <div className="text-sm font-medium text-foreground truncate capitalize">{order.orderStatus}</div>
+                          <div className="text-sm text-muted-foreground mt-0.5 font-medium">${order.orderTotal}</div>
                         </div>
-                        <div className="hidden md:block min-w-0">
-                          {getStatusBadge(order.fredSyncStatus)}
+                        <div className="hidden md:flex flex-col min-w-0 justify-center">
+                          <div className="w-fit">{getStatusBadge(order.fredSyncStatus)}</div>
                           {order.fredTransactionNumber && (
-                            <div className="text-xs text-muted-foreground mt-1 truncate">
-                              #{order.fredTransactionNumber}
+                            <div className="text-xs text-muted-foreground mt-1 truncate font-mono bg-muted/50 px-1.5 py-0.5 rounded w-fit">
+                              Txn: {order.fredTransactionNumber}
                             </div>
                           )}
                         </div>
-                        <div className="hidden lg:block text-sm text-muted-foreground self-center">
-                          {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB')}
+                        <div className="hidden lg:flex text-sm text-muted-foreground items-center font-medium">
+                          {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                         </div>
                         <div className="flex justify-end items-center" onClick={(e) => e.stopPropagation()}>
                           <DropdownMenu>
@@ -3749,19 +3814,39 @@ function FredSyncLogs() {
     }
   });
 
-  const getStatusIcon = (status: string) => {
+  const getStatusBadge = (status: string) => {
     switch (status) {
       case "success":
-        return <CheckCircle2 className="w-4 h-4 text-green-500" />;
+        return <Badge className="bg-emerald-500/10 text-emerald-600 border-emerald-500/20 hover:bg-emerald-500/20 shadow-none"><CheckCircle2 className="w-3 h-3 mr-1" /> Success</Badge>;
       case "failed":
-        return <XCircle className="w-4 h-4 text-red-500" />;
+        return <Badge className="bg-red-500/10 text-red-600 border-red-500/20 hover:bg-red-500/20 shadow-none"><XCircle className="w-3 h-3 mr-1" /> Failed</Badge>;
       case "manual_review":
-        return <AlertTriangle className="w-4 h-4 text-orange-500" />;
+        return <Badge className="bg-orange-500/10 text-orange-600 border-orange-500/20 hover:bg-orange-500/20 shadow-none"><AlertTriangle className="w-3 h-3 mr-1" /> Manual Review</Badge>;
       case "pending":
-        return <Clock className="w-4 h-4 text-yellow-500" />;
+        return <Badge className="bg-amber-500/10 text-amber-600 border-amber-500/20 hover:bg-amber-500/20 shadow-none"><Clock className="w-3 h-3 mr-1" /> Pending</Badge>;
       default:
-        return <Info className="w-4 h-4 text-gray-500" />;
+        return <Badge variant="outline" className="text-muted-foreground/70 border-muted-foreground/20 shadow-none"><Info className="w-3 h-3 mr-1" /> {status}</Badge>;
     }
+  };
+
+  const formatRelativeTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const now = new Date();
+    const diffInSeconds = Math.floor((now.getTime() - date.getTime()) / 1000);
+    if (diffInSeconds < 60) return "Just now";
+    if (diffInSeconds < 3600) return `${Math.floor(diffInSeconds / 60)} mins ago`;
+    if (diffInSeconds < 86400) return `${Math.floor(diffInSeconds / 3600)} hours ago`;
+    if (diffInSeconds < 2592000) return `${Math.floor(diffInSeconds / 86400)} days ago`;
+    return "";
+  };
+  
+  const formatHumanTime = (dateString: string) => {
+    const date = new Date(dateString);
+    const day = date.getDate();
+    const month = date.toLocaleString('default', { month: 'short' });
+    const year = date.getFullYear();
+    const time = date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    return `${day} ${month} ${year} at ${time}`;
   };
 
   const logSearchQ = logSearch.trim().toLowerCase();
@@ -3828,67 +3913,63 @@ function FredSyncLogs() {
               <AccordionItem
                 key={log.id}
                 value={`log-${log.id}`}
-                className="border rounded-lg hover:bg-muted/50 px-4"
+                className="border rounded-lg bg-card overflow-hidden shadow-sm transition-all hover:border-border/80 px-4"
                 data-testid={`log-${log.id}`}
               >
-                <AccordionTrigger className="hover:no-underline py-3">
-                  <div className="flex items-center justify-between w-full pr-2">
-                    <div className="flex items-center gap-3">
-                      {getStatusIcon(log.syncStatus)}
+                <AccordionTrigger className="hover:no-underline py-4">
+                  <div className="flex items-center justify-between w-full pr-4">
+                    <div className="flex items-center gap-4">
+                      {getStatusBadge(log.syncStatus)}
                       <div className="text-left">
                         <div className="flex items-center gap-2">
-                          <h4 className="font-semibold">Order #{log.bigcommerceOrderId}</h4>
-                          <Badge variant={
-                            log.syncStatus === "success" ? "default" :
-                            log.syncStatus === "failed" ? "destructive" :
-                            log.syncStatus === "manual_review" ? "destructive" :
-                            "outline"
-                          }>
-                            {log.syncStatus}
-                          </Badge>
+                          <h4 className="font-medium text-foreground">Order #{log.bigcommerceOrderId}</h4>
                         </div>
                         {log.fredTransactionNumber && (
-                          <p className="text-sm text-muted-foreground">
-                            Fred Transaction: {log.fredTransactionNumber}
+                          <p className="text-sm text-muted-foreground mt-0.5">
+                            Transaction: <span className="font-mono">{log.fredTransactionNumber}</span>
                           </p>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right text-sm text-muted-foreground">
-                        <div>{new Date(log.createdAt).toLocaleDateString('en-GB')}</div>
-                        <div>{new Date(log.createdAt).toLocaleTimeString('en-GB')}</div>
+                    <div className="flex items-center gap-6">
+                      <div className="text-right flex flex-col">
+                        <span className="text-sm font-medium text-foreground">{formatHumanTime(log.createdAt)}</span>
+                        <span className="text-xs text-muted-foreground">{formatRelativeTime(log.createdAt)}</span>
                       </div>
-                      {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={(e) => { e.stopPropagation(); retrySyncMutation.mutate(log.bigcommerceOrderId); }}
-                          disabled={retrySyncMutation.isPending}
-                        >
-                          <RefreshCw className={`w-3 h-3 mr-1 ${retrySyncMutation.isPending ? 'animate-spin' : ''}`} />
-                          Retry
-                        </Button>
-                      )}
-                      {(log.syncStatus === "failed" || log.syncStatus === "skipped") && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950"
-                          onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(log.id); }}
-                          disabled={deleteSyncLogMutation.isPending}
-                        >
-                          <Trash2 className="w-3 h-3" />
-                        </Button>
-                      )}
+                      <div className="flex items-center gap-2">
+                        {(log.syncStatus === "failed" || log.syncStatus === "manual_review") && (
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            className="bg-secondary/50 hover:bg-secondary border shadow-none"
+                            onClick={(e) => { e.stopPropagation(); retrySyncMutation.mutate(log.bigcommerceOrderId); }}
+                            disabled={retrySyncMutation.isPending}
+                          >
+                            <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${retrySyncMutation.isPending ? 'animate-spin' : ''}`} />
+                            Retry Sync
+                          </Button>
+                        )}
+                        {(log.syncStatus === "failed" || log.syncStatus === "skipped") && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950/30 h-8 w-8 p-0"
+                            onClick={(e) => { e.stopPropagation(); setDeleteConfirmId(log.id); }}
+                            disabled={deleteSyncLogMutation.isPending}
+                            title="Delete log entry"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 </AccordionTrigger>
-                <AccordionContent>
-                  <div className="space-y-3 pt-1">
+                <AccordionContent className="pb-4">
+                  <div className="space-y-4 pt-2">
                     {log.errorMessage && (
-                      <div className="p-2 bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800 rounded">
-                        <p className="text-sm text-red-600 dark:text-red-400">{log.errorMessage}</p>
+                      <div className="p-3 bg-red-500/10 dark:bg-red-900/10 border border-red-500/20 rounded-md max-h-40 overflow-y-auto">
+                        <p className="text-sm text-red-600 dark:text-red-400 whitespace-pre-wrap font-mono text-xs">{log.errorMessage}</p>
                       </div>
                     )}
 
@@ -3906,31 +3987,35 @@ function FredSyncLogs() {
                     )}
 
                     {log.orderItems && log.orderItems.length > 0 ? (
-                      <div className="border rounded-md overflow-hidden">
+                      <div className="border rounded-md overflow-x-auto">
                         <table className="w-full text-sm">
-                          <thead className="bg-muted/50">
+                          <thead className="bg-muted/30 text-xs uppercase text-muted-foreground">
                             <tr>
-                              <th className="text-left px-3 py-2 font-medium">SKU</th>
-                              <th className="text-left px-3 py-2 font-medium">Description</th>
-                              <th className="text-right px-3 py-2 font-medium">Qty</th>
-                              <th className="text-right px-3 py-2 font-medium">Price (inc. tax)</th>
+                              <th className="text-left px-4 py-2 font-medium whitespace-nowrap">SKU</th>
+                              <th className="text-left px-4 py-2 font-medium">Description</th>
+                              <th className="text-right px-4 py-2 font-medium">Qty</th>
+                              <th className="text-right px-4 py-2 font-medium whitespace-nowrap">Price (inc. tax)</th>
                             </tr>
                           </thead>
-                          <tbody className="divide-y">
+                          <tbody className="divide-y divide-border">
                             {log.orderItems.map((item: any, idx: number) => (
                               <tr key={idx} className="hover:bg-muted/30">
-                                <td className="px-3 py-2 font-mono text-xs">{item.sku}</td>
-                                <td className="px-3 py-2">{item.name}</td>
-                                <td className="px-3 py-2 text-right">{item.quantity}</td>
-                                <td className="px-3 py-2 text-right">${parseFloat(item.total_inc_tax || item.price_inc_tax || '0').toFixed(2)}</td>
+                                <td className="px-4 py-2.5 font-mono text-xs">
+                                  <span className="bg-muted px-1.5 py-0.5 rounded border">{item.sku}</span>
+                                </td>
+                                <td className="px-4 py-2.5 text-foreground">{item.name}</td>
+                                <td className="px-4 py-2.5 text-right">{item.quantity}</td>
+                                <td className="px-4 py-2.5 text-right font-medium">${parseFloat(item.total_inc_tax || item.price_inc_tax || '0').toFixed(2)}</td>
                               </tr>
                             ))}
                             {parseFloat(log.shippingCostIncTax || '0') > 0 && (
-                              <tr className="bg-muted/20 font-medium">
-                                <td className="px-3 py-2 font-mono text-xs">SHIPPING</td>
-                                <td className="px-3 py-2">Shipping</td>
-                                <td className="px-3 py-2 text-right">1</td>
-                                <td className="px-3 py-2 text-right">${parseFloat(log.shippingCostIncTax).toFixed(2)}</td>
+                              <tr className="bg-muted/20">
+                                <td className="px-4 py-2.5 font-mono text-xs">
+                                  <span className="bg-muted px-1.5 py-0.5 rounded border">SHIPPING</span>
+                                </td>
+                                <td className="px-4 py-2.5 text-foreground font-medium">Shipping</td>
+                                <td className="px-4 py-2.5 text-right">1</td>
+                                <td className="px-4 py-2.5 text-right font-medium">${parseFloat(log.shippingCostIncTax).toFixed(2)}</td>
                               </tr>
                             )}
                           </tbody>
