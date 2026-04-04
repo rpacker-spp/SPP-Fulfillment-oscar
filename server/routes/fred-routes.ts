@@ -937,6 +937,21 @@ router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), 
   }
 });
 
+// Combined search endpoint for the SKU mapping modal (synced items + seeds)
+router.get('/admin/fred/items/search', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const q = req.query.q ? String(req.query.q).trim() : '';
+    if (!q) {
+      return res.json([]);
+    }
+    const results = await storage.searchFredItemsForModal(q, 20);
+    return res.json(results);
+  } catch (error) {
+    console.error('Error searching Fred items for modal:', error);
+    return res.status(500).json({ error: 'Failed to search Fred items' });
+  }
+});
+
 // Update a Fred item's identifiers (hqId, barcode)
 router.put('/admin/fred/items/:itemId', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

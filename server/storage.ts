@@ -497,6 +497,7 @@ export interface IStorage {
   getAllFredItems(limit?: number, offset?: number): Promise<FredItem[]>;
   countFredItems(): Promise<number>;
   getFredItemsWithBcStatus(limit: number, offset: number, search?: string, bcStatus?: string): Promise<{ items: any[]; total: number }>;
+  searchFredItemsForModal(query: string, limit?: number): Promise<Array<{ source: 'synced' | 'seed'; itemId?: number; code: string; barcode?: string | null; hqId?: number | null; itemName?: string | null; stockOnHand?: number | null }>>;
 
   // Fred item barcodes
   upsertFredItemBarcodes(itemId: number, barcodes: Array<{ barcode: string; barcodeSetupId?: string; isActive?: boolean; isPrimary?: boolean }>): Promise<void>;
@@ -3102,7 +3103,8 @@ export class DatabaseStorage implements IStorage {
       ilike(fredItems.description, `%${query}%`),
       ilike(fredItems.barcode, `%${query}%`),
       ilike(fredItems.sku, `%${query}%`),
-      ilike(fredItems.code, `%${query}%`)
+      ilike(fredItems.code, `%${query}%`),
+      ilike(sql<string>`cast(${fredItems.hqId} as text)`, `%${query}%`)
     );
     return db
       .select()
@@ -3119,7 +3121,8 @@ export class DatabaseStorage implements IStorage {
       ilike(fredItems.description, `%${query}%`),
       ilike(fredItems.barcode, `%${query}%`),
       ilike(fredItems.sku, `%${query}%`),
-      ilike(fredItems.code, `%${query}%`)
+      ilike(fredItems.code, `%${query}%`),
+      ilike(sql<string>`cast(${fredItems.hqId} as text)`, `%${query}%`)
     );
     const [result] = await db
       .select({ count: sql<number>`count(*)::int` })
@@ -3150,7 +3153,8 @@ export class DatabaseStorage implements IStorage {
           ilike(fredItems.code, `%${search}%`),
           ilike(fredItems.sku, `%${search}%`),
           ilike(fredItems.barcode, `%${search}%`),
-          ilike(fredItems.itemName, `%${search}%`)
+          ilike(fredItems.itemName, `%${search}%`),
+          ilike(sql<string>`cast(${fredItems.hqId} as text)`, `%${search}%`)
         )
       : undefined;
 
@@ -3230,6 +3234,63 @@ export class DatabaseStorage implements IStorage {
         total: countResult?.count || 0,
       };
     }
+  }
+
+  async searchFredItemsForModal(query: string, limit: number = 20): Promise<Array<{ source: 'synced' | 'seed'; itemId?: number; code: string; barcode?: string | null; hqId?: number | null; itemName?: string | null; stockOnHand?: number | null }>> {
+    const syncedCondition = or(
+      ilike(fredItems.itemName, `%${query}%`),
+      ilike(fredItems.barcode, `%${query}%`),
+      ilike(fredItems.sku, `%${query}%`),
+      ilike(fredItems.code, `%${query}%`),
+      ilike(sql<string>`cast(${fredItems.hqId} as text)`, `%${query}%`)
+    );
+
+    const seedCondition = or(
+      ilike(fredItemSeeds.itemName, `%${query}%`),
+      ilike(fredItemSeeds.barcode, `%${query}%`),
+      ilike(fredItemSeeds.code, `%${query}%`),
+      ilike(sql<string>`cast(${fredItemSeeds.hqId} as text)`, `%${query}%`)
+    );
+
+    const [syncedRows, seedRows] = await Promise.all([
+      db.select({
+        itemId: fredItems.itemId,
+        code: fredItems.code,
+        barcode: fredItems.barcode,
+        hqId: fredItems.hqId,
+        itemName: fredItems.itemName,
+        stockOnHand: fredItems.stockOnHand,
+      })
+      .from(fredItems)
+      .where(syncedCondition)
+      .orderBy(fredItems.itemId)
+      .limit(limit),
+
+      db.select({
+        code: fredItemSeeds.code,
+        barcode: fredItemSeeds.barcode,
+        hqId: fredItemSeeds.hqId,
+        itemName: fredItemSeeds.itemName,
+        stockOnHand: fredItemSeeds.stockOnHand,
+      })
+      .from(fredItemSeeds)
+      .where(seedCondition)
+      .orderBy(fredItemSeeds.id)
+      .limit(limit),
+    ]);
+
+    const syncedResults = syncedRows.map(r => ({ source: 'synced' as const, ...r }));
+    const seedResults = seedRows.map(r => ({ source: 'seed' as const, itemId: undefined, ...r }));
+
+    const combined: typeof syncedResults = [];
+    const si = syncedResults[Symbol.iterator]();
+    const di = seedResults[Symbol.iterator]();
+    let sv = si.next(), dv = di.next();
+    while (combined.length < limit && (!sv.done || !dv.done)) {
+      if (!sv.done) { combined.push(sv.value); sv = si.next(); }
+      if (!dv.done && combined.length < limit) { combined.push(dv.value as any); dv = di.next(); }
+    }
+    return combined;
   }
 
   // Fred suppliers methods

@@ -114,6 +114,178 @@ interface ManualReviewItem {
   priority: number;
 }
 
+interface FredItemSearchResult {
+  source: 'synced' | 'seed';
+  itemId?: number;
+  code: string;
+  barcode?: string | null;
+  hqId?: number | null;
+  itemName?: string | null;
+  stockOnHand?: number | null;
+}
+
+interface FredItemSearchModalProps {
+  open: boolean;
+  onClose: () => void;
+  bcSku: string;
+  onMapped: (mapping: { bigcommerceSku: string; fredItemId: string; fredBarcode?: string; fredHqId?: number }) => Promise<void>;
+}
+
+function FredItemSearchModal({ open, onClose, bcSku, onMapped }: FredItemSearchModalProps) {
+  const [query, setQuery] = useState('');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [freeTextId, setFreeTextId] = useState('');
+  const [saving, setSaving] = useState(false);
+  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    if (debounceRef.current) clearTimeout(debounceRef.current);
+    debounceRef.current = setTimeout(() => {
+      setDebouncedQuery(query.trim());
+    }, 350);
+    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
+  }, [query]);
+
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setDebouncedQuery('');
+      setFreeTextId('');
+      setSaving(false);
+    }
+  }, [open, bcSku]);
+
+  const { data: results = [], isLoading } = useQuery<FredItemSearchResult[]>({
+    queryKey: ['/api/admin/fred/items/search', debouncedQuery],
+    queryFn: () => debouncedQuery
+      ? fetch(`/api/admin/fred/items/search?q=${encodeURIComponent(debouncedQuery)}`, { credentials: 'include' }).then(r => r.json())
+      : Promise.resolve([]),
+    enabled: debouncedQuery.length >= 2,
+  });
+
+  async function handleSelectRow(row: FredItemSearchResult) {
+    setSaving(true);
+    try {
+      await onMapped({
+        bigcommerceSku: bcSku,
+        fredItemId: String(row.itemId ?? row.code),
+        fredBarcode: row.barcode ?? undefined,
+        fredHqId: row.hqId ?? undefined,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleFreeTextMap() {
+    const val = freeTextId.trim();
+    if (!val) return;
+    setSaving(true);
+    try {
+      await onMapped({
+        bigcommerceSku: bcSku,
+        fredItemId: val,
+      });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => { if (!v && !saving) onClose(); }}>
+      <DialogContent className="max-w-2xl max-h-[80vh] flex flex-col gap-0">
+        <DialogHeader className="pb-3">
+          <DialogTitle>Map SKU: <span className="font-mono text-primary">{bcSku}</span></DialogTitle>
+          <DialogDescription>Search by name, Fred Code, HqID, or barcode to find the matching Fred item.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-3 overflow-hidden flex-1">
+          <div className="relative">
+            <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+            <Input
+              className="pl-8"
+              placeholder="Search name, code, HqID, barcode…"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              autoFocus
+            />
+          </div>
+          <div className="overflow-y-auto flex-1 border rounded-md min-h-[200px] max-h-[320px]">
+            {isLoading && (
+              <div className="flex items-center justify-center h-24 text-muted-foreground text-sm">
+                <Loader2 className="w-4 h-4 mr-2 animate-spin" /> Searching…
+              </div>
+            )}
+            {!isLoading && debouncedQuery.length >= 2 && results.length === 0 && (
+              <div className="flex items-center justify-center h-24 text-muted-foreground text-sm">
+                No results found
+              </div>
+            )}
+            {!isLoading && debouncedQuery.length < 2 && (
+              <div className="flex items-center justify-center h-24 text-muted-foreground text-sm">
+                Type at least 2 characters to search
+              </div>
+            )}
+            {results.length > 0 && (
+              <table className="w-full text-sm">
+                <thead className="bg-muted sticky top-0">
+                  <tr>
+                    <th className="text-left px-3 py-2 font-medium">Name</th>
+                    <th className="text-left px-3 py-2 font-medium">Fred Code</th>
+                    <th className="text-left px-3 py-2 font-medium">HqID</th>
+                    <th className="text-left px-3 py-2 font-medium">Barcode</th>
+                    <th className="text-right px-3 py-2 font-medium">Stock</th>
+                    <th className="px-3 py-2"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.map((row, i) => (
+                    <tr
+                      key={i}
+                      className={`border-t ${saving ? 'opacity-50 pointer-events-none' : 'hover:bg-muted/50 cursor-pointer'}`}
+                      onClick={() => !saving && handleSelectRow(row)}
+                    >
+                      <td className="px-3 py-2">
+                        <span className="font-medium">{row.itemName || '—'}</span>
+                        {row.source === 'seed' && (
+                          <Badge variant="secondary" className="ml-2 text-xs py-0 h-4">Seed</Badge>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.code}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.hqId ?? '—'}</td>
+                      <td className="px-3 py-2 font-mono text-xs">{row.barcode ?? '—'}</td>
+                      <td className="px-3 py-2 text-right">{row.stockOnHand ?? '—'}</td>
+                      <td className="px-3 py-2">
+                        <Button size="sm" variant="default" className="h-6 px-2 text-xs" disabled={saving} onClick={e => { e.stopPropagation(); handleSelectRow(row); }}>
+                          {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Select'}
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+          <div className="border-t pt-3">
+            <p className="text-xs text-muted-foreground mb-2">Can't find it? Map by Fred Item ID directly:</p>
+            <div className="flex gap-2">
+              <Input
+                className="font-mono"
+                placeholder="Fred Item ID or code"
+                value={freeTextId}
+                onChange={e => setFreeTextId(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter') handleFreeTextMap(); }}
+              />
+              <Button variant="secondary" onClick={handleFreeTextMap} disabled={!freeTextId.trim() || saving}>
+                {saving ? <><Loader2 className="w-3 h-3 mr-1 animate-spin" />Saving…</> : 'Map by ID'}
+              </Button>
+            </div>
+          </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function FredIntegration() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("overview");
@@ -139,6 +311,41 @@ export default function FredIntegration() {
   const [seedUploadLoading, setSeedUploadLoading] = useState(false);
   const [seedUnresolvedPage, setSeedUnresolvedPage] = useState(0);
   const SEEDS_PER_PAGE = 50;
+
+  // SKU mapping modal state
+  const [skuMappingModal, setSkuMappingModal] = useState<{
+    open: boolean;
+    bcSku: string;
+    reviewItemId: number | null;
+    pendingSkus: string[];
+  }>({ open: false, bcSku: '', reviewItemId: null, pendingSkus: [] });
+
+  function openSkuModal(bcSku: string, reviewItemId: number) {
+    setSkuMappingModal({ open: true, bcSku, reviewItemId, pendingSkus: [] });
+  }
+
+  function openSkuModalForAll(skus: string[], reviewItemId: number) {
+    if (skus.length === 0) return;
+    setSkuMappingModal({ open: true, bcSku: skus[0], reviewItemId, pendingSkus: skus.slice(1) });
+  }
+
+  async function handleSkuMapped(mapping: { bigcommerceSku: string; fredItemId: string; fredBarcode?: string; fredHqId?: number }) {
+    await createSkuMappingMutation.mutateAsync(mapping);
+    setSkuMappingModal(prev => {
+      if (prev.pendingSkus.length > 0) {
+        return { open: true, bcSku: prev.pendingSkus[0], reviewItemId: prev.reviewItemId, pendingSkus: prev.pendingSkus.slice(1) };
+      }
+      return { open: false, bcSku: '', reviewItemId: prev.reviewItemId, pendingSkus: [] };
+    });
+  }
+
+  useEffect(() => {
+    if (!skuMappingModal.open && skuMappingModal.reviewItemId !== null && skuMappingModal.pendingSkus.length === 0 && skuMappingModal.bcSku === '') {
+      const idToRetry = skuMappingModal.reviewItemId;
+      resolveReviewMutation.mutate({ id: idToRetry, action: "resolve_and_retry" });
+      setSkuMappingModal({ open: false, bcSku: '', reviewItemId: null, pendingSkus: [] });
+    }
+  }, [skuMappingModal.open, skuMappingModal.reviewItemId, skuMappingModal.bcSku]);
 
   const { data: catalogueCounts, isLoading: catalogueCountsLoading } = useQuery<{
     fredItems: number; fredSuppliers: number; fredItemBarcodes: number; fredStockLevels: number; fredSkuMappings: number;
@@ -2490,23 +2697,7 @@ export default function FredIntegration() {
                                       <Button
                                         size="sm"
                                         variant="outline"
-                                        onClick={async () => {
-                                          const fredItemId = prompt(`Enter Fred Item ID for SKU ${sku.sku}:`);
-                                          if (fredItemId) {
-                                            const fredItem = fredItemsData?.items?.find((fi: any) =>
-                                              fi.itemId === Number(fredItemId) || fi.barcode === fredItemId || fi.sku === fredItemId
-                                            );
-                                            if (fredItem || confirm("Item not found in synced data. Create mapping anyway?")) {
-                                              await createSkuMappingMutation.mutateAsync({
-                                                bigcommerceSku: sku.sku,
-                                                fredItemId: fredItemId,
-                                                fredBarcode: fredItem?.barcode,
-                                                fredHqId: fredItem?.hqId
-                                              });
-                                              resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" });
-                                            }
-                                          }
-                                        }}
+                                        onClick={() => openSkuModal(sku.sku, item.id)}
                                       >
                                         <MapPin className="w-4 h-4 mr-1" />
                                         Manual Map
@@ -2560,29 +2751,7 @@ export default function FredIntegration() {
                             <div className="mt-4 flex gap-2">
                               <Button
                                 variant="default"
-                                onClick={async () => {
-                                  let allMapped = true;
-                                  const mappings: any[] = [];
-                                  
-                                  for (const sku of item.unmappedSkus) {
-                                    const fredItemId = prompt(`Map SKU ${sku.sku} to Fred Item ID:`);
-                                    if (!fredItemId) {
-                                      allMapped = false;
-                                      break;
-                                    }
-                                    mappings.push({
-                                      bigcommerceSku: sku.sku,
-                                      fredItemId: fredItemId
-                                    });
-                                  }
-                                  
-                                  if (allMapped) {
-                                    for (const mapping of mappings) {
-                                      await createSkuMappingMutation.mutateAsync(mapping);
-                                    }
-                                    resolveReviewMutation.mutate({ id: item.id, action: "resolve_and_retry" });
-                                  }
-                                }}
+                                onClick={() => openSkuModalForAll(item.unmappedSkus.map((s: any) => s.sku), item.id)}
                               >
                                 <Edit3 className="w-4 h-4 mr-1" />
                                 Map All & Retry Sync
@@ -2727,6 +2896,13 @@ export default function FredIntegration() {
           )}
         </DialogContent>
       </Dialog>
+
+      <FredItemSearchModal
+        open={skuMappingModal.open}
+        onClose={() => setSkuMappingModal(prev => ({ ...prev, open: false }))}
+        bcSku={skuMappingModal.bcSku}
+        onMapped={handleSkuMapped}
+      />
     </div>
   );
 }
