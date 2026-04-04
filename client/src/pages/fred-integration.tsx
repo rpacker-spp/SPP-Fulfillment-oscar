@@ -575,6 +575,16 @@ export default function FredIntegration() {
     setShowTabsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
   };
 
+  useEffect(() => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    const check = () => setShowTabsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const handleSeedCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
