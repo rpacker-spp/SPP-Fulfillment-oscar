@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -2852,6 +2852,7 @@ function OrdersForFredSync() {
   const [payloadPreview, setPayloadPreview] = useState<{ orderId: string; payload: any } | null>(null);
   const [reverseConfirmOrderId, setReverseConfirmOrderId] = useState<string | null>(null);
   const [reverseConfirmTxn, setReverseConfirmTxn] = useState<string | null>(null);
+  const [expandedOrders, setExpandedOrders] = useState<Set<string>>(new Set());
   const { toast } = useToast();
 
   useEffect(() => {
@@ -3235,225 +3236,250 @@ function OrdersForFredSync() {
               </div>
             )}
 
-            {/* Column headers */}
-            <div className="hidden md:flex items-center gap-3 px-4 py-2 bg-muted/40 rounded-t-lg text-xs font-semibold text-muted-foreground uppercase tracking-wider border-b border-x border-t">
-              <div className="w-4 shrink-0" />
-              <div className="grid flex-1 gap-3 grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px]">
-                <div>Order Details</div>
-                <div>Status & Total</div>
-                <div>Fred Sync Status</div>
-                <div className="hidden lg:block">Last Modified</div>
-                <div />
-              </div>
-              <div className="w-4 shrink-0" />
-            </div>
-
-            <Accordion type="single" collapsible className="space-y-2 mt-2">
-              {filteredOrders.map((order: any) => (
-                <AccordionItem 
-                  key={order.id} 
-                  value={order.bigcommerceOrderId}
-                  className="border rounded-lg bg-card overflow-hidden shadow-sm transition-all hover:border-border/80"
-                  data-testid={`order-row-${order.bigcommerceOrderId}`}
-                >
-                  <div className="flex items-center gap-3 px-4">
-                    <Checkbox
-                      checked={selectedOrders.includes(order.bigcommerceOrderId)}
-                      onCheckedChange={() => handleToggleOrder(order.bigcommerceOrderId)}
-                      className="shrink-0"
-                    />
-                    <AccordionTrigger className="flex-1 hover:no-underline py-3 min-w-0">
-                      <div className="flex-1 grid gap-4 text-left min-w-0 grid-cols-[2fr_1.5fr_40px] md:grid-cols-[2fr_1.5fr_1.5fr_40px] lg:grid-cols-[2fr_1.5fr_1.5fr_1fr_40px] items-center">
-                        <div className="min-w-0 flex flex-col justify-center">
-                          <div className="font-semibold text-foreground truncate">#{order.bigcommerceOrderId}</div>
-                          <div className="text-sm text-muted-foreground truncate mt-0.5">{order.customerName}</div>
-                        </div>
-                        <div className="min-w-0 flex flex-col justify-center">
-                          <div className="text-sm font-medium text-foreground truncate capitalize">{order.orderStatus}</div>
-                          <div className="text-sm text-muted-foreground mt-0.5 font-medium">${order.orderTotal}</div>
-                        </div>
-                        <div className="hidden md:flex flex-col min-w-0 justify-center">
-                          <div className="w-fit">{getStatusBadge(order.fredSyncStatus)}</div>
-                          {order.fredTransactionNumber && (
-                            <div className="text-xs text-muted-foreground mt-1 truncate font-mono bg-muted/50 px-1.5 py-0.5 rounded w-fit">
-                              Txn: {order.fredTransactionNumber}
-                            </div>
-                          )}
-                        </div>
-                        <div className="hidden lg:flex text-sm text-muted-foreground items-center font-medium">
-                          {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
-                        </div>
-                        <div className="flex justify-end items-center" onClick={(e) => e.stopPropagation()}>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
-                                <MoreVertical className="w-4 h-4" />
-                                <span className="sr-only">Order actions</span>
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onSelect={() => fetchPayload(order.bigcommerceOrderId, true)}
-                                data-testid={`button-test-payload-${order.bigcommerceOrderId}`}
-                              >
-                                <Code className="w-4 h-4 mr-2" />
-                                Test Payload
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onSelect={() => fetchPayload(order.bigcommerceOrderId, false)}
-                                data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
-                              >
-                                <Code className="w-4 h-4 mr-2" />
-                                View Payload
-                              </DropdownMenuItem>
-                              {order.fredTransactionNumber && order.fredSyncStatus !== 'reversed' && (
-                                <>
-                                  <DropdownMenuSeparator />
-                                  <DropdownMenuItem
-                                    onSelect={() => {
-                                      setReverseConfirmOrderId(order.bigcommerceOrderId);
-                                      setReverseConfirmTxn(order.fredTransactionNumber);
-                                    }}
-                                    className="text-destructive focus:text-destructive"
-                                  >
-                                    <RotateCcw className="w-4 h-4 mr-2" />
-                                    Reverse POS Sale
-                                  </DropdownMenuItem>
-                                </>
-                              )}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-                      </div>
-                    </AccordionTrigger>
-                  </div>
-                  
-                  <AccordionContent className="px-6 pb-4">
-                    <div className="space-y-4">
-                      <div>
-                        <h4 className="font-semibold mb-3">Order Items</h4>
-                        <div className="space-y-2">
-                          {order.items && order.items.map((item: any, idx: number) => {
-                            const priceIncTax = parseFloat(item.price_inc_tax || item.base_price || 0);
-                            const totalIncTax = parseFloat(item.total_inc_tax || 0);
-                            const totalExTax = parseFloat(item.total_ex_tax || 0);
-                            const itemTax = totalIncTax - totalExTax;
-                            const hasTax = itemTax > 0;
-                            
-                            return (
-                              <div key={idx} className="bg-muted p-3 rounded-lg">
-                                <div className="grid grid-cols-5 gap-4">
-                                  <div>
-                                    <div className="text-sm font-medium">SKU</div>
-                                    <div className="font-mono text-sm">{item.sku}</div>
-                                  </div>
-                                  <div className="col-span-2">
-                                    <div className="text-sm font-medium">Product Name</div>
-                                    <div className="text-sm">{item.name}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Quantity</div>
-                                    <div className="text-sm">{item.quantity}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Tax Status</div>
-                                    <div className="text-sm">
-                                      {hasTax ? (
-                                        <Badge variant="default" className="text-xs">GST Applied</Badge>
-                                      ) : (
-                                        <Badge variant="outline" className="text-xs">No Tax</Badge>
-                                      )}
-                                    </div>
-                                  </div>
-                                </div>
-                                <div className="grid grid-cols-4 gap-4 mt-2">
-                                  <div>
-                                    <div className="text-sm font-medium">Unit Price</div>
-                                    <div className="text-sm">${priceIncTax.toFixed(2)}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Total Price</div>
-                                    <div className="text-sm">${totalIncTax.toFixed(2)}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">GST</div>
-                                    <div className="text-sm">${itemTax.toFixed(2)}</div>
-                                  </div>
-                                </div>
-                              </div>
-                            );
+            {/* Orders table with fixed column widths for perfect alignment */}
+            <div className="border rounded-lg overflow-hidden">
+              <table className="w-full table-fixed">
+                <colgroup>
+                  <col style={{width: '40px'}} />
+                  <col />
+                  <col style={{width: '22%'}} />
+                  <col style={{width: '22%'}} />
+                  <col style={{width: '15%'}} />
+                  <col style={{width: '40px'}} />
+                  <col style={{width: '40px'}} />
+                </colgroup>
+                <thead>
+                  <tr className="bg-muted/40 border-b text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    <th className="px-3 py-2 text-left w-10" />
+                    <th className="px-3 py-2 text-left min-w-0">Order Details</th>
+                    <th className="px-3 py-2 text-left min-w-0">Status & Total</th>
+                    <th className="px-3 py-2 text-left min-w-0 hidden md:table-cell">Fred Sync Status</th>
+                    <th className="px-3 py-2 text-left min-w-0 hidden lg:table-cell">Last Modified</th>
+                    <th className="px-3 py-2 w-10" />
+                    <th className="px-3 py-2 w-10" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredOrders.map((order: any) => {
+                    const isExpanded = expandedOrders.has(order.bigcommerceOrderId);
+                    return (
+                      <React.Fragment key={order.id}>
+                        <tr
+                          className="border-b last:border-b-0 hover:bg-muted/30 transition-colors cursor-pointer"
+                          data-testid={`order-row-${order.bigcommerceOrderId}`}
+                          onClick={() => setExpandedOrders(prev => {
+                            const next = new Set(prev);
+                            if (next.has(order.bigcommerceOrderId)) next.delete(order.bigcommerceOrderId);
+                            else next.add(order.bigcommerceOrderId);
+                            return next;
                           })}
-                          
-                          {/* Shipping Line Item - Always 10% GST */}
-                          {order.shippingCostIncTax && parseFloat(order.shippingCostIncTax) > 0 && (() => {
-                            const shippingIncTax = parseFloat(order.shippingCostIncTax);
-                            // Shipping always has 10% GST
-                            const shippingGST = shippingIncTax / 11; // 10% GST from inclusive price
-                            
-                            return (
-                              <div className="bg-blue-50 dark:bg-blue-950 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
-                                <div className="grid grid-cols-5 gap-4">
-                                  <div>
-                                    <div className="text-sm font-medium">SKU</div>
-                                    <div className="font-mono text-sm text-blue-600 dark:text-blue-400">webshipping</div>
+                        >
+                          <td className="px-3 py-3 w-10" onClick={(e) => e.stopPropagation()}>
+                            <Checkbox
+                              checked={selectedOrders.includes(order.bigcommerceOrderId)}
+                              onCheckedChange={() => handleToggleOrder(order.bigcommerceOrderId)}
+                            />
+                          </td>
+                          <td className="px-3 py-3 min-w-0">
+                            <div className="min-w-0 overflow-hidden">
+                              <div className="font-semibold text-foreground truncate">#{order.bigcommerceOrderId}</div>
+                              <div className="text-sm text-muted-foreground truncate mt-0.5">{order.customerName}</div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 min-w-0">
+                            <div className="min-w-0 overflow-hidden">
+                              <div className="text-sm font-medium text-foreground truncate capitalize">{order.orderStatus}</div>
+                              <div className="text-sm text-muted-foreground mt-0.5 font-medium">${order.orderTotal}</div>
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 min-w-0 hidden md:table-cell">
+                            <div className="min-w-0 overflow-hidden">
+                              <div className="w-fit">{getStatusBadge(order.fredSyncStatus)}</div>
+                              {order.fredTransactionNumber && (
+                                <div className="text-xs text-muted-foreground mt-1 font-mono bg-muted/50 px-1.5 py-0.5 rounded w-fit max-w-full truncate">
+                                  Txn: {order.fredTransactionNumber}
+                                </div>
+                              )}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 min-w-0 hidden lg:table-cell">
+                            <div className="text-sm text-muted-foreground font-medium truncate">
+                              {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                            </div>
+                          </td>
+                          <td className="px-3 py-3 w-10" onClick={(e) => e.stopPropagation()}>
+                            <DropdownMenu>
+                              <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0">
+                                  <MoreVertical className="w-4 h-4" />
+                                  <span className="sr-only">Order actions</span>
+                                </Button>
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
+                                <DropdownMenuItem
+                                  onSelect={() => fetchPayload(order.bigcommerceOrderId, true)}
+                                  data-testid={`button-test-payload-${order.bigcommerceOrderId}`}
+                                >
+                                  <Code className="w-4 h-4 mr-2" />
+                                  Test Payload
+                                </DropdownMenuItem>
+                                <DropdownMenuItem
+                                  onSelect={() => fetchPayload(order.bigcommerceOrderId, false)}
+                                  data-testid={`button-view-payload-${order.bigcommerceOrderId}`}
+                                >
+                                  <Code className="w-4 h-4 mr-2" />
+                                  View Payload
+                                </DropdownMenuItem>
+                                {order.fredTransactionNumber && order.fredSyncStatus !== 'reversed' && (
+                                  <>
+                                    <DropdownMenuSeparator />
+                                    <DropdownMenuItem
+                                      onSelect={() => {
+                                        setReverseConfirmOrderId(order.bigcommerceOrderId);
+                                        setReverseConfirmTxn(order.fredTransactionNumber);
+                                      }}
+                                      className="text-destructive focus:text-destructive"
+                                    >
+                                      <RotateCcw className="w-4 h-4 mr-2" />
+                                      Reverse POS Sale
+                                    </DropdownMenuItem>
+                                  </>
+                                )}
+                              </DropdownMenuContent>
+                            </DropdownMenu>
+                          </td>
+                          <td className="px-3 py-3 w-10">
+                            <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                          </td>
+                        </tr>
+                        {isExpanded && (
+                          <tr className="border-b last:border-b-0 bg-muted/10">
+                            <td colSpan={7} className="px-6 py-4">
+                              <div className="space-y-4">
+                                <div>
+                                  <h4 className="font-semibold mb-3">Order Items</h4>
+                                  <div className="space-y-2">
+                                    {order.items && order.items.map((item: any, idx: number) => {
+                                      const priceIncTax = parseFloat(item.price_inc_tax || item.base_price || 0);
+                                      const totalIncTax = parseFloat(item.total_inc_tax || 0);
+                                      const totalExTax = parseFloat(item.total_ex_tax || 0);
+                                      const itemTax = totalIncTax - totalExTax;
+                                      const hasTax = itemTax > 0;
+                                      return (
+                                        <div key={idx} className="bg-muted p-3 rounded-lg">
+                                          <div className="grid grid-cols-5 gap-4">
+                                            <div>
+                                              <div className="text-sm font-medium">SKU</div>
+                                              <div className="font-mono text-sm">{item.sku}</div>
+                                            </div>
+                                            <div className="col-span-2">
+                                              <div className="text-sm font-medium">Product Name</div>
+                                              <div className="text-sm">{item.name}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Quantity</div>
+                                              <div className="text-sm">{item.quantity}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Tax Status</div>
+                                              <div className="text-sm">
+                                                {hasTax ? (
+                                                  <Badge variant="default" className="text-xs">GST Applied</Badge>
+                                                ) : (
+                                                  <Badge variant="outline" className="text-xs">No Tax</Badge>
+                                                )}
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <div className="grid grid-cols-4 gap-4 mt-2">
+                                            <div>
+                                              <div className="text-sm font-medium">Unit Price</div>
+                                              <div className="text-sm">${priceIncTax.toFixed(2)}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Total Price</div>
+                                              <div className="text-sm">${totalIncTax.toFixed(2)}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">GST</div>
+                                              <div className="text-sm">${itemTax.toFixed(2)}</div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+                                    {/* Shipping Line Item - Always 10% GST */}
+                                    {order.shippingCostIncTax && parseFloat(order.shippingCostIncTax) > 0 && (() => {
+                                      const shippingIncTax = parseFloat(order.shippingCostIncTax);
+                                      const shippingGST = shippingIncTax / 11;
+                                      return (
+                                        <div className="bg-blue-50 dark:bg-blue-950 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                                          <div className="grid grid-cols-5 gap-4">
+                                            <div>
+                                              <div className="text-sm font-medium">SKU</div>
+                                              <div className="font-mono text-sm text-blue-600 dark:text-blue-400">webshipping</div>
+                                            </div>
+                                            <div className="col-span-2">
+                                              <div className="text-sm font-medium">Product Name</div>
+                                              <div className="text-sm">Shipping Cost</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Quantity</div>
+                                              <div className="text-sm">1</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Tax Status</div>
+                                              <div className="text-sm">
+                                                <Badge variant="default" className="text-xs">10% GST</Badge>
+                                              </div>
+                                            </div>
+                                          </div>
+                                          <div className="grid grid-cols-4 gap-4 mt-2">
+                                            <div>
+                                              <div className="text-sm font-medium">Unit Price</div>
+                                              <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">Total Price</div>
+                                              <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
+                                            </div>
+                                            <div>
+                                              <div className="text-sm font-medium">GST</div>
+                                              <div className="text-sm">${shippingGST.toFixed(2)}</div>
+                                            </div>
+                                          </div>
+                                        </div>
+                                      );
+                                    })()}
                                   </div>
-                                  <div className="col-span-2">
-                                    <div className="text-sm font-medium">Product Name</div>
-                                    <div className="text-sm">Shipping Cost</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Quantity</div>
-                                    <div className="text-sm">1</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Tax Status</div>
-                                    <div className="text-sm">
-                                      <Badge variant="default" className="text-xs">10% GST</Badge>
+                                </div>
+                                {/* Order Totals */}
+                                <div className="border-t pt-3">
+                                  <div className="grid grid-cols-3 gap-4 text-sm">
+                                    <div>
+                                      <div className="font-medium">Subtotal</div>
+                                      <div>${parseFloat(order.subtotalIncTax || 0).toFixed(2)}</div>
+                                    </div>
+                                    <div>
+                                      <div className="font-medium">Shipping</div>
+                                      <div>${parseFloat(order.shippingCostIncTax || 0).toFixed(2)}</div>
+                                    </div>
+                                    <div>
+                                      <div className="font-medium">Total</div>
+                                      <div className="text-lg font-semibold">${parseFloat(order.totalIncTax || order.orderTotal || 0).toFixed(2)}</div>
                                     </div>
                                   </div>
                                 </div>
-                                <div className="grid grid-cols-4 gap-4 mt-2">
-                                  <div>
-                                    <div className="text-sm font-medium">Unit Price</div>
-                                    <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">Total Price</div>
-                                    <div className="text-sm">${shippingIncTax.toFixed(2)}</div>
-                                  </div>
-                                  <div>
-                                    <div className="text-sm font-medium">GST</div>
-                                    <div className="text-sm">${shippingGST.toFixed(2)}</div>
-                                  </div>
-                                </div>
                               </div>
-                            );
-                          })()}
-                        </div>
-                      </div>
-
-                      {/* Order Totals */}
-                      <div className="border-t pt-3">
-                        <div className="grid grid-cols-3 gap-4 text-sm">
-                          <div>
-                            <div className="font-medium">Subtotal</div>
-                            <div>${parseFloat(order.subtotalIncTax || 0).toFixed(2)}</div>
-                          </div>
-                          <div>
-                            <div className="font-medium">Shipping</div>
-                            <div>${parseFloat(order.shippingCostIncTax || 0).toFixed(2)}</div>
-                          </div>
-                          <div>
-                            <div className="font-medium">Total</div>
-                            <div className="text-lg font-semibold">${parseFloat(order.totalIncTax || order.orderTotal || 0).toFixed(2)}</div>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                  </AccordionContent>
-                </AccordionItem>
-              ))}
-            </Accordion>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
             <div className="mt-4 flex items-center justify-between">
               <span className="text-sm text-muted-foreground">
