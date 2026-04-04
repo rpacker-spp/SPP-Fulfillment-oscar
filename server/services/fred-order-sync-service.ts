@@ -87,6 +87,7 @@ export class FredOrderSyncService {
           unmappedSkus,
           error: 'Order has unmapped SKUs',
           payload: {
+            referenceNumber: `BC-${orderId}`,
             comment: `Big#${orderId}`,
             lines: transformedLines,
             tenders: []
@@ -106,6 +107,7 @@ export class FredOrderSyncService {
       const previewTenderCode = previewSettings?.tenderCode || 'eCOM';
 
       const saleData = {
+        referenceNumber: `BC-${orderId}`,
         comment: `Big#${orderId}`,
         lines: transformedLines,
         tenders: [{
@@ -220,6 +222,7 @@ export class FredOrderSyncService {
       const tenderCode = syncSettings?.tenderCode || 'eCOM';
 
       const saleData = {
+        referenceNumber: `BC-${orderId}`,
         comment: `Big#${orderId}`,
         lines: transformedLines,
         tenders: [{
@@ -597,18 +600,21 @@ export class FredOrderSyncService {
 
       console.log(`🔄 Reversing Fred POS sale for order ${orderId} (txn: ${transactionNumber})...`);
 
+      const referenceNumber = `BC-${orderId}`;
+
       const response = await this.apiClient.reversePosSale({
         transactionNumber,
+        referenceNumber,
         comment: `Reversal Big#${orderId}`
       });
 
-      console.log(`✅ Fred POS sale reversed for order ${orderId}:`, JSON.stringify(response));
+      console.log(`✅ Fred POS sale reversed for order ${orderId} (ref: ${referenceNumber}):`, JSON.stringify(response));
 
       await storage.createFredOrderSyncLog({
         bigcommerceOrderId: orderId,
         syncStatus: 'reversed',
         fredTransactionNumber,
-        requestPayload: { comment: `Reversal Big#${orderId}` } as Record<string, any>,
+        requestPayload: { referenceNumber, comment: `Reversal Big#${orderId}` } as Record<string, any>,
         responsePayload: response as Record<string, any>,
         syncedAt: new Date(),
         environment: await this.getEnvironment()
@@ -630,6 +636,7 @@ export class FredOrderSyncService {
         fredTransactionNumber: successSync?.fredTransactionNumber || undefined,
         requestPayload: {
           transactionNumber: isNaN(failedTxnNum!) ? undefined : failedTxnNum,
+          referenceNumber: `BC-${orderId}`,
           comment: `Reversal Big#${orderId}`
         } as Record<string, any>,
         errorMessage: `Reversal failed: ${errorMessage}`,
