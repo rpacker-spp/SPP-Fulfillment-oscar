@@ -93,6 +93,20 @@ export class FredMatchingService {
       }
       // Seed-sourced mapping: fredItemId is null but hqId/barcode are set
       if (!mapping.fredItemId && (mapping.fredHqId || mapping.fredBarcode)) {
+        // Try a live HqID lookup first to get current stock/barcode data
+        if (mapping.fredHqId) {
+          const byHqId = await storage.getFredItemByHqId(mapping.fredHqId);
+          if (byHqId) {
+            return {
+              fredItem: byHqId,
+              hqId:    byHqId.hqId    ?? mapping.fredHqId    ?? undefined,
+              barcode: byHqId.barcode ?? mapping.fredBarcode ?? undefined,
+              matchMethod: 'manual_mapping',
+              confidence: 1.0
+            };
+          }
+        }
+        // Fall back to barcode stub when HqID lookup yields nothing
         return {
           fredItem: { itemId: mapping.fredHqId ?? 0 } as unknown as FredItem,
           hqId:    mapping.fredHqId    ?? undefined,

@@ -128,7 +128,7 @@ interface FredItemSearchModalProps {
   open: boolean;
   onClose: () => void;
   bcSku: string;
-  onMapped: (mapping: { bigcommerceSku: string; fredItemId: string; fredBarcode?: string; fredHqId?: number }) => Promise<void>;
+  onMapped: (mapping: { bigcommerceSku: string; fredItemId?: string; fredBarcode?: string; fredHqId?: number }) => Promise<void>;
 }
 
 function FredItemSearchModal({ open, onClose, bcSku, onMapped }: FredItemSearchModalProps) {
@@ -166,10 +166,20 @@ function FredItemSearchModal({ open, onClose, bcSku, onMapped }: FredItemSearchM
   async function handleSelectRow(row: FredItemSearchResult) {
     setSaving(true);
     try {
+      let fredItemId: string | undefined;
+      let fredBarcode: string | undefined = row.barcode ?? undefined;
+      if (row.itemId != null) {
+        fredItemId = String(row.itemId);
+      } else if (/^\d+$/.test(row.code)) {
+        fredItemId = row.code;
+      } else {
+        fredItemId = undefined;
+        if (!fredBarcode) fredBarcode = row.code;
+      }
       await onMapped({
         bigcommerceSku: bcSku,
-        fredItemId: String(row.itemId ?? row.code),
-        fredBarcode: row.barcode ?? undefined,
+        fredItemId,
+        fredBarcode,
         fredHqId: row.hqId ?? undefined,
       });
     } finally {
@@ -182,9 +192,11 @@ function FredItemSearchModal({ open, onClose, bcSku, onMapped }: FredItemSearchM
     if (!val) return;
     setSaving(true);
     try {
+      const isNumeric = /^\d+$/.test(val);
       await onMapped({
         bigcommerceSku: bcSku,
-        fredItemId: val,
+        fredItemId: isNumeric ? val : undefined,
+        fredBarcode: isNumeric ? undefined : val,
       });
     } finally {
       setSaving(false);
@@ -231,46 +243,64 @@ function FredItemSearchModal({ open, onClose, bcSku, onMapped }: FredItemSearchM
                   <tr>
                     <th className="text-left px-3 py-2 font-medium">Name</th>
                     <th className="text-left px-3 py-2 font-medium">Fred Code</th>
-                    <th className="text-left px-3 py-2 font-medium">HqID</th>
-                    <th className="text-left px-3 py-2 font-medium">Barcode</th>
+                    <th className="text-left px-3 py-2 font-medium">Match ID</th>
                     <th className="text-right px-3 py-2 font-medium">Stock</th>
                     <th className="px-3 py-2"></th>
                   </tr>
                 </thead>
                 <tbody>
-                  {results.map((row, i) => (
-                    <tr
-                      key={i}
-                      className={`border-t ${saving ? 'opacity-50 pointer-events-none' : 'hover:bg-muted/50 cursor-pointer'}`}
-                      onClick={() => !saving && handleSelectRow(row)}
-                    >
-                      <td className="px-3 py-2">
-                        <span className="font-medium">{row.itemName || '—'}</span>
-                        {row.source === 'seed' && (
-                          <Badge variant="secondary" className="ml-2 text-xs py-0 h-4">Seed</Badge>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-xs">{row.code}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{row.hqId ?? '—'}</td>
-                      <td className="px-3 py-2 font-mono text-xs">{row.barcode ?? '—'}</td>
-                      <td className="px-3 py-2 text-right">{row.stockOnHand ?? '—'}</td>
-                      <td className="px-3 py-2">
-                        <Button size="sm" variant="default" className="h-6 px-2 text-xs" disabled={saving} onClick={e => { e.stopPropagation(); handleSelectRow(row); }}>
-                          {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Select'}
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
+                  {results.map((row, i) => {
+                    let matchBadge: { label: string; value: string | number } | null = null;
+                    if (row.hqId != null) {
+                      matchBadge = { label: 'HqID', value: row.hqId };
+                    } else if (row.barcode) {
+                      matchBadge = { label: 'Barcode', value: row.barcode };
+                    } else if (row.itemId != null) {
+                      matchBadge = { label: 'Item ID', value: row.itemId };
+                    } else if (/^\d+$/.test(row.code)) {
+                      matchBadge = { label: 'Item ID', value: row.code };
+                    } else {
+                      matchBadge = { label: 'Barcode', value: row.code };
+                    }
+                    return (
+                      <tr
+                        key={i}
+                        className={`border-t ${saving ? 'opacity-50 pointer-events-none' : 'hover:bg-muted/50 cursor-pointer'}`}
+                        onClick={() => !saving && handleSelectRow(row)}
+                      >
+                        <td className="px-3 py-2">
+                          <span className="font-medium">{row.itemName || '—'}</span>
+                          {row.source === 'seed' && (
+                            <Badge variant="secondary" className="ml-2 text-xs py-0 h-4">Seed</Badge>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 font-mono text-xs">{row.code}</td>
+                        <td className="px-3 py-2">
+                          {matchBadge && (
+                            <Badge variant="outline" className="text-xs font-mono py-0 h-5">
+                              {matchBadge.label}: {matchBadge.value}
+                            </Badge>
+                          )}
+                        </td>
+                        <td className="px-3 py-2 text-right">{row.stockOnHand ?? '—'}</td>
+                        <td className="px-3 py-2">
+                          <Button size="sm" variant="default" className="h-6 px-2 text-xs" disabled={saving} onClick={e => { e.stopPropagation(); handleSelectRow(row); }}>
+                            {saving ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Select'}
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
           </div>
           <div className="border-t pt-3">
-            <p className="text-xs text-muted-foreground mb-2">Can't find it? Map by Fred Item ID directly:</p>
+            <p className="text-xs text-muted-foreground mb-2">Can't find it? Map by numeric Fred Item ID or non-numeric barcode/code:</p>
             <div className="flex gap-2">
               <Input
                 className="font-mono"
-                placeholder="Fred Item ID or code"
+                placeholder="Numeric ID → Item ID; other → stored as barcode"
                 value={freeTextId}
                 onChange={e => setFreeTextId(e.target.value)}
                 onKeyDown={e => { if (e.key === 'Enter') handleFreeTextMap(); }}
@@ -312,6 +342,11 @@ export default function FredIntegration() {
   const [seedUnresolvedPage, setSeedUnresolvedPage] = useState(0);
   const SEEDS_PER_PAGE = 50;
 
+  // Saved SKU mappings search state (settings tab)
+  const [savedMappingsSearch, setSavedMappingsSearch] = useState('');
+  const [debouncedMappingsSearch, setDebouncedMappingsSearch] = useState('');
+  const savedMappingsDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
   // SKU mapping modal state
   const [skuMappingModal, setSkuMappingModal] = useState<{
     open: boolean;
@@ -329,7 +364,7 @@ export default function FredIntegration() {
     setSkuMappingModal({ open: true, bcSku: skus[0], reviewItemId, pendingSkus: skus.slice(1) });
   }
 
-  async function handleSkuMapped(mapping: { bigcommerceSku: string; fredItemId: string; fredBarcode?: string; fredHqId?: number }) {
+  async function handleSkuMapped(mapping: { bigcommerceSku: string; fredItemId?: string; fredBarcode?: string; fredHqId?: number }) {
     await createSkuMappingMutation.mutateAsync(mapping);
     setSkuMappingModal(prev => {
       if (prev.pendingSkus.length > 0) {
@@ -452,6 +487,22 @@ export default function FredIntegration() {
     }, 400);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (savedMappingsDebounceRef.current) clearTimeout(savedMappingsDebounceRef.current);
+    savedMappingsDebounceRef.current = setTimeout(() => {
+      setDebouncedMappingsSearch(savedMappingsSearch.trim());
+    }, 350);
+    return () => { if (savedMappingsDebounceRef.current) clearTimeout(savedMappingsDebounceRef.current); };
+  }, [savedMappingsSearch]);
+
+  const { data: savedMappings = [], isLoading: savedMappingsLoading } = useQuery<any[]>({
+    queryKey: ['/api/admin/fred/sku-mappings', debouncedMappingsSearch],
+    queryFn: () => debouncedMappingsSearch
+      ? fetch(`/api/admin/fred/sku-mappings?search=${encodeURIComponent(debouncedMappingsSearch)}`, { credentials: 'include' }).then(r => r.json())
+      : Promise.resolve([]),
+    enabled: activeTab === 'settings' && debouncedMappingsSearch.length >= 2,
+  });
 
   const ITEMS_PER_PAGE = 100;
 
@@ -620,7 +671,7 @@ export default function FredIntegration() {
   const createSkuMappingMutation = useMutation({
     mutationFn: (mapping: { 
       bigcommerceSku: string; 
-      fredItemId: string; 
+      fredItemId?: string; 
       fredBarcode?: string; 
       fredHqId?: number 
     }) =>
@@ -2061,6 +2112,82 @@ export default function FredIntegration() {
             </CollapsibleContent>
           </Card>
           </Collapsible>
+
+          {/* Saved SKU Mappings */}
+          <Card className="mt-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <MapPin className="w-5 h-5" />
+                Saved SKU Mappings
+              </CardTitle>
+              <CardDescription>Search saved manual SKU mappings and see which identifier each uses to match to Fred.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="relative mb-3">
+                <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+                <Input
+                  className="pl-8"
+                  placeholder="Search by BC SKU, Fred code, barcode…"
+                  value={savedMappingsSearch}
+                  onChange={e => setSavedMappingsSearch(e.target.value)}
+                />
+              </div>
+              {debouncedMappingsSearch.length < 2 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">Type at least 2 characters to search saved mappings</p>
+              ) : savedMappingsLoading ? (
+                <div className="flex items-center justify-center py-6 text-muted-foreground text-sm">
+                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />Searching…
+                </div>
+              ) : savedMappings.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-6">No saved mappings found</p>
+              ) : (
+                <div className="overflow-x-auto border rounded-md">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">BC SKU</th>
+                        <th className="text-left px-3 py-2 font-medium">BC Product</th>
+                        <th className="text-left px-3 py-2 font-medium">Match Identifier</th>
+                        <th className="text-left px-3 py-2 font-medium">Type</th>
+                        <th className="text-left px-3 py-2 font-medium">Mapped By</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {savedMappings.map((m: any, i: number) => {
+                        let matchBadge: { label: string; value: string | number } | null = null;
+                        if (m.fredHqId != null) {
+                          matchBadge = { label: 'HqID', value: m.fredHqId };
+                        } else if (m.fredBarcode) {
+                          matchBadge = { label: 'Barcode', value: m.fredBarcode };
+                        } else if (m.fredItemId != null) {
+                          matchBadge = { label: 'Item ID', value: m.fredItemId };
+                        }
+                        return (
+                          <tr key={i} className="border-t">
+                            <td className="px-3 py-2 font-mono text-xs">{m.bigcommerceSku}</td>
+                            <td className="px-3 py-2 text-xs text-muted-foreground">{m.bcProductName || '—'}</td>
+                            <td className="px-3 py-2">
+                              {matchBadge ? (
+                                <Badge variant="outline" className="text-xs font-mono py-0 h-5">
+                                  {matchBadge.label}: {matchBadge.value}
+                                </Badge>
+                              ) : (
+                                <span className="text-muted-foreground text-xs">—</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              <Badge variant="secondary" className="text-xs py-0 h-4">{m.mappingType || 'manual'}</Badge>
+                            </td>
+                            <td className="px-3 py-2 text-xs text-muted-foreground">{m.mappedBy || '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardContent>
+          </Card>
 
           {/* Danger Zone */}
           <Card className="border-destructive/50">

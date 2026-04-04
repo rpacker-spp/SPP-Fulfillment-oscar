@@ -1214,8 +1214,15 @@ router.get('/admin/fred/sku-mappings', requirePermission('admin:manage_integrati
 router.post('/admin/fred/sku-mappings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
     const { bigcommerceSku, fredItemId: fredItemIdRaw, fredBarcode, fredHqId: fredHqIdRaw } = req.body;
-    const fredItemId = fredItemIdRaw != null ? (parseInt(String(fredItemIdRaw), 10) || undefined) : undefined;
-    const fredHqId   = fredHqIdRaw   != null ? (parseInt(String(fredHqIdRaw),   10) || undefined) : undefined;
+    const parseIntOrNull = (raw: unknown): number | null => {
+      if (raw == null) return null;
+      const digits = String(raw).replace(/[^0-9]/g, '');
+      if (!digits) return null;
+      const n = parseInt(digits, 10);
+      return isNaN(n) ? null : n;
+    };
+    const fredItemId = parseIntOrNull(fredItemIdRaw);
+    const fredHqId   = parseIntOrNull(fredHqIdRaw);
     
     // Check if mapping exists
     const existing = await storage.getFredSkuMapping(bigcommerceSku);
