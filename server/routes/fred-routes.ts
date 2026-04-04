@@ -1212,7 +1212,9 @@ router.get('/admin/fred/sku-mappings', requirePermission('admin:manage_integrati
 // Create or update SKU mapping
 router.post('/admin/fred/sku-mappings', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const { bigcommerceSku, fredItemId, fredBarcode, fredHqId } = req.body;
+    const { bigcommerceSku, fredItemId: fredItemIdRaw, fredBarcode, fredHqId: fredHqIdRaw } = req.body;
+    const fredItemId = fredItemIdRaw != null ? (parseInt(String(fredItemIdRaw), 10) || undefined) : undefined;
+    const fredHqId   = fredHqIdRaw   != null ? (parseInt(String(fredHqIdRaw),   10) || undefined) : undefined;
     
     // Check if mapping exists
     const existing = await storage.getFredSkuMapping(bigcommerceSku);
