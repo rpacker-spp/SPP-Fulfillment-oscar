@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -117,6 +117,8 @@ interface ManualReviewItem {
 export default function FredIntegration() {
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState("overview");
+  const tabsScrollRef = useRef<HTMLDivElement>(null);
+  const [showTabsFade, setShowTabsFade] = useState(true);
   const [settings, setSettings] = useState<Partial<FredSettings>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -558,6 +560,21 @@ export default function FredIntegration() {
     }
   }, [fredSettings]);
 
+  useEffect(() => {
+    const container = tabsScrollRef.current;
+    if (!container) return;
+    const activeEl = container.querySelector<HTMLElement>('[data-state="active"]');
+    if (activeEl) {
+      activeEl.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "nearest" });
+    }
+  }, [activeTab]);
+
+  const handleTabsScroll = () => {
+    const el = tabsScrollRef.current;
+    if (!el) return;
+    setShowTabsFade(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  };
+
   const handleSeedCsvUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -671,21 +688,30 @@ export default function FredIntegration() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <div className="overflow-x-auto pb-px">
-          <TabsList className="flex w-max min-w-full">
-            <TabsTrigger value="overview" className="flex-1">Overview</TabsTrigger>
-            <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>
-            <TabsTrigger value="items" className="flex-1">Items</TabsTrigger>
-            <TabsTrigger value="stock" className="flex-1">Stock</TabsTrigger>
-            <TabsTrigger value="orders" className="flex-1">Orders</TabsTrigger>
-            <TabsTrigger value="manual-review" className="flex-1">
-              Manual Review 
-              {manualReviewQueue && manualReviewQueue.length > 0 && (
-                <Badge className="ml-2 bg-red-500 text-white">{manualReviewQueue.length}</Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="logs" className="flex-1">Logs</TabsTrigger>
-          </TabsList>
+        <div className="relative">
+          <div
+            ref={tabsScrollRef}
+            className="overflow-x-auto pb-px"
+            onScroll={handleTabsScroll}
+          >
+            <TabsList className="flex w-max min-w-full">
+              <TabsTrigger value="overview" className="flex-1">Overview</TabsTrigger>
+              <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>
+              <TabsTrigger value="items" className="flex-1">Items</TabsTrigger>
+              <TabsTrigger value="stock" className="flex-1">Stock</TabsTrigger>
+              <TabsTrigger value="orders" className="flex-1">Orders</TabsTrigger>
+              <TabsTrigger value="manual-review" className="flex-1">
+                Manual Review 
+                {manualReviewQueue && manualReviewQueue.length > 0 && (
+                  <Badge className="ml-2 bg-red-500 text-white">{manualReviewQueue.length}</Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="logs" className="flex-1">Logs</TabsTrigger>
+            </TabsList>
+          </div>
+          {showTabsFade && (
+            <div className="pointer-events-none absolute right-0 top-0 h-full w-10 bg-gradient-to-l from-background to-transparent" />
+          )}
         </div>
 
         <TabsContent value="overview" className="mt-6">
@@ -1307,7 +1333,7 @@ export default function FredIntegration() {
                   {settings.scheduledSyncFrequency !== "off" && (
                     <div className="space-y-2">
                       <Label className="text-sm">Fields to include in scheduled sync:</Label>
-                      <div className="grid grid-cols-3 gap-3">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {[
                           { id: 'items', label: 'Items/Products' },
                           { id: 'supplierItems', label: 'Reorder Codes' },
