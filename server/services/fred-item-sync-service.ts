@@ -875,6 +875,37 @@ export class FredItemSyncService {
           break;
         }
 
+        // Advance cursor immediately after confirming data — before item processing
+        // so a server restart during upsert resumes from the NEXT page, not this one.
+        let cursorAdvancedThisPage = false;
+        {
+          let nextCursor: string | null = null;
+          if (response.lastUpdatedDate && response.lastUpdatedDate !== cursor) {
+            nextCursor = response.lastUpdatedDate;
+          } else if (response.lastUpdatedDate === cursor) {
+            console.warn(`⚠️ [SeedSync/Resume] lastUpdatedDate did not advance (${cursor}) — will stop after this page`);
+          } else {
+            // Fallback: derive next cursor from the max modifiedDate in the batch
+            const maxDate = pageItems.reduce((max: string | null, item: any) => {
+              const d = item.modifiedDate || item.ModifiedDateTime;
+              if (!d) return max;
+              return max === null || d > max ? d : max;
+            }, null as string | null);
+            if (maxDate) {
+              nextCursor = maxDate;
+              console.log(`🔄 [SeedSync/Resume] No lastUpdatedDate — derived next cursor from batch max: ${nextCursor}`);
+            } else {
+              console.warn(`⚠️ [SeedSync/Resume] No lastUpdatedDate and no modifiedDate in batch — cannot advance cursor`);
+            }
+          }
+          if (nextCursor) {
+            await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
+            cursor = nextCursor;
+            cursorAdvancedThisPage = true;
+            console.log(`🔄 [SeedSync/Resume] Cursor advanced to ${cursor} before item processing`);
+          }
+        }
+
         let batchProcessed = 0;
 
         for (let i = 0; i < pageItems.length; i += batchSize) {
@@ -979,20 +1010,13 @@ export class FredItemSyncService {
           break;
         }
 
-        if (response.lastUpdatedDate) {
-          if (response.lastUpdatedDate === cursor) {
-            loopStopReason = `lastUpdatedDate did not advance (${cursor})`;
-            console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason} — stopping`);
-            await storage.updateFredSyncStatus('items', { pendingResponseId: null });
-            break;
-          }
-          const nextCursor = response.lastUpdatedDate;
-          await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
-          cursor = nextCursor;
-        } else {
-          loopStopReason = 'no lastUpdatedDate in response';
+        // Cursor was already advanced before item processing above.
+        // If cursor could not advance, stop to prevent an infinite loop.
+        if (!cursorAdvancedThisPage) {
+          loopStopReason = response.lastUpdatedDate === cursor
+            ? `lastUpdatedDate did not advance (${cursor})`
+            : 'no lastUpdatedDate and no modifiedDate in batch';
           console.warn(`⚠️ [SeedSync/Resume] ${loopStopReason} — stopping`);
-          await storage.updateFredSyncStatus('items', { pendingResponseId: null });
           break;
         }
       }
@@ -1118,6 +1142,37 @@ export class FredItemSyncService {
           console.warn(`⚠️ [SeedSync] Call ${callsMade} returned exactly 5,000 items — may not be the last page`);
         }
 
+        // Advance cursor immediately after confirming data — before item processing
+        // so a server restart during upsert resumes from the NEXT page, not this one.
+        let cursorAdvancedThisPage = false;
+        {
+          let nextCursor: string | null = null;
+          if (response.lastUpdatedDate && response.lastUpdatedDate !== cursor) {
+            nextCursor = response.lastUpdatedDate;
+          } else if (response.lastUpdatedDate === cursor) {
+            console.warn(`⚠️ [SeedSync] lastUpdatedDate did not advance (${cursor}) — will stop after this page`);
+          } else {
+            // Fallback: derive next cursor from the max modifiedDate in the batch
+            const maxDate = pageItems.reduce((max: string | null, item: any) => {
+              const d = item.modifiedDate || item.ModifiedDateTime;
+              if (!d) return max;
+              return max === null || d > max ? d : max;
+            }, null as string | null);
+            if (maxDate) {
+              nextCursor = maxDate;
+              console.log(`🔄 [SeedSync] No lastUpdatedDate — derived next cursor from batch max: ${nextCursor}`);
+            } else {
+              console.warn(`⚠️ [SeedSync] No lastUpdatedDate and no modifiedDate in batch — cannot advance cursor`);
+            }
+          }
+          if (nextCursor) {
+            await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
+            cursor = nextCursor;
+            cursorAdvancedThisPage = true;
+            console.log(`🔄 [SeedSync] Cursor advanced to ${cursor} before item processing`);
+          }
+        }
+
         let batchProcessed = 0;
 
         for (let i = 0; i < pageItems.length; i += batchSize) {
@@ -1225,20 +1280,13 @@ export class FredItemSyncService {
           break;
         }
 
-        // Advance cursor
-        if (response.lastUpdatedDate) {
-          if (response.lastUpdatedDate === cursor) {
-            console.warn(`⚠️ [SeedSync] lastUpdatedDate did not advance (${cursor}) on call ${callsMade} — stopping to prevent infinite loop`);
-            // Page complete — clear pendingResponseId; cursor stays for potential restart
-            await storage.updateFredSyncStatus('items', { pendingResponseId: null });
-            break;
-          }
-          const nextCursor = response.lastUpdatedDate;
-          // Page processed successfully — clear responseId and advance cursor atomically
-          await storage.updateFredSyncStatus('items', { pendingResponseId: null, currentCursor: nextCursor });
-          cursor = nextCursor;
-        } else {
-          console.warn(`⚠️ [SeedSync] No lastUpdatedDate in response on call ${callsMade} — stopping pagination`);
+        // Cursor was already advanced before item processing above.
+        // If cursor could not advance, stop to prevent an infinite loop.
+        if (!cursorAdvancedThisPage) {
+          const reason = response.lastUpdatedDate === cursor
+            ? `lastUpdatedDate did not advance (${cursor})`
+            : 'no lastUpdatedDate and no modifiedDate in batch';
+          console.warn(`⚠️ [SeedSync] ${reason} on call ${callsMade} — stopping to prevent infinite loop`);
           await storage.updateFredSyncStatus('items', { pendingResponseId: null });
           break;
         }

@@ -938,6 +938,17 @@ router.get('/admin/fred/items', requirePermission('admin:manage_integrations'), 
   }
 });
 
+// Live count of rows in fred_items table
+router.get('/admin/fred/items/count', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const count = await storage.countFredItems();
+    res.json({ count });
+  } catch (error) {
+    console.error('Error counting Fred items:', error);
+    res.status(500).json({ error: 'Failed to count Fred items' });
+  }
+});
+
 // Combined search endpoint for the SKU mapping modal (synced items + seeds)
 router.get('/admin/fred/items/search', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {

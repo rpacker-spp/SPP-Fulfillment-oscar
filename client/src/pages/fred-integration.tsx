@@ -466,6 +466,19 @@ export default function FredIntegration() {
     }
   });
 
+  // Live count of rows in fred_items (not the stale per-page API count)
+  const { data: fredItemsCount, isLoading: fredItemsCountLoading } = useQuery<{ count: number }>({
+    queryKey: ["/api/admin/fred/items/count"],
+    queryFn: async () => {
+      const response = await fetch("/api/admin/fred/items/count", {
+        credentials: "include"
+      });
+      if (!response.ok) throw new Error("Failed to fetch items count");
+      return response.json();
+    },
+    staleTime: 60000,
+  });
+
   // Fetch manual review queue
   const { data: manualReviewQueue } = useQuery({
     queryKey: ["/api/admin/fred/manual-review"],
@@ -1001,7 +1014,7 @@ export default function FredIntegration() {
                         Last sync: {formatDate(syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.lastSyncedAt)}
                       </p>
                       <p className="text-sm">
-                        Records: {syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.recordCount || 0}
+                        Records: {fredItemsCountLoading ? "…" : (fredItemsCount?.count ?? 0).toLocaleString()}
                       </p>
                     </>
                   ) : (
