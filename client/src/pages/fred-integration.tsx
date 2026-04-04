@@ -3018,6 +3018,234 @@ function SuppliersModalContent({ supplierSearch, setSupplierSearch }: { supplier
 // Orders for Fred Sync Component
 const PAGE_SIZE = 100;
 
+interface BulkImportOrderRow {
+  rawInput: string;
+  parsedId: string;
+  bcStatus: string | null;
+  alreadySynced: boolean;
+  willSend: boolean;
+  skipReason: string | null;
+}
+
+function BulkOrderImportModal({ open, onClose, onComplete }: { open: boolean; onClose: () => void; onComplete: () => void }) {
+  const { toast } = useToast();
+  const [step, setStep] = useState<'input' | 'results' | 'sending' | 'done'>('input');
+  const [rawText, setRawText] = useState('');
+  const [validating, setValidating] = useState(false);
+  const [rows, setRows] = useState<BulkImportOrderRow[]>([]);
+  const [sendResults, setSendResults] = useState<{ succeeded: number; failed: number; results: Array<{ orderId: string; success: boolean; error?: string; fredTransactionNumber?: string }> } | null>(null);
+
+  function resetModal() {
+    setStep('input');
+    setRawText('');
+    setValidating(false);
+    setRows([]);
+    setSendResults(null);
+  }
+
+  function handleClose() {
+    resetModal();
+    onClose();
+  }
+
+  async function handleValidate() {
+    const lines = rawText.split('\n').map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) {
+      toast({ title: 'No input', description: 'Please paste at least one order number.', variant: 'destructive' });
+      return;
+    }
+    setValidating(true);
+    try {
+      const res = await fetch('/api/admin/fred/bulk-import/validate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ lines })
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Validation failed');
+      const data = await res.json();
+      setRows(data.results);
+      setStep('results');
+    } catch (err) {
+      toast({ title: 'Validation Error', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    } finally {
+      setValidating(false);
+    }
+  }
+
+  async function handleSend() {
+    const toSend = rows.filter(r => r.willSend).map(r => r.parsedId);
+    if (toSend.length === 0) return;
+    setStep('sending');
+    try {
+      const res = await fetch('/api/admin/fred/bulk-import/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ orderIds: toSend })
+      });
+      if (!res.ok) throw new Error((await res.json()).error || 'Send failed');
+      const data = await res.json();
+      setSendResults(data);
+      setStep('done');
+      onComplete();
+    } catch (err) {
+      toast({ title: 'Send Error', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+      setStep('results');
+    }
+  }
+
+  const willSendCount = rows.filter(r => r.willSend).length;
+  const willSkipCount = rows.filter(r => !r.willSend).length;
+
+  return (
+    <Dialog open={open} onOpenChange={v => { if (!v) handleClose(); }}>
+      <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0">
+        <DialogHeader className="pb-3">
+          <DialogTitle>Bulk Import Orders to Fred</DialogTitle>
+          <DialogDescription>
+            Paste order numbers (one per line). Mixed formats like "Big#234939" or "BC-234939" will be cleaned automatically.
+          </DialogDescription>
+        </DialogHeader>
+
+        {step === 'input' && (
+          <div className="flex flex-col gap-4 flex-1">
+            <textarea
+              className="w-full min-h-[220px] border rounded-md p-3 text-sm font-mono resize-y bg-background"
+              placeholder={"234939\nBig#567890\nBC-111222\n..."}
+              value={rawText}
+              onChange={e => setRawText(e.target.value)}
+              autoFocus
+            />
+            <div className="flex justify-end gap-2">
+              <Button variant="outline" onClick={handleClose}>Cancel</Button>
+              <Button onClick={handleValidate} disabled={validating || !rawText.trim()}>
+                {validating ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" />Validating…</> : 'Validate'}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {step === 'results' && (
+          <div className="flex flex-col gap-3 flex-1 overflow-hidden">
+            <div className="flex items-center gap-4 text-sm text-muted-foreground">
+              <span className="text-emerald-600 font-medium">{willSendCount} will be sent</span>
+              <span>·</span>
+              <span className="text-amber-600 font-medium">{willSkipCount} will be skipped</span>
+            </div>
+            <div className="overflow-y-auto flex-1 border rounded-md">
+              <table className="w-full text-sm">
+                <thead className="bg-muted sticky top-0">
+                  <tr>
+                    <th className="text-left px-3 py-2 font-medium">Input</th>
+                    <th className="text-left px-3 py-2 font-medium">Order ID</th>
+                    <th className="text-left px-3 py-2 font-medium">BC Status</th>
+                    <th className="text-left px-3 py-2 font-medium">Synced?</th>
+                    <th className="text-left px-3 py-2 font-medium">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((row, i) => (
+                    <tr
+                      key={i}
+                      className={`border-t ${row.willSend ? 'bg-emerald-50/40 dark:bg-emerald-950/20' : 'bg-amber-50/40 dark:bg-amber-950/20'}`}
+                    >
+                      <td className="px-3 py-2 font-mono text-xs text-muted-foreground">{row.rawInput}</td>
+                      <td className="px-3 py-2 font-mono text-xs font-medium">#{row.parsedId}</td>
+                      <td className="px-3 py-2 text-xs">{row.bcStatus ?? <span className="text-muted-foreground">—</span>}</td>
+                      <td className="px-3 py-2 text-xs">
+                        {row.alreadySynced
+                          ? <span className="text-emerald-600 flex items-center gap-1"><CheckCircle2 className="w-3.5 h-3.5" />Yes</span>
+                          : <span className="text-muted-foreground">No</span>}
+                      </td>
+                      <td className="px-3 py-2 text-xs">
+                        {row.willSend
+                          ? <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20 shadow-none">Will send</Badge>
+                          : <span className="text-amber-700 font-medium">{row.skipReason}</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex justify-between items-center pt-1 border-t">
+              <Button variant="outline" size="sm" onClick={() => setStep('input')}>
+                <ChevronLeft className="w-3.5 h-3.5 mr-1" />Back
+              </Button>
+              <div className="flex gap-2">
+                <Button variant="outline" onClick={handleClose}>Cancel</Button>
+                <Button
+                  onClick={handleSend}
+                  disabled={willSendCount === 0}
+                >
+                  <Send className="w-4 h-4 mr-2" />
+                  Send {willSendCount} order{willSendCount !== 1 ? 's' : ''}
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {step === 'sending' && (
+          <div className="flex flex-col items-center justify-center gap-4 py-12">
+            <Loader2 className="w-10 h-10 animate-spin text-primary" />
+            <p className="text-sm text-muted-foreground">Sending {willSendCount} orders to Fred POS…</p>
+          </div>
+        )}
+
+        {step === 'done' && sendResults && (
+          <div className="flex flex-col gap-4 flex-1 overflow-hidden">
+            <div className="flex items-center gap-4 text-sm">
+              <span className="text-emerald-600 font-medium flex items-center gap-1">
+                <CheckCircle2 className="w-4 h-4" />{sendResults.succeeded} succeeded
+              </span>
+              {sendResults.failed > 0 && (
+                <>
+                  <span>·</span>
+                  <span className="text-red-600 font-medium flex items-center gap-1">
+                    <XCircle className="w-4 h-4" />{sendResults.failed} failed
+                  </span>
+                </>
+              )}
+            </div>
+            {sendResults.failed > 0 && (
+              <div className="overflow-y-auto flex-1 border rounded-md">
+                <table className="w-full text-sm">
+                  <thead className="bg-muted sticky top-0">
+                    <tr>
+                      <th className="text-left px-3 py-2 font-medium">Order ID</th>
+                      <th className="text-left px-3 py-2 font-medium">Result</th>
+                      <th className="text-left px-3 py-2 font-medium">Detail</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sendResults.results.map((r, i) => (
+                      <tr key={i} className={`border-t ${r.success ? '' : 'bg-red-50/40 dark:bg-red-950/20'}`}>
+                        <td className="px-3 py-2 font-mono text-xs">#{r.orderId}</td>
+                        <td className="px-3 py-2 text-xs">
+                          {r.success
+                            ? <Badge className="bg-emerald-500/10 text-emerald-700 border-emerald-500/20 shadow-none">Sent</Badge>
+                            : <Badge className="bg-red-500/10 text-red-700 border-red-500/20 shadow-none">Failed</Badge>}
+                        </td>
+                        <td className="px-3 py-2 text-xs text-muted-foreground">
+                          {r.success ? (r.fredTransactionNumber ? `Txn #${r.fredTransactionNumber}` : 'Success') : (r.error || 'Unknown error')}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <div className="flex justify-end pt-1 border-t">
+              <Button onClick={handleClose}>Close</Button>
+            </div>
+          </div>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 function OrdersForFredSync() {
   const [selectedOrders, setSelectedOrders] = useState<string[]>([]);
   const [selectAllAcrossPages, setSelectAllAcrossPages] = useState(false);
@@ -3030,6 +3258,7 @@ function OrdersForFredSync() {
   const [reverseConfirmTxn, setReverseConfirmTxn] = useState<string | null>(null);
   const [expandedOrders, setExpandedOrders] = useState<Set<string>>(new Set());
   const { toast } = useToast();
+  const [bulkImportOpen, setBulkImportOpen] = useState(false);
 
   useEffect(() => {
     setPage(0);
@@ -3286,6 +3515,14 @@ function OrdersForFredSync() {
               )}
             </CardDescription>
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setBulkImportOpen(true)}
+          >
+            <Upload className="w-4 h-4 mr-2" />
+            Bulk Import Orders
+          </Button>
         </div>
 
         {/* Primary search row */}
@@ -3339,6 +3576,11 @@ function OrdersForFredSync() {
           </Button>
         </div>
       </CardHeader>
+      <BulkOrderImportModal
+        open={bulkImportOpen}
+        onClose={() => setBulkImportOpen(false)}
+        onComplete={() => { refetch(); }}
+      />
       <CardContent>
         {isLoading ? (
           <div className="text-center py-8">Loading orders...</div>

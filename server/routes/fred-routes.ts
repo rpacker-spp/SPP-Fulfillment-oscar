@@ -13,6 +13,7 @@ import { fredPriceStockSyncService } from '../services/fred-price-stock-sync-ser
 import { fredMatchingService } from '../services/fred-matching-service';
 import { FredApiClient, FredApiError } from '../services/fred-api-client';
 import type { FredItem } from '@shared/schema';
+import { getOrder as getBcOrder } from '../services/bigcommerceOrders';
 
 /**
  * Extract CSV text from a multipart/form-data or JSON request body.
@@ -1752,6 +1753,136 @@ router.delete('/admin/fred/reset-items', requirePermission('admin:manage_integra
   } catch (error) {
     console.error('Error resetting Fred items:', error);
     res.status(500).json({ error: 'Failed to reset Fred items data' });
+  }
+});
+
+// POST /api/admin/fred/bulk-import/validate
+// Accepts { lines: string[] }, strips non-digits, deduplicates, and checks each order.
+router.post('/admin/fred/bulk-import/validate', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { lines } = req.body || {};
+    if (!Array.isArray(lines)) {
+      return res.status(400).json({ error: 'lines must be an array of strings' });
+    }
+
+    // Parse: strip all non-digit characters, deduplicate, skip empties
+    const seen = new Set<string>();
+    const parsed: Array<{ rawInput: string; parsedId: string }> = [];
+    for (const line of lines) {
+      const raw = String(line).trim();
+      if (!raw) continue;
+      const digits = raw.replace(/\D/g, '');
+      if (!digits) continue;
+      if (seen.has(digits)) continue;
+      seen.add(digits);
+      parsed.push({ rawInput: raw, parsedId: digits });
+    }
+
+    const results: Array<{
+      rawInput: string;
+      parsedId: string;
+      bcStatus: string | null;
+      alreadySynced: boolean;
+      willSend: boolean;
+      skipReason: string | null;
+    }> = [];
+
+    for (const { rawInput, parsedId } of parsed) {
+      // 1. Try local DB first
+      let bcStatus: string | null = null;
+      let foundLocally = false;
+
+      const localOrder = await storage.getOrderByBigCommerceId(parsedId);
+      if (localOrder) {
+        bcStatus = localOrder.orderStatus || null;
+        foundLocally = true;
+      } else {
+        // 2. Fall back to BigCommerce V2 API
+        try {
+          const bcOrder = await getBcOrder(parsedId);
+          bcStatus = bcOrder?.status || null;
+        } catch {
+          bcStatus = null;
+        }
+      }
+
+      if (!foundLocally && bcStatus === null) {
+        results.push({ rawInput, parsedId, bcStatus: null, alreadySynced: false, willSend: false, skipReason: 'Not found in BigCommerce' });
+        continue;
+      }
+
+      // 3. Check if already synced successfully
+      const syncLog = await storage.getFredOrderSyncLogByOrderId(parsedId);
+      const alreadySynced = syncLog?.syncStatus === 'success';
+
+      if (alreadySynced) {
+        results.push({ rawInput, parsedId, bcStatus, alreadySynced: true, willSend: false, skipReason: 'Already synced' });
+        continue;
+      }
+
+      // 4. Check BC status eligibility
+      const eligibleStatuses = ['Shipped', 'Completed'];
+      const isEligible = bcStatus ? eligibleStatuses.includes(bcStatus) : false;
+
+      if (!isEligible) {
+        results.push({ rawInput, parsedId, bcStatus, alreadySynced: false, willSend: false, skipReason: bcStatus ? `BC status: ${bcStatus}` : 'Unknown BC status' });
+        continue;
+      }
+
+      results.push({ rawInput, parsedId, bcStatus, alreadySynced: false, willSend: true, skipReason: null });
+    }
+
+    return res.json({ results });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[BulkImport/Validate] ERROR:', error);
+    return res.status(500).json({ error: msg });
+  }
+});
+
+// POST /api/admin/fred/bulk-import/send
+// Accepts { orderIds: string[] } (already-validated numeric IDs), syncs each sequentially.
+router.post('/admin/fred/bulk-import/send', requirePermission('admin:manage_integrations'), async (req, res) => {
+  try {
+    const { orderIds } = req.body || {};
+    if (!Array.isArray(orderIds) || orderIds.length === 0) {
+      return res.status(400).json({ error: 'orderIds must be a non-empty array of strings' });
+    }
+
+    // Validate all IDs are numeric-only
+    const invalid = orderIds.filter((id: any) => !/^\d+$/.test(String(id)));
+    if (invalid.length > 0) {
+      return res.status(400).json({ error: `Invalid order IDs (must be numeric): ${invalid.slice(0, 5).join(', ')}` });
+    }
+
+    const summary: Array<{ orderId: string; success: boolean; error?: string; fredTransactionNumber?: string }> = [];
+
+    for (const orderId of orderIds) {
+      try {
+        const result = await fredOrderSyncService.syncOrder(String(orderId), false);
+        summary.push({
+          orderId: String(orderId),
+          success: result.success,
+          error: result.error,
+          fredTransactionNumber: result.fredTransactionNumber
+        });
+      } catch (err) {
+        summary.push({
+          orderId: String(orderId),
+          success: false,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+    }
+
+    const succeeded = summary.filter(r => r.success).length;
+    const failed = summary.filter(r => !r.success).length;
+
+    return res.json({ succeeded, failed, results: summary });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    console.error('[BulkImport/Send] ERROR:', error);
+    return res.status(500).json({ error: msg });
   }
 });
 
