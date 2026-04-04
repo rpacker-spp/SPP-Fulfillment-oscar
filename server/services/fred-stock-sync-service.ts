@@ -7,7 +7,9 @@ export class FredStockSyncService {
   private apiClient: FredApiClient | null = null;
   private isRunning = false;
 
-  constructor() {
+  constructor() {}
+
+  logInit(): void {
     console.log('📦 Fred Stock Sync Service initialized');
   }
 

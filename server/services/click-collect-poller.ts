@@ -17,6 +17,7 @@ interface BigCommerceOrder {
 
 class ClickCollectPoller {
   private intervalId: NodeJS.Timeout | null = null;
+  private initialDelayTimer: NodeJS.Timeout | null = null;
   private isRunning = false;
   private lastCheck: Date | null = null;
 
@@ -227,7 +228,13 @@ class ClickCollectPoller {
 
     console.log('🚀 Starting Click & Collect polling service (1-hour interval)');
     
-    this.pollForOrders();
+    // Delay first poll by 30s to avoid hitting external APIs before the server is settled
+    this.initialDelayTimer = setTimeout(() => {
+      this.initialDelayTimer = null;
+      if (this.intervalId !== null) {
+        this.pollForOrders();
+      }
+    }, 30 * 1000);
     
     this.intervalId = setInterval(() => {
       this.pollForOrders();
@@ -237,6 +244,10 @@ class ClickCollectPoller {
   }
 
   stop() {
+    if (this.initialDelayTimer) {
+      clearTimeout(this.initialDelayTimer);
+      this.initialDelayTimer = null;
+    }
     if (this.intervalId) {
       clearInterval(this.intervalId);
       this.intervalId = null;

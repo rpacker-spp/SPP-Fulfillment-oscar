@@ -20,6 +20,9 @@ import { B2BQuotePollingService } from './services/b2b-quote-polling-service';
 import { syncService } from './services/syncService';
 import { variantSyncService } from './services/variantSyncService';
 import { fredItemSyncService } from './services/fred-item-sync-service';
+import { fredSupplierSyncService } from './services/fred-supplier-sync-service';
+import { fredStockSyncService } from './services/fred-stock-sync-service';
+import { fredOrderSyncService } from './services/fred-order-sync-service';
 import { storage } from './storage';
 import { launchBrowser, markChromiumPrewarmed } from './services/chromium-manager';
 import { validateBigCommerceCredentials } from './services/bigcommerce-config';
@@ -228,6 +231,12 @@ export async function bootstrapBackgroundServices(): Promise<void> {
   console.log(`  Timestamp: ${new Date().toISOString()}`);
   console.log('═══════════════════════════════════════════════════════════════');
   console.log('');
+
+  // Log Fred service init messages now that the server is listening
+  fredItemSyncService.logInit();
+  fredSupplierSyncService.logInit();
+  fredStockSyncService.logInit();
+  fredOrderSyncService.logInit();
 
   // Log BigCommerce configuration status
   try {

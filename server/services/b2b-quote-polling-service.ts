@@ -29,6 +29,7 @@ export class B2BQuotePollingService {
   private storage: DatabaseStorage;
   private automationService: B2BAutomationService;
   private pollingInterval: NodeJS.Timeout | null = null;
+  private initialDelayTimer: NodeJS.Timeout | null = null;
   private lastPollTime: Date;
   private isPolling: boolean = false;
   private b2bApiToken: string;
@@ -93,14 +94,17 @@ export class B2BQuotePollingService {
     // Initialize lastPollTime from database before first poll
     await this.initializeLastPollTime();
     
-    // Run initial poll asynchronously to avoid blocking server startup
-    setImmediate(async () => {
-      try {
-        await this.pollForNewQuotes();
-      } catch (error) {
-        console.error('❌ Initial B2B quote poll failed:', error);
+    // Delay first poll by 60s to avoid hitting external APIs before the server is settled
+    this.initialDelayTimer = setTimeout(async () => {
+      this.initialDelayTimer = null;
+      if (this.pollingInterval !== null) {
+        try {
+          await this.pollForNewQuotes();
+        } catch (error) {
+          console.error('❌ Initial B2B quote poll failed:', error);
+        }
       }
-    });
+    }, 60 * 1000);
 
     // Set up 5-minute polling interval
     this.pollingInterval = setInterval(async () => {
@@ -114,6 +118,10 @@ export class B2BQuotePollingService {
    * Stop the polling service
    */
   stop(): void {
+    if (this.initialDelayTimer) {
+      clearTimeout(this.initialDelayTimer);
+      this.initialDelayTimer = null;
+    }
     if (this.pollingInterval) {
       clearInterval(this.pollingInterval);
       this.pollingInterval = null;

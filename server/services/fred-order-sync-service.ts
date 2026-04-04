@@ -16,7 +16,9 @@ export class FredOrderSyncService {
   private isRunning = false;
   private processingQueue: string[] = [];
 
-  constructor() {
+  constructor() {}
+
+  logInit(): void {
     console.log('🛒 Fred Order Sync Service initialized');
   }
 

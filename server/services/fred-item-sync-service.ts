@@ -7,7 +7,9 @@ export class FredItemSyncService {
   private isRunning = false;
   private lastSyncTime: Date | null = null;
 
-  constructor() {
+  constructor() {}
+
+  logInit(): void {
     console.log('🏪 Fred Item Sync Service initialized (v2)');
   }
 

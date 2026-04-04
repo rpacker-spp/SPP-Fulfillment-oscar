@@ -4,7 +4,8 @@ import { launchBrowser, isChromiumPrewarmed, cleanupOrphanedChromium } from './c
 import { InvoiceJob } from '@shared/schema';
 
 const POLL_INTERVAL_MS = 10 * 1000; // 10 seconds
-const CHROMIUM_CHECK_INTERVAL_MS = 30 * 1000; // 30 seconds
+const CHROMIUM_CHECK_INITIAL_MS = 30 * 1000; // 30 seconds — first retry interval
+const CHROMIUM_CHECK_MAX_MS = 5 * 60 * 1000; // 5 minutes — backoff cap
 const CLEANUP_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 class InvoiceWorker {
@@ -12,6 +13,7 @@ class InvoiceWorker {
   private pollTimer: NodeJS.Timeout | null = null;
   private chromiumReady = false;
   private chromiumCheckTimer: NodeJS.Timeout | null = null;
+  private chromiumCheckIntervalMs = CHROMIUM_CHECK_INITIAL_MS;
   private cleanupTimer: NodeJS.Timeout | null = null;
   private processingCount = 0;
   private maxConcurrent = 1; // Process one at a time to avoid Chromium contention
@@ -50,7 +52,7 @@ class InvoiceWorker {
     }
     
     if (this.chromiumCheckTimer) {
-      clearInterval(this.chromiumCheckTimer);
+      clearTimeout(this.chromiumCheckTimer);
       this.chromiumCheckTimer = null;
     }
     
@@ -67,19 +69,15 @@ class InvoiceWorker {
     const TIMEOUT_MS = 45000; // 45 seconds per attempt
     
     try {
-      console.log('🔍 Checking Chromium readiness...');
-      
       if (isChromiumPrewarmed()) {
         this.chromiumReady = true;
         console.log('✅ Chromium already pre-warmed, skipping redundant check');
         return true;
       }
       
-      // Try multiple times with increasing timeout
+      // Try multiple times silently; only log the outcome
       for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
         try {
-          console.log(`   Chromium launch attempt ${attempt}/${MAX_RETRIES}...`);
-          
           const browser = await Promise.race([
             launchBrowser(),
             new Promise<never>((_, reject) => 
@@ -89,13 +87,11 @@ class InvoiceWorker {
           
           await browser.close();
           this.chromiumReady = true;
+          this.chromiumCheckIntervalMs = CHROMIUM_CHECK_INITIAL_MS; // reset backoff on success
           console.log('✅ Chromium is ready for PDF generation');
           return true;
-        } catch (attemptError: any) {
-          console.warn(`⚠️ Chromium attempt ${attempt} failed:`, attemptError.message);
-          
+        } catch {
           if (attempt < MAX_RETRIES) {
-            // Cleanup before retry
             cleanupOrphanedChromium();
             await new Promise(resolve => setTimeout(resolve, 2000)); // 2s between retries
           }
@@ -104,20 +100,40 @@ class InvoiceWorker {
       
       // All attempts failed
       throw new Error('All Chromium initialization attempts failed');
-    } catch (error: any) {
+    } catch {
       this.chromiumReady = false;
-      console.warn('⚠️ Chromium not ready after all retries:', error.message);
       cleanupOrphanedChromium();
       return false;
     }
   }
 
-  private startChromiumHealthCheck(): void {
-    this.chromiumCheckTimer = setInterval(async () => {
+  private scheduleChromiumHealthCheck(): void {
+    if (!this.isRunning) return;
+
+    this.chromiumCheckTimer = setTimeout(async () => {
       if (!this.chromiumReady && this.isRunning) {
-        await this.checkChromiumReadiness();
+        const ready = await this.checkChromiumReadiness();
+
+        if (!ready) {
+          // Apply exponential backoff (double each failure, cap at max)
+          const nextInterval = Math.min(this.chromiumCheckIntervalMs * 2, CHROMIUM_CHECK_MAX_MS);
+          const nextMinutes = Math.round(nextInterval / 60000);
+          const nextSeconds = Math.round(nextInterval / 1000);
+          const retryLabel = nextInterval >= 60000 ? `${nextMinutes}m` : `${nextSeconds}s`;
+          console.warn(`⚠️ Chromium unavailable — PDF generation disabled until next retry in ${retryLabel}`);
+          this.chromiumCheckIntervalMs = nextInterval;
+        }
       }
-    }, CHROMIUM_CHECK_INTERVAL_MS);
+
+      // Schedule the next check (only if still running and Chromium not ready)
+      if (this.isRunning && !this.chromiumReady) {
+        this.scheduleChromiumHealthCheck();
+      }
+    }, this.chromiumCheckIntervalMs);
+  }
+
+  private startChromiumHealthCheck(): void {
+    this.scheduleChromiumHealthCheck();
   }
 
   private startOrphanedProcessCleanup(): void {
@@ -130,34 +146,23 @@ class InvoiceWorker {
   }
 
   private startPolling(): void {
-    let chromiumCheckAttempts = 0;
-    const MAX_SILENT_CHECKS = 6; // After 6 failed checks (60s), start logging
-    
     const poll = async () => {
       if (!this.isRunning) return;
 
       try {
         await invoiceQueueService.cleanupStaleLocks();
 
-        // Check global prewarm state to sync faster than the health check interval
+        // Check global prewarm state to sync chromiumReady faster than the health-check interval
         if (!this.chromiumReady && isChromiumPrewarmed()) {
           this.chromiumReady = true;
-          chromiumCheckAttempts = 0;
           console.log('✅ Chromium is now ready (synced from prewarm)');
         }
 
-        if (!this.chromiumReady) {
-          chromiumCheckAttempts++;
-          
-          // Actively try to initialize Chromium if not ready
-          if (chromiumCheckAttempts >= MAX_SILENT_CHECKS) {
-            console.log(`⏳ Chromium still not ready after ${chromiumCheckAttempts * POLL_INTERVAL_MS / 1000}s, attempting initialization...`);
-            const ready = await this.checkChromiumReadiness();
-            if (ready) {
-              chromiumCheckAttempts = 0;
-            }
-          }
-        } else if (this.processingCount < this.maxConcurrent) {
+        // Only process jobs when Chromium is confirmed ready.
+        // Chromium initialization retries are managed exclusively by the exponential-backoff
+        // health-check scheduler (scheduleChromiumHealthCheck); the poll loop never triggers
+        // its own Chromium launch attempts.
+        if (this.chromiumReady && this.processingCount < this.maxConcurrent) {
           await this.processNextJob();
         }
       } catch (error) {
