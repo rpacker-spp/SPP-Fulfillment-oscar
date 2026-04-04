@@ -3676,7 +3676,12 @@ function OrdersForFredSync() {
             <CardTitle>Fred Order Sync</CardTitle>
             <CardDescription>
               Search and sync orders to Fred POS
-              {ordersData?.syncFromDate && !isSearching && (
+              {ordersData?.minOrderId && !isSearching && (
+                <span className="block mt-1 text-xs">
+                  Showing orders from <strong>#{ordersData.minOrderId}</strong> onwards
+                </span>
+              )}
+              {!ordersData?.minOrderId && ordersData?.syncFromDate && !isSearching && (
                 <span className="block mt-1 text-xs">
                   Showing eligible orders since: <strong>{ordersData.syncFromDate}</strong>
                 </span>
@@ -3845,7 +3850,7 @@ function OrdersForFredSync() {
                     <th className="px-3 py-2 text-left min-w-0">Order Details</th>
                     <th className="px-3 py-2 text-left min-w-0">Status & Total</th>
                     <th className="px-3 py-2 text-left min-w-0 hidden md:table-cell">Fred Sync Status</th>
-                    <th className="px-3 py-2 text-left min-w-0 hidden lg:table-cell">Last Modified</th>
+                    <th className="px-3 py-2 text-left min-w-0 hidden lg:table-cell">Order Date</th>
                     <th className="px-3 py-2 w-10" />
                     <th className="px-3 py-2 w-10" />
                   </tr>
@@ -3895,7 +3900,7 @@ function OrdersForFredSync() {
                           </td>
                           <td className="px-3 py-3 min-w-0 hidden lg:table-cell">
                             <div className="text-sm text-muted-foreground font-medium truncate">
-                              {order.dateModified && new Date(order.dateModified).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              {order.dateCreated && new Date(order.dateCreated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </div>
                           </td>
                           <td className="px-3 py-3 w-10" onClick={(e) => e.stopPropagation()}>

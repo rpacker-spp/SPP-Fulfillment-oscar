@@ -542,6 +542,14 @@ export interface IStorage {
   updateFredOrderSyncLog(id: number, updates: Partial<InsertFredOrderSyncLog>): Promise<FredOrderSyncLog>;
   getFredOrderSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
   getFredOrderSyncLogsByOrderIds(orderIds: string[]): Promise<Map<string, FredOrderSyncLog>>;
+  getEligibleFredOrders(params: {
+    statuses: string[];
+    minOrderId?: number | null;
+    syncFromDate?: string | null;
+    limit: number;
+    offset: number;
+    search?: string;
+  }): Promise<{ orders: Order[]; total: number }>;
   getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined>;
   getFredOrderSyncLogs(limit?: number, status?: string): Promise<FredOrderSyncLog[]>;
   getFredOrderSyncErrors(limit?: number): Promise<FredOrderSyncLog[]>;
@@ -3687,6 +3695,50 @@ export class DatabaseStorage implements IStorage {
       }
     }
     return map;
+  }
+
+  async getEligibleFredOrders(params: {
+    statuses: string[];
+    minOrderId?: number | null;
+    syncFromDate?: string | null;
+    limit: number;
+    offset: number;
+    search?: string;
+  }): Promise<{ orders: Order[]; total: number }> {
+    const { statuses, minOrderId, syncFromDate, limit, offset, search } = params;
+
+    const conditions: any[] = [];
+
+    if (search) {
+      const searchTerm = `%${search}%`;
+      conditions.push(
+        or(
+          ilike(orders.bigcommerceOrderId, searchTerm),
+          ilike(orders.customerName, searchTerm)
+        )
+      );
+    } else {
+      if (statuses.length > 0) {
+        conditions.push(inArray(orders.orderStatus, statuses));
+      }
+      if (minOrderId !== null && minOrderId !== undefined) {
+        conditions.push(sql`CAST(${orders.bigcommerceOrderId} AS INTEGER) >= ${minOrderId}`);
+      } else if (syncFromDate) {
+        conditions.push(gte(orders.dateCreated, new Date(syncFromDate)));
+      }
+    }
+
+    const where = conditions.length > 0 ? and(...conditions) : undefined;
+
+    const [countResult, rows] = await Promise.all([
+      db.select({ count: sql<number>`COUNT(*)` }).from(orders).where(where),
+      db.select().from(orders).where(where).orderBy(desc(orders.dateCreated)).limit(limit).offset(offset),
+    ]);
+
+    return {
+      orders: rows,
+      total: Number(countResult[0]?.count ?? 0),
+    };
   }
 
   async getFredSuccessSyncLogByOrderId(orderId: string): Promise<FredOrderSyncLog | undefined> {

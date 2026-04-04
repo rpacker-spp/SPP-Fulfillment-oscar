@@ -1438,51 +1438,25 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
     
     const settings = await storage.getFredSyncSettings();
     const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
-    const syncFromDate = settings?.syncFromDate;
-    const minOrderId = settings?.minOrderId ?? null;
-    
-    const allOrders = await storage.getAllOrders();
+    const syncFromDate = settings?.syncFromDate ?? null;
+    const minOrderId = settings?.minOrderId != null ? Number(settings.minOrderId) : null;
 
-    // When search is active, match across ALL order statuses so any order can be found.
-    // When no search, only show eligible orders (Shipped/Complete etc.).
-    let eligibleOrders: any[];
-    if (search) {
-      const searchTerm = String(search).toLowerCase();
-      eligibleOrders = allOrders.filter((order: any) =>
-        order.bigcommerceOrderId?.toString().includes(searchTerm) ||
-        (order.customerName || '').toLowerCase().includes(searchTerm)
-      );
-    } else {
-      eligibleOrders = allOrders.filter((order: any) =>
-        targetStatuses.includes(order.orderStatus || '')
-      );
-    }
-    
-    // Filter by syncFromDate if set
-    if (syncFromDate) {
-      eligibleOrders = eligibleOrders.filter((order: any) => {
-        if (!order.dateModified) return false;
-        const orderDate = new Date(order.dateModified);
-        return orderDate >= new Date(syncFromDate);
-      });
-    }
+    const pageLimit = search ? 200 : Number(limit);
+    const pageOffset = search ? 0 : Number(offset);
 
-    // Filter out orders below the minimum order ID threshold
-    if (minOrderId !== null) {
-      eligibleOrders = eligibleOrders.filter((order: any) =>
-        parseInt(order.bigcommerceOrderId, 10) >= minOrderId
-      );
-    }
+    const { orders: eligibleOrders, total } = await storage.getEligibleFredOrders({
+      statuses: targetStatuses,
+      minOrderId,
+      syncFromDate,
+      limit: pageLimit,
+      offset: pageOffset,
+      search: search ? String(search) : undefined,
+    });
 
-    // When searching, return all matches (capped at 200); otherwise paginate normally
-    const sliced = search
-      ? eligibleOrders.slice(0, 200)
-      : eligibleOrders.slice(Number(offset), Number(offset) + Number(limit));
-    
     // Get sync logs for these orders in a single batch query
-    const orderIds = sliced.map((o: any) => String(o.bigcommerceOrderId));
+    const orderIds = eligibleOrders.map((o: any) => String(o.bigcommerceOrderId));
     const syncLogMap = await storage.getFredOrderSyncLogsByOrderIds(orderIds);
-    const ordersWithStatus = sliced.map((order: any) => {
+    const ordersWithStatus = eligibleOrders.map((order: any) => {
       const syncLog = syncLogMap.get(String(order.bigcommerceOrderId));
       return {
         ...order,
@@ -1500,11 +1474,12 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
     
     res.json({
       orders: filtered,
-      total: eligibleOrders.length,
+      total,
       limit: Number(limit),
       offset: Number(offset),
       isSearching: !!search,
-      syncFromDate: syncFromDate ? new Date(syncFromDate).toLocaleDateString('en-GB') : null
+      syncFromDate: (!minOrderId && syncFromDate) ? new Date(syncFromDate).toLocaleDateString('en-GB') : null,
+      minOrderId: minOrderId ?? null,
     });
   } catch (error) {
     console.error('Error fetching eligible orders:', error);
