@@ -3771,10 +3771,19 @@ export class DatabaseStorage implements IStorage {
 
   async getFredOrderSyncLogs(limit: number = 100, status?: string): Promise<FredOrderSyncLog[]> {
     if (status) {
+      // Only return orders where the LATEST log entry matches the requested status.
+      // We find the max ID per order (IDs are serial/monotonic, so max = most recent),
+      // then filter those rows by status.
+      const latestIds = await db
+        .select({ id: sql<number>`MAX(${fredOrderSyncLogs.id})` })
+        .from(fredOrderSyncLogs)
+        .groupBy(fredOrderSyncLogs.bigcommerceOrderId);
+      const ids = latestIds.map(r => r.id).filter((id): id is number => id != null);
+      if (ids.length === 0) return [];
       return db
         .select()
         .from(fredOrderSyncLogs)
-        .where(eq(fredOrderSyncLogs.syncStatus, status))
+        .where(and(inArray(fredOrderSyncLogs.id, ids), eq(fredOrderSyncLogs.syncStatus, status)))
         .orderBy(desc(fredOrderSyncLogs.createdAt))
         .limit(limit);
     }
@@ -3787,10 +3796,17 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getFredOrderSyncErrors(limit: number = 50): Promise<FredOrderSyncLog[]> {
+    // Only return orders where the LATEST log entry is 'failed' (not superseded by a retry).
+    const latestIds = await db
+      .select({ id: sql<number>`MAX(${fredOrderSyncLogs.id})` })
+      .from(fredOrderSyncLogs)
+      .groupBy(fredOrderSyncLogs.bigcommerceOrderId);
+    const ids = latestIds.map(r => r.id).filter((id): id is number => id != null);
+    if (ids.length === 0) return [];
     return db
       .select()
       .from(fredOrderSyncLogs)
-      .where(eq(fredOrderSyncLogs.syncStatus, 'failed'))
+      .where(and(inArray(fredOrderSyncLogs.id, ids), eq(fredOrderSyncLogs.syncStatus, 'failed')))
       .orderBy(desc(fredOrderSyncLogs.createdAt))
       .limit(limit);
   }
