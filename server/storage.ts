@@ -2910,6 +2910,19 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(fredSyncSettings)
       .limit(1);
+    if (!settings) return settings;
+    // Normalize: if syncOrderStatuses includes 'Shipped' but not 'External Delivery Completed',
+    // treat 'External Delivery Completed' as equally eligible (read-time normalization, no DB write).
+    if (
+      settings.syncOrderStatuses &&
+      settings.syncOrderStatuses.includes('Shipped') &&
+      !settings.syncOrderStatuses.includes('External Delivery Completed')
+    ) {
+      return {
+        ...settings,
+        syncOrderStatuses: [...settings.syncOrderStatuses, 'External Delivery Completed'],
+      };
+    }
     return settings;
   }
 

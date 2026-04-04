@@ -633,7 +633,7 @@ router.get('/admin/fred/settings', requirePermission('admin:manage_integrations'
         invoiceSyncEnabled: true,
         categorySyncEnabled: true,
         orderSyncEnabled: false,
-        syncOrderStatuses: ['Shipped', 'Complete'],
+        syncOrderStatuses: ['Shipped', 'External Delivery Completed'],
         dryRunMode: false
       });
       const envDef = (defaultSettings.environment || 'dev') as 'dev' | 'prod';
@@ -1377,7 +1377,7 @@ router.post('/admin/fred/reverse-order/:orderId', requirePermission('admin:manag
 // Batch sync orders
 router.post('/admin/fred/sync-orders-batch', requirePermission('admin:manage_integrations'), async (req, res) => {
   try {
-    const { statuses = ['Shipped', 'Complete'] } = req.body;
+    const { statuses = ['Shipped', 'External Delivery Completed'] } = req.body;
     const result = await fredOrderSyncService.processOrdersByStatus(statuses);
     res.json(result);
   } catch (error) {
@@ -1437,7 +1437,7 @@ router.get('/admin/fred/eligible-orders', requirePermission('admin:manage_integr
     const { status, limit = 100, offset = 0, search } = req.query;
     
     const settings = await storage.getFredSyncSettings();
-    const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'Completed'];
+    const targetStatuses = settings?.syncOrderStatuses || ['Shipped', 'External Delivery Completed'];
     const syncFromDate = settings?.syncFromDate ?? null;
     const minOrderId = settings?.minOrderId != null ? Number(settings.minOrderId) : null;
 

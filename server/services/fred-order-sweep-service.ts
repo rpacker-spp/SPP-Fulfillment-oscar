@@ -81,7 +81,7 @@ export class FredOrderSweepService {
         return results;
       }
 
-      const targetStatuses = settings.syncOrderStatuses || ['Shipped', 'Completed'];
+      const targetStatuses = settings.syncOrderStatuses || ['Shipped', 'External Delivery Completed'];
       const minOrderId = settings.minOrderId ?? null;
       console.log(`📋 Fred Order Sweep: Checking orders with statuses: ${targetStatuses.join(', ')}${minOrderId !== null ? `, min order ID: ${minOrderId}` : ''}`);
 

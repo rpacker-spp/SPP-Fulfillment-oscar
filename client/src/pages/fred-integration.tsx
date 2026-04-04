@@ -3900,7 +3900,7 @@ function OrdersForFredSync() {
                           </td>
                           <td className="px-3 py-3 min-w-0 hidden lg:table-cell">
                             <div className="text-sm text-muted-foreground font-medium truncate">
-                              {order.dateCreated && new Date(order.dateCreated).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                              {(order.dateCreated || order.createdAt) && new Date(order.dateCreated || order.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                             </div>
                           </td>
                           <td className="px-3 py-3 w-10" onClick={(e) => e.stopPropagation()}>

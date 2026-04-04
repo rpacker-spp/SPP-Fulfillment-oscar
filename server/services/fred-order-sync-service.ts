@@ -508,7 +508,7 @@ export class FredOrderSyncService {
   /**
    * Process orders by status (Shipped or Complete)
    */
-  async processOrdersByStatus(statuses: string[] = ['Shipped', 'Complete']): Promise<{
+  async processOrdersByStatus(statuses: string[] = ['Shipped', 'External Delivery Completed']): Promise<{
     processed: number;
     failed: number;
     skipped: number;
