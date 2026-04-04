@@ -560,7 +560,7 @@ export class FredApiClient {
    * Returns { statusCode, data } so callers can log the HTTP status alongside the response body.
    */
   async createPosSale(saleData: {
-    referenceNumber: string;
+    referenceNumber?: string;
     comment?: string;
     lines: Array<{
       hqId?: number;
@@ -637,7 +637,7 @@ export class FredApiClient {
    */
   async reversePosSale(reverseData: {
     transactionNumber: number;
-    referenceNumber: string;
+    referenceNumber?: string;
     comment?: string;
   }): Promise<any> {
     return this.makeRequest(
