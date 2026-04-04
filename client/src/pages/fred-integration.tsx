@@ -616,10 +616,10 @@ export default function FredIntegration() {
 
   return (
     <div className="container mx-auto p-6 max-w-7xl">
-      <div className="flex justify-between items-center mb-6">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 mb-6">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Fred POS Integration</h1>
-          <div className="flex items-center gap-2 mt-1">
+          <div className="flex flex-wrap items-center gap-2 mt-1">
             <p className="text-muted-foreground">
               Manage bi-directional sync between BigCommerce and Fred POS
             </p>
@@ -642,7 +642,7 @@ export default function FredIntegration() {
             )}
           </div>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 flex-shrink-0">
           <Button
             variant="outline"
             onClick={() => testConnectionMutation.mutate()}
@@ -671,20 +671,22 @@ export default function FredIntegration() {
       </div>
 
       <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-        <TabsList className="grid grid-cols-7 w-full">
-          <TabsTrigger value="overview">Overview</TabsTrigger>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="items">Items</TabsTrigger>
-          <TabsTrigger value="stock">Stock</TabsTrigger>
-          <TabsTrigger value="orders">Orders</TabsTrigger>
-          <TabsTrigger value="manual-review">
-            Manual Review 
-            {manualReviewQueue && manualReviewQueue.length > 0 && (
-              <Badge className="ml-2 bg-red-500 text-white">{manualReviewQueue.length}</Badge>
-            )}
-          </TabsTrigger>
-          <TabsTrigger value="logs">Logs</TabsTrigger>
-        </TabsList>
+        <div className="overflow-x-auto pb-px">
+          <TabsList className="flex w-max min-w-full">
+            <TabsTrigger value="overview" className="flex-1">Overview</TabsTrigger>
+            <TabsTrigger value="settings" className="flex-1">Settings</TabsTrigger>
+            <TabsTrigger value="items" className="flex-1">Items</TabsTrigger>
+            <TabsTrigger value="stock" className="flex-1">Stock</TabsTrigger>
+            <TabsTrigger value="orders" className="flex-1">Orders</TabsTrigger>
+            <TabsTrigger value="manual-review" className="flex-1">
+              Manual Review 
+              {manualReviewQueue && manualReviewQueue.length > 0 && (
+                <Badge className="ml-2 bg-red-500 text-white">{manualReviewQueue.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="logs" className="flex-1">Logs</TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value="overview" className="mt-6">
           <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -707,12 +709,6 @@ export default function FredIntegration() {
                       <p className="text-sm">
                         Records: {syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.recordCount || 0}
                       </p>
-                      {(syncStatuses.find((s: SyncStatus) => s.dataType === "items")?.recordCount || 0) === 5000 && (
-                        <Badge className="bg-orange-500 text-white text-xs">
-                          <AlertTriangle className="w-3 h-3 mr-1" />
-                          5,000 cap hit — some items may not have synced
-                        </Badge>
-                      )}
                     </>
                   ) : (
                     <p className="text-sm text-muted-foreground">Not synced yet</p>
@@ -909,7 +905,7 @@ export default function FredIntegration() {
               </CardTitle>
             </CardHeader>
             <CardContent>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <p className="text-sm font-semibold">Auto Sync</p>
                   <p className="text-sm text-muted-foreground">
@@ -1154,7 +1150,7 @@ export default function FredIntegration() {
                 {/* Data Sync Toggles */}
                 <div className="space-y-2">
                   <h4 className="text-sm font-semibold">Data Sync Types</h4>
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="flex items-center space-x-2">
                       <Switch
                         id="itemSync"
@@ -1207,7 +1203,7 @@ export default function FredIntegration() {
                   <p className="text-xs text-muted-foreground">
                     Select specific data types to sync without running a full sync
                   </p>
-                  <div className="grid grid-cols-3 gap-3">
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                     {[
                       { id: 'items', label: 'Items/Products' },
                       { id: 'stock', label: 'Stock (SOH)' },
@@ -1258,7 +1254,7 @@ export default function FredIntegration() {
                     Configure automatic syncs to run at a specific time (AEST timezone)
                   </p>
                   
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <Label htmlFor="syncFrequency">Frequency</Label>
                       <Select
@@ -1349,7 +1345,7 @@ export default function FredIntegration() {
                 </div>
 
                 {/* Timing Settings */}
-                <div className="grid grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div>
                     <Label htmlFor="startHour">Start Hour (24h)</Label>
                     <Input
